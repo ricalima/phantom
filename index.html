@@ -75,7 +75,8 @@ h2{margin:0;font-size:16px;font-weight:600}
 label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--ink2);min-width:0}
 .in{background:var(--deep);border:1px solid var(--line2);border-radius:8px;color:var(--ink);padding:11px 12px;font-size:16px;min-width:0;width:100%}
 .in.m{font-family:var(--mono);font-size:14px}
-.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+input.in:not([type=checkbox]):not([type=file]),select.in{height:46px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
 @media (max-width:480px){.g2{grid-template-columns:1fr}}
 .cols{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
 .cols>.esq{flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:14px}
@@ -510,7 +511,7 @@ function desenharForm() {
         <div><div style="font-size:13px;color:var(--ink2);margin-bottom:6px">Fabricante</div>
           <div class="pills">${Object.entries(CAT.fabricantes).map(([k, f]) => `<button class="pill ${k === c.fabricante ? 'sel' : ''}" data-fab="${k}">${esc(f.label)}</button>`).join('')}</div></div>
         <div class="g2">
-          <label class="f">Equipamento (IP ou hostname)<input class="in m" data-k="host" value="${esc(c.host)}" placeholder="10.10.0.1" autocapitalize="off" autocorrect="off"></label>
+          <label class="f">Equipamento (IP/host)<input class="in m" data-k="host" value="${esc(c.host)}" placeholder="10.10.0.1" autocapitalize="off" autocorrect="off"></label>
           <label class="f">Porta SSH<input class="in m" data-k="porta" value="${esc(c.porta)}" inputmode="numeric"></label>
           <label class="f">Nome do equipamento<input class="in m" data-k="equipamento" value="${esc(c.equipamento)}" placeholder="mx204-jul (opcional)" autocapitalize="off"></label>
           <label class="f">Interface<input class="in m" data-k="interface" value="${esc(c.interface)}" placeholder="${esc(fab.exemplo_if)}" autocapitalize="off" autocorrect="off"></label></div>
