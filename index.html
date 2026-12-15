@@ -267,7 +267,8 @@ function grupoHtml(g, circs) {
   return `
     <section class="card grupo">
       <div class="ghead"><div><h2>${esc(g.nome)}</h2><div class="sub">${esc(g.site || '')}</div></div>
-        <span class="modo">${g.modo === 'ativo-ativo' ? 'ATIVO / ATIVO' : 'ATIVO / STANDBY'}</span></div>
+        <div style="display:flex;align-items:center;gap:6px"><span class="modo">${g.modo === 'ativo-ativo' ? 'ATIVO / ATIVO' : 'ATIVO / STANDBY'}</span>
+        ${podeOperar() ? `<button class="edit" data-editg="${g.id}" aria-label="Editar grupo ${esc(g.nome)}" title="Editar grupo" style="background:none;border:0;cursor:pointer;padding:4px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>` : ''}</div></div>
       ${circs.length ? circs.map(c => `
         <div class="link ${c.ligado ? '' : 'dn'}">
           <div class="lrow"><div class="lname"><span class="dot" style="background:${cor(c)};box-shadow:0 0 0 3px color-mix(in srgb, ${cor(c)} 22%, transparent)"></span>
@@ -311,6 +312,7 @@ function desenharGrade() {
   const gr = $('#grade'); if (!gr) return;
   gr.innerHTML = gradeHtml();
   gr.querySelectorAll('[data-c]').forEach(b => b.onclick = () => podeOperar() && abrirComutar(+b.dataset.c));
+  gr.querySelectorAll('[data-editg]').forEach(b => b.onclick = () => editarGrupo(EST.grupos.find(x => x.id === +b.dataset.editg)));
   gr.querySelectorAll('[data-delg]').forEach(b => b.onclick = () => pedirSenha('Apagar grupo vazio', async senha => {
     const d = await api('/api/grupos/' + b.dataset.delg, {method: 'DELETE', headers: {'X-Phantom-Senha': senha}});
     if (!d.ok) return d.erro; toast('Grupo apagado'); viewLinks();
@@ -469,6 +471,7 @@ let F = null;
 async function viewForm(id) {
   if (!podeOperar()) { location.hash = '#/links'; return; }
   await carregar(); CAT = CAT || await api('/api/catalogo');
+  await carregarSites();
   const q = new URLSearchParams(location.hash.split('?')[1] || '');
   let c;
   if (id) { const d = await api('/api/circuitos/' + id); if (!d.ok) { toast(d.erro, true); location.hash = '#/links'; return; } c = d.circuito; }
@@ -498,8 +501,8 @@ function desenharForm() {
           : `<select class="in" id="gid" style="margin-top:8px" aria-label="Grupo">${EST.grupos.map(g => `<option value="${g.id}" ${g.id === c.grupo_id ? 'selected' : ''}>${esc(g.nome)}</option>`).join('')}</select>`}</div>
         <div class="g2">
           <label class="f">Nome do link<input class="in" data-k="nome" value="${esc(c.nome)}" placeholder="Link principal"></label>
-          <label class="f">Site<input class="in m" data-k="site" value="${esc(c.site || '')}" placeholder="SP2, SP4…" list="lst_sites" autocapitalize="characters" autocorrect="off" maxlength="40">
-            <datalist id="lst_sites">${[...new Set(['SP2', 'SP4', ...EST.grupos.flatMap(g => g.circuitos.map(x => (x.site || '').trim()))].filter(Boolean))].sort().map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
+          <label class="f"><span style="display:flex;justify-content:space-between;gap:6px">Site<a href="#" id="gsites" style="font-size:12px;text-decoration:none">gerenciar</a></span><input class="in m" data-k="site" value="${esc(c.site || '')}" placeholder="SP2, SP4…" list="lst_sites" autocapitalize="characters" autocorrect="off" maxlength="40">
+            <datalist id="lst_sites">${SITES.map(x => `<option value="${esc(x.nome)}">`).join('')}</datalist></label>
           <label class="f">Operadora<input class="in" data-k="operadora" value="${esc(c.operadora)}" placeholder="Vivo"></label>
           <label class="f">Designação<input class="in m" data-k="designacao" value="${esc(c.designacao)}" placeholder="ID do circuito"></label>
           <label class="f">Velocidade<input class="in" data-k="velocidade" value="${esc(c.velocidade)}" placeholder="1 Gbps"></label></div>
@@ -544,6 +547,7 @@ function seqAtual() { return F.aba === 'off' ? F.c.cmds_desligar : F.c.cmds_reli
 function addCmd(cmd) { seqAtual().push(cmd); lerCampos(); desenharForm(); }
 function ligarForm() {
   const v = $('#view');
+  const gsl = $('#gsites'); if (gsl) gsl.onclick = e => { e.preventDefault(); lerCampos(); gerenciarSites(() => desenharForm()); };
   v.querySelectorAll('[data-k]').forEach(i => i.oninput = () => { F.c[i.dataset.k] = i.value; $('.prev').textContent = seqAtual().map(x => sub(x, F.c)).join('\n') || '(vazio)'; });
   v.querySelectorAll('[data-fab]').forEach(b => b.onclick = () => {
     lerCampos(); const nf = b.dataset.fab; if (nf === F.c.fabricante) return;
@@ -909,6 +913,68 @@ async function viewSyslog() {
     const d = await api('/api/syslog/testar', {method: 'POST'}); const o = $('#sy_res'); o.hidden = false;
     o.innerHTML = d.ok ? `<div style="color:var(--up);margin-bottom:6px">${esc(d.msg)}</div><div class="out">${esc(d.linha)}</div>` : `<div class="falhou">${esc(d.erro)}</div>`;
   };
+}
+
+// ---------------------------------------------------------------- grupos (editar) e sites (lista de sugestões)
+let SITES = [];
+async function carregarSites() { const d = await api('/api/sites'); SITES = d.ok ? d.itens : []; }
+function editarGrupo(g) {
+  if (!g) return;
+  let modo = g.modo;
+  const d = dialogo(`<h3 style="margin:0">Editar grupo</h3>
+    <label class="f">Nome do grupo<input class="in" id="eg_n" value="${esc(g.nome)}" maxlength="120"></label>
+    <label class="f">Descrição (opcional)<input class="in" id="eg_s" value="${esc(g.site || '')}" maxlength="120"></label>
+    <div><div style="font-size:13px;color:var(--ink2);margin-bottom:6px">Modo</div><div class="pills" id="eg_m">${['ativo-standby', 'ativo-ativo'].map(m => `<button class="pill ${m === modo ? 'sel' : ''}" data-m="${m}">${m === 'ativo-ativo' ? 'Ativo / Ativo' : 'Ativo / Standby'}</button>`).join('')}</div></div>
+    <div class="falhou" id="eg_err" hidden></div>
+    <div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap">
+      ${g.circuitos.length ? '<span class="sub" style="align-self:center">Para apagar o grupo, mova ou apague os circuitos dele.</span>' : '<button class="btn" id="eg_del" style="color:var(--down)">Apagar grupo</button>'}
+      <div style="display:flex;gap:10px;margin-left:auto"><button class="btn" data-fechar>Cancelar</button><button class="btn ok" id="eg_ok">Salvar</button></div></div>`);
+  d.querySelectorAll('#eg_m .pill').forEach(b => b.onclick = () => { modo = b.dataset.m; d.querySelectorAll('#eg_m .pill').forEach(x => x.classList.toggle('sel', x === b)); });
+  $('#eg_ok').onclick = async () => {
+    const r = await api('/api/grupos/' + g.id, {method: 'PUT', body: JSON.stringify({nome: $('#eg_n').value, site: $('#eg_s').value, modo})});
+    if (!r.ok) { $('#eg_err').textContent = r.erro; $('#eg_err').hidden = false; return; }
+    fechar(); toast('Grupo atualizado'); viewLinks();
+  };
+  const del = $('#eg_del');
+  if (del) del.onclick = () => { fechar(); pedirSenha('Apagar grupo vazio', async senha => {
+    const r = await api('/api/grupos/' + g.id, {method: 'DELETE', headers: {'X-Phantom-Senha': senha}});
+    if (!r.ok) return r.erro; toast('Grupo apagado'); viewLinks();
+  }); };
+}
+async function gerenciarSites(aoFechar) {
+  await carregarSites();
+  const d = dialogo(`<h3 style="margin:0">Sites</h3>
+    <div class="sub">Lista de sugestões do campo Site. Renomear atualiza todos os circuitos daquele site. Só dá para remover um site que nenhum circuito usa.</div>
+    <div id="st_lista" style="display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto"></div>
+    <div style="display:flex;gap:8px"><input class="in m" id="st_novo" placeholder="Novo site (ex.: SP3)" maxlength="40" autocapitalize="characters" style="flex:1"><button class="btn" id="st_add">Adicionar</button></div>
+    <div class="falhou" id="st_err" hidden></div>
+    <div style="display:flex;justify-content:flex-end"><button class="btn" id="st_ok">Fechar</button></div>`);
+  const erroSt = t => { $('#st_err').textContent = t || ''; $('#st_err').hidden = !t; };
+  const desenhar = () => {
+    $('#st_lista').innerHTML = SITES.map(x => `<div style="display:flex;gap:8px;align-items:center">
+      <input class="in m" data-sid="${x.id}" value="${esc(x.nome)}" maxlength="40" style="flex:1">
+      <span class="sub" style="min-width:86px">${x.uso ? x.uso + ' circuito(s)' : 'sem uso'}</span>
+      <button class="btn peq" data-ren="${x.id}">Renomear</button>
+      <button class="btn peq" data-rem="${x.id}" ${x.uso ? 'disabled title="Em uso: troque o site desses circuitos primeiro"' : ''} style="color:var(--down)${x.uso ? ';opacity:.35;cursor:not-allowed' : ''}">Remover</button></div>`).join('') || '<div class="sub">Nenhum site cadastrado.</div>';
+    $('#st_lista').querySelectorAll('[data-ren]').forEach(b => b.onclick = async () => {
+      const nome = $(`[data-sid="${b.dataset.ren}"]`).value;
+      const r = await api('/api/sites/' + b.dataset.ren, {method: 'PUT', body: JSON.stringify({nome})});
+      if (!r.ok) return erroSt(r.erro); erroSt(''); toast(r.circuitos ? `Site renomeado em ${r.circuitos} circuito(s)` : 'Site renomeado');
+      if (F && F.c) { const velho = SITES.find(x => x.id === +b.dataset.ren); if (velho && (F.c.site || '').toLowerCase() === velho.nome.toLowerCase()) F.c.site = nome; }
+      await carregarSites(); desenhar();
+    });
+    $('#st_lista').querySelectorAll('[data-rem]').forEach(b => b.onclick = async () => {
+      const r = await api('/api/sites/' + b.dataset.rem, {method: 'DELETE'});
+      if (!r.ok) return erroSt(r.erro); erroSt(''); await carregarSites(); desenhar();
+    });
+  };
+  desenhar();
+  $('#st_add').onclick = async () => {
+    const r = await api('/api/sites', {method: 'POST', body: JSON.stringify({nome: $('#st_novo').value})});
+    if (!r.ok) return erroSt(r.erro); erroSt(''); $('#st_novo').value = ''; await carregarSites(); desenhar();
+  };
+  $('#st_novo').onkeydown = e => { if (e.key === 'Enter') $('#st_add').click(); };
+  $('#st_ok').onclick = () => { fechar(); if (aoFechar) aoFechar(); };
 }
 
 // ---------------------------------------------------------------- Danger Zone (comandos bloqueados)

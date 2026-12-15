@@ -118,6 +118,10 @@ def iniciar_banco():
         """)
         if "site" not in [r[1] for r in c.execute("PRAGMA table_info(circuitos)")]:
             c.execute("ALTER TABLE circuitos ADD COLUMN site TEXT DEFAULT ''")  # site do data center (SP2, SP4…)
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE name='sites'").fetchone():
+            c.execute("CREATE TABLE sites(id INTEGER PRIMARY KEY, nome TEXT NOT NULL UNIQUE COLLATE NOCASE)")
+            c.executemany("INSERT OR IGNORE INTO sites(nome) VALUES(?)", [("SP2",), ("SP4",)])
+        c.execute("INSERT OR IGNORE INTO sites(nome) SELECT DISTINCT TRIM(site) FROM circuitos WHERE TRIM(COALESCE(site,''))<>''")
         cols_s = [r[1] for r in c.execute("PRAGMA table_info(sessoes)")]
         if cols_s and "origem" not in cols_s:
             c.execute("DROP TABLE sessoes")  # sessões antigas: todo mundo entra de novo
@@ -1016,6 +1020,8 @@ async def circuito_criar(req):
             return erro("Grupo não existe.")
         cols = ",".join(v)
         cur = c.execute(f"INSERT INTO circuitos({cols}) VALUES({','.join('?' * len(v))})", list(v.values()))
+        if v.get("site"):
+            c.execute("INSERT OR IGNORE INTO sites(nome) VALUES(?)", (v["site"],))
         gn = c.execute("SELECT nome FROM grupos WHERE id=?", (v["grupo_id"],)).fetchone()[0]
     auditar(req, "circuitos", "criou circuito", f"{v['nome']} ({gn})",
             {k: v[k] for k in ("operadora", "designacao", "fabricante", "host", "equipamento", "interface", "papel")})
@@ -1034,6 +1040,8 @@ async def circuito_alterar(req):
         antes = c.execute("SELECT * FROM circuitos WHERE id=?", (req.path_params["id"],)).fetchone()
         sets = ",".join(f"{k}=?" for k in v)
         c.execute(f"UPDATE circuitos SET {sets} WHERE id=?", [*v.values(), req.path_params["id"]])
+        if v.get("site"):
+            c.execute("INSERT OR IGNORE INTO sites(nome) VALUES(?)", (v["site"],))
         gn = c.execute("SELECT nome FROM grupos WHERE id=?", (v["grupo_id"],)).fetchone()
     if antes and (dif := diferencas(dict(antes), v)):
         auditar(req, "circuitos", "editou circuito", f"{v['nome']} ({gn[0] if gn else '?'})", dif)
@@ -1421,6 +1429,7 @@ TABELAS_BACKUP = {  # tabela -> colunas (ordem fixa = formato estável)
     "circuitos": ["id", "grupo_id", "nome", "operadora", "designacao", "velocidade", "fabricante", "host", "porta",
                   "equipamento", "interface", "papel", "ligado", "cmds_desligar", "cmds_religar", "criado", "alterado", "site"],
     "catalogo": ["id", "fabricante", "cmd"],
+    "sites": ["id", "nome"],
     "config": ["chave", "valor"],
     "usuarios": ["id", "usuario", "nome", "senha_hash", "perfil", "ativo", "criado", "ultimo_login", "origem"],
     "historico": ["id", "quando", "usuario", "circuito_id", "circuito", "grupo", "acao", "motivo", "resultado", "simulado",
@@ -1533,6 +1542,7 @@ def restaurar(b):
             con.execute("DELETE FROM grupos")
             con.execute("DELETE FROM catalogo")
             con.execute("DELETE FROM config")
+            con.execute("DELETE FROM sites")
             if "historico" in c:
                 con.execute("DELETE FROM historico")
             if "auditoria" in c:
@@ -1544,6 +1554,7 @@ def restaurar(b):
                 for linha in c.get(tab, []):
                     ks = [k for k in cols if k in linha]
                     con.execute(f"INSERT INTO {tab}({','.join(ks)}) VALUES({','.join('?' * len(ks))})", [linha[k] for k in ks])
+            con.execute("INSERT OR IGNORE INTO sites(nome) SELECT DISTINCT TRIM(site) FROM circuitos WHERE TRIM(COALESCE(site,''))<>''")
             con.execute(f"DELETE FROM config WHERE chave NOT IN ({','.join('?' * len(CFG_PADRAO))})", list(CFG_PADRAO))
             con.execute("COMMIT")
         except Exception:
@@ -1813,6 +1824,70 @@ async def sftp_enviar_rota(req):
         return erro("Backup não encontrado.", 404)
     ok, msg = await run_in_threadpool(sftp_enviar, d["nome"], req)
     return j({"ok": ok, "msg": msg} if ok else {"ok": False, "erro": msg}, 200 if ok else 502)
+
+
+# ---------------------------------------------------------------- sites (lista de sugestões do campo Site)
+def validar_site_nome(nome):
+    nome = str(nome or "").strip()
+    if not nome or len(nome) > 40:
+        return None, "Nome do site: de 1 a 40 caracteres."
+    return nome, None
+
+
+async def sites_lista(req):
+    with closing(conectar()) as c:
+        uso = {r[0].lower(): r[1] for r in c.execute("SELECT TRIM(site), COUNT(*) FROM circuitos WHERE TRIM(COALESCE(site,''))<>'' GROUP BY LOWER(TRIM(site))")}
+        itens = [{"id": r["id"], "nome": r["nome"], "uso": uso.get(r["nome"].lower(), 0)} for r in c.execute("SELECT * FROM sites ORDER BY nome COLLATE NOCASE")]
+    return j({"ok": True, "itens": itens})
+
+
+async def site_criar(req):
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    nome, m = validar_site_nome((await corpo(req)).get("nome"))
+    if m:
+        return erro(m)
+    with _db_lock, closing(conectar()) as c, c:
+        if c.execute("SELECT 1 FROM sites WHERE nome=?", (nome,)).fetchone():
+            return erro("Esse site já existe.")
+        c.execute("INSERT INTO sites(nome) VALUES(?)", (nome,))
+    auditar(req, "circuitos", "criou site", nome)
+    return j({"ok": True})
+
+
+async def site_renomear(req):
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    nome, m = validar_site_nome((await corpo(req)).get("nome"))
+    if m:
+        return erro(m)
+    sid = req.path_params["id"]
+    with _db_lock, closing(conectar()) as c, c:
+        r = c.execute("SELECT nome FROM sites WHERE id=?", (sid,)).fetchone()
+        if not r:
+            return erro("Site não encontrado.", 404)
+        if c.execute("SELECT 1 FROM sites WHERE nome=? AND id<>?", (nome, sid)).fetchone():
+            return erro("Já existe um site com esse nome.")
+        c.execute("UPDATE sites SET nome=? WHERE id=?", (nome, sid))
+        n = c.execute("UPDATE circuitos SET site=?, alterado=? WHERE LOWER(TRIM(site))=LOWER(?)", (nome, agora(), r["nome"])).rowcount
+    auditar(req, "circuitos", "renomeou site", f"{r['nome']} → {nome}", {"circuitos_atualizados": n})
+    return j({"ok": True, "circuitos": n})
+
+
+async def site_apagar(req):
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    sid = req.path_params["id"]
+    with _db_lock, closing(conectar()) as c, c:
+        r = c.execute("SELECT nome FROM sites WHERE id=?", (sid,)).fetchone()
+        if not r:
+            return erro("Site não encontrado.", 404)
+        n = c.execute("SELECT COUNT(*) FROM circuitos WHERE LOWER(TRIM(site))=LOWER(?)", (r["nome"],)).fetchone()[0]
+        if n:
+            return erro(f"O site {r['nome']} está em {n} circuito(s). Troque o site desses circuitos (ou renomeie o site) antes de remover.")
+        c.execute("DELETE FROM sites WHERE id=?", (sid,))
+    auditar(req, "circuitos", "removeu site", r["nome"], sev="nota")
+    return j({"ok": True})
 
 
 # ---------------------------------------------------------------- exportar links (Excel)
@@ -2688,6 +2763,8 @@ routes = [
     Route("/api/sftp/testar", sftp_testar_rota, methods=["POST"]), Route("/api/sftp/confiar", sftp_confiar, methods=["POST"]),
     Route("/api/sftp/enviar", sftp_enviar_rota, methods=["POST"]),
     Route("/api/links/exportar", links_exportar),
+    Route("/api/sites", sites_lista), Route("/api/sites", site_criar, methods=["POST"]),
+    Route("/api/sites/{id:int}", site_renomear, methods=["PUT"]), Route("/api/sites/{id:int}", site_apagar, methods=["DELETE"]),
     Route("/api/bloqueios", bloqueios_config), Route("/api/bloqueios", bloqueios_salvar, methods=["PUT"]),
     Route("/api/bloqueios/testar", bloqueios_testar, methods=["POST"]),
     Route("/api/dangerzone/entrar", dz_entrar, methods=["POST"]), Route("/api/dangerzone/sair", dz_sair, methods=["POST"]),
