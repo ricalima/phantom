@@ -2096,6 +2096,21 @@ def com_cabecalhos(resp):
 import ipaddress  # noqa: E402
 
 ACL_FORCADO_OFF = os.environ.get("PHANTOM_WHITELIST", "auto").strip().lower() in ("0", "off", "nao", "não", "false", "desligado")
+# Lista fixa no .env / env.txt (ex.: PHANTOM_WHITELIST_IPS=10.33.0.0/16, 192.168.68.76). Definida, liga o controle
+# e soma com a lista da tela; só se muda editando o arquivo e reiniciando.
+ACL_ENV_REDES, ACL_ENV_INVALIDOS = [], []
+for _item in re.split(r"[,;\s]+", os.environ.get("PHANTOM_WHITELIST_IPS", "")):
+    if not _item:
+        continue
+    try:
+        _rede = ipaddress.ip_network(_item, strict=False)
+        if _rede.prefixlen == 0:
+            raise ValueError
+        ACL_ENV_REDES.append(_rede)
+    except ValueError:
+        ACL_ENV_INVALIDOS.append(_item)
+if ACL_ENV_INVALIDOS:
+    print("PHANTOM_WHITELIST_IPS: ignorados (inválidos ou 0.0.0.0/0):", ", ".join(ACL_ENV_INVALIDOS), flush=True)
 ACL_MAX = 200
 _acl_cache = {"t": 0.0, "ativo": False, "redes": []}
 _acl_negados = {}  # ip -> último registro no log (não inunda o log)
@@ -2142,7 +2157,7 @@ def acl_estado(forcar=False):
             redes = [ipaddress.ip_network(x["rede"], strict=False) for x in json.loads(c["acl_redes"] or "[]")]
         except Exception:
             redes = []
-        _acl_cache.update(t=time.time(), ativo=c["acl_ativo"] == "1", redes=redes)
+        _acl_cache.update(t=time.time(), ativo=c["acl_ativo"] == "1" or bool(ACL_ENV_REDES), redes=redes + ACL_ENV_REDES)
     return _acl_cache
 
 
@@ -2156,7 +2171,7 @@ def acl_permite(ip, redes=None, ativo=None):
         return False
     if a.is_loopback:
         return True
-    return any(a in r for r in (est["redes"] if redes is None else redes) if a.version == r.version)
+    return any(a in r for r in (est["redes"] if redes is None else list(redes) + ACL_ENV_REDES) if a.version == r.version)
 
 
 def acl_registrar_negado(req, ip):
@@ -2182,6 +2197,7 @@ def acl_cfg_pub(req):
     ip = ip_cliente(req)
     a = _ip_obj(ip)
     return {"ativo": c["acl_ativo"] == "1", "redes": json.loads(c["acl_redes"] or "[]"), "forcado_off": ACL_FORCADO_OFF,
+            "env_redes": [str(r) for r in ACL_ENV_REDES], "env_invalidos": ACL_ENV_INVALIDOS,
             "seu_ip": ip, "seu_ip_liberado": acl_permite(ip, ativo=True),
             "ip_interno_docker": bool(a and a.version == 4 and any(a in n for n in DOCKER_INTERNAS) and not a.is_loopback)}
 
@@ -2203,7 +2219,7 @@ async def acl_salvar(req):
     except ValueError as ex:
         return erro(str(ex))
     ativo = bool(d.get("ativo"))
-    if ativo and not redes:
+    if ativo and not redes and not ACL_ENV_REDES:
         return erro("Cadastre pelo menos um IP ou bloco antes de ligar o controle.")
     ip = ip_cliente(req)
     if ativo and not acl_permite(ip, [ipaddress.ip_network(r["rede"]) for r in redes], ativo=True):

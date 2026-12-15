@@ -36,3 +36,7 @@ PHANTOM_HTTPS=auto
 # Controle de acesso por IP (lista em Administração -> Controle de acesso).
 # Emergência: PHANTOM_WHITELIST=0 desliga a checagem (a lista continua guardada).
 PHANTOM_WHITELIST=auto
+
+# Lista fixa de IPs/blocos liberados (soma com a lista da tela Administração -> Controle de acesso).
+# Definida, LIGA o controle de acesso. Separe por vírgula. 127.0.0.1 sempre entra.
+# PHANTOM_WHITELIST_IPS=10.33.0.0/16, 192.168.68.76

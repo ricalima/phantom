@@ -19,6 +19,7 @@ Observações
 - Dados ficam em `dados\` (banco SQLite + backups). Para mudar de máquina, copie a pasta inteira ou use o backup.
 - Só neste computador: `PHANTOM_HOST=127.0.0.1` no `env.txt`. Outra porta: `PORTA=8800`.
 - Modo real (`PHANTOM_MODO=real`): o SSH sai **desta** máquina — ela precisa alcançar os equipamentos.
+- Controle de acesso por IP fixo no arquivo: `PHANTOM_WHITELIST_IPS=10.33.0.0/16, 192.168.68.76` no `env.txt` (soma com a lista da tela Administração › Controle de acesso).
 - Emergência: `PHANTOM_HTTPS=0` (volta para HTTP) e `PHANTOM_WHITELIST=0` (desliga o controle de acesso).
 
 ## Rodar com Docker

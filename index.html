@@ -1042,13 +1042,17 @@ async function viewAcesso() {
   let redes = r.redes.map(x => ({...x}));
   $('#view').innerHTML = `<div class="wrap" style="max-width:1100px">
     <div class="topo"><div><div class="sub">Administração</div><h1 style="margin-top:4px">Controle de acesso</h1><div class="sub" style="margin-top:2px">Só os IPs e blocos da lista conseguem abrir o Phantom (inclusive a tela de login)</div></div>
-      ${r.forcado_off ? '<span class="tag" style="background:#2d2210;color:#f0c674">DESLIGADO PELO .ENV</span>' : r.ativo ? '<span class="tag" style="background:#132a22;color:#7ee2a8">LIGADO</span>' : '<span class="tag">DESLIGADO</span>'}</div>
+      ${r.forcado_off ? '<span class="tag" style="background:#2d2210;color:#f0c674">DESLIGADO PELO .ENV</span>' : r.ativo ? '<span class="tag" style="background:#132a22;color:#7ee2a8">LIGADO</span>' : r.env_redes.length ? '<span class="tag" style="background:#132a22;color:#7ee2a8">LIGADO PELO .ENV</span>' : '<span class="tag">DESLIGADO</span>'}</div>
     <section class="card" style="display:flex;flex-direction:column;gap:12px">
       <div style="display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center">
         <div>Seu IP visto pelo Phantom: <b style="font-family:var(--mono)">${esc(r.seu_ip)}</b> ${r.ativo ? (r.seu_ip_liberado ? '<span class="tag" style="background:#132a22;color:#7ee2a8">LIBERADO</span>' : '') : ''}</div>
         <button class="btn peq" id="ac_meu">+ Adicionar meu IP</button></div>
       ${r.ip_interno_docker ? `<div style="color:var(--stby)">⚠ Esse IP parece ser da rede interna do Docker, não do seu aparelho. Nesse caso todos os acessos chegam com o mesmo endereço e a lista não consegue separar quem é quem. Abra esta tela pelo iPhone ou por outro computador: se aparecer o mesmo IP, a whitelist não vai funcionar nesta instalação (a versão portátil, sem Docker, enxerga o IP real).</div>` : ''}
       ${r.forcado_off ? '<div style="color:var(--stby)">O .env tem <b>PHANTOM_WHITELIST=0</b>: a lista fica guardada, mas não é aplicada.</div>' : ''}
+      ${r.env_redes.length ? `<div style="border:1px solid #21262d;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px">
+        <div><b>Fixos no .env</b> <span class="sub">(PHANTOM_WHITELIST_IPS — só mudam editando o arquivo e reiniciando; sempre liberados e já ligam o controle)</span></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${r.env_redes.map(n => `<span class="tag" style="font-family:var(--mono)">${esc(n)}</span>`).join('')}</div></div>` : ''}
+      ${r.env_invalidos.length ? `<div class="falhou">PHANTOM_WHITELIST_IPS tem entradas ignoradas: ${r.env_invalidos.map(esc).join(', ')}</div>` : ''}
       <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="ac_on" ${r.ativo ? 'checked' : ''} style="width:20px;height:20px;flex:none"> <b>Ligar o controle de acesso</b></label>
       <div id="ac_lista" style="display:flex;flex-direction:column;gap:8px"></div>
       <div><button class="btn peq" id="ac_add">+ IP ou bloco</button></div>

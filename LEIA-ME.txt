@@ -90,6 +90,8 @@ Plataforma de gerência de equipamentos de rede. Módulo atual: Painel de Links
    - Restaurar um backup com lista que bloquearia você: a lista volta DESLIGADA, com aviso.
    - Docker Desktop no Windows pode entregar ao Phantom o IP interno do Docker em vez do IP do aparelho:
      a tela avisa. Se todos os aparelhos aparecerem com o mesmo IP, a lista não separa ninguém nessa instalação.
+   - Lista fixa no .env / env.txt: PHANTOM_WHITELIST_IPS=10.33.0.0/16, 192.168.68.76 (separada por vírgula).
+     Liga o controle sozinho e soma com a lista da tela; aparece lá como "Fixos no .env" (só muda editando o arquivo).
    - Trancado fora: PHANTOM_WHITELIST=0 no .env e reinicie.
 
 1h) Danger Zone — comandos bloqueados (Administração -> Danger Zone)

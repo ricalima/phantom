@@ -7,6 +7,7 @@ Configuração: arquivo .env ou env.txt nesta pasta (CHAVE=valor). Rodar: "Inici
 """
 import hashlib
 import os
+import shutil
 import sys
 import zipfile
 from pathlib import Path
@@ -24,7 +25,9 @@ def preparar_pacotes():
     h = hashlib.sha256(PACOTE.read_bytes()).hexdigest()
     if MARCA.exists() and MARCA.read_text().strip() == h:
         return
-    print("Preparando as bibliotecas do Phantom (só na primeira vez, ~30 s)...", flush=True)
+    print("Preparando as bibliotecas do Phantom (na 1ª vez ou quando o pacotes.dat muda, ~30 s)...", flush=True)
+    if (BASE / "pacotes").is_dir():  # versão nova: apaga a pasta antiga para não sobrar biblioteca velha
+        shutil.rmtree(BASE / "pacotes")
     with zipfile.ZipFile(PACOTE) as z:
         for nome in z.namelist():
             destino = (BASE / nome).resolve()
