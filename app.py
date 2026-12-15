@@ -123,6 +123,12 @@ def iniciar_banco():
             c.executemany("INSERT OR IGNORE INTO sites(nome) VALUES(?)", [("SP2",), ("SP4",)])
         c.execute("INSERT OR IGNORE INTO sites(nome) SELECT DISTINCT TRIM(site) FROM circuitos WHERE TRIM(COALESCE(site,''))<>''")
         c.execute("CREATE TABLE IF NOT EXISTS operadoras(id INTEGER PRIMARY KEY, nome TEXT NOT NULL UNIQUE COLLATE NOCASE)")
+        if "tipo" not in [r[1] for r in c.execute("PRAGMA table_info(circuitos)")]:
+            c.execute("ALTER TABLE circuitos ADD COLUMN tipo TEXT DEFAULT ''")  # tipo do link (Internet, L2L, DWDM…)
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE name='tipos'").fetchone():
+            c.execute("CREATE TABLE tipos(id INTEGER PRIMARY KEY, nome TEXT NOT NULL UNIQUE COLLATE NOCASE)")
+            c.executemany("INSERT OR IGNORE INTO tipos(nome) VALUES(?)", [("Internet",), ("L2L",), ("DWDM",)])
+        c.execute("INSERT OR IGNORE INTO tipos(nome) SELECT DISTINCT TRIM(tipo) FROM circuitos WHERE TRIM(COALESCE(tipo,''))<>''")
         c.execute("INSERT OR IGNORE INTO operadoras(nome) SELECT DISTINCT TRIM(operadora) FROM circuitos WHERE TRIM(COALESCE(operadora,''))<>''")
         cols_s = [r[1] for r in c.execute("PRAGMA table_info(sessoes)")]
         if cols_s and "origem" not in cols_s:
@@ -997,7 +1003,7 @@ def validar_circuito(d):
     if (m := checar_comandos(d["fabricante"], off + on)):
         return None, m
     s = lambda k, n=120: str(d.get(k) or "").strip()[:n]
-    return {"grupo_id": int(d["grupo_id"]), "nome": s("nome"), "site": s("site", 40), "operadora": s("operadora"), "designacao": s("designacao"),
+    return {"grupo_id": int(d["grupo_id"]), "nome": s("nome"), "tipo": s("tipo", 30), "site": s("site", 40), "operadora": s("operadora"), "designacao": s("designacao"),
             "velocidade": s("velocidade", 40), "fabricante": d["fabricante"], "host": host, "porta": porta,
             "equipamento": s("equipamento"), "interface": s("interface", 80), "papel": d.get("papel", "ativo"),
             "cmds_desligar": json.dumps(off), "cmds_religar": json.dumps(on)}, None
@@ -1026,6 +1032,8 @@ async def circuito_criar(req):
             c.execute("INSERT OR IGNORE INTO sites(nome) VALUES(?)", (v["site"],))
         if v.get("operadora"):
             c.execute("INSERT OR IGNORE INTO operadoras(nome) VALUES(?)", (v["operadora"],))
+        if v.get("tipo"):
+            c.execute("INSERT OR IGNORE INTO tipos(nome) VALUES(?)", (v["tipo"],))
         gn = c.execute("SELECT nome FROM grupos WHERE id=?", (v["grupo_id"],)).fetchone()[0]
     auditar(req, "circuitos", "criou circuito", f"{v['nome']} ({gn})",
             {k: v[k] for k in ("operadora", "designacao", "fabricante", "host", "equipamento", "interface", "papel")})
@@ -1048,6 +1056,8 @@ async def circuito_alterar(req):
             c.execute("INSERT OR IGNORE INTO sites(nome) VALUES(?)", (v["site"],))
         if v.get("operadora"):
             c.execute("INSERT OR IGNORE INTO operadoras(nome) VALUES(?)", (v["operadora"],))
+        if v.get("tipo"):
+            c.execute("INSERT OR IGNORE INTO tipos(nome) VALUES(?)", (v["tipo"],))
         gn = c.execute("SELECT nome FROM grupos WHERE id=?", (v["grupo_id"],)).fetchone()
     if antes and (dif := diferencas(dict(antes), v)):
         auditar(req, "circuitos", "editou circuito", f"{v['nome']} ({gn[0] if gn else '?'})", dif)
@@ -1437,6 +1447,7 @@ TABELAS_BACKUP = {  # tabela -> colunas (ordem fixa = formato estável)
     "catalogo": ["id", "fabricante", "cmd"],
     "sites": ["id", "nome"],
     "operadoras": ["id", "nome"],
+    "tipos": ["id", "nome"],
     "config": ["chave", "valor"],
     "usuarios": ["id", "usuario", "nome", "senha_hash", "perfil", "ativo", "criado", "ultimo_login", "origem"],
     "historico": ["id", "quando", "usuario", "circuito_id", "circuito", "grupo", "acao", "motivo", "resultado", "simulado",
@@ -1551,6 +1562,7 @@ def restaurar(b):
             con.execute("DELETE FROM config")
             con.execute("DELETE FROM sites")
             con.execute("DELETE FROM operadoras")
+            con.execute("DELETE FROM tipos")
             if "historico" in c:
                 con.execute("DELETE FROM historico")
             if "auditoria" in c:
@@ -1564,6 +1576,9 @@ def restaurar(b):
                     con.execute(f"INSERT INTO {tab}({','.join(ks)}) VALUES({','.join('?' * len(ks))})", [linha[k] for k in ks])
             con.execute("INSERT OR IGNORE INTO sites(nome) SELECT DISTINCT TRIM(site) FROM circuitos WHERE TRIM(COALESCE(site,''))<>''")
             con.execute("INSERT OR IGNORE INTO operadoras(nome) SELECT DISTINCT TRIM(operadora) FROM circuitos WHERE TRIM(COALESCE(operadora,''))<>''")
+            con.execute("INSERT OR IGNORE INTO tipos(nome) SELECT DISTINCT TRIM(tipo) FROM circuitos WHERE TRIM(COALESCE(tipo,''))<>''")
+            if not con.execute("SELECT 1 FROM tipos").fetchone():
+                con.executemany("INSERT INTO tipos(nome) VALUES(?)", [("Internet",), ("L2L",), ("DWDM",)])
             con.execute(f"DELETE FROM config WHERE chave NOT IN ({','.join('?' * len(CFG_PADRAO))})", list(CFG_PADRAO))
             con.execute("COMMIT")
         except Exception:
@@ -1836,7 +1851,7 @@ async def sftp_enviar_rota(req):
 
 
 # ---------------------------------------------------------------- listas de sugestões: sites e operadoras
-LISTAS = {"sites": ("site", "site", 40), "operadoras": ("operadora", "operadora", 60)}  # tabela -> (coluna em circuitos, rótulo, tamanho)
+LISTAS = {"sites": ("site", "site", 40), "operadoras": ("operadora", "operadora", 60), "tipos": ("tipo", "tipo", 30)}  # tabela -> (coluna em circuitos, rótulo, tamanho)
 
 
 def _lista(req):
@@ -1918,7 +1933,7 @@ def gerar_xlsx_links(grupos, circuitos, ultimas, gerado_em, usuario):
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
     F, ROXO, CINZA = "Arial", "4C3B8F", "EEF0F4"
-    cols = [("Grupo", 26), ("Site", 9), ("Modo", 15), ("Circuito", 22), ("Papel", 10), ("Estado", 11), ("Operadora", 14),
+    cols = [("Grupo", 26), ("Site", 9), ("Modo", 15), ("Circuito", 22), ("Tipo", 10), ("Papel", 10), ("Estado", 11), ("Operadora", 14),
             ("Designação", 16), ("Velocidade", 11), ("Fabricante", 11), ("Equipamento", 22), ("Host / IP", 16), ("Porta", 7),
             ("Interface", 20), ("Última comutação", 22), ("Por", 13), ("Cadastrado em", 16)]
     borda = Border(bottom=Side(style="thin", color="D0D5DD"))
@@ -1955,7 +1970,7 @@ def gerar_xlsx_links(grupos, circuitos, ultimas, gerado_em, usuario):
         r += 1
         for c in lista:
             ult = ultimas.get(c["id"])
-            vals = [g["nome"], c.get("site") or "", modo, c["nome"], "Ativo" if c.get("papel") == "ativo" else "Standby",
+            vals = [g["nome"], c.get("site") or "", modo, c["nome"], c.get("tipo") or "", "Ativo" if c.get("papel") == "ativo" else "Standby",
                     "Ligado" if c.get("ligado") else "Desligado", c.get("operadora") or "", c.get("designacao") or "",
                     c.get("velocidade") or "", FABRICANTES.get(c.get("fabricante"), {}).get("label", c.get("fabricante") or ""),
                     c.get("equipamento") or "", c.get("host") or "", c.get("porta") or 22, c.get("interface") or "",
@@ -1965,8 +1980,8 @@ def gerar_xlsx_links(grupos, circuitos, ultimas, gerado_em, usuario):
                 cel.font = Font(name=F, size=10, color="98A2B3" if col in (1, 3) else "1D2939")
                 cel.border = borda
             ws.cell(row=r, column=2).font = Font(name=F, size=10, bold=True, color="1D2939")
-            ws.cell(row=r, column=6).font = Font(name=F, size=10, bold=True, color="12805C" if c.get("ligado") else "C4320A")
-            ws.cell(row=r, column=13).alignment = Alignment(horizontal="center")
+            ws.cell(row=r, column=7).font = Font(name=F, size=10, bold=True, color="12805C" if c.get("ligado") else "C4320A")
+            ws.cell(row=r, column=14).alignment = Alignment(horizontal="center")
             ws.row_dimensions[r].outlineLevel = 1
             r += 1
     fim = max(r - 1, cab + 1)
@@ -1994,10 +2009,10 @@ def gerar_xlsx_links(grupos, circuitos, ultimas, gerado_em, usuario):
         rs.cell(row=lin, column=2, value=", ".join(sorted({(c.get("site") or "").strip() for c in lista} - {""})))
         rs.cell(row=lin, column=3, value="Ativo / Ativo" if g.get("modo") == "ativo-ativo" else "Ativo / Standby")
         rs.cell(row=lin, column=4, value=f'=COUNTIFS({fx("A")},$A{lin},{fx("D")},"<>")')
-        rs.cell(row=lin, column=5, value=f'=COUNTIFS({fx("A")},$A{lin},{fx("F")},"Ligado")')
-        rs.cell(row=lin, column=6, value=f'=COUNTIFS({fx("A")},$A{lin},{fx("F")},"Desligado")')
-        rs.cell(row=lin, column=7, value=f'=COUNTIFS({fx("A")},$A{lin},{fx("E")},"Ativo")')
-        rs.cell(row=lin, column=8, value=f'=COUNTIFS({fx("A")},$A{lin},{fx("E")},"Standby")')
+        rs.cell(row=lin, column=5, value=f'=COUNTIFS({fx("A")},$A{lin},{fx("G")},"Ligado")')
+        rs.cell(row=lin, column=6, value=f'=COUNTIFS({fx("A")},$A{lin},{fx("G")},"Desligado")')
+        rs.cell(row=lin, column=7, value=f'=COUNTIFS({fx("A")},$A{lin},{fx("F")},"Ativo")')
+        rs.cell(row=lin, column=8, value=f'=COUNTIFS({fx("A")},$A{lin},{fx("F")},"Standby")')
         for col in range(1, 9):
             cel = rs.cell(row=lin, column=col)
             cel.font = Font(name=F, size=10, color="C4320A" if col == 6 else "1D2939")

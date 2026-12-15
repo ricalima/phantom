@@ -277,7 +277,7 @@ function grupoHtml(g, circs) {
             <div style="display:flex;align-items:center;gap:4px">
               <a class="edit" ${podeOperar() ? '' : 'hidden'} href="#/links/editar/${c.id}" aria-label="Editar ${esc(c.nome)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></a>
               <button class="sw ${c.ligado ? 'on' : ''}" data-c="${c.id}" ${podeOperar() ? '' : 'disabled style="opacity:.5;cursor:not-allowed"'} aria-label="${c.ligado ? 'Desligar' : 'Religar'} ${esc(c.nome)}"><span></span></button></div></div>
-          <div class="chips"><span class="chip role" style="background:${cor(c)}">${papelTxt(c, g)}</span>${c.site ? `<span class="chip" style="font-weight:700;color:var(--ink)">${esc(c.site)}</span>` : ''}<span class="chip">${esc(c.fabricante_label)}</span>
+          <div class="chips"><span class="chip role" style="background:${cor(c)}">${papelTxt(c, g)}</span>${c.tipo ? `<span class="chip" style="color:#c4b5fd;border-color:#4c3b8f">${esc(c.tipo)}</span>` : ''}${c.site ? `<span class="chip" style="font-weight:700;color:var(--ink)">${esc(c.site)}</span>` : ''}<span class="chip">${esc(c.fabricante_label)}</span>
             <span class="chip m">${esc(c.equipamento || c.host)} ${esc(c.interface)}</span>${c.designacao ? `<span class="chip m">${esc(c.designacao)}</span>` : ''}</div>
         </div>`).join('') : (g.circuitos.length ? '' : '<div class="sub">Grupo sem circuitos ainda.</div>')}
       <div style="display:flex;gap:8px;flex-wrap:wrap" ${podeOperar() ? '' : 'hidden'}><a class="btn peq" href="#/links/novo?grupo=${g.id}">+ circuito neste grupo</a>${g.circuitos.length ? '' : `<button class="btn peq" data-delg="${g.id}">Apagar grupo</button>`}</div>
@@ -297,7 +297,7 @@ function gradeHtml() {
     const txtG = norm([g.nome, g.site].join(' '));
     total += g.circuitos.length;
     const circs = g.circuitos.filter(c => {
-      const txt = txtG + ' ' + norm([c.nome, c.site, c.operadora, c.designacao, c.velocidade, c.fabricante_label, c.equipamento, c.host, c.interface, papelTxt(c, g)].join(' '));
+      const txt = txtG + ' ' + norm([c.nome, c.tipo, c.site, c.operadora, c.designacao, c.velocidade, c.fabricante_label, c.equipamento, c.host, c.interface, papelTxt(c, g)].join(' '));
       return termos.every(w => txt.includes(w)) && (FILTRO === 'todos' || estadoDe(c, g) === FILTRO);
     });
     achados += circs.length;
@@ -405,7 +405,7 @@ async function viewLinks() {
       ${(hist.itens || []).length ? hist.itens.map(histLinha).join('') : '<div class="sub">Nenhuma comutação ainda.</div>'}</div>
     ${EST.grupos.length ? `<div class="busca">
       <div class="bcampo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input id="busca" type="search" placeholder="Buscar link, site, operadora, designação, equipamento, interface, IP…" aria-label="Buscar links" value="${esc(BUSCA)}" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <input id="busca" type="search" placeholder="Buscar link, tipo, site, operadora, designação, equipamento, interface, IP…" aria-label="Buscar links" value="${esc(BUSCA)}" autocapitalize="off" autocorrect="off" spellcheck="false">
         <button id="blimpa" class="bx" aria-label="Limpar busca" hidden>✕</button></div>
       <div class="pills bfil">${[['todos', 'Todos'], ['uso', 'Em uso'], ['standby', 'Standby'], ['desligados', 'Desligados']].map(([k, n]) => `<button class="pill" data-filtro="${k}">${n}</button>`).join('')}<span class="sub" id="bcont" style="align-self:center"></span></div>
     </div>
@@ -478,7 +478,7 @@ async function viewForm(id) {
   if (id) { const d = await api('/api/circuitos/' + id); if (!d.ok) { toast(d.erro, true); location.hash = '#/links'; return; } c = d.circuito; }
   else {
     const fab = 'juniper', ff = CAT.fabricantes[fab];
-    c = {grupo_id: +(q.get('grupo') || (EST.grupos[0] && EST.grupos[0].id) || 0), nome: '', site: '', operadora: '', designacao: '', velocidade: '', fabricante: fab,
+    c = {grupo_id: +(q.get('grupo') || (EST.grupos[0] && EST.grupos[0].id) || 0), nome: '', tipo: '', site: '', operadora: '', designacao: '', velocidade: '', fabricante: fab,
       host: '', porta: 22, equipamento: '', interface: '', papel: 'ativo', cmds_desligar: [...ff.desligar], cmds_religar: [...ff.religar]};
   }
   F = {id, c, aba: 'off', novoGrupo: !EST.grupos.length, customNovos: []};
@@ -507,7 +507,8 @@ function desenharForm() {
           <label class="f"><span style="display:flex;justify-content:space-between;gap:6px">Operadora<a href="#" id="gopers" style="font-size:12px;text-decoration:none">gerenciar</a></span><input class="in" data-k="operadora" value="${esc(c.operadora)}" placeholder="Vivo" list="lst_opers" maxlength="60">
             <datalist id="lst_opers">${OPERADORAS.map(x => `<option value="${esc(x.nome)}">`).join('')}</datalist></label>
           <label class="f">Designação<input class="in m" data-k="designacao" value="${esc(c.designacao)}" placeholder="ID do circuito"></label>
-          <label class="f">Velocidade<input class="in" data-k="velocidade" value="${esc(c.velocidade)}" placeholder="1 Gbps"></label></div>
+          <label class="f">Velocidade<input class="in" data-k="velocidade" value="${esc(c.velocidade)}" placeholder="1 Gbps"></label>
+          <label class="f"><span style="display:flex;justify-content:space-between;gap:6px">Tipo<a href="#" id="gtipos" style="font-size:12px;text-decoration:none">gerenciar</a></span><select class="in" data-k="tipo"><option value="">—</option>${[...TIPOS.map(x => x.nome), ...(c.tipo && !TIPOS.some(x => x.nome.toLowerCase() === c.tipo.toLowerCase()) ? [c.tipo] : [])].map(n => `<option value="${esc(n)}" ${n.toLowerCase() === (c.tipo || '').toLowerCase() ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>
         <div><div style="font-size:13px;color:var(--ink2);margin-bottom:6px">Fabricante</div>
           <div class="pills">${Object.entries(CAT.fabricantes).map(([k, f]) => `<button class="pill ${k === c.fabricante ? 'sel' : ''}" data-fab="${k}">${esc(f.label)}</button>`).join('')}</div></div>
         <div class="g2">
@@ -551,6 +552,7 @@ function ligarForm() {
   const v = $('#view');
   const gsl = $('#gsites'); if (gsl) gsl.onclick = e => { e.preventDefault(); lerCampos(); gerenciarLista('sites', () => desenharForm()); };
   const gop = $('#gopers'); if (gop) gop.onclick = e => { e.preventDefault(); lerCampos(); gerenciarLista('operadoras', () => desenharForm()); };
+  const gti = $('#gtipos'); if (gti) gti.onclick = e => { e.preventDefault(); lerCampos(); gerenciarLista('tipos', () => desenharForm()); };
   v.querySelectorAll('[data-k]').forEach(i => i.oninput = () => { F.c[i.dataset.k] = i.value; $('.prev').textContent = seqAtual().map(x => sub(x, F.c)).join('\n') || '(vazio)'; });
   v.querySelectorAll('[data-fab]').forEach(b => b.onclick = () => {
     lerCampos(); const nf = b.dataset.fab; if (nf === F.c.fabricante) return;
@@ -919,10 +921,10 @@ async function viewSyslog() {
 }
 
 // ---------------------------------------------------------------- grupos (editar) e sites (lista de sugestões)
-let SITES = [], OPERADORAS = [];
+let SITES = [], OPERADORAS = [], TIPOS = [];
 async function carregarSites() {
-  const [a, b] = await Promise.all([api('/api/sites'), api('/api/operadoras')]);
-  SITES = a.ok ? a.itens : []; OPERADORAS = b.ok ? b.itens : [];
+  const [a, b, t] = await Promise.all([api('/api/sites'), api('/api/operadoras'), api('/api/tipos')]);
+  SITES = a.ok ? a.itens : []; OPERADORAS = b.ok ? b.itens : []; TIPOS = t.ok ? t.itens : [];
 }
 function editarGrupo(g) {
   if (!g) return;
@@ -949,10 +951,11 @@ function editarGrupo(g) {
 }
 const LISTA_CFG = {
   sites: {titulo: 'Sites', campo: 'site', exemplo: 'Novo site (ex.: SP3)', tam: 40, explica: 'Lista de sugestões do campo Site. Renomear atualiza todos os circuitos daquele site. Só dá para remover um site que nenhum circuito usa.'},
+  tipos: {titulo: 'Tipos de link', campo: 'tipo', exemplo: 'Novo tipo (ex.: MPLS)', tam: 30, explica: 'Opções do campo Tipo. Renomear atualiza todos os circuitos daquele tipo. Só dá para remover um tipo que nenhum circuito usa.'},
   operadoras: {titulo: 'Operadoras', campo: 'operadora', exemplo: 'Nova operadora (ex.: Embratel)', tam: 60, explica: 'Lista de sugestões do campo Operadora. Renomear atualiza todos os circuitos daquela operadora. Só dá para remover uma operadora que nenhum circuito usa.'},
 };
 async function gerenciarLista(tipo, aoFechar) {
-  const cfg = LISTA_CFG[tipo], itens = () => tipo === 'sites' ? SITES : OPERADORAS;
+  const cfg = LISTA_CFG[tipo], itens = () => ({sites: SITES, operadoras: OPERADORAS, tipos: TIPOS})[tipo];
   await carregarSites();
   const d = dialogo(`<h3 style="margin:0">${cfg.titulo}</h3>
     <div class="sub">${cfg.explica}</div>
