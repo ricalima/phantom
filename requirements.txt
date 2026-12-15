@@ -5,3 +5,4 @@ netmiko==4.8.0
 paramiko==3.5.1
 tacacs_plus==2.6
 tzdata==2026.6
+openpyxl==3.1.5

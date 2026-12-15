@@ -28,6 +28,7 @@ import sqlite3
 import threading
 import time
 import base64
+import io
 import queue
 import socket
 import ssl
@@ -115,6 +116,8 @@ def iniciar_banco():
           senha_hash TEXT NOT NULL, perfil TEXT NOT NULL DEFAULT 'operador', ativo INTEGER NOT NULL DEFAULT 1,
           criado TEXT, ultimo_login TEXT);
         """)
+        if "site" not in [r[1] for r in c.execute("PRAGMA table_info(circuitos)")]:
+            c.execute("ALTER TABLE circuitos ADD COLUMN site TEXT DEFAULT ''")  # site do data center (SP2, SP4…)
         cols_s = [r[1] for r in c.execute("PRAGMA table_info(sessoes)")]
         if cols_s and "origem" not in cols_s:
             c.execute("DROP TABLE sessoes")  # sessões antigas: todo mundo entra de novo
@@ -988,7 +991,7 @@ def validar_circuito(d):
     if (m := checar_comandos(d["fabricante"], off + on)):
         return None, m
     s = lambda k, n=120: str(d.get(k) or "").strip()[:n]
-    return {"grupo_id": int(d["grupo_id"]), "nome": s("nome"), "operadora": s("operadora"), "designacao": s("designacao"),
+    return {"grupo_id": int(d["grupo_id"]), "nome": s("nome"), "site": s("site", 40), "operadora": s("operadora"), "designacao": s("designacao"),
             "velocidade": s("velocidade", 40), "fabricante": d["fabricante"], "host": host, "porta": porta,
             "equipamento": s("equipamento"), "interface": s("interface", 80), "papel": d.get("papel", "ativo"),
             "cmds_desligar": json.dumps(off), "cmds_religar": json.dumps(on)}, None
@@ -1416,7 +1419,7 @@ FORMATO_BACKUP = 1
 TABELAS_BACKUP = {  # tabela -> colunas (ordem fixa = formato estável)
     "grupos": ["id", "nome", "site", "modo", "ordem"],
     "circuitos": ["id", "grupo_id", "nome", "operadora", "designacao", "velocidade", "fabricante", "host", "porta",
-                  "equipamento", "interface", "papel", "ligado", "cmds_desligar", "cmds_religar", "criado", "alterado"],
+                  "equipamento", "interface", "papel", "ligado", "cmds_desligar", "cmds_religar", "criado", "alterado", "site"],
     "catalogo": ["id", "fabricante", "cmd"],
     "config": ["chave", "valor"],
     "usuarios": ["id", "usuario", "nome", "senha_hash", "perfil", "ativo", "criado", "ultimo_login", "origem"],
@@ -1810,6 +1813,138 @@ async def sftp_enviar_rota(req):
         return erro("Backup não encontrado.", 404)
     ok, msg = await run_in_threadpool(sftp_enviar, d["nome"], req)
     return j({"ok": ok, "msg": msg} if ok else {"ok": False, "erro": msg}, 200 if ok else 502)
+
+
+# ---------------------------------------------------------------- exportar links (Excel)
+def _fmt_dt(txt):
+    try:
+        return datetime.strptime(txt, "%Y-%m-%d %H:%M:%S").strftime("%d/%m/%Y %H:%M")
+    except (TypeError, ValueError):
+        return txt or ""
+
+
+def gerar_xlsx_links(grupos, circuitos, ultimas, gerado_em, usuario):
+    """Planilha agrupada: aba Links (faixa por grupo + links, recolhível) e aba Resumo (fórmulas sobre Links)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+    F, ROXO, CINZA = "Arial", "4C3B8F", "EEF0F4"
+    cols = [("Grupo", 26), ("Site", 9), ("Modo", 15), ("Circuito", 22), ("Papel", 10), ("Estado", 11), ("Operadora", 14),
+            ("Designação", 16), ("Velocidade", 11), ("Fabricante", 11), ("Equipamento", 22), ("Host / IP", 16), ("Porta", 7),
+            ("Interface", 20), ("Última comutação", 22), ("Por", 13), ("Cadastrado em", 16)]
+    borda = Border(bottom=Side(style="thin", color="D0D5DD"))
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Links"
+    ws["A1"] = "Phantom — Links cadastrados"
+    ws["A1"].font = Font(name=F, size=14, bold=True, color=ROXO)
+    ws["A2"] = f"Gerado em {gerado_em} por {usuario} · {len(grupos)} grupos · {len(circuitos)} circuitos"
+    ws["A2"].font = Font(name=F, size=9, color="667085")
+    cab = 4
+    for i, (nome, larg) in enumerate(cols, 1):
+        cel = ws.cell(row=cab, column=i, value=nome)
+        cel.font = Font(name=F, bold=True, color="FFFFFF", size=10)
+        cel.fill = PatternFill("solid", fgColor=ROXO)
+        ws.column_dimensions[get_column_letter(i)].width = larg
+    ws.row_dimensions[cab].height = 20
+    por_grupo = {}
+    for c in circuitos:
+        por_grupo.setdefault(c["grupo_id"], []).append(c)
+    r, n = cab + 1, len(cols)
+    for g in grupos:
+        lista = sorted(por_grupo.get(g["id"], []), key=lambda x: (x.get("papel") != "ativo", x["nome"]))
+        modo = "Ativo / Ativo" if g.get("modo") == "ativo-ativo" else "Ativo / Standby"
+        sites = sorted({(c.get("site") or "").strip() for c in lista} - {""})
+        partes = [g["nome"], g.get("site") or "", ("Sites: " + ", ".join(sites)) if sites else "", modo, f"{len(lista)} circuito(s)"]
+        ws.cell(row=r, column=1, value="  ·  ".join(p for p in partes if p))
+        for col in range(1, n + 1):
+            cel = ws.cell(row=r, column=col)
+            cel.fill = PatternFill("solid", fgColor=CINZA)
+            cel.font = Font(name=F, bold=True, size=10, color="1D2939")
+            cel.border = Border(top=Side(style="thin", color="98A2B3"))
+        ws.row_dimensions[r].height = 18
+        r += 1
+        for c in lista:
+            ult = ultimas.get(c["id"])
+            vals = [g["nome"], c.get("site") or "", modo, c["nome"], "Ativo" if c.get("papel") == "ativo" else "Standby",
+                    "Ligado" if c.get("ligado") else "Desligado", c.get("operadora") or "", c.get("designacao") or "",
+                    c.get("velocidade") or "", FABRICANTES.get(c.get("fabricante"), {}).get("label", c.get("fabricante") or ""),
+                    c.get("equipamento") or "", c.get("host") or "", c.get("porta") or 22, c.get("interface") or "",
+                    f"{_fmt_dt(ult[0])} ({ult[1]})" if ult else "—", ult[2] if ult else "", _fmt_dt(c.get("criado"))]
+            for col, v in enumerate(vals, 1):
+                cel = ws.cell(row=r, column=col, value=v)
+                cel.font = Font(name=F, size=10, color="98A2B3" if col in (1, 3) else "1D2939")
+                cel.border = borda
+            ws.cell(row=r, column=2).font = Font(name=F, size=10, bold=True, color="1D2939")
+            ws.cell(row=r, column=6).font = Font(name=F, size=10, bold=True, color="12805C" if c.get("ligado") else "C4320A")
+            ws.cell(row=r, column=13).alignment = Alignment(horizontal="center")
+            ws.row_dimensions[r].outlineLevel = 1
+            r += 1
+    fim = max(r - 1, cab + 1)
+    ws.freeze_panes = ws.cell(row=cab + 1, column=1)
+    ws.auto_filter.ref = f"A{cab}:{get_column_letter(n)}{fim}"
+    ws.sheet_properties.outlinePr.summaryBelow = False
+    ws.sheet_view.showGridLines = False
+    rs = wb.create_sheet("Resumo")
+    rs.sheet_view.showGridLines = False
+    rs["A1"] = "Resumo por grupo"
+    rs["A1"].font = Font(name=F, size=14, bold=True, color=ROXO)
+    rs["A2"] = "Contagens calculadas a partir da aba Links (atualizam se a aba for editada)."
+    rs["A2"].font = Font(name=F, size=9, color="667085")
+    cabs = [("Grupo", 30), ("Sites", 16), ("Modo", 15), ("Circuitos", 11), ("Ligados", 10), ("Desligados", 11), ("Ativos", 9), ("Standby", 10)]
+    for i, (nome, w) in enumerate(cabs, 1):
+        cel = rs.cell(row=4, column=i, value=nome)
+        cel.font = Font(name=F, bold=True, color="FFFFFF", size=10)
+        cel.fill = PatternFill("solid", fgColor=ROXO)
+        rs.column_dimensions[get_column_letter(i)].width = w
+    fx = lambda col: f"Links!${col}${cab + 1}:${col}${fim}"
+    lin = 5
+    for g in grupos:
+        lista = por_grupo.get(g["id"], [])
+        rs.cell(row=lin, column=1, value=g["nome"])
+        rs.cell(row=lin, column=2, value=", ".join(sorted({(c.get("site") or "").strip() for c in lista} - {""})))
+        rs.cell(row=lin, column=3, value="Ativo / Ativo" if g.get("modo") == "ativo-ativo" else "Ativo / Standby")
+        rs.cell(row=lin, column=4, value=f'=COUNTIFS({fx("A")},$A{lin},{fx("D")},"<>")')
+        rs.cell(row=lin, column=5, value=f'=COUNTIFS({fx("A")},$A{lin},{fx("F")},"Ligado")')
+        rs.cell(row=lin, column=6, value=f'=COUNTIFS({fx("A")},$A{lin},{fx("F")},"Desligado")')
+        rs.cell(row=lin, column=7, value=f'=COUNTIFS({fx("A")},$A{lin},{fx("E")},"Ativo")')
+        rs.cell(row=lin, column=8, value=f'=COUNTIFS({fx("A")},$A{lin},{fx("E")},"Standby")')
+        for col in range(1, 9):
+            cel = rs.cell(row=lin, column=col)
+            cel.font = Font(name=F, size=10, color="C4320A" if col == 6 else "1D2939")
+            cel.border = borda
+        lin += 1
+    rs.cell(row=lin, column=1, value="Total")
+    for col in range(4, 9):
+        L = get_column_letter(col)
+        rs.cell(row=lin, column=col, value=f"=SUM({L}5:{L}{max(lin - 1, 5)})")
+    for col in range(1, 9):
+        cel = rs.cell(row=lin, column=col)
+        cel.font = Font(name=F, size=10, bold=True)
+        cel.border = Border(top=Side(style="medium", color="1D2939"))
+    rs.freeze_panes = "A5"
+    wb.calculation.fullCalcOnLoad = True
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+async def links_exportar(req):
+    u = req.state.usuario
+    with closing(conectar()) as c:
+        grupos = [dict(r) for r in c.execute("SELECT * FROM grupos ORDER BY ordem, id")]
+        circs = [dict(r) for r in c.execute("SELECT * FROM circuitos")]
+        ultimas = {}
+        verbo = {"desligar": "desligou", "religar": "religou"}
+        for r in c.execute("SELECT circuito_id, quando, acao, usuario, resultado, simulado FROM historico ORDER BY id"):
+            txt = verbo.get(r["acao"], r["acao"] or "") + (", falhou" if r["resultado"] == "falhou" else "") + (", simulação" if r["simulado"] else "")
+            ultimas[r["circuito_id"]] = (r["quando"], txt, r["usuario"])
+    agora_dt = datetime.now(FUSO)
+    dados = await run_in_threadpool(gerar_xlsx_links, grupos, circs, ultimas, agora_dt.strftime("%d/%m/%Y %H:%M"), u["usuario"])
+    nome = f"phantom-links-{agora_dt.strftime('%Y-%m-%d-%H%M')}.xlsx"
+    auditar(req, "circuitos", "exportou os links (Excel)", nome, {"grupos": len(grupos), "circuitos": len(circs)})
+    return Response(dados, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{nome}"', "Cache-Control": "no-store"})
 
 
 # ---------------------------------------------------------------- comandos bloqueados
@@ -2552,6 +2687,7 @@ routes = [
     Route("/api/sftp/config", sftp_config), Route("/api/sftp/config", sftp_config_salvar, methods=["PUT"]),
     Route("/api/sftp/testar", sftp_testar_rota, methods=["POST"]), Route("/api/sftp/confiar", sftp_confiar, methods=["POST"]),
     Route("/api/sftp/enviar", sftp_enviar_rota, methods=["POST"]),
+    Route("/api/links/exportar", links_exportar),
     Route("/api/bloqueios", bloqueios_config), Route("/api/bloqueios", bloqueios_salvar, methods=["PUT"]),
     Route("/api/bloqueios/testar", bloqueios_testar, methods=["POST"]),
     Route("/api/dangerzone/entrar", dz_entrar, methods=["POST"]), Route("/api/dangerzone/sair", dz_sair, methods=["POST"]),
