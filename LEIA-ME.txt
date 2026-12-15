@@ -1,0 +1,126 @@
+PHANTOM  —  http://192.168.68.76:8797
+=====================================
+
+Plataforma de gerência de equipamentos de rede. Módulo atual: Painel de Links
+(circuitos por grupo, comutação ativo/standby com senha, montador de comandos por fabricante).
+
+1) Primeira vez
+   - Copie .env.example para .env (pode deixar como está para começar em simulação).
+   - Suba a stack (PowerShell):
+       cd "$env:USERPROFILE\Documents\docker\phantom"; docker compose up -d --build
+     ou clique em Rebuild em "phantom" no painel Docker Rebuild.
+   - Abra http://192.168.68.76:8797 e, no iPhone, Compartilhar -> Adicionar à Tela de Início.
+   - No primeiro acesso a tela pede para criar o usuário ADMINISTRADOR (login + senha local).
+
+1b) Login e usuários
+   - Todo acesso pede usuário e senha local. Os usuários ficam em Administração -> Usuários (só admin vê).
+   - Perfis: Administrador (tudo), Operador (cadastra e comuta), Somente leitura (só vê painel e histórico).
+   - Comutar, testar SSH e apagar pedem a senha do próprio usuário de novo. O histórico grava quem fez.
+   - 5 senhas erradas seguidas bloqueiam o login por 5 minutos. Sessão expira em 12 h (PHANTOM_SESSAO_HORAS).
+   - Esqueceu a senha do único admin? Pare a stack e me peça o comando para recriar o admin pelo banco.
+
+1c) TACACS+ (Cisco ISE) — login e comutação com o usuário de rede
+   - No ISE (Work Centers -> Device Administration -> Network Resources): crie um Network Device com o IP
+     de onde o Phantom sai (o PC 192.168.68.76, ou o IP do NAT/VPN que o ISE enxerga) e uma Shared Secret TACACS+.
+   - Coloque a mesma chave no .env:  PHANTOM_TACACS_CHAVE=...  e faça o Rebuild.
+   - No Phantom: Administração -> Autenticação -> "Usar TACACS+", servidor primário/secundário, timeout,
+     tipo (ASCII padrão ou PAP) -> Salvar -> "Testar um login".
+   - Quem autentica no ISE entra direto, SEM conta no Phantom (a sessão guarda só login e perfil).
+   - Perfil = priv-lvl do Shell Profile no ISE:  15 Administrador · 7 a 14 Operador · abaixo de 7 Somente leitura.
+   - Na comutação a pessoa digita usuário e senha de rede; o Phantom valida no TACACS e faz o SSH com essa
+     credencial (nada é gravado). O ISE registra login/comandos em nome da pessoa e recebe também um
+     accounting "phantom desligar/religar <circuito>".
+   - Usuários locais (Administração -> Usuários locais) continuam entrando se o ISE cair. Mantenha 1 admin local.
+   - Desligar o TACACS derruba na hora as sessões de quem entrou por ele.
+
+1d) Backup (Administração -> Backup)
+   - "Baixar arquivo de backup": gera um .json com grupos, circuitos, catálogo de comandos, configuração do
+     TACACS e (opcional) usuários locais e logs. Guarde fora do PC (Drive, pendrive).
+   - "Guardar no Phantom": guarda uma cópia no volume (/data/backups).
+   - Automático: todo dia a partir das 03h (PHANTOM_BACKUP_HORA), mantendo os 14 últimos (PHANTOM_BACKUP_MANTER).
+     Se o container estava desligado na hora, ele faz quando subir.
+   - Restaurar: de um arquivo ou de um backup guardado. Mostra "hoje x no backup" e pede a sua senha.
+     SUBSTITUI tudo (grupos, circuitos, catálogo, autenticação; usuários locais/logs se o backup tiver).
+     Antes, guarda o estado atual como "antes de restaurar" (últimos 5).
+   - O arquivo tem soma de verificação (sha256): arquivo editado ou corrompido é recusado.
+   - O .env NÃO vai no backup (credenciais SSH, chave TACACS): guarde uma cópia dele à parte.
+
+1e) Cópia do backup em SFTP (Administração -> Backup -> Cópia em servidor SFTP)
+   - Servidor, porta, usuário, pasta e quantos automáticos manter lá (0 = todos).
+   - Senha: PHANTOM_SFTP_SENHA no .env.  Chave SSH: arquivo  sftp\chave  nesta pasta (+ PHANTOM_SFTP_CHAVE_SENHA se tiver frase).
+   - "Testar conexão" mostra a impressão digital do servidor: confira e clique "Confiar nesta chave".
+     Se a chave do servidor mudar, o envio é BLOQUEADO até você confiar de novo (proteção contra servidor falso).
+   - Com o SFTP ligado, todo backup automático e todo "Guardar" vão também para o servidor
+     (grava como .parcial e renomeia no fim). Cada backup guardado tem o botão "Enviar ao SFTP".
+
+1f) Syslog (Administração -> Syslog) e Logs -> Sistema
+   - Dois níveis de log: COMUTAÇÃO (Logs -> Painel de Links) e SISTEMA (Logs -> Sistema, só admin):
+     logins (inclusive falhos e bloqueios), saídas, grupos/circuitos/catálogo criados/editados/apagados
+     (com o "antes -> depois"), usuários locais, autenticação, backup, SFTP e syslog — com usuário e IP.
+   - Syslog: servidor, porta, UDP/TCP/TLS, RFC 5424 ou 3164, facility (padrão local4), escolher enviar
+     comutações e/ou sistema. Campos em chave=valor. Botão "Enviar mensagem de teste".
+     Severidade: comutação OK = notice, comutação falhou = error, sistema = info, login falho = warning.
+   - Os envios saem numa fila em segundo plano (não atrasam a tela); se o servidor cair, tenta de novo.
+
+2) Modo simulação x modo real
+   - PHANTOM_MODO=simulacao (padrão): a comutação NÃO acessa equipamento nenhum. Só registra os
+     comandos no histórico e muda o estado na tela. Use para montar e conferir os circuitos.
+   - PHANTOM_MODO=real: conecta por SSH (Netmiko) a partir deste PC e executa a sequência
+     cadastrada, linha a linha, com o usuário/senha de rede que a pessoa digitou na comutação.
+     Precisa de rota até o equipamento.
+     Se o equipamento devolver erro, a sequência para, o Phantom tenta sair do modo de configuração
+     (Junos: rollback 0) e o estado do link NÃO muda.
+   - Depois de mudar o .env: Rebuild.
+
+1f) HTTPS com certificado (Administração -> Certificado)
+   - Importe PEM (certificado + chave, cadeia opcional, senha da chave se tiver) ou PFX/P12 com senha.
+   - "Conferir certificado" mostra nome, emissor, nomes alternativos (SAN), validade e cadeia, e avisa se
+     o endereço que você usa não está no certificado. Recusa chave que não bate, certificado vencido ou PFX com senha errada.
+   - "Aplicar" pede a sua senha, guarda em /data/tls (chave com permissão 600, fora do backup) e reinicia:
+     em poucos segundos o Phantom responde só em https://IP:8797 (atualize o atalho do iPhone).
+   - Aviso no topo para o admin e no log do sistema/syslog quando faltam 30 dias ou menos para vencer.
+   - "Remover certificado" volta para HTTP. Se um certificado te trancar fora: PHANTOM_HTTPS=0 no .env e reinicie.
+   - Se o certificado guardado não abrir ao iniciar, o Phantom sobe em HTTP e registra o erro no log do sistema.
+
+1g) Controle de acesso por IP (Administração -> Controle de acesso)
+   - Lista de IPs e blocos CIDR (IPv4/IPv6) com descrição. Ligado, só eles abrem o Phantom (inclusive o login);
+     os outros recebem "Acesso não permitido" e ficam no Log do sistema (no máximo 1 registro por IP a cada 10 min).
+   - A tela mostra o IP com que você chega e o botão "Adicionar meu IP". Não deixa salvar uma lista que tire
+     o seu próprio acesso. 127.0.0.1 (o próprio computador) sempre entra.
+   - Restaurar um backup com lista que bloquearia você: a lista volta DESLIGADA, com aviso.
+   - Docker Desktop no Windows pode entregar ao Phantom o IP interno do Docker em vez do IP do aparelho:
+     a tela avisa. Se todos os aparelhos aparecerem com o mesmo IP, a lista não separa ninguém nessa instalação.
+   - Trancado fora: PHANTOM_WHITELIST=0 no .env e reinicie.
+
+1h) Danger Zone — comandos bloqueados (Administração -> Danger Zone)
+   - Para abrir, pede usuário e senha de um ADMINISTRADOR LOCAL do Phantom (mesmo quem já é admin pelo ISE).
+     A liberação vale 10 minutos naquela sessão; entradas, falhas e alterações vão para o log do sistema.
+   - Lista padrão de comandos perigosos (Cisco: reload, write erase, erase, delete, format, boot system,
+     config-register, crypto key zeroize, copy ... startup-config, configure replace, clear ip bgp *,
+     no router/interface, default interface, username, aaa/enable/line vty, debug all; Juniper: request system
+     reboot/halt/power-off/zeroize/software, request chassis, load override/factory-default, rollback 1-49,
+     delete sozinho, delete de seções críticas ou da interface inteira, system login/root/services, file delete;
+     todos: start shell).
+   - Recusados ao salvar circuito, ao adicionar no catálogo e de novo na hora de comutar. No montador, os
+     blocos do catálogo que caíram na lista aparecem riscados.
+   - Dentro da Danger Zone: editar as regras (expressão regular por linha), testar um comando e "Restaurar padrão".
+
+1i) Sessões e políticas (Administração -> Sessões e políticas)
+   - Políticas editáveis na tela: inatividade (padrão 30 min), duração máxima da sessão (padrão 12 h),
+     tentativas de login antes do bloqueio (5), tempo de bloqueio (5 min) e tamanho mínimo da senha local (8).
+   - Lista de sessões ativas com usuário, aparelho, IP, início e último uso; "Encerrar" por sessão e
+     "Encerrar todas as outras" (com senha). Trocar a senha já encerra as outras sessões do usuário.
+   - Cabeçalhos de segurança em todas as respostas (bloqueio de iframe/clickjacking, nosniff, sem referrer).
+
+3) Como usar
+   - Painel de Links -> + Cadastrar circuito. O grupo (ex.: "Internet — Escritório Julieta") é
+     criado no mesmo formulário. Escolha o fabricante: a sequência padrão de desligar/religar vem pronta.
+   - Montador: arraste ou toque nos blocos; "Comando personalizado" entra na sequência e fica salvo
+     no catálogo daquele fabricante. Variáveis: {interface} {nome} {designacao} {operadora}.
+   - A chave de cada link pede motivo/chamado + o seu usuário e senha de rede e mostra os comandos antes de executar.
+   - "saída" no histórico mostra o que foi enviado/recebido.
+   - Editar circuito -> "Testar acesso SSH" (só no modo real) confere login e prompt sem mudar nada.
+
+4) Dados
+   - Banco SQLite no volume phantom_data (/data/phantom.db): usuários (senha com hash PBKDF2), sessões, grupos, circuitos, catálogo, logs de comutação e do sistema.
+   - Senhas ficam só no .env. Nunca coloque o .env no Obsidian.

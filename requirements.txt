@@ -1,0 +1,7 @@
+starlette==1.7.0
+uvicorn==0.54.0
+netmiko==4.8.0
+# paramiko 5 removeu KEX sha1/ssh-rsa: IOS 15.x (vIOS e muito equipamento em produção) só fala isso
+paramiko==3.5.1
+tacacs_plus==2.6
+tzdata==2026.6

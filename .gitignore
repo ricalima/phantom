@@ -1,0 +1,11 @@
+# segredos e dados locais — nunca no repositório
+.env
+env.txt
+dados/
+sftp/
+python/
+pacotes/
+*.db
+*.db-wal
+*.db-shm
+__pycache__/

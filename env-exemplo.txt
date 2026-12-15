@@ -1,0 +1,38 @@
+# Phantom — copie para .env e preencha. Nunca coloque este arquivo no Obsidian.
+
+# simulacao (padrão: só registra, não acessa equipamento)  |  real (executa por SSH)
+PHANTOM_MODO=simulacao
+
+# Horas até a sessão expirar e pedir login de novo
+PHANTOM_SESSAO_HORAS=12
+
+# TACACS+ (Cisco ISE): chave compartilhada do Network Device do Phantom no ISE.
+# Servidores, timeout e tipo ficam em Administração -> Autenticação.
+PHANTOM_TACACS_CHAVE=
+
+# SSH nos equipamentos: sempre com o usuário/senha de rede que a pessoa digita na hora de comutar
+# (nada de conta de serviço). Com TACACS ligado ela é validada antes no ISE; sem TACACS, pelo próprio equipamento.
+# Enable do Cisco (opcional)
+SSH_ENABLE=
+
+
+# Backup automático diário (hora local, 0-23) e quantos guardar em /data/backups
+PHANTOM_BACKUP_HORA=3
+PHANTOM_BACKUP_MANTER=14
+
+# SFTP do backup (servidor/usuário/pasta ficam em Administração -> Backup)
+# Autenticação por senha:
+PHANTOM_SFTP_SENHA=
+# Autenticação por chave: coloque a chave privada em sftp\chave (pasta da stack); frase da chave, se tiver:
+PHANTOM_SFTP_CHAVE_SENHA=
+
+# Nome que aparece como HOSTNAME nas mensagens syslog (servidor em Administração -> Syslog)
+PHANTOM_SYSLOG_HOSTNAME=phantom
+
+# HTTPS: o certificado é importado em Administração -> Certificado (PEM ou PFX).
+# Saída de emergência: PHANTOM_HTTPS=0 força HTTP mesmo com certificado guardado (ex.: certificado errado te trancou fora).
+PHANTOM_HTTPS=auto
+
+# Controle de acesso por IP (lista em Administração -> Controle de acesso).
+# Emergência: PHANTOM_WHITELIST=0 desliga a checagem (a lista continua guardada).
+PHANTOM_WHITELIST=auto

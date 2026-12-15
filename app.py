@@ -1,0 +1,2560 @@
+"""Phantom — plataforma de gerência de equipamentos de rede.
+
+Módulo atual: Painel de Links (cadastro de circuitos por grupo, comutação ativo/standby
+com autorização por senha e montador de comandos por fabricante).
+
+Modo de execução (PHANTOM_MODO no .env):
+  simulacao (padrão) -> a comutação NÃO acessa equipamento: só registra os comandos e muda o estado.
+  real               -> conecta por SSH (Netmiko) e executa a sequência cadastrada.
+
+Acesso: TACACS+ (Cisco ISE), configurado em Administração › Autenticação, ou usuário local de emergência.
+Quem entra pelo ISE NÃO vira conta no Phantom: a sessão guarda só login e perfil. Perfil pelo priv-lvl
+devolvido pelo ISE (service=shell): 15 = admin, 7–14 = operador, abaixo = leitura.
+Na primeira vez (sem usuários) a tela pede para criar o administrador local.
+Comutação com TACACS ligado: a pessoa digita o usuário/senha de rede dela; o Phantom valida no TACACS e faz
+o SSH com essa credencial (o ISE registra o AAA de quem executou). A senha não é gravada.
+Chave do TACACS só no .env: PHANTOM_TACACS_CHAVE.
+
+Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
+(e, opcional, por fabricante: SSH_USUARIO_JUNIPER, SSH_SENHA_CISCO_IOS ...).
+"""
+import hashlib
+import hmac
+import secrets
+import json
+import os
+import re
+import sqlite3
+import threading
+import time
+import base64
+import queue
+import socket
+import ssl
+from contextlib import closing
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+from pathlib import Path
+
+import uvicorn
+from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
+from starlette.middleware import Middleware
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
+
+BASE = Path(__file__).parent
+DATA = Path(os.environ.get("DATA_DIR", "/data"))
+DATA.mkdir(parents=True, exist_ok=True)
+DB = DATA / "phantom.db"
+PORTA = int(os.environ.get("PORTA", "8797"))
+MODO = os.environ.get("PHANTOM_MODO", "simulacao").strip().lower()
+REAL = MODO == "real"
+SESSAO_HORAS = int(os.environ.get("PHANTOM_SESSAO_HORAS", "12"))
+COOKIE = "phantom_sessao"
+PERFIS = ("admin", "operador", "leitura")
+
+# ---------------------------------------------------------------- fabricantes
+FABRICANTES = {
+    "cisco_ios": {
+        "label": "Cisco", "netmiko": "cisco_ios", "exemplo_if": "GigabitEthernet0/0/1",
+        "padrao": ["configure terminal", "interface {interface}", "shutdown", "no shutdown", "end",
+                   "write memory", "copy running-config startup-config", "show interfaces {interface} status",
+                   "show ip interface brief"],
+        "desligar": ["configure terminal", "interface {interface}", "shutdown", "end", "write memory"],
+        "religar": ["configure terminal", "interface {interface}", "no shutdown", "end", "write memory"],
+    },
+    "juniper": {
+        "label": "Juniper", "netmiko": "juniper_junos", "exemplo_if": "xe-0/0/1",
+        "padrao": ["configure", "set interfaces {interface} disable", "delete interfaces {interface} disable",
+                   "commit", "commit confirmed 5", 'commit comment "phantom"', "rollback 0", "exit",
+                   "show interfaces {interface} terse"],
+        "desligar": ["configure", "set interfaces {interface} disable", 'commit comment "phantom: desliga {nome}"', "exit"],
+        "religar": ["configure", "delete interfaces {interface} disable", 'commit comment "phantom: religa {nome}"', "exit"],
+    },
+}
+VARIAVEIS = ("interface", "nome", "designacao", "operadora")
+ERROS_CLI = re.compile(r"(% ?Invalid|% ?Incomplete|% ?Ambiguous|syntax error|unknown command|error:|commit failed|"
+                       r"Invalid input|not found|missing argument)", re.I)
+
+# ---------------------------------------------------------------- banco
+_db_lock = threading.Lock()
+
+
+def conectar():
+    c = sqlite3.connect(DB, timeout=10)
+    c.row_factory = sqlite3.Row
+    c.execute("PRAGMA foreign_keys=ON")
+    return c
+
+
+def iniciar_banco():
+    with closing(conectar()) as c, c:
+        c.execute("PRAGMA journal_mode=WAL")
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS grupos(
+          id INTEGER PRIMARY KEY, nome TEXT NOT NULL, site TEXT DEFAULT '',
+          modo TEXT NOT NULL DEFAULT 'ativo-standby', ordem INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS circuitos(
+          id INTEGER PRIMARY KEY, grupo_id INTEGER NOT NULL REFERENCES grupos(id) ON DELETE RESTRICT,
+          nome TEXT NOT NULL, operadora TEXT DEFAULT '', designacao TEXT DEFAULT '', velocidade TEXT DEFAULT '',
+          fabricante TEXT NOT NULL, host TEXT NOT NULL, porta INTEGER DEFAULT 22, equipamento TEXT DEFAULT '',
+          interface TEXT NOT NULL, papel TEXT NOT NULL DEFAULT 'ativo', ligado INTEGER NOT NULL DEFAULT 1,
+          cmds_desligar TEXT NOT NULL DEFAULT '[]', cmds_religar TEXT NOT NULL DEFAULT '[]',
+          criado TEXT, alterado TEXT);
+        CREATE TABLE IF NOT EXISTS catalogo(
+          id INTEGER PRIMARY KEY, fabricante TEXT NOT NULL, cmd TEXT NOT NULL, UNIQUE(fabricante, cmd));
+        CREATE TABLE IF NOT EXISTS historico(
+          id INTEGER PRIMARY KEY, quando TEXT NOT NULL, usuario TEXT, circuito_id INTEGER, circuito TEXT,
+          grupo TEXT, acao TEXT, motivo TEXT, resultado TEXT, simulado INTEGER, saida TEXT);
+        CREATE TABLE IF NOT EXISTS usuarios(
+          id INTEGER PRIMARY KEY, usuario TEXT NOT NULL UNIQUE COLLATE NOCASE, nome TEXT DEFAULT '',
+          senha_hash TEXT NOT NULL, perfil TEXT NOT NULL DEFAULT 'operador', ativo INTEGER NOT NULL DEFAULT 1,
+          criado TEXT, ultimo_login TEXT);
+        """)
+        cols_s = [r[1] for r in c.execute("PRAGMA table_info(sessoes)")]
+        if cols_s and "origem" not in cols_s:
+            c.execute("DROP TABLE sessoes")  # sessões antigas: todo mundo entra de novo
+        c.execute("""CREATE TABLE IF NOT EXISTS sessoes(
+          token_hash TEXT PRIMARY KEY, usuario_id INTEGER REFERENCES usuarios(id) ON DELETE CASCADE,
+          usuario TEXT NOT NULL, perfil TEXT NOT NULL, origem TEXT NOT NULL DEFAULT 'local',
+          criada REAL NOT NULL, expira REAL NOT NULL)""")
+        cols_s = [r[1] for r in c.execute("PRAGMA table_info(sessoes)")]
+        for col, tipo in (("ultimo", "REAL"), ("ip", "TEXT"), ("agente", "TEXT")):
+            if col not in cols_s:
+                c.execute(f"ALTER TABLE sessoes ADD COLUMN {col} {tipo}")
+        c.execute("CREATE TABLE IF NOT EXISTS config(chave TEXT PRIMARY KEY, valor TEXT)")
+        c.execute("""CREATE TABLE IF NOT EXISTS auditoria(
+          id INTEGER PRIMARY KEY, quando TEXT NOT NULL, usuario TEXT, origem TEXT, ip TEXT, categoria TEXT NOT NULL,
+          acao TEXT NOT NULL, alvo TEXT, detalhe TEXT, resultado TEXT NOT NULL DEFAULT 'ok')""")
+        cols_u = [r[1] for r in c.execute("PRAGMA table_info(usuarios)")]
+        if "origem" not in cols_u:
+            c.execute("ALTER TABLE usuarios ADD COLUMN origem TEXT NOT NULL DEFAULT 'local'")
+        cols_h = [r[1] for r in c.execute("PRAGMA table_info(historico)")]
+        if "rede_usuario" not in cols_h:
+            c.execute("ALTER TABLE historico ADD COLUMN rede_usuario TEXT")
+        c.execute("DELETE FROM usuarios WHERE origem='tacacs'")  # quem é do ISE não tem conta no Phantom
+        c.execute(f"DELETE FROM config WHERE chave NOT IN ({','.join('?' * len(CFG_PADRAO))})", list(CFG_PADRAO))
+        c.execute("DELETE FROM sessoes WHERE expira < ?", (time.time(),))
+        # fabricantes removidos em 2026-12-13 (só Cisco e Juniper): o que sobrar vira Cisco
+        c.execute("UPDATE circuitos SET fabricante='cisco_ios' WHERE fabricante NOT IN ('cisco_ios','juniper')")
+        c.execute("UPDATE OR IGNORE catalogo SET fabricante='cisco_ios' WHERE fabricante NOT IN ('cisco_ios','juniper')")
+        c.execute("DELETE FROM catalogo WHERE fabricante NOT IN ('cisco_ios','juniper')")
+
+
+try:
+    FUSO = ZoneInfo(os.environ.get("TZ") or "America/Sao_Paulo")
+except Exception:
+    FUSO = ZoneInfo("America/Sao_Paulo")
+
+
+def agora():
+    return datetime.now(FUSO).strftime("%Y-%m-%d %H:%M:%S")
+
+
+# ---------------------------------------------------------------- usuários e senhas
+ITER = 240_000
+
+
+def hash_senha(senha: str) -> str:
+    sal = secrets.token_bytes(16)
+    h = hashlib.pbkdf2_hmac("sha256", senha.encode(), sal, ITER)
+    return f"pbkdf2_sha256${ITER}${sal.hex()}${h.hex()}"
+
+
+def confere_senha(senha: str, guardado: str) -> bool:
+    try:
+        _, it, sal, h = guardado.split("$")
+        calc = hashlib.pbkdf2_hmac("sha256", (senha or "").encode(), bytes.fromhex(sal), int(it))
+        return hmac.compare_digest(calc.hex(), h)
+    except Exception:
+        return False
+
+
+POLITICAS = {  # chave -> (padrão, mínimo, máximo, rótulo)
+    "sessao_inatividade": (30, 0, 1440, "inatividade (min)"),
+    "sessao_horas": (12, 1, 72, "duração máxima da sessão (h)"),
+    "login_tentativas": (5, 3, 20, "tentativas de login"),
+    "login_bloqueio_min": (5, 1, 120, "bloqueio após errar (min)"),
+    "senha_minimo": (8, 8, 64, "tamanho mínimo da senha"),
+}
+_pol_cache = {"t": 0.0, "v": {}}
+
+
+def politica(chave):
+    if time.time() - _pol_cache["t"] > 5:
+        try:
+            c = cfg()
+        except Exception:
+            c = {}
+        v = {}
+        for k, (pad, mn, mx, _) in POLITICAS.items():
+            try:
+                x = int(c.get(k, pad))
+            except (TypeError, ValueError):
+                x = pad
+            v[k] = x if (x == 0 and k == "sessao_inatividade") or mn <= x <= mx else pad
+        _pol_cache.update(t=time.time(), v=v)
+    return _pol_cache["v"][chave]
+
+
+def senha_fraca(senha: str):
+    minimo = politica("senha_minimo")
+    if len(senha or "") < minimo:
+        return f"A senha precisa ter pelo menos {minimo} caracteres."
+    return None
+
+
+_falhas = {}  # chave -> (n, bloqueado_ate)
+
+
+def bloqueado(chave):
+    n, ate = _falhas.get(chave, (0, 0))
+    return time.time() < ate
+
+
+def registra_falha(chave):
+    n, ate = _falhas.get(chave, (0, 0))
+    n += 1
+    _falhas[chave] = (0, time.time() + politica("login_bloqueio_min") * 60) if n >= politica("login_tentativas") else (n, ate)
+
+
+def limpa_falha(chave):
+    _falhas.pop(chave, None)
+
+
+def tok_hash(tok):
+    return hashlib.sha256(tok.encode()).hexdigest()
+
+
+# ---------------------------------------------------------------- configuração e TACACS+
+CFG_PADRAO = {
+    "tacacs_ativo": "0", "tacacs_servidores": "[]", "tacacs_timeout": "5", "tacacs_tipo": "ascii",
+    # syslog
+    "syslog_ativo": "0", "syslog_host": "", "syslog_porta": "514", "syslog_protocolo": "udp", "syslog_formato": "5424",
+    "syslog_facility": "local4", "syslog_comutacao": "1", "syslog_sistema": "1", "syslog_tls_verificar": "1",
+    # sftp do backup
+    "sftp_ativo": "0", "sftp_host": "", "sftp_porta": "22", "sftp_usuario": "", "sftp_pasta": "phantom",
+    "sftp_auth": "senha", "sftp_hostkey": "", "sftp_manter": "30", "sftp_ultimo": "{}",
+    # controle de acesso por IP (whitelist)
+    "acl_ativo": "0", "acl_redes": "[]",
+    # segurança: comandos bloqueados ("" = lista padrão) e inatividade das sessões (minutos, 0 = desligado)
+    "cmd_bloqueios": "", "sessao_inatividade": "30",
+    # políticas de acesso (Administração › Sessões e políticas)
+    "sessao_horas": os.environ.get("PHANTOM_SESSAO_HORAS", "12"), "login_tentativas": "5", "login_bloqueio_min": "5",
+    "senha_minimo": "8",
+}
+PRIV_ADMIN, PRIV_OPERADOR = 15, 7
+
+
+def cfg():
+    with closing(conectar()) as c:
+        d = dict(CFG_PADRAO)
+        d.update({r["chave"]: r["valor"] for r in c.execute("SELECT * FROM config")})
+    return d
+
+
+def cfg_salvar(novos: dict):
+    with _db_lock, closing(conectar()) as c, c:
+        for k, v in novos.items():
+            if k in CFG_PADRAO:
+                c.execute("INSERT INTO config(chave, valor) VALUES(?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor", (k, str(v)))
+
+
+def tacacs_chave():
+    return os.environ.get("PHANTOM_TACACS_CHAVE", "")
+
+
+def tacacs_ligado(c=None):
+    c = c or cfg()
+    return c["tacacs_ativo"] == "1" and bool(json.loads(c["tacacs_servidores"])) and bool(tacacs_chave())
+
+
+def _servidores(c):
+    out = []
+    for s in json.loads(c["tacacs_servidores"]):
+        host, _, porta = str(s).strip().rpartition(":") if str(s).count(":") == 1 else (str(s).strip(), "", "49")
+        out.append((host or str(s).strip(), int(porta or 49)))
+    return out
+
+
+def tacacs_autenticar(usuario, senha, rem_addr="phantom", c=None, autorizar=False):
+    """Tenta os servidores em ordem. Retorna dict(ok, erro, servidor, priv, atributos).
+    'ok' None = nenhum servidor respondeu."""
+    from tacacs_plus.client import TACACSClient
+    from tacacs_plus.flags import TAC_PLUS_AUTHEN_TYPE_ASCII, TAC_PLUS_AUTHEN_TYPE_PAP
+    c = c or cfg()
+    tipo = TAC_PLUS_AUTHEN_TYPE_PAP if c["tacacs_tipo"] == "pap" else TAC_PLUS_AUTHEN_TYPE_ASCII
+    falhas = []
+    for host, porta in _servidores(c):
+        try:
+            cli = TACACSClient(host, porta, tacacs_chave(), timeout=int(c["tacacs_timeout"]))
+            r = cli.authenticate(usuario, senha, authen_type=tipo, rem_addr=rem_addr, port="phantom")
+            if not r.valid:
+                return {"ok": False, "erro": "Usuário ou senha de rede incorretos.", "servidor": f"{host}:{porta}"}
+            res = {"ok": True, "servidor": f"{host}:{porta}", "priv": None, "atributos": {}}
+            if autorizar:
+                try:
+                    a = cli.authorize(usuario, arguments=[b"service=shell", b"cmd="], authen_type=tipo, rem_addr=rem_addr, port="phantom")
+                    if a.valid:
+                        args = {}
+                        for x in (a.arguments or []):
+                            x = x.decode(errors="ignore") if isinstance(x, bytes) else str(x)
+                            k, sep, v = x.partition("=")
+                            if not sep:
+                                k, sep, v = x.partition("*")
+                            args[k.strip()] = v.strip()
+                        res["atributos"] = args
+                        if args.get("priv-lvl", "").isdigit():
+                            res["priv"] = int(args["priv-lvl"])
+                except Exception as ex:
+                    res["aviso"] = f"autorização falhou: {type(ex).__name__}"
+            return res
+        except ValueError as ex:
+            falhas.append(f"{host}:{porta} (resposta ilegível — a chave PHANTOM_TACACS_CHAVE confere com a do ISE?)"
+                          if "key" in str(ex).lower() else f"{host}:{porta} ({str(ex)[:80]})")
+        except (socket.timeout, TimeoutError):
+            falhas.append(f"{host}:{porta} (sem resposta em {c['tacacs_timeout']}s)")
+        except OSError as ex:
+            falhas.append(f"{host}:{porta} ({type(ex).__name__}: {ex.strerror or ex})")
+        except Exception as ex:  # resposta inválida, chave errada etc.
+            falhas.append(f"{host}:{porta} ({type(ex).__name__}: {str(ex)[:80]})")
+    return {"ok": None, "erro": "Nenhum servidor TACACS respondeu: " + "; ".join(falhas) if falhas else "Nenhum servidor TACACS configurado."}
+
+
+def tacacs_accounting(usuario, argumentos, rem_addr="phantom"):
+    """Registro de accounting no ISE (best effort, nunca derruba a comutação)."""
+    c = cfg()
+    if not tacacs_ligado(c):
+        return
+    from tacacs_plus.client import TACACSClient
+    from tacacs_plus.flags import TAC_PLUS_ACCT_FLAG_STOP
+    args = [f"{k}={v}".encode()[:250] for k, v in argumentos.items()]
+    for host, porta in _servidores(c):
+        try:
+            TACACSClient(host, porta, tacacs_chave(), timeout=int(c["tacacs_timeout"])).account(
+                usuario, TAC_PLUS_ACCT_FLAG_STOP, arguments=args, rem_addr=rem_addr, port="phantom")
+            return
+        except Exception:
+            continue
+
+
+def perfil_tacacs(res, c=None):
+    """priv-lvl do ISE -> perfil. Sem priv-lvl = somente leitura."""
+    priv = res.get("priv")
+    if priv is None:
+        return "leitura"
+    if priv >= PRIV_ADMIN:
+        return "admin"
+    if priv >= PRIV_OPERADOR:
+        return "operador"
+    return "leitura"
+
+
+def ip_cliente(req):
+    return (req.client.host if req.client else "phantom")[:60]
+
+
+# ---------------------------------------------------------------- auditoria (log do sistema) + syslog
+FACILITIES = {f"local{i}": 16 + i for i in range(8)} | {"user": 1, "auth": 4, "daemon": 3}
+SEV = {"erro": 3, "aviso": 4, "nota": 5, "info": 6}
+_fila_syslog = queue.Queue(maxsize=10000)
+_syslog_estado = {"enviadas": 0, "descartadas": 0, "ultimo_erro": "", "ultimo_erro_em": "", "ultimo_envio": ""}
+
+
+def _sd(v):
+    return str(v).replace("\\", "\\\\").replace('"', '\\"').replace("]", "\\]")
+
+
+def _kv(campos):
+    out = []
+    for k, v in campos.items():
+        if v is None or v == "":
+            continue
+        v = str(v).replace("\n", " ").replace("\\", "\\\\").replace('"', '\\"')
+        out.append(f'{k}="{v}"' if (" " in v or "=" in v or '"' in v) else f"{k}={v}")
+    return " ".join(out)
+
+
+def montar_syslog(c, tipo, sev, texto, campos):
+    fac = FACILITIES.get(c["syslog_facility"], 20)
+    pri = fac * 8 + SEV.get(sev, 6)
+    host = (os.environ.get("PHANTOM_SYSLOG_HOSTNAME") or "phantom").replace(" ", "-")[:255]
+    campos = {"tipo": tipo, **campos}
+    if c["syslog_formato"] == "3164":
+        d = datetime.now(FUSO)
+        ts = f"{('Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec')[d.month - 1]} {d.day:>2} {d:%H:%M:%S}"
+        return f"<{pri}>{ts} {host} phantom: {texto} | {_kv(campos)}"
+    ts = datetime.now(FUSO).isoformat(timespec="milliseconds")
+    sd = "[phantom@32473 " + " ".join(f'{k}="{_sd(v)}"' for k, v in campos.items() if v not in (None, "")) + "]"
+    return f"<{pri}>1 {ts} {host} phantom - {tipo.upper()} {sd} {texto} | {_kv(campos)}"
+
+
+def syslog_enfileirar(tipo, sev, texto, campos):
+    """tipo: 'comutacao' ou 'sistema'. Nunca bloqueia nem derruba a requisição."""
+    try:
+        c = cfg()
+        if c["syslog_ativo"] != "1" or not c["syslog_host"]:
+            return
+        if (tipo == "comutacao" and c["syslog_comutacao"] != "1") or (tipo == "sistema" and c["syslog_sistema"] != "1"):
+            return
+        _fila_syslog.put_nowait(montar_syslog(c, tipo, sev, texto, campos))
+    except queue.Full:
+        _syslog_estado["descartadas"] += 1
+    except Exception as ex:
+        _syslog_estado.update(ultimo_erro=f"montagem: {ex}", ultimo_erro_em=agora())
+
+
+def _abrir_syslog(c):
+    host, porta, proto = c["syslog_host"], int(c["syslog_porta"]), c["syslog_protocolo"]
+    if proto == "udp":
+        return ("udp", socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_DGRAM), (host, porta))
+    s = socket.create_connection((host, porta), timeout=8)
+    if proto == "tls":
+        ctx = ssl.create_default_context()
+        if c["syslog_tls_verificar"] != "1":
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+        s = ctx.wrap_socket(s, server_hostname=host)
+    s.settimeout(8)
+    return (proto, s, None)
+
+
+def syslog_enviar_agora(msg, c=None):
+    """Envio síncrono (teste). Levanta exceção se falhar."""
+    c = c or cfg()
+    proto, s, dest = _abrir_syslog(c)
+    try:
+        dados = msg.encode("utf-8")
+        if proto == "udp":
+            s.sendto(dados[:8192], dest)
+        else:
+            s.sendall(f"{len(dados)} ".encode() + dados)  # RFC 6587 octet counting
+    finally:
+        s.close()
+
+
+def trabalhador_syslog():
+    conexao, chave = None, None
+    while True:
+        msg = _fila_syslog.get()
+        for tentativa in range(3):
+            try:
+                c = cfg()
+                k = (c["syslog_host"], c["syslog_porta"], c["syslog_protocolo"], c["syslog_tls_verificar"])
+                if conexao is None or k != chave:
+                    if conexao:
+                        try:
+                            conexao[1].close()
+                        except Exception:
+                            pass
+                    conexao, chave = _abrir_syslog(c), k
+                proto, s, dest = conexao
+                dados = msg.encode("utf-8")
+                if proto == "udp":
+                    s.sendto(dados[:8192], dest)
+                else:
+                    s.sendall(f"{len(dados)} ".encode() + dados)
+                _syslog_estado["enviadas"] += 1
+                _syslog_estado["ultimo_envio"] = agora()
+                break
+            except Exception as ex:
+                _syslog_estado.update(ultimo_erro=f"{type(ex).__name__}: {str(ex)[:150]}", ultimo_erro_em=agora())
+                try:
+                    if conexao:
+                        conexao[1].close()
+                except Exception:
+                    pass
+                conexao = None
+                time.sleep(2 * (tentativa + 1))
+        else:
+            _syslog_estado["descartadas"] += 1
+
+
+def auditar(req, categoria, acao, alvo="", detalhe=None, resultado="ok", usuario=None, origem=None, sev=None):
+    """Registra no log do sistema e manda para o syslog. Nunca derruba a requisição."""
+    try:
+        u = getattr(req.state, "usuario", None) if req is not None else None
+        usuario = usuario or (u["usuario"] if u else "sistema")
+        origem = origem or (u.get("origem", "local") if u else "")
+        ip = ip_cliente(req) if req is not None else ""
+        det = json.dumps(detalhe, ensure_ascii=False) if detalhe not in (None, "", {}) else ""
+        with _db_lock, closing(conectar()) as c, c:
+            c.execute("INSERT INTO auditoria(quando, usuario, origem, ip, categoria, acao, alvo, detalhe, resultado) VALUES(?,?,?,?,?,?,?,?,?)",
+                      (agora(), usuario, origem, ip, categoria, acao, alvo, det[:20000], resultado))
+        sev = sev or ("aviso" if resultado != "ok" else "info")
+        syslog_enfileirar("sistema", sev, f"{usuario} {acao} {alvo}".strip(),
+                          {"usuario": usuario, "origem": origem, "ip": ip, "categoria": categoria, "acao": acao, "alvo": alvo,
+                           "resultado": resultado, "detalhe": det[:900]})
+    except Exception as ex:
+        print("auditoria falhou:", ex, flush=True)
+
+
+def diferencas(antes: dict, depois: dict, ignorar=("alterado", "criado")):
+    out = {}
+    for k, v in depois.items():
+        if k in ignorar:
+            continue
+        a = antes.get(k)
+        if str(a) != str(v):
+            out[k] = [a, v]
+    return out
+
+
+# ---------------------------------------------------------------- SFTP (cópia do backup)
+SFTP_CHAVE_ARQ = os.environ.get("PHANTOM_SFTP_CHAVE_ARQUIVO", "/run/phantom-sftp/chave")
+
+
+def _fingerprint(chave):
+    return f"{chave.get_name()} SHA256:" + base64.b64encode(hashlib.sha256(chave.asbytes()).digest()).decode().rstrip("=")
+
+
+def sftp_conectar(c, aceitar_qualquer=False):
+    """Abre (transport, sftp, fingerprint). Recusa se a chave do servidor não for a confiada."""
+    import paramiko
+    t = paramiko.Transport((c["sftp_host"], int(c["sftp_porta"] or 22)))
+    t.banner_timeout = t.auth_timeout = 15
+    try:
+        t.start_client(timeout=15)
+        fp = _fingerprint(t.get_remote_server_key())
+        if not aceitar_qualquer:
+            if not c["sftp_hostkey"]:
+                raise PermissionError("A chave do servidor ainda não foi confirmada (use Testar conexão e Confiar).")
+            if c["sftp_hostkey"] != fp:
+                raise PermissionError(f"A chave do servidor MUDOU (esperada {c['sftp_hostkey']}, recebida {fp}). Envio bloqueado.")
+        if c["sftp_auth"] == "chave":
+            if not os.path.isfile(SFTP_CHAVE_ARQ):
+                raise FileNotFoundError("Arquivo da chave privada não encontrado (pasta sftp\\chave da stack).")
+            pk = paramiko.PKey.from_path(SFTP_CHAVE_ARQ, (os.environ.get("PHANTOM_SFTP_CHAVE_SENHA") or "").encode() or None)
+            t.auth_publickey(c["sftp_usuario"], pk)
+        else:
+            senha = os.environ.get("PHANTOM_SFTP_SENHA", "")
+            if not senha:
+                raise ValueError("PHANTOM_SFTP_SENHA não está no .env.")
+            t.auth_password(c["sftp_usuario"], senha)
+        return t, paramiko.SFTPClient.from_transport(t), fp
+    except Exception:
+        t.close()
+        raise
+
+
+def _sftp_pasta(sftp, pasta):
+    pasta = (pasta or ".").strip() or "."
+    atual = ""
+    for parte in [p for p in pasta.replace("\\", "/").split("/") if p] if pasta != "." else []:
+        atual = f"{atual}/{parte}" if atual or pasta.startswith("/") else parte
+        try:
+            sftp.stat(atual)
+        except IOError:
+            sftp.mkdir(atual)
+    return atual or "."
+
+
+def _sftp_status(ok, msg, arquivo=""):
+    cfg_salvar({"sftp_ultimo": json.dumps({"quando": agora(), "ok": ok, "msg": msg[:300], "arquivo": arquivo}, ensure_ascii=False)})
+
+
+def sftp_testar(c):
+    t = sftp = None
+    try:
+        t, sftp, fp = sftp_conectar(c, aceitar_qualquer=True)
+        confiada = c["sftp_hostkey"] == fp
+        if not confiada and c["sftp_hostkey"]:
+            return {"ok": False, "fingerprint": fp, "erro": f"A chave do servidor é diferente da confiada ({c['sftp_hostkey']})."}
+        pasta = _sftp_pasta(sftp, c["sftp_pasta"])
+        teste = f"{pasta}/.phantom-teste-{secrets.token_hex(3)}"
+        with sftp.open(teste, "w") as f:
+            f.write("phantom")
+        sftp.remove(teste)
+        return {"ok": True, "fingerprint": fp, "confiada": confiada, "pasta": pasta}
+    except Exception as ex:
+        return {"ok": False, "erro": f"{type(ex).__name__}: {str(ex)[:200]}"}
+    finally:
+        if t:
+            t.close()
+
+
+def sftp_enviar(nome, req=None, usuario=None):
+    """Envia um backup guardado. Retorna (ok, mensagem)."""
+    c = cfg()
+    if c["sftp_ativo"] != "1" or not c["sftp_host"]:
+        return False, "SFTP desligado."
+    t = None
+    try:
+        t, sftp, _ = sftp_conectar(c)
+        pasta = _sftp_pasta(sftp, c["sftp_pasta"])
+        destino = f"{pasta}/phantom-{nome}"
+        tmp = destino + ".parcial"
+        sftp.put(str(BACKUP_DIR / nome), tmp)
+        try:
+            sftp.remove(destino)
+        except IOError:
+            pass
+        sftp.rename(tmp, destino)
+        manter = int(c["sftp_manter"] or 0)
+        if manter > 0:
+            autos = sorted(f for f in sftp.listdir(pasta) if f.startswith("phantom-auto-") and f.endswith(".json"))
+            for velho in autos[:-manter]:
+                sftp.remove(f"{pasta}/{velho}")
+        _sftp_status(True, f"enviado para {c['sftp_host']}:{destino}", nome)
+        auditar(req, "integracoes", "enviou backup ao SFTP", nome, {"destino": f"{c['sftp_host']}:{destino}"}, usuario=usuario)
+        return True, destino
+    except Exception as ex:
+        msg = f"{type(ex).__name__}: {str(ex)[:200]}"
+        _sftp_status(False, msg, nome)
+        auditar(req, "integracoes", "falhou ao enviar backup ao SFTP", nome, {"erro": msg}, resultado="falhou", usuario=usuario, sev="erro")
+        return False, msg
+    finally:
+        if t:
+            t.close()
+
+
+def usuario_da_sessao(tok):
+    if not tok:
+        return None
+    with closing(conectar()) as c:
+        th = tok_hash(tok)
+        s = c.execute("SELECT * FROM sessoes WHERE token_hash=? AND expira>?", (th, time.time())).fetchone()
+        if not s:
+            return None
+        agora_s, ultimo = time.time(), s["ultimo"] or s["criada"]
+        inat = politica("sessao_inatividade")
+        if inat and agora_s - ultimo > inat * 60:
+            with _db_lock:
+                c.execute("DELETE FROM sessoes WHERE token_hash=?", (th,)); c.commit()
+            return None
+        if agora_s - ultimo > 30:
+            with _db_lock:
+                c.execute("UPDATE sessoes SET ultimo=? WHERE token_hash=?", (agora_s, th)); c.commit()
+        if s["origem"] == "local":
+            r = c.execute("SELECT * FROM usuarios WHERE id=? AND ativo=1", (s["usuario_id"],)).fetchone()
+            return dict(r) if r else None
+    if not tacacs_ligado():  # TACACS desligado derruba as sessões de quem entrou por ele
+        return None
+    return {"id": None, "usuario": s["usuario"], "nome": "", "perfil": s["perfil"], "ativo": 1, "origem": "tacacs",
+            "senha_hash": "", "criado": None, "ultimo_login": None}
+
+
+def pub_usuario(u):
+    return {k: u[k] for k in ("id", "usuario", "nome", "perfil", "ativo", "criado", "ultimo_login", "origem")}
+
+
+async def checar_senha(req: Request, senha: str):
+    """Reconfirma a senha do usuário logado (local: hash; TACACS: pergunta ao ISE). None se ok."""
+    u = req.state.usuario
+    chave = "reauth:" + u["usuario"].lower()
+    if bloqueado(chave):
+        return "Muitas tentativas erradas. Aguarde alguns minutos."
+    if u.get("origem") == "tacacs":
+        r = await run_in_threadpool(tacacs_autenticar, u["usuario"], senha or "", ip_cliente(req))
+        if r["ok"] is None:
+            return r["erro"]
+        ok = r["ok"]
+    else:
+        ok = confere_senha(senha, u["senha_hash"])
+    if ok:
+        limpa_falha(chave)
+        return None
+    registra_falha(chave)
+    return "Senha incorreta."
+
+
+def pode(req: Request, perfil_min: str):
+    ordem = {"leitura": 0, "operador": 1, "admin": 2}
+    u = getattr(req.state, "usuario", None)
+    return bool(u) and ordem.get(u["perfil"], -1) >= ordem[perfil_min]
+
+
+ABERTAS = ("/", "/health", "/manifest.webmanifest", "/apple-touch-icon.png", "/api/sessao", "/api/login", "/api/setup")
+
+
+class Autenticacao(BaseHTTPMiddleware):
+    async def dispatch(self, req, call_next):
+        return com_cabecalhos(await self._dispatch(req, call_next))
+
+    async def _dispatch(self, req, call_next):
+        p = req.url.path
+        req.state.usuario = None
+        ip = ip_cliente(req)
+        if not acl_permite(ip):
+            acl_registrar_negado(req, ip)
+            if p.startswith("/api/"):
+                return JSONResponse({"ok": False, "erro": f"Acesso não permitido a partir de {ip}."}, status_code=403)
+            return Response(PAGINA_NEGADA.replace("{ip}", ip.replace("<", "").replace(">", "")), status_code=403,
+                            media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-store"})
+        if p in ABERTAS or p.startswith("/static/"):
+            req.state.usuario = usuario_da_sessao(req.cookies.get(COOKIE))
+            return await call_next(req)
+        u = usuario_da_sessao(req.cookies.get(COOKIE))
+        if not u:
+            return JSONResponse({"ok": False, "erro": "Sessão expirada. Entre de novo.", "login": True}, status_code=401,
+                                headers={"Cache-Control": "no-store"})
+        req.state.usuario = u
+        if req.method != "GET":  # proteção simples contra requisição de outro site
+            origem = req.headers.get("origin")
+            if origem and origem.split("://", 1)[-1] != req.headers.get("host"):
+                return JSONResponse({"ok": False, "erro": "Origem não permitida."}, status_code=403)
+        return await call_next(req)
+
+
+def j(data, status=200):
+    return JSONResponse(data, status_code=status, headers={"Cache-Control": "no-store"})
+
+
+def erro(msg, status=400):
+    return j({"ok": False, "erro": msg}, status)
+
+
+async def corpo(req: Request):
+    try:
+        return await req.json()
+    except Exception:
+        return {}
+
+
+async def exigir_senha(req: Request, dados: dict):
+    if not pode(req, "operador"):
+        return "Seu perfil é só de leitura."
+    return await checar_senha(req, dados.get("senha") or req.headers.get("x-phantom-senha", ""))
+
+
+async def credencial_rede(req: Request, d: dict):
+    """Para comutar/testar. Retorna (erro, (usuario_ssh, senha_ssh) ou None, rede_usuario, nota)."""
+    if not pode(req, "operador"):
+        return "Seu perfil é só de leitura.", None, None, ""
+    c = cfg()
+    u = req.state.usuario
+    ru = (d.get("rede_usuario") or "").strip()
+    rs = d.get("rede_senha") or ""
+    if not ru or not rs:
+        return "Informe o seu usuário e senha de rede.", None, None, ""
+    if u.get("origem") == "tacacs" and ru.lower() != u["usuario"].lower():
+        return "Use o seu próprio usuário de rede (o mesmo do login no Phantom).", None, None, ""
+    chave = "rede:" + u["usuario"].lower()
+    if bloqueado(chave):
+        return "Muitas tentativas erradas. Aguarde alguns minutos.", None, None, ""
+    if not tacacs_ligado(c):  # sem TACACS no Phantom: quem valida é o próprio equipamento (modo real)
+        nota = ("credencial de rede validada pelo próprio equipamento" if REAL
+                else "credencial de rede NÃO verificada (simulação, TACACS do Phantom desligado)")
+        return None, (ru, rs), ru, nota
+    r = await run_in_threadpool(tacacs_autenticar, ru, rs, ip_cliente(req), c)
+    if r["ok"] is None:
+        return r["erro"], None, None, ""
+    if not r["ok"]:
+        registra_falha(chave)
+        return "Usuário ou senha de rede incorretos (TACACS).", None, None, ""
+    limpa_falha(chave)
+    return None, (ru, rs), ru, f"credencial de rede validada no TACACS ({r['servidor']})"
+
+
+def exigir_operador(req: Request):
+    return None if pode(req, "operador") else "Seu perfil é só de leitura."
+
+
+# ---------------------------------------------------------------- serialização
+def circ_dict(r):
+    d = dict(r)
+    d["cmds_desligar"] = json.loads(d["cmds_desligar"] or "[]")
+    d["cmds_religar"] = json.loads(d["cmds_religar"] or "[]")
+    d["ligado"] = bool(d["ligado"])
+    d["fabricante_label"] = FABRICANTES.get(d["fabricante"], {}).get("label", d["fabricante"])
+    return d
+
+
+def montar(cmds, c):
+    out = []
+    for cmd in cmds:
+        for v in VARIAVEIS:
+            cmd = cmd.replace("{" + v + "}", str(c.get(v) or ""))
+        out.append(cmd)
+    return out
+
+
+# ---------------------------------------------------------------- SSH
+def credenciais(fab):
+    k = fab.upper()
+    u = os.environ.get(f"SSH_USUARIO_{k}") or os.environ.get("SSH_USUARIO", "")
+    p = os.environ.get(f"SSH_SENHA_{k}") or os.environ.get("SSH_SENHA", "")
+    e = os.environ.get(f"SSH_ENABLE_{k}") or os.environ.get("SSH_ENABLE", "")
+    return u, p, e
+
+
+def ssh_executar(c, cmds, so_testar=False, cred=None):
+    """Executa a sequência linha a linha, como digitada. Retorna (ok, transcrição).
+    cred=(usuario, senha) do analista; sem cred usa a conta de serviço do .env."""
+    from netmiko import ConnectHandler  # import tardio: só no modo real
+    fab = FABRICANTES[c["fabricante"]]
+    u, p, e = credenciais(c["fabricante"])
+    if cred:
+        u, p = cred
+    if not u or not p:
+        return False, "Credenciais SSH ausentes: defina SSH_USUARIO e SSH_SENHA no .env (ou ligue a credencial do analista)."
+    params = dict(device_type=fab["netmiko"], host=c["host"], port=int(c.get("porta") or 22), username=u, password=p,
+                  timeout=15, auth_timeout=15, banner_timeout=15, conn_timeout=10, fast_cli=False)
+    if e:
+        params["secret"] = e
+    linhas = [f"usuário SSH: {u}"]
+    try:
+        with ConnectHandler(**params) as conn:
+            if e and fab["netmiko"].startswith("cisco"):
+                conn.enable()
+            prompt = conn.find_prompt()
+            linhas.append(f"conectado: {prompt}")
+            if so_testar:
+                return True, "\n".join(linhas)
+            for cmd in cmds:
+                saida = conn.send_command_timing(cmd, strip_prompt=False, strip_command=False,
+                                                 read_timeout=90, last_read=2.0)
+                linhas.append(f"{prompt} {cmd}\n{saida}".rstrip())
+                if ERROS_CLI.search(saida or ""):
+                    linhas.append("!! erro detectado — sequência interrompida")
+                    try:  # tenta sair do modo de configuração sem aplicar nada pendente
+                        if c["fabricante"] == "juniper":
+                            conn.send_command_timing("rollback 0", read_timeout=30)
+                            conn.send_command_timing("exit configuration-mode", read_timeout=30)
+                        else:
+                            conn.send_command_timing("end", read_timeout=30)
+                    except Exception:
+                        pass
+                    return False, "\n".join(linhas)
+        return True, "\n".join(linhas)
+    except Exception as ex:  # timeout, autenticação, rota…
+        detalhe = " ".join(l.strip() for l in str(ex).splitlines() if l.strip())[:500]
+        linhas.append(f"!! falha SSH: {type(ex).__name__}: {detalhe}")
+        return False, "\n".join(linhas)
+
+
+# ---------------------------------------------------------------- rotas
+async def health(_):
+    return j({"ok": True})
+
+
+async def index(_):
+    return FileResponse(BASE / "index.html", headers={"Cache-Control": "no-store"})
+
+
+async def manifest(_):
+    return FileResponse(BASE / "static" / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+async def touch_icon(_):
+    return FileResponse(BASE / "static" / "phantom-180.png", media_type="image/png")
+
+
+async def estado(_):
+    with closing(conectar()) as c:
+        grupos = [dict(g) for g in c.execute("SELECT * FROM grupos ORDER BY ordem, id")]
+        circs = [circ_dict(r) for r in c.execute("SELECT * FROM circuitos ORDER BY CASE papel WHEN 'ativo' THEN 0 ELSE 1 END, id")]
+    for g in grupos:
+        g["circuitos"] = [x for x in circs if x["grupo_id"] == g["id"]]
+    resumo = {"total": len(circs),
+              "ativos": sum(1 for x in circs if x["ligado"] and x["papel"] == "ativo"),
+              "standby": sum(1 for x in circs if x["ligado"] and x["papel"] == "standby"),
+              "desligados": sum(1 for x in circs if not x["ligado"])}
+    c = cfg()
+    return j({"ok": True, "modo": "real" if REAL else "simulacao", "grupos": grupos, "resumo": resumo,
+              "credencial_ssh": "usuario", "tacacs": tacacs_ligado(c)})
+
+
+async def catalogo(_):
+    with closing(conectar()) as c:
+        extras = [dict(r) for r in c.execute("SELECT * FROM catalogo ORDER BY id")]
+    out = {}
+    for k, f in FABRICANTES.items():
+        out[k] = {"label": f["label"], "exemplo_if": f["exemplo_if"], "padrao": f["padrao"],
+                  "desligar": f["desligar"], "religar": f["religar"],
+                  "custom": [{"id": e["id"], "cmd": e["cmd"], "bloqueado": bool(comando_bloqueado(k, e["cmd"]))}
+                             for e in extras if e["fabricante"] == k]}
+    return j({"ok": True, "fabricantes": out, "variaveis": list(VARIAVEIS)})
+
+
+async def catalogo_add(req):
+    d = await corpo(req)
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    fab, cmd = d.get("fabricante"), (d.get("cmd") or "").strip()
+    if fab not in FABRICANTES or not cmd or len(cmd) > 400:
+        return erro("Comando ou fabricante inválido.")
+    if (m := checar_comandos(fab, [cmd])):
+        auditar(req, "seguranca", "tentou cadastrar comando bloqueado no catálogo", FABRICANTES[fab]["label"], {"cmd": cmd}, resultado="falhou")
+        return erro(m)
+    with _db_lock, closing(conectar()) as c, c:
+        novo = c.execute("INSERT OR IGNORE INTO catalogo(fabricante, cmd) VALUES(?,?)", (fab, cmd)).rowcount
+    if novo:
+        auditar(req, "circuitos", "adicionou comando ao catálogo", FABRICANTES[fab]["label"], {"cmd": cmd})
+    return j({"ok": True})
+
+
+async def catalogo_del(req):
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    with _db_lock, closing(conectar()) as c, c:
+        r = c.execute("SELECT * FROM catalogo WHERE id=?", (req.path_params["id"],)).fetchone()
+        c.execute("DELETE FROM catalogo WHERE id=?", (req.path_params["id"],))
+    if r:
+        auditar(req, "circuitos", "removeu comando do catálogo", FABRICANTES.get(r["fabricante"], {}).get("label", r["fabricante"]), {"cmd": r["cmd"]})
+    return j({"ok": True})
+
+
+async def auth_check(req):
+    d = await corpo(req)
+    m = await checar_senha(req, d.get("senha", ""))
+    return erro(m, 401) if m else j({"ok": True})
+
+
+def validar_grupo(d):
+    nome = (d.get("nome") or "").strip()
+    modo = d.get("modo") or "ativo-standby"
+    if not nome or len(nome) > 120:
+        return None, "Nome do grupo é obrigatório."
+    if modo not in ("ativo-standby", "ativo-ativo"):
+        return None, "Modo inválido."
+    return {"nome": nome, "site": (d.get("site") or "").strip()[:120], "modo": modo}, None
+
+
+async def grupo_criar(req):
+    d = await corpo(req)
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    g, m = validar_grupo(d)
+    if m:
+        return erro(m)
+    with _db_lock, closing(conectar()) as c, c:
+        cur = c.execute("INSERT INTO grupos(nome, site, modo, ordem) VALUES(?,?,?, (SELECT COALESCE(MAX(ordem),0)+1 FROM grupos))",
+                        (g["nome"], g["site"], g["modo"]))
+    auditar(req, "circuitos", "criou grupo", g["nome"], g)
+    return j({"ok": True, "id": cur.lastrowid})
+
+
+async def grupo_alterar(req):
+    d = await corpo(req)
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    g, m = validar_grupo(d)
+    if m:
+        return erro(m)
+    with _db_lock, closing(conectar()) as c, c:
+        antes = c.execute("SELECT * FROM grupos WHERE id=?", (req.path_params["id"],)).fetchone()
+        c.execute("UPDATE grupos SET nome=?, site=?, modo=? WHERE id=?", (g["nome"], g["site"], g["modo"], req.path_params["id"]))
+    if antes and (dif := diferencas(dict(antes), g)):
+        auditar(req, "circuitos", "editou grupo", g["nome"], dif)
+    return j({"ok": True})
+
+
+async def grupo_apagar(req):
+    if (m := await exigir_senha(req, {})):
+        return erro(m, 401)
+    gid = req.path_params["id"]
+    with _db_lock, closing(conectar()) as c, c:
+        if c.execute("SELECT COUNT(*) FROM circuitos WHERE grupo_id=?", (gid,)).fetchone()[0]:
+            return erro("O grupo ainda tem circuitos. Apague ou mova os circuitos primeiro.")
+        g = c.execute("SELECT * FROM grupos WHERE id=?", (gid,)).fetchone()
+        c.execute("DELETE FROM grupos WHERE id=?", (gid,))
+    if g:
+        auditar(req, "circuitos", "apagou grupo", g["nome"], dict(g), sev="nota")
+    return j({"ok": True})
+
+
+def validar_circuito(d):
+    obrig = {"grupo_id": "grupo", "nome": "nome do link", "fabricante": "fabricante", "host": "equipamento (IP/hostname)",
+             "interface": "interface"}
+    for k, rot in obrig.items():
+        if not str(d.get(k) or "").strip():
+            return None, f"Preencha: {rot}."
+    if d["fabricante"] not in FABRICANTES:
+        return None, "Fabricante inválido."
+    if d.get("papel", "ativo") not in ("ativo", "standby"):
+        return None, "Papel inválido."
+    host = str(d["host"]).strip()
+    if not re.fullmatch(r"[A-Za-z0-9.\-:_]{1,253}", host):
+        return None, "Equipamento deve ser um IP ou hostname."
+    try:
+        porta = int(d.get("porta") or 22)
+        assert 1 <= porta <= 65535
+    except Exception:
+        return None, "Porta SSH inválida."
+    def lista(x):
+        x = x or []
+        if not isinstance(x, list) or len(x) > 60 or any(not isinstance(i, str) or len(i) > 400 for i in x):
+            raise ValueError
+        return [i.strip() for i in x if i.strip()]
+    try:
+        off, on = lista(d.get("cmds_desligar")), lista(d.get("cmds_religar"))
+    except ValueError:
+        return None, "Sequência de comandos inválida."
+    if (m := checar_comandos(d["fabricante"], off + on)):
+        return None, m
+    s = lambda k, n=120: str(d.get(k) or "").strip()[:n]
+    return {"grupo_id": int(d["grupo_id"]), "nome": s("nome"), "operadora": s("operadora"), "designacao": s("designacao"),
+            "velocidade": s("velocidade", 40), "fabricante": d["fabricante"], "host": host, "porta": porta,
+            "equipamento": s("equipamento"), "interface": s("interface", 80), "papel": d.get("papel", "ativo"),
+            "cmds_desligar": json.dumps(off), "cmds_religar": json.dumps(on)}, None
+
+
+async def circuito_ler(req):
+    with closing(conectar()) as c:
+        r = c.execute("SELECT * FROM circuitos WHERE id=?", (req.path_params["id"],)).fetchone()
+    return j({"ok": True, "circuito": circ_dict(r)}) if r else erro("Circuito não encontrado.", 404)
+
+
+async def circuito_criar(req):
+    d = await corpo(req)
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    v, m = validar_circuito(d)
+    if m:
+        return erro(m)
+    v["criado"] = v["alterado"] = agora()
+    with _db_lock, closing(conectar()) as c, c:
+        if not c.execute("SELECT 1 FROM grupos WHERE id=?", (v["grupo_id"],)).fetchone():
+            return erro("Grupo não existe.")
+        cols = ",".join(v)
+        cur = c.execute(f"INSERT INTO circuitos({cols}) VALUES({','.join('?' * len(v))})", list(v.values()))
+        gn = c.execute("SELECT nome FROM grupos WHERE id=?", (v["grupo_id"],)).fetchone()[0]
+    auditar(req, "circuitos", "criou circuito", f"{v['nome']} ({gn})",
+            {k: v[k] for k in ("operadora", "designacao", "fabricante", "host", "equipamento", "interface", "papel")})
+    return j({"ok": True, "id": cur.lastrowid})
+
+
+async def circuito_alterar(req):
+    d = await corpo(req)
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    v, m = validar_circuito(d)
+    if m:
+        return erro(m)
+    v["alterado"] = agora()
+    with _db_lock, closing(conectar()) as c, c:
+        antes = c.execute("SELECT * FROM circuitos WHERE id=?", (req.path_params["id"],)).fetchone()
+        sets = ",".join(f"{k}=?" for k in v)
+        c.execute(f"UPDATE circuitos SET {sets} WHERE id=?", [*v.values(), req.path_params["id"]])
+        gn = c.execute("SELECT nome FROM grupos WHERE id=?", (v["grupo_id"],)).fetchone()
+    if antes and (dif := diferencas(dict(antes), v)):
+        auditar(req, "circuitos", "editou circuito", f"{v['nome']} ({gn[0] if gn else '?'})", dif)
+    return j({"ok": True})
+
+
+async def circuito_apagar(req):
+    if (m := await exigir_senha(req, {})):
+        return erro(m, 401)
+    with _db_lock, closing(conectar()) as c, c:
+        r = c.execute("SELECT c.*, g.nome AS grupo_nome FROM circuitos c JOIN grupos g ON g.id=c.grupo_id WHERE c.id=?",
+                      (req.path_params["id"],)).fetchone()
+        c.execute("DELETE FROM circuitos WHERE id=?", (req.path_params["id"],))
+    if r:
+        auditar(req, "circuitos", "apagou circuito", f"{r['nome']} ({r['grupo_nome']})",
+                {k: r[k] for k in ("operadora", "designacao", "fabricante", "host", "equipamento", "interface", "papel")}, sev="nota")
+    return j({"ok": True})
+
+
+_comutando = threading.Lock()
+
+
+async def comutar(req):
+    d = await corpo(req)
+    acao = d.get("acao")
+    motivo = (d.get("motivo") or "").strip()[:300]
+    if acao not in ("desligar", "religar"):
+        return erro("Ação inválida.")
+    if not motivo:
+        return erro("Informe o motivo / chamado.")
+    with closing(conectar()) as c:
+        r = c.execute("SELECT c.*, g.nome AS grupo_nome FROM circuitos c JOIN grupos g ON g.id=c.grupo_id WHERE c.id=?",
+                      (req.path_params["id"],)).fetchone()
+    if not r:
+        return erro("Circuito não encontrado.", 404)
+    circ = circ_dict(r)
+    if acao == "desligar" and not circ["ligado"]:
+        return erro("O link já está desligado.")
+    if acao == "religar" and circ["ligado"]:
+        return erro("O link já está ligado.")
+    cmds = montar(circ["cmds_desligar"] if acao == "desligar" else circ["cmds_religar"], circ)
+    if not cmds:
+        return erro(f"Este circuito não tem sequência para {acao}. Edite o circuito e monte os comandos.")
+    if (m := checar_comandos(circ["fabricante"], cmds)):
+        auditar(req, "seguranca", "comutação barrada: comando bloqueado", circ["nome"], {"acao": acao}, resultado="falhou", sev="aviso")
+        return erro(m)
+    m, cred, rede_u, nota = await credencial_rede(req, d)
+    if m:
+        return erro(m, 401)
+    if not _comutando.acquire(blocking=False):
+        return erro("Já existe uma comutação em andamento. Aguarde.", 409)
+    try:
+        cab = f"[{nota}]\n" if nota else ""
+        if REAL:
+            ok, saida = await run_in_threadpool(ssh_executar, circ, cmds, False, cred)
+            saida = cab + saida
+        else:
+            ok, saida = True, cab + "[SIMULAÇÃO — nada foi enviado ao equipamento]\n" + "\n".join(
+                f"{circ['equipamento'] or circ['host']}> {x}" for x in cmds)
+        with _db_lock, closing(conectar()) as c, c:
+            if ok:
+                c.execute("UPDATE circuitos SET ligado=?, alterado=? WHERE id=?", (0 if acao == "desligar" else 1, agora(), circ["id"]))
+            c.execute("INSERT INTO historico(quando, usuario, circuito_id, circuito, grupo, acao, motivo, resultado, simulado, saida, rede_usuario)"
+                      " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                      (agora(), req.state.usuario["usuario"], circ["id"], circ["nome"], circ["grupo_nome"], acao, motivo,
+                       "ok" if ok else "falhou", 0 if REAL else 1, saida[-20000:], rede_u))
+    finally:
+        _comutando.release()
+    syslog_enfileirar("comutacao", "nota" if ok else "erro",
+                      f"{req.state.usuario['usuario']} {'desligou' if acao == 'desligar' else 'religou'} {circ['nome']} ({circ['grupo_nome']})",
+                      {"usuario": req.state.usuario["usuario"], "rede_usuario": rede_u, "ip": ip_cliente(req), "acao": acao,
+                       "circuito": circ["nome"], "grupo": circ["grupo_nome"], "operadora": circ["operadora"], "designacao": circ["designacao"],
+                       "equipamento": circ["equipamento"] or circ["host"], "interface": circ["interface"], "motivo": motivo,
+                       "resultado": "ok" if ok else "falhou", "simulado": 0 if REAL else 1})
+    await run_in_threadpool(tacacs_accounting, rede_u or req.state.usuario["usuario"], {
+        "service": "shell", "task_id": str(int(time.time())), "protocol": "phantom",
+        "cmd": f"phantom {acao} {circ['nome']} ({circ['grupo_nome']}) {circ['equipamento'] or circ['host']} {circ['interface']}",
+        "phantom-usuario": req.state.usuario["usuario"], "phantom-resultado": ("ok" if ok else "falhou") + ("" if REAL else " simulado"),
+        "phantom-motivo": motivo[:120]}, ip_cliente(req))
+    return j({"ok": ok, "saida": saida, "simulado": not REAL,
+              **({} if ok else {"erro": "A execução falhou. O estado do link não foi alterado — veja a saída."})},
+             200 if ok else 502)
+
+
+async def testar(req):
+    d = await corpo(req)
+    m, cred, _, nota = await credencial_rede(req, d)
+    if m:
+        return erro(m, 401)
+    with closing(conectar()) as c:
+        r = c.execute("SELECT * FROM circuitos WHERE id=?", (req.path_params["id"],)).fetchone()
+    if not r:
+        return erro("Circuito não encontrado.", 404)
+    if not REAL:
+        return j({"ok": True, "saida": (f"[{nota}]\n" if nota else "") + "Modo simulação: o teste de acesso SSH só roda com PHANTOM_MODO=real."})
+    ok, saida = await run_in_threadpool(ssh_executar, circ_dict(r), [], True, cred)
+    auditar(req, "circuitos", "testou acesso SSH", f"{r['nome']} ({r['equipamento'] or r['host']})", {"rede_usuario": _},
+            resultado="ok" if ok else "falhou")
+    return j({"ok": ok, "saida": saida}, 200 if ok else 502)
+
+
+async def historico(req):
+    """Logs do Painel de Links. ?limite=N (até 500) e ?antes=<id> para paginar."""
+    try:
+        lim = max(1, min(int(req.query_params.get("limite", 30)), 500))
+        antes = int(req.query_params.get("antes") or 0)
+    except ValueError:
+        return erro("Parâmetros inválidos.")
+    with closing(conectar()) as c:
+        if antes:
+            rows = [dict(r) for r in c.execute("SELECT * FROM historico WHERE id<? ORDER BY id DESC LIMIT ?", (antes, lim + 1))]
+        else:
+            rows = [dict(r) for r in c.execute("SELECT * FROM historico ORDER BY id DESC LIMIT ?", (lim + 1,))]
+        total = c.execute("SELECT COUNT(*) FROM historico").fetchone()[0]
+    return j({"ok": True, "itens": rows[:lim], "mais": len(rows) > lim, "total": total})
+
+
+# ---------------------------------------------------------------- login e administração
+def cookie_resp(data, tok=None, apagar=False):
+    r = j(data)
+    if tok:
+        r.set_cookie(COOKIE, tok, max_age=politica("sessao_horas") * 3600, httponly=True, samesite="strict", path="/", secure=TLS_ATIVO)
+    if apagar:
+        r.delete_cookie(COOKIE, path="/")
+    return r
+
+
+def abrir_sessao(u, req=None):
+    tok = secrets.token_urlsafe(32)
+    ip = ip_cliente(req) if req is not None else ""
+    agente = (req.headers.get("user-agent", "") if req is not None else "")[:300]
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("INSERT INTO sessoes(token_hash, usuario_id, usuario, perfil, origem, criada, expira, ultimo, ip, agente) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                  (tok_hash(tok), u.get("id"), u["usuario"], u["perfil"], u.get("origem", "local"), time.time(), time.time() + politica("sessao_horas") * 3600,
+                   time.time(), ip, agente))
+        if u.get("id"):
+            c.execute("UPDATE usuarios SET ultimo_login=? WHERE id=?", (agora(), u["id"]))
+    return tok
+
+
+def total_usuarios():
+    with closing(conectar()) as c:
+        return c.execute("SELECT COUNT(*) FROM usuarios").fetchone()[0]
+
+
+async def sessao(req):
+    u = req.state.usuario
+    return j({"ok": True, "logado": bool(u), "usuario": pub_usuario(u) if u else None,
+              "setup": total_usuarios() == 0, "modo": "real" if REAL else "simulacao", "tacacs": tacacs_ligado(),
+              "tls": tls_resumo_sessao() if u and u["perfil"] == "admin" else {"ativo": TLS_ATIVO}})
+
+
+def validar_usuario_campos(d, nova=True):
+    usuario = (d.get("usuario") or "").strip()
+    if nova and not re.fullmatch(r"[A-Za-z0-9._-]{3,40}", usuario):
+        return "Usuário: 3 a 40 caracteres (letras, números, ponto, hífen ou _)."
+    if d.get("perfil", "operador") not in PERFIS:
+        return "Perfil inválido."
+    if nova or d.get("senha"):
+        return senha_fraca(d.get("senha", ""))
+    return None
+
+
+async def setup(req):
+    d = await corpo(req)
+    if total_usuarios():
+        return erro("O administrador já foi criado. Entre com login e senha.", 409)
+    d["perfil"] = "admin"
+    if (m := validar_usuario_campos(d)):
+        return erro(m)
+    with _db_lock, closing(conectar()) as c, c:
+        if c.execute("SELECT COUNT(*) FROM usuarios").fetchone()[0]:
+            return erro("O administrador já foi criado.", 409)
+        cur = c.execute("INSERT INTO usuarios(usuario, nome, senha_hash, perfil, criado) VALUES(?,?,?,?,?)",
+                        (d["usuario"].strip(), (d.get("nome") or "").strip()[:80], hash_senha(d["senha"]), "admin", agora()))
+    auditar(req, "acesso", "criou o primeiro administrador", d["usuario"].strip(), usuario=d["usuario"].strip(), origem="local")
+    return cookie_resp({"ok": True}, tok=abrir_sessao({"id": cur.lastrowid, "usuario": d["usuario"].strip(), "perfil": "admin"}, req))
+
+
+async def login(req):
+    d = await corpo(req)
+    usuario = (d.get("usuario") or "").strip()
+    ip = req.client.host if req.client else "?"
+    chaves = ("login:" + usuario.lower(), "ip:" + ip)
+    if any(bloqueado(k) for k in chaves):
+        auditar(req, "acesso", "login bloqueado (muitas tentativas)", usuario, resultado="falhou", usuario=usuario or "?", sev="aviso")
+        return erro(f"Muitas tentativas erradas. Aguarde {politica('login_bloqueio_min')} minuto(s).", 429)
+    senha = d.get("senha", "")
+    with closing(conectar()) as c:
+        u = c.execute("SELECT * FROM usuarios WHERE usuario=?", (usuario,)).fetchone()
+    u = dict(u) if u else None
+    conf = cfg()
+    if u:  # conta local (emergência)
+        ok = confere_senha(senha, u["senha_hash"])
+    elif tacacs_ligado(conf) and usuario:
+        r = await run_in_threadpool(tacacs_autenticar, usuario, senha, ip, conf, True)
+        if r["ok"] is None:
+            auditar(req, "acesso", "login falhou (TACACS sem resposta)", usuario, {"erro": r["erro"]}, resultado="falhou", usuario=usuario, origem="tacacs", sev="erro")
+            return erro(r["erro"] + " — use um usuário local se precisar entrar agora.", 503)
+        ok = r["ok"]
+        if ok:  # sem conta no Phantom: a sessão leva login e perfil do ISE
+            u = {"id": None, "usuario": usuario, "nome": "", "perfil": perfil_tacacs(r), "ativo": 1, "origem": "tacacs",
+                 "criado": None, "ultimo_login": None}
+    else:
+        ok = False
+    if not ok or not u["ativo"]:
+        for k in chaves:
+            registra_falha(k)
+        auditar(req, "acesso", "login falhou" if not ok else "login recusado (usuário desativado)", usuario, resultado="falhou",
+                usuario=usuario or "?", origem=(u or {}).get("origem") or ("tacacs" if tacacs_ligado(conf) else "local"), sev="aviso")
+        return erro("Usuário ou senha incorretos." if not ok else "Usuário desativado.", 401)
+    for k in chaves:
+        limpa_falha(k)
+    auditar(req, "acesso", "entrou", f"perfil {u['perfil']}", usuario=u["usuario"], origem=u.get("origem", "local"))
+    return cookie_resp({"ok": True, "usuario": pub_usuario(u)}, tok=abrir_sessao(u, req))
+
+
+async def logout(req):
+    tok = req.cookies.get(COOKIE)
+    u = usuario_da_sessao(tok)
+    if u:
+        auditar(req, "acesso", "saiu", "", usuario=u["usuario"], origem=u.get("origem", "local"))
+    if tok:
+        with _db_lock, closing(conectar()) as c, c:
+            c.execute("DELETE FROM sessoes WHERE token_hash=?", (tok_hash(tok),))
+    return cookie_resp({"ok": True}, apagar=True)
+
+
+async def minha_senha(req):
+    d = await corpo(req)
+    u = req.state.usuario
+    if u.get("origem") == "tacacs":
+        return erro("Seu usuário é de rede (TACACS): a senha é trocada no AD/ISE, não no Phantom.")
+    if not confere_senha(d.get("atual", ""), u["senha_hash"]):
+        return erro("Senha atual incorreta.", 401)
+    if (m := senha_fraca(d.get("nova", ""))):
+        return erro(m)
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("UPDATE usuarios SET senha_hash=? WHERE id=?", (hash_senha(d["nova"]), u["id"]))
+        c.execute("DELETE FROM sessoes WHERE usuario_id=? AND token_hash<>?", (u["id"], tok_hash(req.cookies.get(COOKIE, ""))))
+    auditar(req, "usuarios", "trocou a própria senha", u["usuario"])
+    return j({"ok": True})
+
+
+def so_admin(req):
+    return None if pode(req, "admin") else "Só administradores acessam a Administração."
+
+
+def admins_ativos(c, exceto=None):
+    return c.execute("SELECT COUNT(*) FROM usuarios WHERE perfil='admin' AND ativo=1 AND id<>?", (exceto or 0,)).fetchone()[0]
+
+
+async def usuarios_listar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    with closing(conectar()) as c:
+        rows = [pub_usuario(dict(r)) for r in c.execute("SELECT * FROM usuarios WHERE origem='local' ORDER BY usuario COLLATE NOCASE")]
+    return j({"ok": True, "usuarios": rows, "eu": req.state.usuario["id"]})
+
+
+async def usuario_criar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    origem = "local"
+    if (m := validar_usuario_campos(d)):
+        return erro(m)
+    try:
+        with _db_lock, closing(conectar()) as c, c:
+            c.execute("INSERT INTO usuarios(usuario, nome, senha_hash, perfil, ativo, criado, origem) VALUES(?,?,?,?,?,?,?)",
+                      (d["usuario"].strip(), (d.get("nome") or "").strip()[:80],
+                       hash_senha(d["senha"]) if origem == "local" else "tacacs$" + secrets.token_hex(8),
+                       d.get("perfil", "operador"), 1 if d.get("ativo", True) else 0, agora(), origem))
+    except sqlite3.IntegrityError:
+        return erro("Já existe um usuário com esse login.")
+    auditar(req, "usuarios", "criou usuário local", d["usuario"].strip(), {"perfil": d.get("perfil", "operador"), "nome": d.get("nome", "")})
+    return j({"ok": True})
+
+
+async def usuario_alterar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    uid = req.path_params["id"]
+    if (m := validar_usuario_campos(d, nova=False)):
+        return erro(m)
+    ativo = 1 if d.get("ativo", True) else 0
+    with _db_lock, closing(conectar()) as c, c:
+        alvo = c.execute("SELECT * FROM usuarios WHERE id=?", (uid,)).fetchone()
+        if not alvo:
+            return erro("Usuário não encontrado.", 404)
+        vira_nao_admin = alvo["perfil"] == "admin" and (d.get("perfil") != "admin" or not ativo)
+        if vira_nao_admin and not admins_ativos(c, exceto=uid):
+            return erro("Precisa sobrar pelo menos um administrador ativo.")
+        c.execute("UPDATE usuarios SET nome=?, perfil=?, ativo=? WHERE id=?", ((d.get("nome") or "").strip()[:80], d["perfil"], ativo, uid))
+        if d.get("senha") and alvo["origem"] == "tacacs":
+            return erro("Usuário de rede (TACACS): a senha é trocada no AD/ISE.")
+        if d.get("senha"):
+            c.execute("UPDATE usuarios SET senha_hash=? WHERE id=?", (hash_senha(d["senha"]), uid))
+        if d.get("senha") or not ativo:
+            c.execute("DELETE FROM sessoes WHERE usuario_id=? AND token_hash<>?", (uid, tok_hash(req.cookies.get(COOKIE, ""))))
+    dif = diferencas(dict(alvo), {"nome": (d.get("nome") or "").strip()[:80], "perfil": d["perfil"], "ativo": ativo})
+    if d.get("senha"):
+        dif["senha"] = "trocada"
+    if dif:
+        auditar(req, "usuarios", "editou usuário local", alvo["usuario"], dif)
+    return j({"ok": True})
+
+
+async def usuario_apagar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    uid = req.path_params["id"]
+    if uid == req.state.usuario["id"]:
+        return erro("Você não pode apagar o seu próprio usuário.")
+    d = await corpo(req)
+    if (m := await checar_senha(req, d.get("senha") or req.headers.get("x-phantom-senha", ""))):
+        return erro(m, 401)
+    with _db_lock, closing(conectar()) as c, c:
+        alvo = c.execute("SELECT * FROM usuarios WHERE id=?", (uid,)).fetchone()
+        if alvo and alvo["perfil"] == "admin" and not admins_ativos(c, exceto=uid):
+            return erro("Precisa sobrar pelo menos um administrador ativo.")
+        c.execute("DELETE FROM usuarios WHERE id=?", (uid,))
+    if alvo:
+        auditar(req, "usuarios", "apagou usuário local", alvo["usuario"], {"perfil": alvo["perfil"]}, sev="nota")
+    return j({"ok": True})
+
+
+async def auth_config(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    c = cfg()
+    return j({"ok": True, "config": {**c, "tacacs_servidores": json.loads(c["tacacs_servidores"])},
+              "chave_definida": bool(tacacs_chave()), "ligado": tacacs_ligado(c), "modo": "real" if REAL else "simulacao"})
+
+
+async def auth_config_salvar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    servs = [str(s).strip() for s in (d.get("tacacs_servidores") or []) if str(s).strip()][:2]
+    for s in servs:
+        if not re.fullmatch(r"[A-Za-z0-9.\-_]{1,253}(:\d{1,5})?", s):
+            return erro(f"Servidor inválido: {s} (use IP ou nome, com :porta opcional)")
+    if d.get("tacacs_tipo") not in ("ascii", "pap"):
+        return erro("Tipo de autenticação inválido.")
+    try:
+        timeout = str(max(1, min(30, int(d.get("tacacs_timeout") or 5))))
+    except ValueError:
+        return erro("Timeout inválido.")
+    ativo = "1" if d.get("tacacs_ativo") else "0"
+    if ativo == "1" and not servs:
+        return erro("Cadastre pelo menos o servidor primário para ligar.")
+    antes = cfg()
+    novos = {"tacacs_servidores": json.dumps(servs), "tacacs_ativo": ativo, "tacacs_tipo": d["tacacs_tipo"], "tacacs_timeout": timeout}
+    cfg_salvar(novos)
+    if dif := diferencas(antes, novos):
+        auditar(req, "autenticacao", "alterou a autenticação TACACS", "", dif, sev="nota")
+    return j({"ok": True, "ligado": tacacs_ligado()})
+
+
+async def auth_testar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    if not tacacs_chave():
+        return erro("PHANTOM_TACACS_CHAVE não está no .env (faça o Rebuild depois de definir).")
+    c = cfg()
+    if not json.loads(c["tacacs_servidores"]):
+        return erro("Salve pelo menos um servidor antes de testar.")
+    r = await run_in_threadpool(tacacs_autenticar, (d.get("usuario") or "").strip(), d.get("senha") or "", ip_cliente(req), c, True)
+    if r.get("ok"):
+        r["perfil_resultante"] = perfil_tacacs(r)
+    return j({"ok": True, "resultado": r})
+
+
+# ---------------------------------------------------------------- backup
+BACKUP_DIR = DATA / "backups"
+BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+BACKUP_HORA = int(os.environ.get("PHANTOM_BACKUP_HORA", "3"))        # backup automático diário (hora local)
+BACKUP_MANTER = int(os.environ.get("PHANTOM_BACKUP_MANTER", "14"))   # quantos automáticos guardar
+FORMATO_BACKUP = 1
+TABELAS_BACKUP = {  # tabela -> colunas (ordem fixa = formato estável)
+    "grupos": ["id", "nome", "site", "modo", "ordem"],
+    "circuitos": ["id", "grupo_id", "nome", "operadora", "designacao", "velocidade", "fabricante", "host", "porta",
+                  "equipamento", "interface", "papel", "ligado", "cmds_desligar", "cmds_religar", "criado", "alterado"],
+    "catalogo": ["id", "fabricante", "cmd"],
+    "config": ["chave", "valor"],
+    "usuarios": ["id", "usuario", "nome", "senha_hash", "perfil", "ativo", "criado", "ultimo_login", "origem"],
+    "historico": ["id", "quando", "usuario", "circuito_id", "circuito", "grupo", "acao", "motivo", "resultado", "simulado",
+                  "saida", "rede_usuario"],
+    "auditoria": ["id", "quando", "usuario", "origem", "ip", "categoria", "acao", "alvo", "detalhe", "resultado"],
+}
+_backup_lock = threading.Lock()
+
+
+def _soma(conteudo):
+    return hashlib.sha256(json.dumps(conteudo, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+
+
+def montar_backup(historico=True, usuarios=True, origem="manual", autor=""):
+    conteudo = {}
+    with closing(conectar()) as c:
+        for tab, cols in TABELAS_BACKUP.items():
+            if (tab in ("historico", "auditoria") and not historico) or (tab == "usuarios" and not usuarios):
+                continue
+            where = " WHERE origem='local'" if tab == "usuarios" else ""
+            conteudo[tab] = [dict(zip(cols, r)) for r in c.execute(f"SELECT {','.join(cols)} FROM {tab}{where} ORDER BY 1")]
+    return {"phantom_backup": FORMATO_BACKUP, "gerado": agora(), "origem": origem, "autor": autor,
+            "modo": "real" if REAL else "simulacao", "conteudo": conteudo, "sha256": _soma(conteudo)}
+
+
+def resumo_backup(b):
+    c = b.get("conteudo", {})
+    return {"gerado": b.get("gerado"), "origem": b.get("origem"), "autor": b.get("autor"),
+            **{tab: len(c[tab]) for tab in TABELAS_BACKUP if tab in c}, "tem_auditoria": "auditoria" in c,
+            "tem_usuarios": "usuarios" in c, "tem_historico": "historico" in c}
+
+
+def validar_backup(b):
+    """Retorna mensagem de erro ou None."""
+    if not isinstance(b, dict) or b.get("phantom_backup") != FORMATO_BACKUP or not isinstance(b.get("conteudo"), dict):
+        return "Arquivo não é um backup do Phantom (ou é de uma versão que esta não conhece)."
+    if b.get("sha256") != _soma(b["conteudo"]):
+        return "O arquivo foi alterado ou está corrompido (soma de verificação não confere)."
+    c = b["conteudo"]
+    for tab in ("grupos", "circuitos", "catalogo", "config"):
+        if not isinstance(c.get(tab), list):
+            return f"Backup incompleto: falta '{tab}'."
+    for tab, linhas in c.items():
+        if tab not in TABELAS_BACKUP or not isinstance(linhas, list):
+            return f"Parte desconhecida no backup: {tab}"
+        for l in linhas:
+            if not isinstance(l, dict) or set(l) - set(TABELAS_BACKUP[tab]):
+                return f"Registro inválido em '{tab}'."
+    grupos = {g["id"] for g in c["grupos"]}
+    if any(x.get("grupo_id") not in grupos for x in c["circuitos"]):
+        return "Backup inconsistente: circuito apontando para grupo que não existe."
+    if any(x.get("fabricante") not in FABRICANTES for x in c["circuitos"]):
+        return "Backup tem circuito com fabricante que esta versão não aceita (só Cisco e Juniper)."
+    if "usuarios" in c and not any(u.get("perfil") == "admin" and u.get("ativo") for u in c["usuarios"]):
+        return "O backup não tem nenhum administrador local ativo — restaurar assim deixaria o Phantom sem acesso de emergência."
+    return None
+
+
+def salvar_backup_arquivo(b, prefixo):
+    nome = f"{prefixo}-{b['gerado'].replace(' ', '_').replace(':', '')}-{secrets.token_hex(2)}.json"
+    (BACKUP_DIR / nome).write_text(json.dumps(b, ensure_ascii=False), encoding="utf-8")
+    return nome
+
+
+def rotacionar():
+    autos = sorted(BACKUP_DIR.glob("auto-*.json"))
+    for f in autos[:-BACKUP_MANTER] if BACKUP_MANTER > 0 else []:
+        f.unlink(missing_ok=True)
+    antes = sorted(BACKUP_DIR.glob("pre-restauracao-*.json"))
+    for f in antes[:-5]:
+        f.unlink(missing_ok=True)
+
+
+def backup_automatico():
+    with _backup_lock:
+        b = montar_backup(origem="automático")
+        nome = salvar_backup_arquivo(b, "auto")
+        rotacionar()
+    auditar(None, "backup", "backup automático gerado", nome)
+    if cfg()["sftp_ativo"] == "1":
+        sftp_enviar(nome, usuario="sistema")
+    return nome
+
+
+def agendador_backup():
+    """Um backup por dia na hora BACKUP_HORA (local). Se o container ficou desligado, faz ao subir."""
+    time.sleep(20)
+    while True:
+        try:
+            hoje = datetime.now(FUSO).strftime("%Y-%m-%d")
+            ja = any(f.name.startswith(f"auto-{hoje}") for f in BACKUP_DIR.glob("auto-*.json"))
+            if not ja and datetime.now(FUSO).hour >= BACKUP_HORA:
+                backup_automatico()
+        except Exception as ex:
+            print("backup automático falhou:", ex, flush=True)
+        try:
+            tls_verificar_vencimento()
+        except Exception as ex:
+            print("verificação do certificado falhou:", ex, flush=True)
+        time.sleep(600)
+
+
+def restaurar(b):
+    c = b["conteudo"]
+    with _db_lock, closing(conectar()) as con:
+        con.execute("PRAGMA foreign_keys=OFF")
+        try:
+            con.execute("BEGIN")
+            con.execute("DELETE FROM circuitos")
+            con.execute("DELETE FROM grupos")
+            con.execute("DELETE FROM catalogo")
+            con.execute("DELETE FROM config")
+            if "historico" in c:
+                con.execute("DELETE FROM historico")
+            if "auditoria" in c:
+                con.execute("DELETE FROM auditoria")
+            if "usuarios" in c:
+                con.execute("DELETE FROM usuarios WHERE origem='local'")
+                con.execute("DELETE FROM sessoes WHERE origem='local'")
+            for tab, cols in TABELAS_BACKUP.items():
+                for linha in c.get(tab, []):
+                    ks = [k for k in cols if k in linha]
+                    con.execute(f"INSERT INTO {tab}({','.join(ks)}) VALUES({','.join('?' * len(ks))})", [linha[k] for k in ks])
+            con.execute(f"DELETE FROM config WHERE chave NOT IN ({','.join('?' * len(CFG_PADRAO))})", list(CFG_PADRAO))
+            con.execute("COMMIT")
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
+        finally:
+            con.execute("PRAGMA foreign_keys=ON")
+
+
+def nome_backup_ok(nome):
+    return bool(re.fullmatch(r"(auto|manual|pre-restauracao)-[0-9_\-]+-[0-9a-f]{4}\.json", nome or "")) and (BACKUP_DIR / nome).is_file()
+
+
+async def backup_baixar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    q = req.query_params
+    b = montar_backup(historico=q.get("historico", "1") == "1", usuarios=q.get("usuarios", "1") == "1",
+                      origem="manual", autor=req.state.usuario["usuario"])
+    nome = f"phantom-backup-{b['gerado'][:16].replace(' ', '-').replace(':', '')}.json"
+    auditar(req, "backup", "baixou backup", nome, {"logs": "historico" in b["conteudo"], "usuarios": "usuarios" in b["conteudo"]})
+    return Response(json.dumps(b, ensure_ascii=False, indent=1), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{nome}"', "Cache-Control": "no-store"})
+
+
+async def backup_lista(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    itens = []
+    for f in sorted(BACKUP_DIR.glob("*.json"), reverse=True):
+        try:
+            b = json.loads(f.read_text(encoding="utf-8"))
+            itens.append({"nome": f.name, "bytes": f.stat().st_size, **resumo_backup(b)})
+        except Exception:
+            itens.append({"nome": f.name, "bytes": f.stat().st_size, "erro": "ilegível"})
+    return j({"ok": True, "itens": itens, "hora": BACKUP_HORA, "manter": BACKUP_MANTER})
+
+
+async def backup_agora(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    with _backup_lock:
+        b = montar_backup(origem="manual (guardado)", autor=req.state.usuario["usuario"])
+        nome = salvar_backup_arquivo(b, "manual")
+    auditar(req, "backup", "guardou backup no Phantom", nome)
+    envio = None
+    if cfg()["sftp_ativo"] == "1":
+        ok, msg = await run_in_threadpool(sftp_enviar, nome, req)
+        envio = {"ok": ok, "msg": msg}
+    return j({"ok": True, "nome": nome, "sftp": envio})
+
+
+async def backup_arquivo(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    nome = req.path_params["nome"]
+    if not nome_backup_ok(nome):
+        return erro("Backup não encontrado.", 404)
+    return FileResponse(BACKUP_DIR / nome, media_type="application/json", filename=f"phantom-{nome}")
+
+
+async def backup_apagar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    nome = req.path_params["nome"]
+    if not nome_backup_ok(nome):
+        return erro("Backup não encontrado.", 404)
+    (BACKUP_DIR / nome).unlink(missing_ok=True)
+    auditar(req, "backup", "apagou backup guardado", nome, sev="nota")
+    return j({"ok": True})
+
+
+async def _ler_backup_do_pedido(d):
+    if d.get("nome"):
+        if not nome_backup_ok(d["nome"]):
+            return None, "Backup guardado não encontrado."
+        try:
+            return json.loads((BACKUP_DIR / d["nome"]).read_text(encoding="utf-8")), None
+        except Exception:
+            return None, "Backup guardado ilegível."
+    return d.get("backup"), None
+
+
+async def backup_previa(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    b, m = await _ler_backup_do_pedido(d)
+    if m:
+        return erro(m)
+    if (m := validar_backup(b)):
+        return erro(m)
+    return j({"ok": True, "resumo": resumo_backup(b), "atual": resumo_backup(montar_backup())})
+
+
+async def backup_restaurar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    if (m := await checar_senha(req, d.get("senha", ""))):
+        return erro(m, 401)
+    b, m = await _ler_backup_do_pedido(d)
+    if m:
+        return erro(m)
+    if (m := validar_backup(b)):
+        return erro(m)
+    with _backup_lock:
+        antes = salvar_backup_arquivo(montar_backup(origem="antes de restaurar", autor=req.state.usuario["usuario"]), "pre-restauracao")
+        try:
+            await run_in_threadpool(restaurar, b)
+        except Exception as ex:
+            auditar(req, "backup", "falhou ao restaurar backup", d.get("nome") or b.get("gerado", ""), {"erro": type(ex).__name__}, resultado="falhou", sev="erro")
+            return erro(f"Falhou ao restaurar ({type(ex).__name__}). Nada foi alterado.", 500)
+        rotacionar()
+    acl_estado(forcar=True)
+    acl_aviso = ""
+    if not acl_permite(ip_cliente(req)):
+        cfg_salvar({"acl_ativo": "0"})
+        acl_estado(forcar=True)
+        acl_aviso = "O backup trouxe um controle de acesso que bloquearia o seu IP: ele foi restaurado DESLIGADO. Confira em Administração › Controle de acesso."
+    auditar(req, "backup", "restaurou backup", d.get("nome") or f"arquivo de {b.get('gerado', '?')}",
+            {**resumo_backup(b), "copia_anterior": antes}, sev="aviso")
+    sai = "usuarios" in b["conteudo"] and req.state.usuario.get("origem") == "local"
+    return j({"ok": True, "copia_anterior": antes, "relogar": sai, "resumo": resumo_backup(b), "aviso": acl_aviso})
+
+
+# ---------------------------------------------------------------- telas de integração e log do sistema
+async def auditoria_lista(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    try:
+        lim = max(1, min(int(req.query_params.get("limite", 200)), 500))
+        antes = int(req.query_params.get("antes") or 0)
+    except ValueError:
+        return erro("Parâmetros inválidos.")
+    with closing(conectar()) as c:
+        q = "SELECT * FROM auditoria" + (" WHERE id<?" if antes else "") + " ORDER BY id DESC LIMIT ?"
+        rows = [dict(r) for r in c.execute(q, (antes, lim + 1) if antes else (lim + 1,))]
+        total = c.execute("SELECT COUNT(*) FROM auditoria").fetchone()[0]
+    return j({"ok": True, "itens": rows[:lim], "mais": len(rows) > lim, "total": total})
+
+
+def _cfg_pub(prefixo):
+    c = cfg()
+    return {k: v for k, v in c.items() if k.startswith(prefixo)}
+
+
+async def syslog_config(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    return j({"ok": True, "config": _cfg_pub("syslog_"), "estado": {**_syslog_estado, "na_fila": _fila_syslog.qsize()}})
+
+
+async def syslog_config_salvar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    host = str(d.get("syslog_host") or "").strip()
+    if host and not re.fullmatch(r"[A-Za-z0-9.\-_:]{1,253}", host):
+        return erro("Servidor inválido (IP ou nome).")
+    if d.get("syslog_protocolo") not in ("udp", "tcp", "tls") or d.get("syslog_formato") not in ("5424", "3164"):
+        return erro("Protocolo ou formato inválido.")
+    if d.get("syslog_facility") not in FACILITIES:
+        return erro("Facility inválida.")
+    try:
+        porta = int(d.get("syslog_porta") or (6514 if d["syslog_protocolo"] == "tls" else 514))
+        assert 1 <= porta <= 65535
+    except Exception:
+        return erro("Porta inválida.")
+    novos = {"syslog_ativo": "1" if d.get("syslog_ativo") else "0", "syslog_host": host, "syslog_porta": str(porta),
+             "syslog_protocolo": d["syslog_protocolo"], "syslog_formato": d["syslog_formato"], "syslog_facility": d["syslog_facility"],
+             "syslog_comutacao": "1" if d.get("syslog_comutacao") else "0", "syslog_sistema": "1" if d.get("syslog_sistema") else "0",
+             "syslog_tls_verificar": "1" if d.get("syslog_tls_verificar", True) else "0"}
+    if novos["syslog_ativo"] == "1" and not host:
+        return erro("Informe o servidor syslog para ligar.")
+    antes = cfg()
+    cfg_salvar(novos)
+    if dif := diferencas(antes, novos):
+        auditar(req, "integracoes", "alterou o syslog", host, dif, sev="nota")
+    return j({"ok": True})
+
+
+async def syslog_testar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    c = cfg()
+    if not c["syslog_host"]:
+        return erro("Salve o servidor syslog antes de testar.")
+    msg = montar_syslog(c, "teste", "info", f"mensagem de teste do Phantom enviada por {req.state.usuario['usuario']}",
+                        {"usuario": req.state.usuario["usuario"], "ip": ip_cliente(req)})
+    try:
+        await run_in_threadpool(syslog_enviar_agora, msg, c)
+    except Exception as ex:
+        return erro(f"Não consegui enviar: {type(ex).__name__}: {str(ex)[:160]}", 502)
+    aviso = " (UDP não confirma entrega: confira no servidor)" if c["syslog_protocolo"] == "udp" else ""
+    return j({"ok": True, "msg": f"Enviado para {c['syslog_host']}:{c['syslog_porta']}/{c['syslog_protocolo'].upper()}{aviso}.", "linha": msg})
+
+
+async def sftp_config(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    c = _cfg_pub("sftp_")
+    c["sftp_ultimo"] = json.loads(c.get("sftp_ultimo") or "{}")
+    return j({"ok": True, "config": c, "senha_definida": bool(os.environ.get("PHANTOM_SFTP_SENHA")),
+              "chave_presente": os.path.isfile(SFTP_CHAVE_ARQ)})
+
+
+async def sftp_config_salvar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    host = str(d.get("sftp_host") or "").strip()
+    if host and not re.fullmatch(r"[A-Za-z0-9.\-_:]{1,253}", host):
+        return erro("Servidor inválido (IP ou nome).")
+    usuario = str(d.get("sftp_usuario") or "").strip()
+    pasta = str(d.get("sftp_pasta") or "").strip() or "."
+    if len(pasta) > 200 or ".." in pasta.split("/"):
+        return erro("Pasta inválida.")
+    if d.get("sftp_auth") not in ("senha", "chave"):
+        return erro("Tipo de autenticação inválido.")
+    try:
+        porta = int(d.get("sftp_porta") or 22)
+        manter = max(0, min(365, int(d.get("sftp_manter") or 0)))
+        assert 1 <= porta <= 65535
+    except Exception:
+        return erro("Porta ou quantidade inválida.")
+    antes = cfg()
+    novos = {"sftp_ativo": "1" if d.get("sftp_ativo") else "0", "sftp_host": host, "sftp_porta": str(porta),
+             "sftp_usuario": usuario, "sftp_pasta": pasta, "sftp_auth": d["sftp_auth"], "sftp_manter": str(manter)}
+    if (host, str(porta)) != (antes["sftp_host"], antes["sftp_porta"]):
+        novos["sftp_hostkey"] = ""  # servidor mudou: precisa confiar de novo
+    if novos["sftp_ativo"] == "1" and not (host and usuario):
+        return erro("Informe servidor e usuário para ligar.")
+    cfg_salvar(novos)
+    if dif := diferencas(antes, novos):
+        auditar(req, "integracoes", "alterou o SFTP do backup", host, dif, sev="nota")
+    return j({"ok": True})
+
+
+async def sftp_testar_rota(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    c = cfg()
+    if not c["sftp_host"] or not c["sftp_usuario"]:
+        return erro("Salve servidor e usuário antes de testar.")
+    r = await run_in_threadpool(sftp_testar, c)
+    return j({"ok": True, "resultado": r})
+
+
+async def sftp_confiar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    fp = str(d.get("fingerprint") or "")
+    if not re.fullmatch(r"[a-z0-9\-@.]+ SHA256:[A-Za-z0-9+/]{20,}", fp):
+        return erro("Impressão digital inválida.")
+    cfg_salvar({"sftp_hostkey": fp})
+    auditar(req, "integracoes", "confiou na chave do servidor SFTP", cfg()["sftp_host"], {"fingerprint": fp}, sev="nota")
+    return j({"ok": True})
+
+
+async def sftp_enviar_rota(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    if not nome_backup_ok(d.get("nome")):
+        return erro("Backup não encontrado.", 404)
+    ok, msg = await run_in_threadpool(sftp_enviar, d["nome"], req)
+    return j({"ok": ok, "msg": msg} if ok else {"ok": False, "erro": msg}, 200 if ok else 502)
+
+
+# ---------------------------------------------------------------- comandos bloqueados
+# Regras (regex, sem diferenciar maiúsculas) aplicadas ao cadastrar circuito, ao adicionar ao catálogo e de novo
+# na hora de executar. Editáveis em Administração › Comandos bloqueados; "padrão" = lista abaixo.
+BLOQUEIOS_PADRAO = [
+    {"fab": "cisco_ios", "regex": r"^\s*reload\b", "desc": "reinicia o equipamento"},
+    {"fab": "cisco_ios", "regex": r"^\s*write\s+erase\b", "desc": "apaga a configuração salva"},
+    {"fab": "cisco_ios", "regex": r"^\s*erase\b", "desc": "apaga arquivos / configuração"},
+    {"fab": "cisco_ios", "regex": r"^\s*delete\b", "desc": "apaga arquivos da flash"},
+    {"fab": "cisco_ios", "regex": r"^\s*format\b", "desc": "formata a memória"},
+    {"fab": "cisco_ios", "regex": r"^\s*(no\s+)?boot\s+system\b", "desc": "troca a imagem de boot"},
+    {"fab": "cisco_ios", "regex": r"^\s*config-register\b", "desc": "muda o registro de boot"},
+    {"fab": "cisco_ios", "regex": r"^\s*crypto\s+key\s+zeroize\b", "desc": "apaga as chaves (derruba o SSH)"},
+    {"fab": "cisco_ios", "regex": r"^\s*copy\s+(?!running-config\s+startup-config\s*$)\S+\s+(startup-config|running-config)\b", "desc": "sobrescreve a configuração"},
+    {"fab": "cisco_ios", "regex": r"^\s*configure\s+replace\b", "desc": "substitui a configuração inteira"},
+    {"fab": "cisco_ios", "regex": r"^\s*clear\s+(ip\s+)?bgp\s+\*", "desc": "derruba todas as sessões BGP"},
+    {"fab": "cisco_ios", "regex": r"^\s*no\s+(router\s+\S+|interface\s+\S+|ip\s+routing)\b", "desc": "remove roteamento / interface"},
+    {"fab": "cisco_ios", "regex": r"^\s*default\s+interface\b", "desc": "zera a configuração da interface"},
+    {"fab": "cisco_ios", "regex": r"^\s*(no\s+)?username\b", "desc": "mexe em contas locais"},
+    {"fab": "cisco_ios", "regex": r"^\s*(no\s+)?(aaa|enable\s+(secret|password)|line\s+vty)\b", "desc": "mexe em autenticação / acesso"},
+    {"fab": "cisco_ios", "regex": r"^\s*debug\s+all\b", "desc": "pode travar o equipamento"},
+    {"fab": "juniper", "regex": r"^\s*request\s+system\s+(reboot|halt|power-off|zeroize|snapshot|software)\b", "desc": "reinicia, desliga, zera ou troca o software"},
+    {"fab": "juniper", "regex": r"^\s*request\s+(chassis|vmhost)\b", "desc": "reinicia hardware"},
+    {"fab": "juniper", "regex": r"^\s*load\s+(override|factory-default|replace)\b", "desc": "substitui a configuração inteira"},
+    {"fab": "juniper", "regex": r"^\s*rollback\s+([1-9]|[1-4][0-9])\b", "desc": "volta para uma configuração antiga"},
+    {"fab": "juniper", "regex": r"^\s*delete\s*$", "desc": "apaga a configuração inteira"},
+    {"fab": "juniper", "regex": r"^\s*delete\s+(system|chassis|routing-options|protocols|policy-options|security|firewall|routing-instances|snmp)\b", "desc": "apaga partes críticas da configuração"},
+    {"fab": "juniper", "regex": r"^\s*delete\s+interfaces\s+\S+\s*$", "desc": "apaga a interface inteira"},
+    {"fab": "juniper", "regex": r"^\s*(set|delete)\s+system\s+(root-authentication|login|services)\b", "desc": "mexe em contas e acesso"},
+    {"fab": "juniper", "regex": r"^\s*file\s+(delete|copy|rename)\b", "desc": "mexe em arquivos do equipamento"},
+    {"fab": "juniper", "regex": r"^\s*clear\s+bgp\s+neighbor\s*$", "desc": "derruba todas as sessões BGP"},
+    {"fab": "todos", "regex": r"^\s*(start\s+shell|bash|run\s+start\s+shell)\b", "desc": "abre shell do sistema"},
+]
+_bloq_cache = {"t": 0.0, "regras": []}
+
+
+def bloqueios_regras(forcar=False):
+    if forcar or time.time() - _bloq_cache["t"] > 5:
+        txt = cfg()["cmd_bloqueios"]
+        try:
+            regras = BLOQUEIOS_PADRAO if not txt else json.loads(txt)
+        except Exception:
+            regras = BLOQUEIOS_PADRAO
+        comp = []
+        for r in regras:
+            try:
+                comp.append({**r, "re": re.compile(r["regex"], re.I)})
+            except re.error:
+                pass
+        _bloq_cache.update(t=time.time(), regras=comp)
+    return _bloq_cache["regras"]
+
+
+def comando_bloqueado(fab, cmd):
+    """Regra que bloqueia o comando (dict) ou None."""
+    for r in bloqueios_regras():
+        if r["fab"] in ("todos", fab) and r["re"].search(cmd or ""):
+            return r
+    return None
+
+
+def checar_comandos(fab, cmds):
+    for cmd in cmds:
+        if (r := comando_bloqueado(fab, cmd)):
+            return f"Comando bloqueado por segurança: \"{cmd}\" ({r['desc']}). Um administrador pode rever a lista em Administração › Comandos bloqueados."
+    return None
+
+
+def bloqueios_normalizar(lista):
+    if not isinstance(lista, list) or len(lista) > 300:
+        raise ValueError("Lista inválida.")
+    out = []
+    for i, r in enumerate(lista, 1):
+        fab = (r or {}).get("fab", "todos")
+        rx = str((r or {}).get("regex", "")).strip()
+        if not rx:
+            continue
+        if fab not in ("todos", *FABRICANTES):
+            raise ValueError(f"Linha {i}: fabricante inválido.")
+        if len(rx) > 300:
+            raise ValueError(f"Linha {i}: regra longa demais.")
+        try:
+            re.compile(rx, re.I)
+        except re.error as ex:
+            raise ValueError(f"Linha {i}: expressão inválida ({ex}).")
+        out.append({"fab": fab, "regex": rx, "desc": str(r.get("desc", "")).strip()[:100] or "bloqueado"})
+    return out
+
+
+# Danger Zone: a lista só abre depois de entrar com um ADMINISTRADOR LOCAL (mesmo quem já é admin pelo ISE).
+DZ_MINUTOS = 10
+_dz = {}  # hash do token da sessão -> (expira, admin_local)
+
+
+def dz_liberado(req):
+    th = tok_hash(req.cookies.get(COOKIE, ""))
+    exp, quem = _dz.get(th, (0, ""))
+    if time.time() < exp:
+        return quem
+    _dz.pop(th, None)
+    return None
+
+
+def dz_negado(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    if not dz_liberado(req):
+        return j({"ok": False, "dz": True, "erro": "Danger Zone: entre com um administrador local."}, 403)
+    return None
+
+
+async def dz_entrar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    usuario, senha = str(d.get("usuario") or "").strip(), str(d.get("senha") or "")
+    chave = "dz:" + ip_cliente(req)
+    if bloqueado(chave):
+        return erro("Muitas tentativas erradas. Aguarde alguns minutos.", 429)
+    with closing(conectar()) as c:
+        u = c.execute("SELECT * FROM usuarios WHERE usuario=? AND origem='local'", (usuario,)).fetchone()
+    ok = bool(u) and confere_senha(senha, u["senha_hash"]) and u["perfil"] == "admin" and u["ativo"] == 1
+    if not ok:
+        registra_falha(chave)
+        auditar(req, "seguranca", "falhou ao entrar na Danger Zone", usuario or "?", resultado="falhou", sev="aviso")
+        return erro("É preciso um usuário administrador LOCAL ativo (usuário e senha do Phantom, não do ISE).", 401)
+    limpa_falha(chave)
+    _dz[tok_hash(req.cookies.get(COOKIE, ""))] = (time.time() + DZ_MINUTOS * 60, u["usuario"])
+    auditar(req, "seguranca", "entrou na Danger Zone", f"admin local {u['usuario']}", sev="aviso")
+    return j({"ok": True, "admin_local": u["usuario"], "minutos": DZ_MINUTOS})
+
+
+async def dz_sair(req):
+    _dz.pop(tok_hash(req.cookies.get(COOKIE, "")), None)
+    return j({"ok": True})
+
+
+async def bloqueios_config(req):
+    if (r := dz_negado(req)):
+        return r
+    txt = cfg()["cmd_bloqueios"]
+    regras = BLOQUEIOS_PADRAO if not txt else json.loads(txt)
+    return j({"ok": True, "padrao": not txt, "regras": regras, "admin_local": dz_liberado(req),
+              "dz_ate": datetime.fromtimestamp(_dz[tok_hash(req.cookies.get(COOKIE, ""))][0], FUSO).strftime("%H:%M"),
+              "fabricantes": {"todos": "Todos", **{k: v["label"] for k, v in FABRICANTES.items()}}})
+
+
+async def bloqueios_salvar(req):
+    if (r := dz_negado(req)):
+        return r
+    d = await corpo(req)
+    admin_local = dz_liberado(req)
+    antes = [r["regex"] for r in bloqueios_regras(forcar=True)]
+    if d.get("restaurar_padrao"):
+        cfg_salvar({"cmd_bloqueios": ""})
+        depois = [r["regex"] for r in BLOQUEIOS_PADRAO]
+    else:
+        try:
+            regras = bloqueios_normalizar(d.get("regras"))
+        except ValueError as ex:
+            return erro(str(ex))
+        cfg_salvar({"cmd_bloqueios": json.dumps(regras, ensure_ascii=False)})
+        depois = [r["regex"] for r in regras]
+    bloqueios_regras(forcar=True)
+    auditar(req, "seguranca", "alterou os comandos bloqueados", "padrão" if d.get("restaurar_padrao") else f"{len(depois)} regras",
+            {"admin_local": admin_local, "removidas": [x for x in antes if x not in depois], "incluidas": [x for x in depois if x not in antes]}, sev="aviso")
+    return j({"ok": True})
+
+
+async def bloqueios_testar(req):
+    if (r := dz_negado(req)):
+        return r
+    d = await corpo(req)
+    fab = d.get("fab") if d.get("fab") in FABRICANTES else "cisco_ios"
+    r = comando_bloqueado(fab, str(d.get("cmd") or ""))
+    return j({"ok": True, "bloqueado": bool(r), "regra": {k: r[k] for k in ("fab", "regex", "desc")} if r else None})
+
+
+# ---------------------------------------------------------------- sessões (inatividade, lista, encerrar)
+def sessao_inatividade_min():
+    return politica("sessao_inatividade")
+
+
+def _agente_curto(ua):
+    ua = ua or ""
+    so = next((n for k, n in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"),
+                              ("Mac OS", "Mac"), ("Linux", "Linux")) if k in ua), "")
+    nav = next((n for k, n in (("Edg/", "Edge"), ("OPR/", "Opera"), ("Chrome/", "Chrome"), ("CriOS", "Chrome"),
+                               ("Firefox/", "Firefox"), ("FxiOS", "Firefox"), ("Safari/", "Safari")) if k in ua), "")
+    return " · ".join(x for x in (nav, so) if x) or (ua[:40] or "?")
+
+
+async def sessoes_lista(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    meu = tok_hash(req.cookies.get(COOKIE, ""))
+    with closing(conectar()) as c:
+        rows = [dict(r) for r in c.execute("SELECT * FROM sessoes WHERE expira>? ORDER BY COALESCE(ultimo, criada) DESC", (time.time(),))]
+    fmt = lambda t: datetime.fromtimestamp(t, FUSO).strftime("%d/%m %H:%M") if t else ""
+    itens = [{"id": r["token_hash"][:16], "usuario": r["usuario"], "perfil": r["perfil"], "origem": r["origem"],
+              "ip": r.get("ip") or "", "aparelho": _agente_curto(r.get("agente")), "inicio": fmt(r["criada"]),
+              "ultimo": fmt(r.get("ultimo") or r["criada"]), "expira": fmt(r["expira"]), "minha": r["token_hash"] == meu} for r in rows]
+    return j({"ok": True, "itens": itens, "politicas": {k: politica(k) for k in POLITICAS},
+              "limites": {k: [v[1], v[2]] for k, v in POLITICAS.items()}, "seu_ip": ip_cliente(req)})
+
+
+async def sessao_encerrar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    sid = req.path_params["sid"]
+    if not re.fullmatch(r"[0-9a-f]{16}", sid):
+        return erro("Sessão inválida.")
+    with _db_lock, closing(conectar()) as c, c:
+        r = c.execute("SELECT usuario, ip FROM sessoes WHERE substr(token_hash,1,16)=?", (sid,)).fetchone()
+        n = c.execute("DELETE FROM sessoes WHERE substr(token_hash,1,16)=?", (sid,)).rowcount
+    if not n:
+        return erro("Sessão não encontrada (já terminou?).", 404)
+    auditar(req, "acesso", "encerrou sessão de outro aparelho", r["usuario"], {"ip": r["ip"]}, sev="nota")
+    return j({"ok": True})
+
+
+async def sessoes_encerrar_outras(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    if (m := await checar_senha(req, d.get("senha", ""))):
+        return erro(m, 401)
+    with _db_lock, closing(conectar()) as c, c:
+        n = c.execute("DELETE FROM sessoes WHERE token_hash<>?", (tok_hash(req.cookies.get(COOKIE, "")),)).rowcount
+    auditar(req, "acesso", "encerrou todas as outras sessões", f"{n} sessões", sev="aviso")
+    return j({"ok": True, "encerradas": n})
+
+
+async def sessoes_config_salvar(req):
+    """Salva as políticas de acesso (inatividade, duração da sessão, bloqueio de login, senha mínima)."""
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    novos, dif = {}, {}
+    for k, (pad, mn, mx, rot) in POLITICAS.items():
+        if k not in d:
+            continue
+        try:
+            v = int(d[k])
+        except (TypeError, ValueError):
+            return erro(f"Valor inválido: {rot}.")
+        if not ((k == "sessao_inatividade" and v == 0) or mn <= v <= mx):
+            faixa = f"0 (desligado) ou {5}–{mx}" if k == "sessao_inatividade" else f"{mn}–{mx}"
+            return erro(f"{rot.capitalize()}: use {faixa}.")
+        if k == "sessao_inatividade" and 0 < v < 5:
+            return erro("Inatividade: use 0 (desligado) ou de 5 a 1440 minutos.")
+        if v != politica(k):
+            dif[rot] = [politica(k), v]
+        novos[k] = str(v)
+    if novos:
+        cfg_salvar(novos)
+        _pol_cache["t"] = 0
+    if dif:
+        auditar(req, "seguranca", "alterou as políticas de acesso", ", ".join(dif), dif, sev="nota")
+    return j({"ok": True, "politicas": {k: politica(k) for k in POLITICAS}})
+
+
+# ---------------------------------------------------------------- cabeçalhos de segurança
+CABECALHOS_SEG = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
+
+
+def com_cabecalhos(resp):
+    for k, v in CABECALHOS_SEG.items():
+        resp.headers.setdefault(k, v)
+    return resp
+
+
+# ---------------------------------------------------------------- controle de acesso por IP (whitelist)
+# Administração › Controle de acesso. Ligado, só IPs/blocos da lista abrem o Phantom (inclusive a tela de login).
+# 127.0.0.1/::1 sempre passam (o próprio computador). Emergência: PHANTOM_WHITELIST=0 no .env desliga a checagem.
+import ipaddress  # noqa: E402
+
+ACL_FORCADO_OFF = os.environ.get("PHANTOM_WHITELIST", "auto").strip().lower() in ("0", "off", "nao", "não", "false", "desligado")
+ACL_MAX = 200
+_acl_cache = {"t": 0.0, "ativo": False, "redes": []}
+_acl_negados = {}  # ip -> último registro no log (não inunda o log)
+DOCKER_INTERNAS = [ipaddress.ip_network(n) for n in ("172.16.0.0/12", "192.168.65.0/24", "10.0.2.0/24")]
+
+
+def _ip_obj(ip):
+    try:
+        a = ipaddress.ip_address((ip or "").split("%", 1)[0])
+    except ValueError:
+        return None
+    return a.ipv4_mapped or a if isinstance(a, ipaddress.IPv6Address) else a
+
+
+def acl_normalizar(lista):
+    """Valida e normaliza [{rede, desc}]. Levanta ValueError com mensagem pronta."""
+    saida, vistas = [], set()
+    if not isinstance(lista, list):
+        raise ValueError("Lista inválida.")
+    if len(lista) > ACL_MAX:
+        raise ValueError(f"Máximo de {ACL_MAX} entradas.")
+    for i, it in enumerate(lista, 1):
+        txt = str((it or {}).get("rede", "")).strip()
+        desc = str((it or {}).get("desc", "")).strip()[:80]
+        if not txt:
+            continue
+        try:
+            rede = ipaddress.ip_network(txt, strict=False)
+        except ValueError:
+            raise ValueError(f"Linha {i}: \"{txt}\" não é um IP ou bloco válido (ex.: 10.20.0.0/16, 192.168.68.76).")
+        if rede.prefixlen == 0:
+            raise ValueError(f"Linha {i}: {rede} libera qualquer endereço — desligue o controle em vez disso.")
+        if str(rede) in vistas:
+            continue
+        vistas.add(str(rede))
+        saida.append({"rede": str(rede), "desc": desc})
+    return saida
+
+
+def acl_estado(forcar=False):
+    if forcar or time.time() - _acl_cache["t"] > 5:
+        c = cfg()
+        try:
+            redes = [ipaddress.ip_network(x["rede"], strict=False) for x in json.loads(c["acl_redes"] or "[]")]
+        except Exception:
+            redes = []
+        _acl_cache.update(t=time.time(), ativo=c["acl_ativo"] == "1", redes=redes)
+    return _acl_cache
+
+
+def acl_permite(ip, redes=None, ativo=None):
+    est = acl_estado()
+    ativo = est["ativo"] if ativo is None else ativo
+    if ACL_FORCADO_OFF or not ativo:
+        return True
+    a = _ip_obj(ip)
+    if a is None:
+        return False
+    if a.is_loopback:
+        return True
+    return any(a in r for r in (est["redes"] if redes is None else redes) if a.version == r.version)
+
+
+def acl_registrar_negado(req, ip):
+    agora_s = time.time()
+    if agora_s - _acl_negados.get(ip, 0) < 600:
+        return
+    _acl_negados[ip] = agora_s
+    if len(_acl_negados) > 5000:
+        _acl_negados.clear()
+    auditar(req, "acesso", "acesso bloqueado pelo controle de acesso (IP fora da lista)", ip,
+            {"caminho": req.url.path[:120]}, resultado="falhou", usuario="?", sev="aviso")
+
+
+PAGINA_NEGADA = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phantom — acesso não permitido</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d1117;color:#e6edf3;
+font:15px system-ui,sans-serif}div{max-width:420px;padding:28px;border:1px solid #30363d;border-radius:12px;background:#161b22;text-align:center}
+b{font-family:ui-monospace,Consolas,monospace}</style></head><body><div><h2 style="margin-top:0">Acesso não permitido</h2>
+<p>O endereço <b>{ip}</b> não está na lista de acesso do Phantom.</p><p style="color:#8b949e">Peça ao administrador para liberar o seu IP ou bloco.</p></div></body></html>"""
+
+
+def acl_cfg_pub(req):
+    c = cfg()
+    ip = ip_cliente(req)
+    a = _ip_obj(ip)
+    return {"ativo": c["acl_ativo"] == "1", "redes": json.loads(c["acl_redes"] or "[]"), "forcado_off": ACL_FORCADO_OFF,
+            "seu_ip": ip, "seu_ip_liberado": acl_permite(ip, ativo=True),
+            "ip_interno_docker": bool(a and a.version == 4 and any(a in n for n in DOCKER_INTERNAS) and not a.is_loopback)}
+
+
+async def acl_config(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    return j({"ok": True, **acl_cfg_pub(req)})
+
+
+async def acl_salvar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    if (m := await checar_senha(req, d.get("senha", ""))):
+        return erro(m, 401)
+    try:
+        redes = acl_normalizar(d.get("redes") or [])
+    except ValueError as ex:
+        return erro(str(ex))
+    ativo = bool(d.get("ativo"))
+    if ativo and not redes:
+        return erro("Cadastre pelo menos um IP ou bloco antes de ligar o controle.")
+    ip = ip_cliente(req)
+    if ativo and not acl_permite(ip, [ipaddress.ip_network(r["rede"]) for r in redes], ativo=True):
+        return erro(f"O seu IP atual ({ip}) não está na lista: salvar assim tiraria o seu acesso. Inclua o seu IP ou bloco.")
+    antes = acl_cfg_pub(req)
+    cfg_salvar({"acl_ativo": "1" if ativo else "0", "acl_redes": json.dumps(redes, ensure_ascii=False)})
+    acl_estado(forcar=True)
+    auditar(req, "acesso", "alterou o controle de acesso por IP", "ligado" if ativo else "desligado",
+            diferencas({"ativo": antes["ativo"], "redes": [r["rede"] for r in antes["redes"]]},
+                       {"ativo": ativo, "redes": [r["rede"] for r in redes]}), sev="aviso")
+    return j({"ok": True, **acl_cfg_pub(req)})
+
+
+# ---------------------------------------------------------------- certificado (HTTPS)
+# Importado em Administração › Certificado (PEM ou PFX). Fica em DATA/tls (cert.pem = certificado + cadeia,
+# key.pem = chave sem senha, permissão 600). Vale a partir do próximo início: ao aplicar, o Phantom sai com
+# código 3 e o Docker (restart: unless-stopped) ou o "Iniciar Phantom.bat" sobem de novo já em HTTPS.
+# Saída de emergência: PHANTOM_HTTPS=0 no .env força HTTP mesmo com certificado guardado.
+TLS_DIR = DATA / "tls"
+TLS_CERT = TLS_DIR / "cert.pem"
+TLS_KEY = TLS_DIR / "key.pem"
+HTTPS_FORCADO_OFF = os.environ.get("PHANTOM_HTTPS", "auto").strip().lower() in ("0", "off", "nao", "não", "false", "desligado", "http")
+TLS_AVISO_DIAS = 30
+_tls_erro_inicio = ""
+
+
+def _tls_carregavel(cert_path, key_path):
+    ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    ctx.load_cert_chain(str(cert_path), str(key_path))
+
+
+def _tls_decidir():
+    global _tls_erro_inicio
+    if HTTPS_FORCADO_OFF or not (TLS_CERT.exists() and TLS_KEY.exists()):
+        return False
+    try:
+        _tls_carregavel(TLS_CERT, TLS_KEY)
+        return True
+    except Exception as ex:  # certificado guardado não abre: sobe em HTTP para não trancar ninguém fora
+        _tls_erro_inicio = f"{type(ex).__name__}: {ex}"
+        print("certificado guardado não pôde ser usado, subindo em HTTP:", _tls_erro_inicio, flush=True)
+        return False
+
+
+TLS_ATIVO = _tls_decidir()
+
+
+def _tls_dt(d):
+    return d.astimezone(FUSO).strftime("%d/%m/%Y %H:%M")
+
+
+def tls_info(cert, cadeia=()):
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.x509.oid import NameOID
+    try:
+        san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+        dns, ips = san.get_values_for_type(x509.DNSName), [str(i) for i in san.get_values_for_type(x509.IPAddress)]
+    except x509.ExtensionNotFound:
+        dns, ips = [], []
+    cn = [a.value for a in cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)]
+    emissor_cn = [a.value for a in cert.issuer.get_attributes_for_oid(NameOID.COMMON_NAME)]
+    fim = cert.not_valid_after_utc
+    agora_utc = datetime.now(fim.tzinfo)
+    fp = cert.fingerprint(hashes.SHA256()).hex().upper()
+    return {
+        "nome": cn[0] if cn else cert.subject.rfc4514_string(),
+        "emissor": emissor_cn[0] if emissor_cn else cert.issuer.rfc4514_string(),
+        "autoassinado": cert.issuer == cert.subject,
+        "dns": dns, "ips": ips,
+        "inicio": _tls_dt(cert.not_valid_before_utc), "fim": _tls_dt(fim),
+        "dias": (fim - agora_utc).days, "vencido": fim <= agora_utc,
+        "fingerprint": ":".join(fp[i:i + 2] for i in range(0, len(fp), 2)),
+        "cadeia": [(c.subject.get_attributes_for_oid(NameOID.COMMON_NAME) or [None])[0].value
+                   if c.subject.get_attributes_for_oid(NameOID.COMMON_NAME) else c.subject.rfc4514_string() for c in cadeia],
+    }
+
+
+def tls_cobre(info, host):
+    """O certificado vale para o endereço usado no navegador? (IP no SAN de IP; nome no SAN de DNS, com curinga)."""
+    import ipaddress
+    host = (host or "").strip().lower()
+    if host.startswith("["):
+        host = host[1:].split("]", 1)[0]
+    elif host.count(":") == 1:
+        host = host.split(":", 1)[0]
+    if not host:
+        return None
+    try:
+        ipaddress.ip_address(host)
+        return host in info["ips"]
+    except ValueError:
+        pass
+    for n in info["dns"]:
+        n = n.lower()
+        if n == host or (n.startswith("*.") and host.count(".") == n.count(".") and host.endswith(n[1:])):
+            return True
+    return False
+
+
+def tls_ler_pedido(d):
+    """Lê o certificado enviado pela tela. Retorna (cert, cadeia, chave) ou levanta ValueError com mensagem pronta."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec, rsa
+    from cryptography.hazmat.primitives.serialization import pkcs12
+    if (d.get("formato") or "pem") == "pfx":
+        try:
+            raw = base64.b64decode(d.get("pfx") or "", validate=True)
+        except Exception:
+            raise ValueError("Arquivo PFX inválido.")
+        if not raw:
+            raise ValueError("Escolha o arquivo .pfx / .p12.")
+        if len(raw) > 300_000:
+            raise ValueError("Arquivo PFX grande demais.")
+        senha = (d.get("pfx_senha") or "").encode()
+        try:
+            chave, cert, extras = pkcs12.load_key_and_certificates(raw, senha or None)
+        except Exception:
+            raise ValueError("Não consegui abrir o PFX: senha errada ou arquivo inválido.")
+        if chave is None or cert is None:
+            raise ValueError("O PFX precisa ter o certificado E a chave privada.")
+        certs = [cert] + list(extras or [])
+    else:
+        txt_cert, txt_cadeia, txt_chave = (d.get("cert") or ""), (d.get("cadeia") or ""), (d.get("chave") or "")
+        if sum(map(len, (txt_cert, txt_cadeia, txt_chave))) > 300_000:
+            raise ValueError("Arquivos grandes demais.")
+        if "BEGIN CERTIFICATE" not in txt_cert:
+            raise ValueError("Escolha o arquivo do certificado (PEM: começa com -----BEGIN CERTIFICATE-----).")
+        if "PRIVATE KEY" not in txt_chave:
+            raise ValueError("Escolha o arquivo da chave privada (PEM: -----BEGIN … PRIVATE KEY-----).")
+        try:
+            certs = x509.load_pem_x509_certificates((txt_cert + "\n" + txt_cadeia).encode())
+        except Exception:
+            raise ValueError("Certificado PEM inválido.")
+        senha = (d.get("chave_senha") or "").encode()
+        try:
+            chave = serialization.load_pem_private_key(txt_chave.encode(), password=senha or None)
+        except TypeError:
+            raise ValueError("A chave privada está protegida por senha: informe a senha da chave." if not senha
+                             else "Essa chave não tem senha: deixe o campo da senha da chave vazio.")
+        except Exception:
+            raise ValueError("Não consegui abrir a chave privada (arquivo inválido ou senha errada).")
+    if not isinstance(chave, (rsa.RSAPrivateKey, ec.EllipticCurvePrivateKey)):
+        raise ValueError("Tipo de chave não aceito: use RSA ou ECDSA.")
+    pub = lambda k: k.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    alvo = pub(chave.public_key())
+    folha = next((c for c in certs if pub(c.public_key()) == alvo), None)
+    if folha is None:
+        raise ValueError("A chave privada não corresponde a nenhum certificado enviado.")
+    cadeia = [c for c in certs if c is not folha]
+    agora_utc = datetime.now(folha.not_valid_after_utc.tzinfo)
+    if folha.not_valid_after_utc <= agora_utc:
+        raise ValueError(f"Certificado vencido em {_tls_dt(folha.not_valid_after_utc)}.")
+    if folha.not_valid_before_utc > agora_utc:
+        raise ValueError(f"Certificado só passa a valer em {_tls_dt(folha.not_valid_before_utc)} (confira o relógio).")
+    return folha, cadeia, chave
+
+
+def tls_atual():
+    """(info, erro) do certificado guardado."""
+    if not TLS_CERT.exists():
+        return None, ""
+    try:
+        from cryptography import x509
+        certs = x509.load_pem_x509_certificates(TLS_CERT.read_bytes())
+        return tls_info(certs[0], certs[1:]), ""
+    except Exception as ex:
+        return None, f"{type(ex).__name__}: {ex}"
+
+
+def _gravar_privado(caminho: Path, dados: bytes):
+    tmp = caminho.with_name(caminho.name + ".novo")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(dados)
+    return tmp
+
+
+def tls_gravar(cert, cadeia, chave):
+    from cryptography.hazmat.primitives import serialization
+    TLS_DIR.mkdir(parents=True, exist_ok=True)
+    pem = b"".join(c.public_bytes(serialization.Encoding.PEM) for c in [cert, *cadeia])
+    key = chave.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    tc, tk = _gravar_privado(TLS_CERT, pem), _gravar_privado(TLS_KEY, key)
+    try:
+        _tls_carregavel(tc, tk)  # garante que o servidor vai conseguir abrir antes de trocar
+    except Exception:
+        tc.unlink(missing_ok=True); tk.unlink(missing_ok=True)
+        raise
+    os.replace(tk, TLS_KEY)
+    os.replace(tc, TLS_CERT)
+
+
+def reiniciar_servidor(seg=1.5):
+    def _sai():
+        time.sleep(seg)
+        print("reiniciando para aplicar a mudança de certificado/HTTPS", flush=True)
+        os._exit(3)
+    threading.Thread(target=_sai, daemon=True, name="reinicio").start()
+
+
+_tls_aviso_dia = ""
+
+
+def tls_verificar_vencimento():
+    """Uma vez por dia: avisa no log do sistema (e syslog) se o certificado vence em até 30 dias."""
+    global _tls_aviso_dia
+    hoje = datetime.now(FUSO).strftime("%Y-%m-%d")
+    if _tls_aviso_dia == hoje or not TLS_ATIVO:
+        return
+    info, _ = tls_atual()
+    _tls_aviso_dia = hoje
+    if info and info["dias"] <= TLS_AVISO_DIAS:
+        auditar(None, "certificado", "certificado HTTPS perto de vencer" if not info["vencido"] else "certificado HTTPS vencido",
+                info["nome"], {"vence": info["fim"], "dias": info["dias"]}, resultado="ok" if not info["vencido"] else "falhou",
+                usuario="sistema", sev="aviso" if not info["vencido"] else "erro")
+
+
+def tls_resumo_sessao():
+    if not TLS_ATIVO:
+        return {"ativo": False}
+    info, _ = tls_atual()
+    return {"ativo": True, "dias": info["dias"] if info else None, "fim": info["fim"] if info else ""}
+
+
+async def tls_status(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    info, falha = tls_atual()
+    return j({"ok": True, "ativo": TLS_ATIVO, "guardado": TLS_CERT.exists() and TLS_KEY.exists(),
+              "forcado_http": HTTPS_FORCADO_OFF, "erro_inicio": _tls_erro_inicio, "erro_leitura": falha,
+              "info": info, "cobre": tls_cobre(info, req.headers.get("host")) if info else None,
+              "esquema": req.url.scheme, "porta": PORTA, "host": req.headers.get("host", "")})
+
+
+async def tls_previa(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    try:
+        cert, cadeia, _ = await run_in_threadpool(tls_ler_pedido, d)
+    except ValueError as ex:
+        return erro(str(ex))
+    info = tls_info(cert, cadeia)
+    return j({"ok": True, "info": info, "cobre": tls_cobre(info, req.headers.get("host"))})
+
+
+async def tls_aplicar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    if (m := await checar_senha(req, d.get("senha", ""))):
+        return erro(m, 401)
+    try:
+        cert, cadeia, chave = await run_in_threadpool(tls_ler_pedido, d)
+    except ValueError as ex:
+        return erro(str(ex))
+    info = tls_info(cert, cadeia)
+    try:
+        await run_in_threadpool(tls_gravar, cert, cadeia, chave)
+    except Exception as ex:
+        auditar(req, "certificado", "falhou ao importar certificado HTTPS", info["nome"], {"erro": type(ex).__name__}, resultado="falhou", sev="erro")
+        return erro(f"O servidor não conseguiu usar esse certificado ({type(ex).__name__}). Nada foi alterado.", 500)
+    auditar(req, "certificado", "importou certificado HTTPS", info["nome"],
+            {"emissor": info["emissor"], "vence": info["fim"], "dns": info["dns"], "ips": info["ips"], "fingerprint": info["fingerprint"]}, sev="aviso")
+    if HTTPS_FORCADO_OFF:
+        return j({"ok": True, "reiniciando": False, "info": info,
+                  "aviso": "Certificado guardado, mas o .env tem PHANTOM_HTTPS=0: o Phantom continua em HTTP até você tirar essa linha e reiniciar."})
+    reiniciar_servidor()
+    return j({"ok": True, "reiniciando": True, "info": info})
+
+
+async def tls_remover(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    if (m := await checar_senha(req, d.get("senha", ""))):
+        return erro(m, 401)
+    info, _ = tls_atual()
+    for p in (TLS_CERT, TLS_KEY):
+        p.unlink(missing_ok=True)
+    auditar(req, "certificado", "removeu certificado HTTPS (volta para HTTP)", info["nome"] if info else "", sev="aviso")
+    reiniciar = TLS_ATIVO
+    if reiniciar:
+        reiniciar_servidor()
+    return j({"ok": True, "reiniciando": reiniciar})
+
+
+def parametros_servidor():
+    """Parâmetros do uvicorn (usado aqui e pelo iniciar.py da versão portátil)."""
+    p = dict(host=os.environ.get("PHANTOM_HOST", "0.0.0.0"), port=PORTA, log_level="warning", proxy_headers=False)
+    if TLS_ATIVO:
+        p.update(ssl_certfile=str(TLS_CERT), ssl_keyfile=str(TLS_KEY))
+    return p
+
+
+routes = [
+    Route("/", index), Route("/health", health),
+    Route("/manifest.webmanifest", manifest), Route("/apple-touch-icon.png", touch_icon),
+    Route("/api/estado", estado), Route("/api/catalogo", catalogo),
+    Route("/api/catalogo", catalogo_add, methods=["POST"]),
+    Route("/api/catalogo/{id:int}", catalogo_del, methods=["DELETE"]),
+    Route("/api/auth", auth_check, methods=["POST"]),
+    Route("/api/grupos", grupo_criar, methods=["POST"]),
+    Route("/api/grupos/{id:int}", grupo_alterar, methods=["PUT"]),
+    Route("/api/grupos/{id:int}", grupo_apagar, methods=["DELETE"]),
+    Route("/api/circuitos", circuito_criar, methods=["POST"]),
+    Route("/api/circuitos/{id:int}", circuito_ler),
+    Route("/api/circuitos/{id:int}", circuito_alterar, methods=["PUT"]),
+    Route("/api/circuitos/{id:int}", circuito_apagar, methods=["DELETE"]),
+    Route("/api/circuitos/{id:int}/comutar", comutar, methods=["POST"]),
+    Route("/api/circuitos/{id:int}/testar", testar, methods=["POST"]),
+    Route("/api/historico", historico),
+    Route("/api/sessao", sessao), Route("/api/login", login, methods=["POST"]), Route("/api/setup", setup, methods=["POST"]),
+    Route("/api/logout", logout, methods=["POST"]), Route("/api/minha-senha", minha_senha, methods=["POST"]),
+    Route("/api/usuarios", usuarios_listar), Route("/api/usuarios", usuario_criar, methods=["POST"]),
+    Route("/api/usuarios/{id:int}", usuario_alterar, methods=["PUT"]),
+    Route("/api/usuarios/{id:int}", usuario_apagar, methods=["DELETE"]),
+    Route("/api/auth/config", auth_config), Route("/api/auth/config", auth_config_salvar, methods=["PUT"]),
+    Route("/api/auth/testar", auth_testar, methods=["POST"]),
+    Route("/api/backup/baixar", backup_baixar), Route("/api/backup/lista", backup_lista),
+    Route("/api/backup/agora", backup_agora, methods=["POST"]),
+    Route("/api/backup/arquivo/{nome}", backup_arquivo), Route("/api/backup/arquivo/{nome}", backup_apagar, methods=["DELETE"]),
+    Route("/api/backup/previa", backup_previa, methods=["POST"]),
+    Route("/api/backup/restaurar", backup_restaurar, methods=["POST"]),
+    Route("/api/auditoria", auditoria_lista),
+    Route("/api/syslog/config", syslog_config), Route("/api/syslog/config", syslog_config_salvar, methods=["PUT"]),
+    Route("/api/syslog/testar", syslog_testar, methods=["POST"]),
+    Route("/api/sftp/config", sftp_config), Route("/api/sftp/config", sftp_config_salvar, methods=["PUT"]),
+    Route("/api/sftp/testar", sftp_testar_rota, methods=["POST"]), Route("/api/sftp/confiar", sftp_confiar, methods=["POST"]),
+    Route("/api/sftp/enviar", sftp_enviar_rota, methods=["POST"]),
+    Route("/api/bloqueios", bloqueios_config), Route("/api/bloqueios", bloqueios_salvar, methods=["PUT"]),
+    Route("/api/bloqueios/testar", bloqueios_testar, methods=["POST"]),
+    Route("/api/dangerzone/entrar", dz_entrar, methods=["POST"]), Route("/api/dangerzone/sair", dz_sair, methods=["POST"]),
+    Route("/api/sessoes", sessoes_lista), Route("/api/sessoes/{sid}", sessao_encerrar, methods=["DELETE"]),
+    Route("/api/sessoes/encerrar-outras", sessoes_encerrar_outras, methods=["POST"]),
+    Route("/api/sessoes/config", sessoes_config_salvar, methods=["PUT"]),
+    Route("/api/acesso", acl_config), Route("/api/acesso", acl_salvar, methods=["PUT"]),
+    Route("/api/tls", tls_status), Route("/api/tls/previa", tls_previa, methods=["POST"]),
+    Route("/api/tls/aplicar", tls_aplicar, methods=["POST"]), Route("/api/tls/remover", tls_remover, methods=["POST"]),
+    Mount("/static", StaticFiles(directory=BASE / "static"), name="static"),
+]
+
+iniciar_banco()
+if _tls_erro_inicio:
+    auditar(None, "certificado", "certificado HTTPS guardado não abriu — subiu em HTTP", "", {"erro": _tls_erro_inicio[:300]}, resultado="falhou", usuario="sistema", sev="erro")
+threading.Thread(target=agendador_backup, daemon=True, name="backup-diario").start()
+threading.Thread(target=trabalhador_syslog, daemon=True, name="syslog").start()
+app = Starlette(routes=routes, middleware=[Middleware(Autenticacao)])
+
+if __name__ == "__main__":
+    print(f"Phantom em {'https' if TLS_ATIVO else 'http'}://0.0.0.0:{PORTA}", flush=True)
+    uvicorn.run(app, **parametros_servidor())

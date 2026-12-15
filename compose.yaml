@@ -1,0 +1,30 @@
+name: phantom
+
+# Phantom — gerência de equipamentos de rede (Painel de Links: circuitos e failover).
+# Navegador / iPhone: http://192.168.68.76:8797   (ícone próprio para a Tela de Início)
+# Login local (1º acesso cria o admin). Segredos só no .env. Começa em PHANTOM_MODO=simulacao (não toca em equipamento).
+services:
+  phantom:
+    build: .
+    container_name: phantom
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false                     # sem .env: sobe em simulação
+    environment:
+      TZ: America/Sao_Paulo
+      PORTA: "8797"
+    ports:
+      - "127.0.0.1:8797:8797"
+      - "192.168.68.76:8797:8797"
+    volumes:
+      - phantom_data:/data                  # banco SQLite (grupos, circuitos, catálogo, logs) + backups
+      - ./sftp:/run/phantom-sftp:ro         # chave privada do SFTP do backup (arquivo "chave"), se usar chave
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+
+volumes:
+  phantom_data:
