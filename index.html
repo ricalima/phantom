@@ -503,7 +503,8 @@ function desenharForm() {
           <label class="f">Nome do link<input class="in" data-k="nome" value="${esc(c.nome)}" placeholder="Link principal"></label>
           <label class="f"><span style="display:flex;justify-content:space-between;gap:6px">Site<a href="#" id="gsites" style="font-size:12px;text-decoration:none">gerenciar</a></span><input class="in m" data-k="site" value="${esc(c.site || '')}" placeholder="SP2, SP4…" list="lst_sites" autocapitalize="characters" autocorrect="off" maxlength="40">
             <datalist id="lst_sites">${SITES.map(x => `<option value="${esc(x.nome)}">`).join('')}</datalist></label>
-          <label class="f">Operadora<input class="in" data-k="operadora" value="${esc(c.operadora)}" placeholder="Vivo"></label>
+          <label class="f"><span style="display:flex;justify-content:space-between;gap:6px">Operadora<a href="#" id="gopers" style="font-size:12px;text-decoration:none">gerenciar</a></span><input class="in" data-k="operadora" value="${esc(c.operadora)}" placeholder="Vivo" list="lst_opers" maxlength="60">
+            <datalist id="lst_opers">${OPERADORAS.map(x => `<option value="${esc(x.nome)}">`).join('')}</datalist></label>
           <label class="f">Designação<input class="in m" data-k="designacao" value="${esc(c.designacao)}" placeholder="ID do circuito"></label>
           <label class="f">Velocidade<input class="in" data-k="velocidade" value="${esc(c.velocidade)}" placeholder="1 Gbps"></label></div>
         <div><div style="font-size:13px;color:var(--ink2);margin-bottom:6px">Fabricante</div>
@@ -547,7 +548,8 @@ function seqAtual() { return F.aba === 'off' ? F.c.cmds_desligar : F.c.cmds_reli
 function addCmd(cmd) { seqAtual().push(cmd); lerCampos(); desenharForm(); }
 function ligarForm() {
   const v = $('#view');
-  const gsl = $('#gsites'); if (gsl) gsl.onclick = e => { e.preventDefault(); lerCampos(); gerenciarSites(() => desenharForm()); };
+  const gsl = $('#gsites'); if (gsl) gsl.onclick = e => { e.preventDefault(); lerCampos(); gerenciarLista('sites', () => desenharForm()); };
+  const gop = $('#gopers'); if (gop) gop.onclick = e => { e.preventDefault(); lerCampos(); gerenciarLista('operadoras', () => desenharForm()); };
   v.querySelectorAll('[data-k]').forEach(i => i.oninput = () => { F.c[i.dataset.k] = i.value; $('.prev').textContent = seqAtual().map(x => sub(x, F.c)).join('\n') || '(vazio)'; });
   v.querySelectorAll('[data-fab]').forEach(b => b.onclick = () => {
     lerCampos(); const nf = b.dataset.fab; if (nf === F.c.fabricante) return;
@@ -916,8 +918,11 @@ async function viewSyslog() {
 }
 
 // ---------------------------------------------------------------- grupos (editar) e sites (lista de sugestões)
-let SITES = [];
-async function carregarSites() { const d = await api('/api/sites'); SITES = d.ok ? d.itens : []; }
+let SITES = [], OPERADORAS = [];
+async function carregarSites() {
+  const [a, b] = await Promise.all([api('/api/sites'), api('/api/operadoras')]);
+  SITES = a.ok ? a.itens : []; OPERADORAS = b.ok ? b.itens : [];
+}
 function editarGrupo(g) {
   if (!g) return;
   let modo = g.modo;
@@ -941,42 +946,46 @@ function editarGrupo(g) {
     if (!r.ok) return r.erro; toast('Grupo apagado'); viewLinks();
   }); };
 }
-async function gerenciarSites(aoFechar) {
+const LISTA_CFG = {
+  sites: {titulo: 'Sites', campo: 'site', exemplo: 'Novo site (ex.: SP3)', tam: 40, explica: 'Lista de sugestões do campo Site. Renomear atualiza todos os circuitos daquele site. Só dá para remover um site que nenhum circuito usa.'},
+  operadoras: {titulo: 'Operadoras', campo: 'operadora', exemplo: 'Nova operadora (ex.: Embratel)', tam: 60, explica: 'Lista de sugestões do campo Operadora. Renomear atualiza todos os circuitos daquela operadora. Só dá para remover uma operadora que nenhum circuito usa.'},
+};
+async function gerenciarLista(tipo, aoFechar) {
+  const cfg = LISTA_CFG[tipo], itens = () => tipo === 'sites' ? SITES : OPERADORAS;
   await carregarSites();
-  const d = dialogo(`<h3 style="margin:0">Sites</h3>
-    <div class="sub">Lista de sugestões do campo Site. Renomear atualiza todos os circuitos daquele site. Só dá para remover um site que nenhum circuito usa.</div>
+  const d = dialogo(`<h3 style="margin:0">${cfg.titulo}</h3>
+    <div class="sub">${cfg.explica}</div>
     <div id="st_lista" style="display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto"></div>
-    <div style="display:flex;gap:8px"><input class="in m" id="st_novo" placeholder="Novo site (ex.: SP3)" maxlength="40" autocapitalize="characters" style="flex:1"><button class="btn" id="st_add">Adicionar</button></div>
+    <div style="display:flex;gap:8px"><input class="in" id="st_novo" placeholder="${cfg.exemplo}" maxlength="${cfg.tam}" style="flex:1"><button class="btn" id="st_add">Adicionar</button></div>
     <div class="falhou" id="st_err" hidden></div>
     <div style="display:flex;justify-content:flex-end"><button class="btn" id="st_ok">Fechar</button></div>`);
   const erroSt = t => { $('#st_err').textContent = t || ''; $('#st_err').hidden = !t; };
   const desenhar = () => {
-    $('#st_lista').innerHTML = SITES.map(x => `<div style="display:flex;gap:8px;align-items:center">
-      <input class="in m" data-sid="${x.id}" value="${esc(x.nome)}" maxlength="40" style="flex:1">
+    $('#st_lista').innerHTML = itens().map(x => `<div style="display:flex;gap:8px;align-items:center">
+      <input class="in" data-sid="${x.id}" value="${esc(x.nome)}" maxlength="${cfg.tam}" style="flex:1">
       <span class="sub" style="min-width:86px">${x.uso ? x.uso + ' circuito(s)' : 'sem uso'}</span>
       <button class="btn peq" data-ren="${x.id}">Renomear</button>
-      <button class="btn peq" data-rem="${x.id}" ${x.uso ? 'disabled title="Em uso: troque o site desses circuitos primeiro"' : ''} style="color:var(--down)${x.uso ? ';opacity:.35;cursor:not-allowed' : ''}">Remover</button></div>`).join('') || '<div class="sub">Nenhum site cadastrado.</div>';
+      <button class="btn peq" data-rem="${x.id}" ${x.uso ? 'disabled title="Em uso: troque nesses circuitos primeiro"' : ''} style="color:var(--down)${x.uso ? ';opacity:.35;cursor:not-allowed' : ''}">Remover</button></div>`).join('') || '<div class="sub">Nada cadastrado ainda.</div>';
     $('#st_lista').querySelectorAll('[data-ren]').forEach(b => b.onclick = async () => {
-      const nome = $(`[data-sid="${b.dataset.ren}"]`).value;
-      const r = await api('/api/sites/' + b.dataset.ren, {method: 'PUT', body: JSON.stringify({nome})});
-      if (!r.ok) return erroSt(r.erro); erroSt(''); toast(r.circuitos ? `Site renomeado em ${r.circuitos} circuito(s)` : 'Site renomeado');
-      if (F && F.c) { const velho = SITES.find(x => x.id === +b.dataset.ren); if (velho && (F.c.site || '').toLowerCase() === velho.nome.toLowerCase()) F.c.site = nome; }
+      const nome = $(`[data-sid="${b.dataset.ren}"]`).value, velho = itens().find(x => x.id === +b.dataset.ren);
+      const r = await api(`/api/${tipo}/${b.dataset.ren}`, {method: 'PUT', body: JSON.stringify({nome})});
+      if (!r.ok) return erroSt(r.erro); erroSt(''); toast(r.circuitos ? `Renomeado em ${r.circuitos} circuito(s)` : 'Renomeado');
+      if (F && F.c && velho && (F.c[cfg.campo] || '').toLowerCase() === velho.nome.toLowerCase()) F.c[cfg.campo] = nome;
       await carregarSites(); desenhar();
     });
     $('#st_lista').querySelectorAll('[data-rem]').forEach(b => b.onclick = async () => {
-      const r = await api('/api/sites/' + b.dataset.rem, {method: 'DELETE'});
+      const r = await api(`/api/${tipo}/${b.dataset.rem}`, {method: 'DELETE'});
       if (!r.ok) return erroSt(r.erro); erroSt(''); await carregarSites(); desenhar();
     });
   };
   desenhar();
   $('#st_add').onclick = async () => {
-    const r = await api('/api/sites', {method: 'POST', body: JSON.stringify({nome: $('#st_novo').value})});
+    const r = await api('/api/' + tipo, {method: 'POST', body: JSON.stringify({nome: $('#st_novo').value})});
     if (!r.ok) return erroSt(r.erro); erroSt(''); $('#st_novo').value = ''; await carregarSites(); desenhar();
   };
   $('#st_novo').onkeydown = e => { if (e.key === 'Enter') $('#st_add').click(); };
   $('#st_ok').onclick = () => { fechar(); if (aoFechar) aoFechar(); };
 }
-
 // ---------------------------------------------------------------- Danger Zone (comandos bloqueados)
 async function viewDanger() {
   const r = await api('/api/bloqueios');
