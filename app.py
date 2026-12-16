@@ -2944,9 +2944,14 @@ def _host_puro_ok(h):
         return bool(API_HOST_RE.fullmatch(h)) and not h.startswith("-")
 
 
+API_HOST_PLACEHOLDER = {"string", "host", "ip", "hostname", "equipamento", "example", "exemplo"}
+
+
 def api_host_ok(h):
     """IP/nome, opcionalmente com porta SSH: 10.0.0.1:2211, [2001:db8::1]:2211. Retorna normalizado ou None."""
     h = str(h or "").strip()
+    if h.lower() in API_HOST_PLACEHOLDER:  # valor de exemplo do Swagger ("string") não é equipamento
+        return None
     m = re.fullmatch(r"\[([0-9A-Fa-f:.]+)\]:(\d{1,5})", h) or (re.fullmatch(r"([^:\s]+):(\d{1,5})", h))
     if m:
         base, porta = m.group(1), int(m.group(2))
@@ -3187,15 +3192,19 @@ def api_openapi_doc(base=""):
         if fixos and not r["host_livre"]:
             dh += " Só aceita esses equipamentos."
         props = {"host": {"type": "string", "description": dh, "examples": [fixos[0] if fixos else "192.168.0.1"]},
-                 "hosts": {"type": "array", "items": {"type": "string"}, "description": "Vários equipamentos de uma vez (cada um vira um item em \"equipamentos\" na resposta)."},
+                 "hosts": {"type": "array", "items": {"type": "string"}, "examples": [["192.168.0.1", "192.168.0.2"]],
+                           "description": "Opcional: vários equipamentos de uma vez (cada um vira um item em \"equipamentos\" na resposta). Use host OU hosts."},
                  "porta": {"type": "integer", "default": 22}}
         for v, m in r["variaveis"].items():
             props[v] = {"type": "string", "description": m.get("descricao") or API_TIPOS_VAR[m["tipo"]][0],
                         "examples": [m.get("exemplo") or API_TIPOS_VAR[m["tipo"]][2]]}
+        exemplo = {"host": fixos[0] if fixos else "192.168.0.1"}  # corpo pré-preenchido no Swagger (sem "hosts"/"porta")
+        for v, m in r["variaveis"].items():
+            exemplo[v] = m.get("exemplo") or API_TIPOS_VAR[m["tipo"]][2]
         paths[r["caminho"]] = {"post": {
             "summary": r["nome"], "description": (r["descricao"] + "\n\n" if r["descricao"] else "") + "Comandos:\n" + "\n".join(f"- `{x}`" for x in r["comandos"]),
             "operationId": r["slug"].replace("-", "_"), "tags": ["Consultas (show)"], "security": [{"token": []}],
-            "requestBody": {"required": True, "content": {"application/json": {"schema": {
+            "requestBody": {"required": True, "content": {"application/json": {"example": exemplo, "schema": {
                 "type": "object", "required": [*([] if r["hosts"] else ["host"]), *r["variaveis"].keys()], "properties": props}}}},
             "responses": {"200": {"description": "Saída de cada comando", "content": {"application/json": {"schema": {
                 "type": "object", "properties": {"ok": {"type": "boolean"}, "api": {"type": "string"}, "host": {"type": "string"},
