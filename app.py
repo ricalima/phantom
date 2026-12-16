@@ -3037,6 +3037,9 @@ def api_preparar(rota, dados):
     return None, hosts, porta, cmds
 
 
+API_FAST_CLI = os.environ.get("PHANTOM_API_FAST_CLI", "1").strip().lower() not in ("0", "nao", "não", "false", "off")
+
+
 def api_ssh(fab, host, porta, cmds):
     """Uma sessão SSH, todos os comandos. Retorna (resultados, erro_conexao, prompt)."""
     label, dtype, base = API_FAB[fab]
@@ -3044,8 +3047,10 @@ def api_ssh(fab, host, porta, cmds):
     if not u or not p:
         return [], "Conta SSH de serviço não configurada: defina API_SSH_USUARIO e API_SSH_SENHA no .env.", ""
     from netmiko import ConnectHandler  # import tardio
+    # fast_cli=True (padrão do netmiko, igual à API Tech Redes): com False o netmiko usa esperas maiores
+    # na preparação da sessão e na leitura — era o que deixava a API bem mais lenta. Só "show", então é seguro.
     params = dict(device_type=dtype, host=host, port=porta, username=u, password=p, timeout=15, auth_timeout=15,
-                  banner_timeout=15, conn_timeout=10, fast_cli=False)
+                  banner_timeout=15, conn_timeout=10, fast_cli=API_FAST_CLI)
     if e:
         params["secret"] = e
     res = []
@@ -3053,7 +3058,7 @@ def api_ssh(fab, host, porta, cmds):
         with ConnectHandler(**params) as conn:
             if e and dtype.startswith("cisco"):
                 conn.enable()
-            prompt = conn.find_prompt()
+            prompt = conn.base_prompt or ""  # já descoberto na conexão (find_prompt mandava mais um Enter)
             for cmd in cmds:
                 t0 = time.time()
                 try:
@@ -3083,11 +3088,12 @@ async def _api_um_host(rota, host, porta, cmds):
         h_ssh, p_ssh = api_separa_porta(host, porta)
         res, erro_con, prompt = await run_in_threadpool(api_ssh, rota["fabricante"], h_ssh, p_ssh, cmds)
     dur = int((time.time() - t0) * 1000)
+    con_ms = None if erro_con else max(0, dur - sum(r.get("duracao_ms", 0) for r in res))
     if erro_con:
         res = [{"command": c, "lines": [], "error": erro_con, "duracao_ms": 0} for c in cmds]
     falhas = sum(1 for r in res if r["error"])
     d = {"ok": not erro_con and falhas == 0, "host": host, "equipamento": prompt.rstrip("#>$ ") if prompt else "",
-         "duracao_ms": dur, "results": res}
+         "duracao_ms": dur, **({"conexao_ms": con_ms} if con_ms is not None else {}), "results": res}
     if erro_con:
         d["erro"] = erro_con
     elif falhas:
