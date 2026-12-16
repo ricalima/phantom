@@ -158,6 +158,11 @@ def iniciar_banco():
         if "hosts" not in cols_a:  # equipamentos fixos da API (um ou vários) e se a chamada pode mandar outro IP
             c.execute("ALTER TABLE api_rotas ADD COLUMN hosts TEXT NOT NULL DEFAULT '[]'")
             c.execute("ALTER TABLE api_rotas ADD COLUMN host_livre INTEGER NOT NULL DEFAULT 1")
+        c.execute("""CREATE TABLE IF NOT EXISTS f5_devices(
+          id INTEGER PRIMARY KEY, nome TEXT NOT NULL, host TEXT NOT NULL, site TEXT DEFAULT '', obs TEXT DEFAULT '', criado TEXT)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS f5_mudancas(
+          id INTEGER PRIMARY KEY, device_id INTEGER, nome TEXT, itens TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'rascunho',
+          criado TEXT, criado_por TEXT, aplicado TEXT, aplicado_por TEXT, resultado TEXT)""")
         c.execute("""CREATE TABLE IF NOT EXISTS api_tokens(
           id INTEGER PRIMARY KEY, nome TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, prefixo TEXT, criado TEXT, criado_por TEXT,
           ultimo_uso TEXT, ultimo_ip TEXT, usos INTEGER DEFAULT 0, ativo INTEGER NOT NULL DEFAULT 1)""")
@@ -1477,6 +1482,8 @@ TABELAS_BACKUP = {  # tabela -> colunas (ordem fixa = formato estável)
     "tipos": ["id", "nome"],
     "api_rotas": ["id", "slug", "nome", "descricao", "fabricante", "comandos", "variaveis", "ativo", "chamadas", "ultima_chamada", "criado", "alterado", "hosts", "host_livre"],
     "api_tokens": ["id", "nome", "token_hash", "prefixo", "criado", "criado_por", "ultimo_uso", "ultimo_ip", "usos", "ativo"],
+    "f5_devices": ["id", "nome", "host", "site", "obs", "criado"],
+    "f5_mudancas": ["id", "device_id", "nome", "itens", "status", "criado", "criado_por", "aplicado", "aplicado_por", "resultado"],
     "config": ["chave", "valor"],
     "usuarios": ["id", "usuario", "nome", "senha_hash", "perfil", "ativo", "criado", "ultimo_login", "origem"],
     "historico": ["id", "quando", "usuario", "circuito_id", "circuito", "grupo", "acao", "motivo", "resultado", "simulado",
@@ -1592,7 +1599,7 @@ def restaurar(b):
             con.execute("DELETE FROM sites")
             con.execute("DELETE FROM operadoras")
             con.execute("DELETE FROM tipos")
-            for tab in ("api_rotas", "api_tokens"):
+            for tab in ("api_rotas", "api_tokens", "f5_devices", "f5_mudancas"):
                 if tab in c:
                     con.execute(f"DELETE FROM {tab}")
             if "historico" in c:
@@ -3394,6 +3401,1088 @@ async def apis_token_revogar(req):
     return j({"ok": True})
 
 
+# ---------------------------------------------------------------- Módulo F5 (BIG-IP) — a partir do Quasar Flow v2
+# Tudo pela API REST do BIG-IP (iControl REST), sem f5-sdk:
+#   login por token (/mgmt/shared/authn/login), listas lidas do F5, pré-checagem só leitura,
+#   aplicação numa TRANSAÇÃO (tudo ou nada) e config-sync to-group.
+# Credencial: quem aplica usa o PRÓPRIO usuário/senha do F5 (como no Quasar). A senha não é guardada: o Phantom
+# guarda só o token do F5 em memória, por sessão do Phantom e por equipamento, até expirar.
+# Opcional no .env: F5_API_USUARIO / F5_API_SENHA = conta SÓ DE LEITURA, para o status e as listas sem pedir senha.
+# TLS: PHANTOM_F5_TLS_VERIFICAR=0 desliga a checagem do certificado de gerência (padrão: verifica, como o Quasar);
+#      PHANTOM_F5_CA=/caminho/ca.pem usa uma CA própria.
+import urllib.request  # noqa: E402
+import urllib.error  # noqa: E402
+import unicodedata  # noqa: E402
+
+F5_TIMEOUT = 30
+F5_NOME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:\-]{0,199}")
+F5_PART_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_\-]{0,63}")
+F5_LB = ["round-robin", "least-connections-member", "least-connections-node", "ratio-member", "ratio-node",
+         "fastest-node", "observed-member", "predictive-member", "dynamic-ratio-member", "least-sessions"]
+F5_MONITOR_TIPOS = ["tcp-half-open", "tcp", "http", "https", "gateway-icmp", "icmp", "udp", "tcp-echo"]
+F5_GRUPOS_FORA = {"device_trust_group", "gtm", "dos-global-dg"}  # iguais ao Quasar: não aparecem no Sync
+F5_TIPOS = {
+    "vip_pool": "VIP + Pool + Nodes", "gtm": "GTM Pool + Wide IP", "vip": "Virtual Server (VIP)", "pool": "Pool",
+    "membros": "Adicionar nodes a um pool", "node": "Node", "address_list": "Address List (AFM)",
+}
+_f5_tokens = {}       # (chave da sessão, device_id) -> {"token", "exp", "usuario"}
+_f5_status = {}       # device_id -> último status lido
+_f5_lock = threading.Lock()
+
+
+def f5_desc(txt):
+    """Igual ao sanitize_description do Quasar: sem acento, sem aspas/barra, só [A-Za-z0-9 espaço - _ , .]."""
+    s = unicodedata.normalize("NFKD", str(txt or "").strip())
+    s = "".join(ch for ch in s if not unicodedata.combining(ch))
+    s = s.replace("–", "-").replace("—", "-").replace('"', "").replace("\\", "")
+    return re.sub(r"[^a-zA-Z0-9\s\-_,.]", "", s)[:255]
+
+
+def f5_ssl_ctx():
+    if os.environ.get("PHANTOM_F5_TLS_VERIFICAR", "1").strip().lower() in ("0", "nao", "não", "false", "off"):
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        return ctx
+    ca = os.environ.get("PHANTOM_F5_CA", "").strip()
+    return ssl.create_default_context(cafile=ca) if ca else ssl.create_default_context()
+
+
+class F5Erro(Exception):
+    def __init__(self, msg, status=0):
+        super().__init__(msg)
+        self.status = status
+
+
+def f5_req(host, metodo, caminho, corpo_=None, token=None, extra=None, timeout=F5_TIMEOUT):
+    url = f"https://{host}{caminho}"
+    h = {"Content-Type": "application/json", "Accept": "application/json"}
+    if token:
+        h["X-F5-Auth-Token"] = token
+    h.update(extra or {})
+    dados = json.dumps(corpo_).encode() if corpo_ is not None else None
+    r = urllib.request.Request(url, data=dados, headers=h, method=metodo)
+    try:
+        with urllib.request.urlopen(r, timeout=timeout, context=f5_ssl_ctx()) as resp:
+            txt = resp.read().decode("utf-8", "replace")
+            return json.loads(txt) if txt.strip() else {}
+    except urllib.error.HTTPError as ex:
+        txt = ex.read().decode("utf-8", "replace")
+        try:
+            msg = json.loads(txt).get("message") or txt
+        except Exception:
+            msg = txt or str(ex)
+        raise F5Erro(str(msg)[:600], ex.code)
+    except ssl.SSLCertVerificationError as ex:
+        raise F5Erro(f"Certificado do F5 não é confiável ({ex.verify_message}). Use PHANTOM_F5_CA com a CA da empresa "
+                     "ou, em último caso, PHANTOM_F5_TLS_VERIFICAR=0 no .env.")
+    except (urllib.error.URLError, socket.timeout, OSError) as ex:
+        motivo = getattr(ex, "reason", ex)
+        raise F5Erro(f"Sem resposta do F5 em {host}: {motivo}")
+
+
+def f5_login(host, usuario, senha):
+    d = f5_req(host, "POST", "/mgmt/shared/authn/login",
+               {"username": usuario, "password": senha, "loginProviderName": "tmos"})
+    tok = (d.get("token") or {}).get("token")
+    if not tok:
+        raise F5Erro("O F5 não devolveu token de acesso.")
+    dur = int((d.get("token") or {}).get("timeout") or 1200)
+    return tok, time.time() + max(60, dur - 60)
+
+
+def _f5_chave_sessao(req):
+    return tok_hash(req.cookies.get(COOKIE) or "")[:32]
+
+
+def f5_device(did):
+    with closing(conectar()) as c:
+        r = c.execute("SELECT * FROM f5_devices WHERE id=?", (did,)).fetchone()
+    return dict(r) if r else None
+
+
+def f5_token_do(req, dev, so_leitura=False):
+    """Token do usuário desta sessão para este F5; para leitura, cai na conta F5_API_* se existir. None = pedir login."""
+    k = (_f5_chave_sessao(req), dev["id"])
+    with _f5_lock:
+        t = _f5_tokens.get(k)
+        if t and t["exp"] > time.time():
+            return t["token"], t["usuario"]
+    if so_leitura and os.environ.get("F5_API_USUARIO") and os.environ.get("F5_API_SENHA"):
+        ks = ("__leitura__", dev["id"])
+        with _f5_lock:
+            t = _f5_tokens.get(ks)
+            if t and t["exp"] > time.time():
+                return t["token"], t["usuario"]
+        tok, exp = f5_login(dev["host"], os.environ["F5_API_USUARIO"], os.environ["F5_API_SENHA"])
+        with _f5_lock:
+            _f5_tokens[ks] = {"token": tok, "exp": exp, "usuario": os.environ["F5_API_USUARIO"]}
+        return tok, os.environ["F5_API_USUARIO"]
+    return None, None
+
+
+def _itens(d):
+    return d.get("items") or []
+
+
+def f5_ler_status(host, tok):
+    st = {"lido": agora()}
+    devs = _itens(f5_req(host, "GET", "/mgmt/tm/cm/device", token=tok))
+    eu = next((x for x in devs if str(x.get("selfDevice")) == "true"), devs[0] if devs else {})
+    st.update(nome=eu.get("name", ""), failover=(eu.get("failoverState") or "").upper(), versao=eu.get("version", ""),
+              mgmt=eu.get("managementIp", ""), ha_par=[x.get("name") for x in devs if x is not eu])
+    try:
+        ss = f5_req(host, "GET", "/mgmt/tm/cm/sync-status", token=tok)
+        ent = next(iter(ss["entries"].values()))["nestedStats"]["entries"]
+        st["sync"] = ent["status"]["description"]
+        st["sync_cor"] = ent.get("color", {}).get("description", "")
+    except Exception:
+        st["sync"] = "?"
+    try:
+        cpu = f5_req(host, "GET", "/mgmt/tm/sys/cpu", token=tok)
+        tot = n = 0
+        for e in cpu["entries"].values():
+            info = next(v for k, v in e["nestedStats"]["entries"].items() if k.endswith("cpuInfo"))
+            for core in info["nestedStats"]["entries"].values():
+                tot += core["nestedStats"]["entries"]["fiveSecAvgRatio"]["value"]
+                n += 1
+        st["cpu"] = round(tot / n, 1) if n else None
+    except Exception:
+        st["cpu"] = None
+    try:
+        hi = f5_req(host, "GET", "/mgmt/tm/sys/host-info", token=tok)
+        m = next(iter(hi["entries"].values()))["nestedStats"]["entries"]
+        st["mem"] = round(m["memoryUsed"]["value"] / m["memoryTotal"]["value"] * 100, 1)
+    except Exception:
+        st["mem"] = None
+    try:
+        st["modulos"] = sorted(x["name"].upper() for x in _itens(f5_req(host, "GET", "/mgmt/tm/sys/provision", token=tok))
+                               if x.get("level") not in (None, "none"))
+    except Exception:
+        st["modulos"] = []
+    try:
+        st["grupos"] = [x["name"] for x in _itens(f5_req(host, "GET", "/mgmt/tm/cm/device-group", token=tok))
+                        if x.get("name") not in F5_GRUPOS_FORA]
+    except Exception:
+        st["grupos"] = []
+    return st
+
+
+def f5_ler_listas(host, tok):
+    g = lambda c: _itens(f5_req(host, "GET", c, token=tok))  # noqa: E731
+    out = {"particoes": [x["name"] for x in g("/mgmt/tm/auth/partition")]}
+    mons = set()
+    for t in F5_MONITOR_TIPOS:
+        try:
+            mons.update(x["name"] for x in g(f"/mgmt/tm/ltm/monitor/{t}?$select=name"))
+        except F5Erro:
+            pass
+    out["monitores"] = sorted(mons)
+    out["pools"] = [f"/{x['partition']}/{x['name']}" for x in g("/mgmt/tm/ltm/pool?$select=name,partition")]
+    out["virtuals"] = [f"/{x['partition']}/{x['name']}" for x in g("/mgmt/tm/ltm/virtual?$select=name,partition")]
+    for chave, cam in (("gtm_servers", "/mgmt/tm/gtm/server?$select=name"),
+                       ("address_lists", "/mgmt/tm/security/firewall/address-list?$select=name,partition")):
+        try:
+            out[chave] = [(f"/{x['partition']}/{x['name']}" if chave == "address_lists" else x["name"]) for x in g(cam)]
+        except F5Erro:
+            out[chave] = None  # módulo não provisionado
+    return out
+
+
+# ---------- validação dos itens de uma mudança
+def _porta(v):
+    try:
+        p = int(float(str(v).strip()))
+        if 1 <= p <= 65535 and float(str(v).strip()) == p:
+            return p
+    except Exception:
+        pass
+    return None
+
+
+def _ip(v):
+    try:
+        return str(ipaddress.ip_address(str(v).strip()))
+    except Exception:
+        return None
+
+
+def _nome(v, rotulo):
+    v = str(v or "").strip()
+    if not F5_NOME_RE.fullmatch(v):
+        raise ValueError(f"{rotulo} inválido: \"{v[:60]}\" (letras, números, . _ - :)")
+    return v
+
+
+def _membros(lista):
+    out = []
+    for i, m in enumerate(lista or [], 1):
+        if not any(str(m.get(k) or "").strip() for k in ("nome", "ip", "porta")):
+            continue
+        ip = _ip(m.get("ip"))
+        p = _porta(m.get("porta"))
+        if not ip:
+            raise ValueError(f"Node {i}: IP inválido \"{m.get('ip')}\".")
+        if not p:
+            raise ValueError(f"Node {i}: porta inválida \"{m.get('porta')}\" (1–65535).")
+        nome = str(m.get("nome") or "").strip() or f"node_{ip}"
+        out.append({"nome": _nome(nome, f"Nome do node {i}"), "ip": ip, "porta": p})
+    return out
+
+
+def f5_validar_item(it):
+    """Normaliza um item. Levanta ValueError com mensagem para o usuário."""
+    tipo = it.get("tipo")
+    if tipo not in F5_TIPOS:
+        raise ValueError("Tipo de item inválido.")
+    part = str(it.get("particao") or "Common").strip()
+    if not F5_PART_RE.fullmatch(part):
+        raise ValueError(f"Partition inválida: \"{part}\".")
+    out = {"tipo": tipo, "particao": part}
+
+    def pool_de(p):
+        p = p or {}
+        lb = p.get("lb") or "round-robin"
+        if lb not in F5_LB:
+            raise ValueError(f"Método de balanceamento inválido: {lb}.")
+        mon = str(p.get("monitor") or "tcp_half_open").strip()
+        if mon and not re.fullmatch(r"[A-Za-z0-9_./\-]{1,120}( and [A-Za-z0-9_./\-]{1,120})*", mon):
+            raise ValueError(f"Monitor inválido: {mon}.")
+        return {"nome": _nome(p.get("nome"), "Nome do pool"), "descricao": f5_desc(p.get("descricao")), "lb": lb, "monitor": mon}
+
+    def vip_de(v, com_pool):
+        v = v or {}
+        ip = _ip(v.get("ip"))
+        p = _porta(v.get("porta"))
+        if not ip:
+            raise ValueError(f"IP do VIP inválido: \"{v.get('ip')}\".")
+        if not p:
+            raise ValueError(f"Porta do VIP inválida: \"{v.get('porta')}\".")
+        proto = str(v.get("protocolo") or "tcp").lower()
+        if proto not in ("tcp", "udp", "sctp", "any"):
+            raise ValueError("Protocolo do VIP: tcp, udp, sctp ou any.")
+        d = {"nome": _nome(v.get("nome"), "Nome do VIP"), "ip": ip, "porta": p, "protocolo": proto,
+             "descricao": f5_desc(v.get("descricao")), "auto_last_hop": bool(v.get("auto_last_hop"))}
+        if com_pool and v.get("pool"):
+            pl = str(v["pool"]).strip()
+            if not re.fullmatch(r"/?[A-Za-z0-9_\-]+/[A-Za-z0-9_.:\-]+|[A-Za-z0-9_.:\-]+", pl):
+                raise ValueError(f"Pool do VIP inválido: {pl}.")
+            d["pool"] = pl
+        return d
+
+    if tipo == "vip_pool":
+        out["pool"] = pool_de(it.get("pool"))
+        out["membros"] = _membros(it.get("membros"))
+        if not out["membros"]:
+            raise ValueError("Cadastre pelo menos um node no pool.")
+        out["vip"] = vip_de(it.get("vip"), False)
+    elif tipo == "pool":
+        out["pool"] = pool_de(it.get("pool"))
+        out["membros"] = _membros(it.get("membros"))
+    elif tipo == "membros":
+        out["pool_nome"] = _nome(it.get("pool_nome"), "Pool")
+        out["membros"] = _membros(it.get("membros"))
+        if not out["membros"]:
+            raise ValueError("Cadastre pelo menos um node.")
+    elif tipo == "node":
+        nodes = []
+        for i, n in enumerate(it.get("nodes") or [], 1):
+            if not str(n.get("ip") or "").strip() and not str(n.get("nome") or "").strip():
+                continue
+            ip = _ip(n.get("ip"))
+            if not ip:
+                raise ValueError(f"Node {i}: IP inválido \"{n.get('ip')}\".")
+            nodes.append({"nome": _nome(n.get("nome") or f"node_{ip}", f"Nome do node {i}"), "ip": ip,
+                          "descricao": f5_desc(n.get("descricao"))})
+        if not nodes:
+            raise ValueError("Cadastre pelo menos um node.")
+        out["nodes"] = nodes
+    elif tipo == "vip":
+        out["vip"] = vip_de(it.get("vip"), True)
+    elif tipo == "gtm":
+        out["pool_nome"] = _nome(it.get("pool_nome"), "Nome do pool GTM")
+        try:
+            ttl = int(str(it.get("ttl", 0)).strip() or 0)
+            assert 0 <= ttl <= 4294967295
+        except Exception:
+            raise ValueError("TTL inválido (número inteiro de segundos).")
+        out["ttl"] = ttl
+        out["vip_nome"] = _nome(it.get("vip_nome"), "Virtual Server")
+        srv = [s.strip() for s in (it.get("servidores") or []) if str(s).strip()]
+        if not srv:
+            raise ValueError("Escolha pelo menos um servidor GTM.")
+        out["servidores"] = [_nome(s, "Servidor GTM") for s in srv]
+        w = it.get("wideip") or {}
+        if w.get("nome"):
+            nome = str(w["nome"]).strip().rstrip(".")
+            if not re.fullmatch(r"(?=.{3,253}$)([A-Za-z0-9_*]([A-Za-z0-9_\-]{0,61}[A-Za-z0-9_])?\.)+[A-Za-z0-9\-]{1,63}", nome):
+                raise ValueError(f"Wide IP precisa ser um domínio (FQDN): \"{nome}\".")
+            out["wideip"] = {"nome": nome, "descricao": f5_desc(w.get("descricao"))}
+    elif tipo == "address_list":
+        out["lista"] = _nome(str(it.get("lista") or "").split("/")[-1], "Address List")
+        ends, ruins = [], []
+        for x in re.split(r"[\s,;]+", it.get("enderecos") if isinstance(it.get("enderecos"), str) else " ".join(it.get("enderecos") or [])):
+            if not x:
+                continue
+            try:
+                n = ipaddress.ip_network(x if "/" in x else x + ("/128" if ":" in x else "/32"), strict=False)
+                s = str(n)
+                if s not in ends:
+                    ends.append(s)
+            except ValueError:
+                ruins.append(x)
+        if ruins:
+            raise ValueError("IP/CIDR inválido: " + ", ".join(ruins[:5]))
+        if not ends:
+            raise ValueError("Informe pelo menos um IP ou CIDR.")
+        out["enderecos"] = ends
+    return out
+
+
+def f5_resumo_item(it):
+    t = it["tipo"]
+    if t == "vip_pool":
+        return f"{it['pool']['nome']} ({len(it['membros'])} nodes) + {it['vip']['nome']} {it['vip']['ip']}:{it['vip']['porta']}"
+    if t == "pool":
+        return f"{it['pool']['nome']} ({len(it['membros'])} nodes)"
+    if t == "membros":
+        return f"{it['pool_nome']} +{len(it['membros'])} nodes"
+    if t == "node":
+        return ", ".join(n["nome"] for n in it["nodes"][:3]) + (" …" if len(it["nodes"]) > 3 else "")
+    if t == "vip":
+        return f"{it['vip']['nome']} {it['vip']['ip']}:{it['vip']['porta']}"
+    if t == "gtm":
+        return it["pool_nome"] + (f" + {it['wideip']['nome']}" if it.get("wideip") else "")
+    if t == "address_list":
+        return f"{it['lista']} +{len(it['enderecos'])} IPs"
+    return ""
+
+
+# ---------- pré-checagem e plano
+def _p(part, nome):
+    return f"~{part}~{nome}"
+
+
+def f5_precheck(host, tok, itens):
+    """Só leitura. Devolve (checks, ops, tmsh, info). ops = lista de chamadas REST na ordem."""
+    g = lambda c: _itens(f5_req(host, "GET", c, token=tok))  # noqa: E731
+    checks, ops, tmsh = [], [], []
+
+    def chk(nivel, titulo, detalhe=""):
+        checks.append({"nivel": nivel, "titulo": titulo, "detalhe": detalhe})
+
+    st = f5_ler_status(host, tok)
+    if st["failover"] == "ACTIVE":
+        chk("ok", f"{st['nome'] or host} está ACTIVE")
+    elif st["failover"] == "STANDBY":
+        chk("aviso", f"{st['nome'] or host} está em STANDBY",
+            "Para aplicar, digite SEGUIR (como no Quasar). O Sync por aqui fica bloqueado.")
+    else:
+        chk("aviso", f"Estado de failover: {st['failover'] or 'desconhecido'}")
+    parts = {x["name"] for x in g("/mgmt/tm/auth/partition")}
+    pools = {(x["partition"], x["name"]) for x in g("/mgmt/tm/ltm/pool?$select=name,partition")}
+    vs = g("/mgmt/tm/ltm/virtual?$select=name,partition,destination")
+    vnames = {(x["partition"], x["name"]) for x in vs}
+    dests = {}
+    for x in vs:
+        d = str(x.get("destination", "")).split("/")[-1]
+        dests[d] = f"/{x['partition']}/{x['name']}"
+    nodes = g("/mgmt/tm/ltm/node?$select=name,partition,address")
+    node_por_ip = {str(x.get("address", "")).split("%")[0]: (x["partition"], x["name"]) for x in nodes}
+    node_nomes = {(x["partition"], x["name"]) for x in nodes}
+    novos_pools, novos_vs, novos_nodes = set(), set(), {}
+
+    def membros_ops(part, pool, membros, rotulo):
+        lista, tl = [], []
+        for m in membros:
+            ex = node_por_ip.get(m["ip"]) or (novos_nodes.get(m["ip"]))
+            if ex and ex[1] != m["nome"]:
+                chk("aviso", f"{m['ip']} já existe como node {ex[1]}", f"{rotulo}: o membro usa o node existente ({ex[1]}:{m['porta']}).")
+                lista.append({"name": f"/{ex[0]}/{ex[1]}:{m['porta']}"})
+                tl.append(f"/{ex[0]}/{ex[1]}:{m['porta']}")
+            else:
+                if (part, m["nome"]) in node_nomes and not ex:
+                    chk("erro", f"Já existe node {m['nome']} com outro IP", f"{rotulo}: troque o nome do node {m['ip']}.")
+                lista.append({"name": f"{m['nome']}:{m['porta']}", "address": m["ip"]})
+                tl.append(f"{m['nome']}:{m['porta']} {{ address {m['ip']} }}")
+                novos_nodes[m["ip"]] = (part, m["nome"])
+        return lista, tl
+
+    def pool_ops(part, p, membros, n):
+        if (part, p["nome"]) in pools or (part, p["nome"]) in novos_pools:
+            chk("erro", f"Pool /{part}/{p['nome']} já existe", "Escolha outro nome ou use \"Adicionar nodes a um pool\".")
+        novos_pools.add((part, p["nome"]))
+        lista, tl = membros_ops(part, p["nome"], membros, f"item {n}")
+        body = {"name": p["nome"], "partition": part, "loadBalancingMode": p["lb"], "monitor": p["monitor"] or None,
+                "description": p["descricao"] or None, "members": lista}
+        ops.append({"acao": "Criar pool", "objeto": f"/{part}/{p['nome']}", "detalhe": f"{p['lb']} · {p['monitor']} · {len(lista)} membros",
+                    "metodo": "POST", "url": "/mgmt/tm/ltm/pool", "body": {k: v for k, v in body.items() if v is not None}})
+        tmsh.append(f"create ltm pool /{part}/{p['nome']} {{ load-balancing-mode {p['lb']}"
+                    + (f" monitor {p['monitor']}" if p["monitor"] else "")
+                    + (f" description \"{p['descricao']}\"" if p["descricao"] else "")
+                    + (" members add { " + " ".join(tl) + " }" if tl else "") + " }")
+
+    def vip_ops(part, v, pool_ref, n):
+        if (part, v["nome"]) in vnames or (part, v["nome"]) in novos_vs:
+            chk("erro", f"Virtual Server /{part}/{v['nome']} já existe", f"item {n}: escolha outro nome.")
+        novos_vs.add((part, v["nome"]))
+        dest = f"{v['ip']}:{v['porta']}"
+        if dest in dests:
+            chk("erro", f"{dest} já é usado por {dests[dest]}", f"item {n}: o IP:porta do VIP precisa estar livre.")
+        else:
+            chk("ok", f"{dest} livre")
+        dests[dest] = f"/{part}/{v['nome']}"
+        body = {"name": v["nome"], "partition": part, "destination": f"/{part}/{dest}", "ipProtocol": v["protocolo"],
+                "mask": "255.255.255.255", "autoLasthop": "enabled" if v["auto_last_hop"] else "default"}
+        if v["descricao"]:
+            body["description"] = v["descricao"]
+        if pool_ref:
+            body["pool"] = pool_ref
+        ops.append({"acao": "Criar VIP", "objeto": f"/{part}/{v['nome']}",
+                    "detalhe": f"{dest} {v['protocolo']}" + (f" · pool {pool_ref}" if pool_ref else "") + (" · auto last hop" if v["auto_last_hop"] else ""),
+                    "metodo": "POST", "url": "/mgmt/tm/ltm/virtual", "body": body})
+        tmsh.append(f"create ltm virtual /{part}/{v['nome']} {{ destination {dest} ip-protocol {v['protocolo']} mask 255.255.255.255"
+                    + (f" pool {pool_ref}" if pool_ref else "") + f" auto-lasthop {body['autoLasthop']}"
+                    + (f" description \"{v['descricao']}\"" if v["descricao"] else "") + " }")
+
+    precisa_gtm = any(i["tipo"] == "gtm" for i in itens)
+    precisa_afm = any(i["tipo"] == "address_list" for i in itens)
+    if precisa_gtm or precisa_afm:
+        prov = {x["name"]: x.get("level") for x in g("/mgmt/tm/sys/provision")}
+        if precisa_gtm:
+            (chk("ok", "Módulo GTM ativo") if prov.get("gtm") not in (None, "none")
+             else chk("erro", "Este BIG-IP não tem o módulo GTM provisionado", "Escolha um BIG-IP com GTM."))
+        if precisa_afm:
+            (chk("ok", "Módulo AFM ativo") if prov.get("afm") not in (None, "none")
+             else chk("erro", "Este BIG-IP não tem o módulo AFM provisionado", "Address List de firewall precisa do AFM."))
+    gtm_srv = None
+    for n, it in enumerate(itens, 1):
+        part, t = it["particao"], it["tipo"]
+        if part not in parts:
+            chk("erro", f"Partition {part} não existe neste F5", f"item {n}")
+        if t in ("vip_pool", "pool"):
+            pool_ops(part, it["pool"], it["membros"], n)
+            if t == "vip_pool":
+                vip_ops(part, it["vip"], f"/{part}/{it['pool']['nome']}", n)
+        elif t == "vip":
+            pr = it["vip"].get("pool")
+            if pr:
+                pr = pr if pr.startswith("/") else f"/{part}/{pr}"
+                pp = tuple(pr.strip("/").split("/", 1))
+                if pp not in pools and pp not in novos_pools:
+                    chk("erro", f"Pool {pr} não existe", f"item {n}: o VIP aponta para um pool que não existe.")
+            vip_ops(part, it["vip"], pr, n)
+        elif t == "membros":
+            if (part, it["pool_nome"]) not in pools and (part, it["pool_nome"]) not in novos_pools:
+                chk("erro", f"Pool /{part}/{it['pool_nome']} não existe", f"item {n}")
+            atuais = set()
+            try:
+                atuais = {x["name"] for x in g(f"/mgmt/tm/ltm/pool/{_p(part, it['pool_nome'])}/members?$select=name")}
+            except F5Erro:
+                pass
+            lista, tl = membros_ops(part, it["pool_nome"], it["membros"], f"item {n}")
+            for m, txt in zip(lista, tl):
+                if m["name"].split("/")[-1] in atuais:
+                    chk("erro", f"{m['name']} já é membro de {it['pool_nome']}", f"item {n}")
+                ops.append({"acao": "Adicionar membro", "objeto": f"/{part}/{it['pool_nome']}", "detalhe": m["name"],
+                            "metodo": "POST", "url": f"/mgmt/tm/ltm/pool/{_p(part, it['pool_nome'])}/members",
+                            "body": {**m, **({"partition": part} if "address" in m else {})}})
+            if tl:
+                tmsh.append(f"modify ltm pool /{part}/{it['pool_nome']} {{ members add {{ {' '.join(tl)} }} }}")
+        elif t == "node":
+            for nd in it["nodes"]:
+                ex = node_por_ip.get(nd["ip"])
+                if (part, nd["nome"]) in node_nomes:
+                    chk("erro", f"Node /{part}/{nd['nome']} já existe", f"item {n}")
+                elif ex:
+                    chk("erro", f"{nd['ip']} já existe como node {ex[1]}", f"item {n}: o F5 não aceita dois nodes com o mesmo IP.")
+                body = {"name": nd["nome"], "partition": part, "address": nd["ip"]}
+                if nd["descricao"]:
+                    body["description"] = nd["descricao"]
+                ops.append({"acao": "Criar node", "objeto": f"/{part}/{nd['nome']}", "detalhe": nd["ip"],
+                            "metodo": "POST", "url": "/mgmt/tm/ltm/node", "body": body})
+                tmsh.append(f"create ltm node /{part}/{nd['nome']} {{ address {nd['ip']} }}")
+        elif t == "gtm":
+            if gtm_srv is None:
+                try:
+                    gtm_srv = {x["name"] for x in g("/mgmt/tm/gtm/server?$select=name")}
+                except F5Erro:
+                    gtm_srv = set()
+            falta = [s for s in it["servidores"] if s not in gtm_srv]
+            if falta:
+                chk("erro", "Servidor GTM não encontrado: " + ", ".join(falta), f"item {n}")
+            for sv in it["servidores"]:
+                if sv in falta:
+                    continue
+                try:
+                    vss = {x["name"] for x in g(f"/mgmt/tm/gtm/server/~Common~{sv}/virtual-servers?$select=name")}
+                except F5Erro:
+                    vss = set()
+                if it["vip_nome"] not in vss and f"/{part}/{it['vip_nome']}" not in vss:
+                    criado_aqui = (part, it["vip_nome"]) in novos_vs
+                    chk("aviso", f"{it['vip_nome']} ainda não aparece no servidor GTM {sv}",
+                        "O VIP está sendo criado nesta mesma mudança: aplique e faça o Sync do LTM antes do GTM (crie o GTM numa mudança "
+                        "separada), como o Quasar pedia." if criado_aqui else
+                        "Confira se o virtual server existe e foi descoberto pelo GTM (Sync feito?). Senão o F5 recusa o membro.")
+            try:
+                existe = any(x["name"] == it["pool_nome"] and x.get("partition") == part
+                             for x in g("/mgmt/tm/gtm/pool/a?$select=name,partition"))
+            except F5Erro:
+                existe = False
+            if existe:
+                chk("erro", f"Pool GTM {it['pool_nome']} já existe", f"item {n}")
+            membros = [{"name": f"/Common/{s}:/{part}/{it['vip_nome']}", "memberOrder": i} for i, s in enumerate(it["servidores"])]
+            ops.append({"acao": "Criar pool GTM (A)", "objeto": f"/{part}/{it['pool_nome']}",
+                        "detalhe": f"ttl {it['ttl']} · " + ", ".join(it["servidores"]),
+                        "metodo": "POST", "url": "/mgmt/tm/gtm/pool/a",
+                        "body": {"name": it["pool_nome"], "partition": part, "ttl": it["ttl"], "members": membros}})
+            tmsh.append(f"create gtm pool a /{part}/{it['pool_nome']} {{ members add {{ "
+                        + " ".join(f"{s}:/{part}/{it['vip_nome']} {{ member-order {i} }}" for i, s in enumerate(it["servidores"], 1))
+                        + f" }} ttl {it['ttl']} }}")
+            if it.get("wideip"):
+                w = it["wideip"]
+                body = {"name": w["nome"], "partition": part, "pools": [{"name": it["pool_nome"], "partition": part}]}
+                if w["descricao"]:
+                    body["description"] = w["descricao"]
+                ops.append({"acao": "Criar Wide IP (A)", "objeto": f"/{part}/{w['nome']}", "detalhe": f"pool {it['pool_nome']}",
+                            "metodo": "POST", "url": "/mgmt/tm/gtm/wideip/a", "body": body})
+                tmsh.append(f"create gtm wideip a /{part}/{w['nome']} {{ pools add {{ /{part}/{it['pool_nome']} }}"
+                            + (f" description \"{w['descricao']}\"" if w["descricao"] else "") + " }")
+        elif t == "address_list":
+            try:
+                al = f5_req(host, "GET", f"/mgmt/tm/security/firewall/address-list/{_p(part, it['lista'])}", token=tok)
+            except F5Erro as ex:
+                chk("erro", f"Address List /{part}/{it['lista']} não encontrada", str(ex)[:200])
+                continue
+            atuais = [a["name"] for a in (al.get("addresses") or [])]
+            novos = [e for e in it["enderecos"] if e not in atuais]
+            rep = [e for e in it["enderecos"] if e in atuais]
+            if rep:
+                chk("aviso", f"{len(rep)} endereço(s) já estavam na lista e serão ignorados", ", ".join(rep[:8]))
+            if not novos:
+                chk("aviso", f"Nada novo para a Address List {it['lista']}")
+                continue
+            ops.append({"acao": "Adicionar à Address List", "objeto": f"/{part}/{it['lista']}", "detalhe": ", ".join(novos),
+                        "metodo": "PATCH", "url": f"/mgmt/tm/security/firewall/address-list/{_p(part, it['lista'])}",
+                        "body": {"addresses": [{"name": a} for a in atuais + novos]}})
+            tmsh.append(f"modify security firewall address-list /{part}/{it['lista']} {{ addresses add {{ {' '.join(novos)} }} }}")
+    if not any(c["nivel"] == "erro" for c in checks) and ops:
+        chk("ok", f"{len(ops)} alteração(ões) prontas para aplicar")
+    if not ops:
+        chk("erro", "Nada para aplicar")
+    return checks, ops, "\n".join(tmsh), {"failover": st["failover"], "nome": st["nome"], "grupos": st.get("grupos", []), "sync": st.get("sync")}
+
+
+def f5_aplicar_transacao(host, tok, ops):
+    """Tudo numa transação: se uma falhar, nada é criado. Devolve (ok, passos, erro)."""
+    passos = []
+    t0 = time.time()
+    tr = f5_req(host, "POST", "/mgmt/tm/transaction", {}, token=tok)
+    tid = tr.get("transId")
+    if not tid:
+        raise F5Erro("O F5 não abriu a transação.")
+    passos.append({"texto": f"transação {tid} aberta", "ms": int((time.time() - t0) * 1000)})
+    hdr = {"X-F5-REST-Coordination-Id": str(tid)}
+    for op in ops:
+        t1 = time.time()
+        try:
+            f5_req(host, op["metodo"], op["url"], op["body"], token=tok, extra=hdr)
+        except F5Erro as ex:
+            try:
+                f5_req(host, "DELETE", f"/mgmt/tm/transaction/{tid}", token=tok)
+            except Exception:
+                pass
+            passos.append({"texto": f"{op['acao']} {op['objeto']}: recusado", "ms": int((time.time() - t1) * 1000), "erro": True})
+            return False, passos, f"{op['acao']} {op['objeto']}: {ex}"
+        passos.append({"texto": f"{op['acao']} {op['objeto']} (na fila)", "ms": int((time.time() - t1) * 1000)})
+    t1 = time.time()
+    try:
+        r = f5_req(host, "PATCH", f"/mgmt/tm/transaction/{tid}", {"state": "VALIDATING"}, token=tok, timeout=180)
+    except F5Erro as ex:
+        passos.append({"texto": "commit recusado pelo F5 — nada foi aplicado", "ms": int((time.time() - t1) * 1000), "erro": True})
+        return False, passos, str(ex)
+    estado = r.get("state", "")
+    if estado not in ("COMPLETED", ""):
+        passos.append({"texto": f"commit: {estado} — nada foi aplicado", "ms": int((time.time() - t1) * 1000), "erro": True})
+        return False, passos, r.get("failureReason") or r.get("errorMessage") or estado
+    passos.append({"texto": "transação confirmada (commit)", "ms": int((time.time() - t1) * 1000)})
+    return True, passos, None
+
+
+# ---------- planilhas (mesmas colunas do Quasar Flow)
+F5_PLANILHAS = {
+    "vip_pool": ["pool_partition", "pool_name", "pool_description", "load_balancing_mode", "monitor", "vip_name", "vip_ip",
+                 "vip_port", "vip_description", "vip_protocol", "auto_last_hop", "node_name", "node_ip", "node_port"],
+    "gtm": ["virtual_server_partition", "pool_name", "virtual_server_name", "ttl_value", "gtm_servers", "wide_ip_name", "wide_ip_description"],
+    "vip": ["virtual_server_partition", "virtual_server_name", "virtual_server_ip", "virtual_server_port", "virtual_server_protocol",
+            "virtual_server_description", "auto_last_hop"],
+    "pool": ["pool_partition", "pool_name", "pool_description", "load_balancing_mode", "monitor", "node_name", "node_ip", "node_port"],
+    "membros": ["pool_partition", "pool_name", "node_name", "node_ip", "node_port"],
+    "node": ["node_partition", "name", "ip"],
+}
+F5_PLANILHA_EX = {
+    "vip_pool": ["Common", "pool_app_80", "Aplicacao exemplo", "round-robin", "tcp_half_open", "vs_app_80", "10.10.10.100", 80,
+                 "Aplicacao exemplo", "tcp", "enabled", "node_10.10.10.11", "10.10.10.11", 80],
+    "gtm": ["Common", "pool_app.dominio.com.br", "vs_app_80", 0, "server01.dominio.com.br, server02.dominio.com.br",
+            "app.dominio.com.br", "Wide IP exemplo"],
+    "vip": ["Common", "vs_app_80", "10.10.10.100", 80, "tcp", "Aplicacao exemplo", "enabled"],
+    "pool": ["Common", "pool_app_80", "Aplicacao exemplo", "round-robin", "tcp_half_open", "node_10.10.10.11", "10.10.10.11", 80],
+    "membros": ["Common", "pool_app_80", "node_10.10.10.12", "10.10.10.12", 80],
+    "node": ["Common", "node_10.10.10.13", "10.10.10.13"],
+}
+
+
+def _alh(v):
+    return str(v or "").strip().lower() in ("enabled", "enable", "sim", "s", "true", "1", "yes", "y")
+
+
+def f5_ler_planilha(conteudo, tipo):
+    """Lê o .xlsx e devolve (itens, linhas[{linha, status, msg}])."""
+    import openpyxl
+    wb = openpyxl.load_workbook(io.BytesIO(conteudo), read_only=True, data_only=True)
+    ws = wb.worksheets[0]
+    rows = list(ws.iter_rows(values_only=True))
+    if not rows:
+        raise ValueError("Planilha vazia.")
+    cab = [str(c or "").strip().lower() for c in rows[0]]
+    faltam = [c for c in F5_PLANILHAS[tipo] if c not in cab and c not in ("pool_description", "vip_description", "virtual_server_description",
+                                                                             "wide_ip_description", "wide_ip_name", "node_partition")]
+    if faltam:
+        raise ValueError("Faltam colunas: " + ", ".join(faltam) + ". Baixe o modelo para ver o formato.")
+    linhas, regs = [], []
+    for n, r in enumerate(rows[1:], 2):
+        d = {cab[i]: (v if not isinstance(v, str) else v.strip()) for i, v in enumerate(r) if i < len(cab) and cab[i]}
+        if not any(v not in (None, "") for v in d.values()):
+            continue
+        regs.append((n, d))
+    itens = []
+    def ok(n, msg="ok"):
+        linhas.append({"linha": n, "status": "ok", "msg": msg})
+    def ruim(n, msg):
+        linhas.append({"linha": n, "status": "erro", "msg": msg})
+    if tipo in ("vip_pool", "pool", "membros"):
+        grupos, ordem = {}, []
+        ultimo = {}
+        for n, d in regs:
+            if tipo == "pool" and not d.get("pool_name"):  # Quasar: linha sem pool_name continua o pool anterior
+                d = {**ultimo, **{k: v for k, v in d.items() if v not in (None, "")}}
+            ultimo = d
+            chave = (d.get("pool_partition") or "Common", d.get("pool_name"), d.get("vip_name") if tipo == "vip_pool" else "")
+            if chave not in grupos:
+                grupos[chave] = []
+                ordem.append(chave)
+            grupos[chave].append((n, d))
+        for chave in ordem:
+            lin = grupos[chave]
+            d0 = lin[0][1]
+            membros, ruins = [], 0
+            for n, d in lin:
+                try:
+                    if any(d.get(k) not in (None, "") for k in ("node_ip", "node_port", "node_name")):
+                        membros += _membros([{"nome": d.get("node_name"), "ip": d.get("node_ip"), "porta": d.get("node_port")}])
+                    ok(n)
+                except ValueError as ex:
+                    ruim(n, str(ex).replace("Node 1: ", ""))
+                    ruins += 1
+            it = {"tipo": tipo, "particao": chave[0], "membros": membros}
+            if tipo == "membros":
+                it["pool_nome"] = chave[1]
+            else:
+                it["pool"] = {"nome": chave[1], "descricao": d0.get("pool_description"), "lb": d0.get("load_balancing_mode") or "round-robin",
+                              "monitor": d0.get("monitor") or "tcp_half_open"}
+            if tipo == "vip_pool":
+                it["vip"] = {"nome": d0.get("vip_name"), "ip": d0.get("vip_ip"), "porta": d0.get("vip_port"), "protocolo": d0.get("vip_protocol") or "tcp",
+                             "descricao": d0.get("vip_description"), "auto_last_hop": _alh(d0.get("auto_last_hop"))}
+            try:
+                if ruins:
+                    raise ValueError(f"{ruins} linha(s) com erro no grupo")
+                itens.append(f5_validar_item(it))
+            except ValueError as ex:
+                for x in linhas:
+                    if x["linha"] == lin[0][0]:
+                        x.update(status="erro", msg=str(ex))
+    else:
+        for n, d in regs:
+            try:
+                if tipo == "vip":
+                    it = {"tipo": "vip", "particao": d.get("virtual_server_partition") or "Common",
+                          "vip": {"nome": d.get("virtual_server_name"), "ip": d.get("virtual_server_ip"), "porta": d.get("virtual_server_port"),
+                                  "protocolo": d.get("virtual_server_protocol") or "tcp", "descricao": d.get("virtual_server_description"),
+                                  "auto_last_hop": _alh(d.get("auto_last_hop"))}}
+                elif tipo == "gtm":
+                    it = {"tipo": "gtm", "particao": d.get("virtual_server_partition") or "Common", "pool_nome": d.get("pool_name"),
+                          "ttl": d.get("ttl_value") or 0, "vip_nome": d.get("virtual_server_name"),
+                          "servidores": [s for s in re.split(r"\s*,\s*", str(d.get("gtm_servers") or "")) if s],
+                          "wideip": {"nome": d.get("wide_ip_name"), "descricao": d.get("wide_ip_description")} if d.get("wide_ip_name") else None}
+                else:
+                    it = {"tipo": "node", "particao": d.get("node_partition") or "Common",
+                          "nodes": [{"nome": d.get("name"), "ip": d.get("ip")}]}
+                itens.append(f5_validar_item(it))
+                ok(n)
+            except ValueError as ex:
+                ruim(n, str(ex))
+    for x in linhas:
+        if x["status"] == "ok":
+            raw = next((d for nn, d in regs if nn == x["linha"]), {})
+            orig = " ".join(str(raw.get(k) or "") for k in raw if "description" in k)
+            if orig and f5_desc(orig) != orig:
+                x.update(status="aviso", msg="descrição com acento/símbolo: será adaptada")
+    return itens, sorted(linhas, key=lambda x: x["linha"])
+
+
+def f5_modelo_xlsx(tipo):
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = F5_TIPOS[tipo][:31]
+    ws.append(F5_PLANILHAS[tipo])
+    ws.append(F5_PLANILHA_EX[tipo])
+    for c in ws[1]:
+        c.font = Font(name="Arial", bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="1F2937")
+    for c in ws[2]:
+        c.font = Font(name="Arial", color="0000FF")
+    for i, col in enumerate(F5_PLANILHAS[tipo], 1):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = max(14, len(col) + 4)
+    leg = wb.create_sheet("Como preencher")
+    for linha in (["Linha 2 da primeira aba é um EXEMPLO (azul): troque pelos seus dados e acrescente linhas abaixo."],
+                  ["Colunas iguais às planilhas do Quasar Flow."],
+                  ["auto_last_hop: enabled ou default. Portas: 1 a 65535. Descrições: acentos e símbolos são removidos."]):
+        leg.append(linha)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+# ---------- rotas
+def _f5_pub(d):
+    return {**{k: d[k] for k in ("id", "nome", "host", "site", "obs", "criado")}, "status": _f5_status.get(d["id"])}
+
+
+def _f5_mud(r):
+    d = dict(r)
+    d["itens"] = json.loads(d["itens"] or "[]")
+    d["resultado"] = json.loads(d["resultado"]) if d.get("resultado") else None
+    return d
+
+
+async def f5_lista_devices(req):
+    with closing(conectar()) as c:
+        devs = [_f5_pub(dict(r)) for r in c.execute("SELECT * FROM f5_devices ORDER BY nome COLLATE NOCASE")]
+        muds = [_f5_mud(r) for r in c.execute("SELECT m.*, d.nome AS device_nome FROM f5_mudancas m LEFT JOIN f5_devices d ON d.id=m.device_id "
+                                               "ORDER BY m.id DESC LIMIT 200")]
+    k = _f5_chave_sessao(req)
+    with _f5_lock:
+        conectados = [d for (s, d), t in _f5_tokens.items() if s == k and t["exp"] > time.time()]
+    return j({"ok": True, "devices": devs, "mudancas": muds, "tipos": F5_TIPOS, "lb": F5_LB, "conectados": conectados,
+              "conta_leitura": bool(os.environ.get("F5_API_USUARIO") and os.environ.get("F5_API_SENHA")),
+              "operador": pode(req, "operador"), "admin": pode(req, "admin")})
+
+
+def _f5_valida_device(d):
+    nome = str(d.get("nome") or "").strip()[:60]
+    host = str(d.get("host") or "").strip()
+    if not nome:
+        return "Dê um nome ao BIG-IP.", None
+    if not api_host_ok(host):
+        return "IP de gerência inválido (IP ou nome, opcionalmente :porta).", None
+    return None, {"nome": nome, "host": host, "site": str(d.get("site") or "").strip()[:30], "obs": str(d.get("obs") or "").strip()[:200]}
+
+
+async def f5_device_criar(req):
+    if (e := so_admin(req)):
+        return erro(e, 403)
+    err, campos = _f5_valida_device(await corpo(req))
+    if err:
+        return erro(err)
+    with _db_lock, closing(conectar()) as c, c:
+        cur = c.execute("INSERT INTO f5_devices(nome, host, site, obs, criado) VALUES(?,?,?,?,?)",
+                        (campos["nome"], campos["host"], campos["site"], campos["obs"], agora()))
+    auditar(req, "f5", "cadastrou BIG-IP", f"{campos['nome']} ({campos['host']})")
+    return j({"ok": True, "id": cur.lastrowid})
+
+
+async def f5_device_alterar(req):
+    if (e := so_admin(req)):
+        return erro(e, 403)
+    did = req.path_params["id"]
+    err, campos = _f5_valida_device(await corpo(req))
+    if err:
+        return erro(err)
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("UPDATE f5_devices SET nome=?, host=?, site=?, obs=? WHERE id=?", (campos["nome"], campos["host"], campos["site"], campos["obs"], did))
+    _f5_status.pop(did, None)
+    auditar(req, "f5", "alterou BIG-IP", f"{campos['nome']} ({campos['host']})")
+    return j({"ok": True})
+
+
+async def f5_device_apagar(req):
+    if (e := so_admin(req)):
+        return erro(e, 403)
+    did = req.path_params["id"]
+    with _db_lock, closing(conectar()) as c, c:
+        r = c.execute("SELECT nome FROM f5_devices WHERE id=?", (did,)).fetchone()
+        if not r:
+            return erro("BIG-IP não encontrado.", 404)
+        c.execute("DELETE FROM f5_devices WHERE id=?", (did,))
+    auditar(req, "f5", "apagou BIG-IP", r["nome"])
+    return j({"ok": True})
+
+
+def _f5_pedir_login(dev):
+    return j({"ok": False, "precisa_login": True, "device": dev["nome"],
+              "erro": f"Entre com o seu usuário do F5 para acessar {dev['nome']}."}, 401)
+
+
+async def f5_login_rota(req):
+    if (e := exigir_operador(req)):
+        return erro(e, 403)
+    dev = f5_device(req.path_params["id"])
+    if not dev:
+        return erro("BIG-IP não encontrado.", 404)
+    d = await corpo(req)
+    usuario, senha = str(d.get("usuario") or "").strip(), str(d.get("senha") or "")
+    if not usuario or not senha:
+        return erro("Informe usuário e senha do F5.")
+    chave = "f5login:" + ip_cliente(req)
+    if bloqueado(chave):
+        return erro("Muitas tentativas. Aguarde alguns minutos.", 429)
+    try:
+        tok, exp = await run_in_threadpool(f5_login, dev["host"], usuario, senha)
+    except F5Erro as ex:
+        if ex.status in (401, 403):
+            registra_falha(chave)
+            auditar(req, "f5", "login no F5 recusado", dev["nome"], {"usuario_f5": usuario}, resultado="falhou", sev="aviso")
+            return erro("Usuário ou senha do F5 incorretos.", 401)
+        return erro(str(ex), 502)
+    limpa_falha(chave)
+    with _f5_lock:
+        _f5_tokens[(_f5_chave_sessao(req), dev["id"])] = {"token": tok, "exp": exp, "usuario": usuario}
+    auditar(req, "f5", "entrou no F5", dev["nome"], {"usuario_f5": usuario})
+    return j({"ok": True, "usuario": usuario})
+
+
+async def f5_status_rota(req):
+    dev = f5_device(req.path_params["id"])
+    if not dev:
+        return erro("BIG-IP não encontrado.", 404)
+    try:
+        tok, _ = await run_in_threadpool(f5_token_do, req, dev, True)
+    except F5Erro as ex:
+        return erro(f"Conta de leitura (F5_API_USUARIO): {ex}", 502)
+    if not tok:
+        return _f5_pedir_login(dev)
+    try:
+        st = await run_in_threadpool(f5_ler_status, dev["host"], tok)
+    except F5Erro as ex:
+        _f5_status[dev["id"]] = {"erro": str(ex), "lido": agora()}
+        return erro(str(ex), 502)
+    _f5_status[dev["id"]] = st
+    return j({"ok": True, "status": st})
+
+
+async def f5_listas_rota(req):
+    dev = f5_device(req.path_params["id"])
+    if not dev:
+        return erro("BIG-IP não encontrado.", 404)
+    tok, _ = await run_in_threadpool(f5_token_do, req, dev, True)
+    if not tok:
+        return _f5_pedir_login(dev)
+    try:
+        return j({"ok": True, "listas": await run_in_threadpool(f5_ler_listas, dev["host"], tok)})
+    except F5Erro as ex:
+        return erro(str(ex), 502)
+
+
+async def f5_mudanca_criar(req):
+    if (e := exigir_operador(req)):
+        return erro(e, 403)
+    d = await corpo(req)
+    dev = f5_device(d.get("device_id"))
+    if not dev:
+        return erro("Escolha o BIG-IP.")
+    nome = str(d.get("nome") or "").strip()[:120] or "Mudança sem nome"
+    itens = d.get("itens") or []
+    try:
+        itens = [f5_validar_item(i) for i in itens]
+    except ValueError as ex:
+        return erro(str(ex))
+    with _db_lock, closing(conectar()) as c, c:
+        cur = c.execute("INSERT INTO f5_mudancas(device_id, nome, itens, status, criado, criado_por) VALUES(?,?,?,?,?,?)",
+                        (dev["id"], nome, json.dumps(itens, ensure_ascii=False), "rascunho", agora(), req.state.usuario["usuario"]))
+    auditar(req, "f5", "criou mudança F5", f"#{cur.lastrowid} {nome}", {"device": dev["nome"], "itens": len(itens)})
+    return j({"ok": True, "id": cur.lastrowid})
+
+
+def _f5_mud_get(mid):
+    with closing(conectar()) as c:
+        r = c.execute("SELECT m.*, d.nome AS device_nome, d.host AS device_host FROM f5_mudancas m "
+                      "LEFT JOIN f5_devices d ON d.id=m.device_id WHERE m.id=?", (mid,)).fetchone()
+    return _f5_mud(r) if r else None
+
+
+async def f5_mudanca_ver(req):
+    m = _f5_mud_get(req.path_params["id"])
+    return j({"ok": True, "mudanca": m, "tipos": F5_TIPOS, "lb": F5_LB}) if m else erro("Mudança não encontrada.", 404)
+
+
+async def f5_mudanca_salvar(req):
+    if (e := exigir_operador(req)):
+        return erro(e, 403)
+    m = _f5_mud_get(req.path_params["id"])
+    if not m:
+        return erro("Mudança não encontrada.", 404)
+    if m["status"] != "rascunho":
+        return erro("Esta mudança já foi aplicada e não pode mais ser editada. Crie uma nova.")
+    d = await corpo(req)
+    try:
+        itens = [f5_validar_item(i) for i in (d.get("itens") or [])]
+    except ValueError as ex:
+        return erro(str(ex))
+    nome = str(d.get("nome") or m["nome"]).strip()[:120]
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("UPDATE f5_mudancas SET itens=?, nome=? WHERE id=?", (json.dumps(itens, ensure_ascii=False), nome, m["id"]))
+    return j({"ok": True, "itens": itens, "resumos": [f5_resumo_item(i) for i in itens]})
+
+
+async def f5_mudanca_apagar(req):
+    if (e := exigir_operador(req)):
+        return erro(e, 403)
+    m = _f5_mud_get(req.path_params["id"])
+    if not m or m["status"] != "rascunho":
+        return erro("Só dá para apagar rascunho.", 400)
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("DELETE FROM f5_mudancas WHERE id=?", (m["id"],))
+    auditar(req, "f5", "apagou rascunho F5", f"#{m['id']} {m['nome']}")
+    return j({"ok": True})
+
+
+async def f5_validar_rota(req):
+    """Valida um item solto (formulário) sem salvar: devolve o normalizado e o resumo."""
+    try:
+        it = f5_validar_item(await corpo(req))
+        return j({"ok": True, "item": it, "resumo": f5_resumo_item(it)})
+    except ValueError as ex:
+        return erro(str(ex))
+
+
+async def f5_revisar(req):
+    m = _f5_mud_get(req.path_params["id"])
+    if not m:
+        return erro("Mudança não encontrada.", 404)
+    dev = f5_device(m["device_id"])
+    tok, _ = await run_in_threadpool(f5_token_do, req, dev, True)
+    if not tok:
+        return _f5_pedir_login(dev)
+    try:
+        checks, ops, tmsh, info = await run_in_threadpool(f5_precheck, dev["host"], tok, m["itens"])
+    except F5Erro as ex:
+        return erro(str(ex), 502)
+    return j({"ok": True, "checks": checks, "ops": [{k: o[k] for k in ("acao", "objeto", "detalhe")} for o in ops],
+              "tmsh": tmsh, "info": info, "pode_aplicar": m["status"] == "rascunho" and not any(c["nivel"] == "erro" for c in checks)})
+
+
+async def f5_aplicar(req):
+    if (e := exigir_operador(req)):
+        return erro(e, 403)
+    m = _f5_mud_get(req.path_params["id"])
+    if not m:
+        return erro("Mudança não encontrada.", 404)
+    if m["status"] != "rascunho":
+        return erro("Esta mudança já foi aplicada.")
+    dev = f5_device(m["device_id"])
+    tok, usuario_f5 = f5_token_do(req, dev, False)  # aplicar: SEMPRE com o usuário de quem clica
+    if not tok:
+        return _f5_pedir_login(dev)
+    d = await corpo(req)
+    try:
+        checks, ops, tmsh, info = await run_in_threadpool(f5_precheck, dev["host"], tok, m["itens"])
+    except F5Erro as ex:
+        return erro(str(ex), 502)
+    if any(c["nivel"] == "erro" for c in checks):
+        return j({"ok": False, "erro": "A pré-checagem encontrou problemas. Revise antes de aplicar.", "checks": checks}, 409)
+    if info["failover"] != "ACTIVE" and str(d.get("confirmacao") or "") != "SEGUIR":
+        return j({"ok": False, "precisa_seguir": True, "erro": f"{info['nome'] or dev['nome']} está {info['failover'] or 'fora do ACTIVE'}. "
+                  "Digite SEGUIR para confirmar que está ciente."}, 409)
+    t0 = time.time()
+    try:
+        ok, passos, err = await run_in_threadpool(f5_aplicar_transacao, dev["host"], tok, ops)
+    except F5Erro as ex:
+        ok, passos, err = False, [], str(ex)
+    dur = int((time.time() - t0) * 1000)
+    res = {"ok": ok, "passos": passos, "erro": err, "duracao_ms": dur, "tmsh": tmsh, "usuario_f5": usuario_f5}
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("UPDATE f5_mudancas SET status=?, aplicado=?, aplicado_por=?, resultado=? WHERE id=?",
+                  ("aplicada" if ok else "rascunho", agora(), req.state.usuario["usuario"], json.dumps(res, ensure_ascii=False), m["id"]))
+    auditar(req, "f5", "aplicou mudança F5" if ok else "mudança F5 falhou (nada aplicado)", f"#{m['id']} {m['nome']}",
+            {"device": dev["nome"], "usuario_f5": usuario_f5, "objetos": [o["objeto"] for o in ops], "duracao_ms": dur,
+             **({"erro": err} if err else {})}, resultado="ok" if ok else "falhou")
+    return j({**res, "grupos": info.get("grupos", []), "failover": info["failover"]}, 200 if ok else 502)
+
+
+async def f5_sync(req):
+    if (e := exigir_operador(req)):
+        return erro(e, 403)
+    dev = f5_device(req.path_params["id"])
+    if not dev:
+        return erro("BIG-IP não encontrado.", 404)
+    tok, usuario_f5 = f5_token_do(req, dev, False)
+    if not tok:
+        return _f5_pedir_login(dev)
+    grupo = str((await corpo(req)).get("grupo") or "").strip()
+    try:
+        st = await run_in_threadpool(f5_ler_status, dev["host"], tok)
+    except F5Erro as ex:
+        return erro(str(ex), 502)
+    if st["failover"] == "STANDBY":
+        return erro("Por precaução não é possível fazer o Sync de um equipamento em standby por aqui. Use a interface do F5.")
+    if st["failover"] != "ACTIVE":
+        return erro("O equipamento não está ACTIVE. Sync não realizado.")
+    if st.get("sync") != "Changes Pending":
+        _f5_status[dev["id"]] = st
+        return j({"ok": True, "nada": True, "msg": f"Não há mudanças pendentes ({st.get('sync')})."})
+    if grupo not in st.get("grupos", []):
+        return erro("Escolha um device group válido.")
+    try:
+        await run_in_threadpool(f5_req, dev["host"], "POST", "/mgmt/tm/cm", {"command": "run", "utilCmdArgs": f"config-sync to-group {grupo}"}, tok)
+    except F5Erro as ex:
+        auditar(req, "f5", "sync F5 falhou", dev["nome"], {"grupo": grupo, "erro": str(ex)}, resultado="falhou")
+        return erro(f"Sync falhou: {ex}", 502)
+    auditar(req, "f5", "sincronizou F5", dev["nome"], {"grupo": grupo, "usuario_f5": usuario_f5})
+    try:
+        _f5_status[dev["id"]] = await run_in_threadpool(f5_ler_status, dev["host"], tok)
+    except F5Erro:
+        pass
+    return j({"ok": True, "msg": f"config-sync to-group {grupo} enviado.", "status": _f5_status.get(dev["id"])})
+
+
+async def f5_planilha_modelo(req):
+    tipo = req.query_params.get("tipo", "vip_pool")
+    if tipo not in F5_PLANILHAS:
+        return erro("Tipo inválido.")
+    return Response(f5_modelo_xlsx(tipo), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="modelo-f5-{tipo}.xlsx"'})
+
+
+async def f5_planilha_ler(req):
+    if (e := exigir_operador(req)):
+        return erro(e, 403)
+    tipo = req.query_params.get("tipo", "vip_pool")
+    if tipo not in F5_PLANILHAS:
+        return erro("Tipo inválido.")
+    conteudo = await req.body()
+    if len(conteudo) > 5 * 1024 * 1024:
+        return erro("Planilha grande demais (máx. 5 MB).")
+    try:
+        itens, linhas = await run_in_threadpool(f5_ler_planilha, conteudo, tipo)
+    except ValueError as ex:
+        return erro(str(ex))
+    except Exception as ex:
+        return erro(f"Não consegui ler a planilha: {type(ex).__name__}. É um .xlsx?")
+    return j({"ok": True, "itens": itens, "resumos": [f5_resumo_item(i) for i in itens], "linhas": linhas})
+
+
 def parametros_servidor():
     """Parâmetros do uvicorn (usado aqui e pelo iniciar.py da versão portátil)."""
     p = dict(host=os.environ.get("PHANTOM_HOST", "0.0.0.0"), port=PORTA, log_level="warning", proxy_headers=False)
@@ -3457,6 +4546,15 @@ routes = [
     Route("/api/apis/{id:int}/testar", apis_testar, methods=["POST"]), Route("/api/apis/{id:int}/ativo", apis_ativar, methods=["POST"]),
     Route("/api/apis/tokens", apis_tokens), Route("/api/apis/tokens", apis_token_criar, methods=["POST"]),
     Route("/api/apis/tokens/{id:int}/revogar", apis_token_revogar, methods=["POST"]),
+    Route("/api/f5", f5_lista_devices), Route("/api/f5/devices", f5_device_criar, methods=["POST"]),
+    Route("/api/f5/devices/{id:int}", f5_device_alterar, methods=["PUT"]), Route("/api/f5/devices/{id:int}", f5_device_apagar, methods=["DELETE"]),
+    Route("/api/f5/devices/{id:int}/login", f5_login_rota, methods=["POST"]), Route("/api/f5/devices/{id:int}/status", f5_status_rota, methods=["POST"]),
+    Route("/api/f5/devices/{id:int}/listas", f5_listas_rota), Route("/api/f5/devices/{id:int}/sync", f5_sync, methods=["POST"]),
+    Route("/api/f5/validar", f5_validar_rota, methods=["POST"]),
+    Route("/api/f5/mudancas", f5_mudanca_criar, methods=["POST"]), Route("/api/f5/mudancas/{id:int}", f5_mudanca_ver),
+    Route("/api/f5/mudancas/{id:int}", f5_mudanca_salvar, methods=["PUT"]), Route("/api/f5/mudancas/{id:int}", f5_mudanca_apagar, methods=["DELETE"]),
+    Route("/api/f5/mudancas/{id:int}/revisar", f5_revisar, methods=["POST"]), Route("/api/f5/mudancas/{id:int}/aplicar", f5_aplicar, methods=["POST"]),
+    Route("/api/f5/planilha/modelo", f5_planilha_modelo), Route("/api/f5/planilha", f5_planilha_ler, methods=["POST"]),
     Mount("/static", StaticFiles(directory=BASE / "static"), name="static"),
 ]
 

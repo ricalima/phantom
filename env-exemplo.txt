@@ -44,3 +44,11 @@ PHANTOM_WHITELIST=auto
 # Lista fixa de IPs/blocos liberados (soma com a lista da tela Administração -> Controle de acesso).
 # Definida, LIGA o controle de acesso. Separe por vírgula. 127.0.0.1 sempre entra.
 # PHANTOM_WHITELIST_IPS=10.33.0.0/16, 192.168.68.76
+
+# F5 (BIG-IP): conta SO DE LEITURA para o status e as listas sem pedir senha (opcional).
+# Aplicar mudanca e Sync sempre usam o usuario de quem clica.
+F5_API_USUARIO=
+F5_API_SENHA=
+# Certificado de gerencia do F5: CA da empresa (opcional) ou 0 para nao verificar
+PHANTOM_F5_CA=
+PHANTOM_F5_TLS_VERIFICAR=1

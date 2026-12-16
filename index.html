@@ -155,7 +155,10 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       <a href="#/" data-r="home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span class="rot">Home</span></a>
       <a href="#/links" data-r="links"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg><span class="rot">Painel de Links</span></a>
       <a href="#/apis" data-r="apis"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 4l-3 16"/></svg><span class="rot">APIs</span></a>
-      <div class="off" aria-disabled="true" title="Em breve"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><span class="rot" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Gerenciamento F5 <span class="tag">EM BREVE</span></span></div>
+      <div class="grp">
+        <button type="button" id="btf5" class="pai" aria-expanded="false" aria-controls="subf5"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><span class="rot" style="flex:1;text-align:left">F5</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="subm rot" id="subf5" hidden><a href="#/f5" data-r="f5-equip">Equipamentos</a><a href="#/f5/nova" data-r="f5-nova">Nova mudança</a><a href="#/f5/planilha" data-r="f5-planilha">Importar planilha</a><a href="#/f5/historico" data-r="f5-hist">Histórico</a></div>
+      </div>
       <div class="grp" id="navadmin" hidden>
         <button type="button" id="btadmin" class="pai" aria-expanded="false" aria-controls="subadmin"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span class="rot" style="flex:1;text-align:left">Administração</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="subm rot" id="subadmin" hidden><a href="#/admin/usuarios" data-r="admin-usuarios">Usuários</a><a href="#/admin/sessoes" data-r="admin-sessoes">Sessões e políticas</a><a href="#/admin/logs/comutacao" data-r="admin-logs-comutacao">Logs de comutação</a><a href="#/admin/logs/sistema" data-r="admin-logs-sistema">Logs do sistema</a><a href="#/admin/backup" data-r="admin-backup">Backup</a><a href="#/admin/syslog" data-r="admin-syslog">Syslog</a><a href="#/admin/acesso" data-r="admin-acesso">Controle de acesso</a><a href="#/admin/danger-zone" data-r="admin-danger" style="color:var(--down)">Danger Zone</a><a href="#/admin/certificado" data-r="admin-certificado">Certificado</a></div>
@@ -214,6 +217,10 @@ const menu = $('#menu');
 try { localStorage.removeItem('phantom-menu'); } catch {}
 function abrirSub(bt, sub, abrir) { $(sub).hidden = !abrir; $(bt).setAttribute('aria-expanded', abrir); }
 const abrirAdmin = abrir => abrirSub('#btadmin', '#subadmin', abrir);
+$('#btf5').onclick = () => {
+  if (menu.classList.contains('fechado')) { location.hash = '#/f5'; return; }
+  abrirSub('#btf5', '#subf5', $('#subf5').hidden);
+};
 $('#btadmin').onclick = () => {
   if (menu.classList.contains('fechado')) { location.hash = '#/admin/usuarios'; return; }
   abrirAdmin($('#subadmin').hidden);
@@ -223,11 +230,22 @@ $('#btadmin').onclick = () => {
 async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
-  const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/admin') ? 'admin' : 'home';
-  const sub = sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog'
+  const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/admin') ? 'admin' : 'home';
+  const sub = sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog'
     : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
+  $('#btf5').classList.toggle('ativo', sec === 'f5');
+  if (sec === 'f5') {
+    abrirSub('#btf5', '#subf5', true);
+    const hp = h.split('?')[0];
+    if (hp === '/f5/nova') return viewF5Nova();
+    if (hp === '/f5/planilha') return viewF5Planilha();
+    if (hp === '/f5/historico') return viewF5Historico();
+    const mr = hp.match(/^\/f5\/m\/(\d+)\/revisar$/); if (mr) return viewF5Revisar(+mr[1]);
+    const mm = hp.match(/^\/f5\/m\/(\d+)$/); if (mm) return viewF5Mudanca(+mm[1]);
+    return viewF5();
+  }
   if (h.split('?')[0] === '/links/novo') return viewForm(null);
   const m = h.match(/^\/links\/editar\/(\d+)$/); if (m) return viewForm(+m[1]);
   if (sec === 'links') return viewLinks();
@@ -260,8 +278,9 @@ async function viewHome() {
       <a class="card tool" href="#/apis"><div style="display:flex;align-items:center;gap:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 4l-3 16"/></svg><b>APIs</b></div>
         <div class="sub">Consultas show que outros sistemas chamam com token</div>
         <span style="font-size:13px;color:#7cb7ff">Abrir APIs →</span></a>
-      <div class="card tool dash"><div style="display:flex;align-items:center;gap:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#9aa4b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><b style="color:var(--ink2)">Gerenciamento F5</b></div>
-        <div class="sub">Configuração dos balanceadores F5</div><span class="tag" style="align-self:flex-start">EM BREVE</span></div>
+      <a class="card tool" href="#/f5"><div style="display:flex;align-items:center;gap:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7cb7ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><b>Gerenciamento F5</b></div>
+        <div class="sub">VIP, pool, nodes, GTM e Address List nos BIG-IPs, com revisão e Sync</div>
+        <span style="font-size:13px;color:#7cb7ff">Abrir F5 →</span></a>
     </div></div>`;
 }
 let _svgN = 0;
@@ -1445,6 +1464,451 @@ async function viewApiForm(id) {
   });
 }
 
+// ---------------------------------------------------------------- F5 (BIG-IP)
+let F5 = null;            // /api/f5: devices, mudancas, tipos…
+const F5_LISTAS = {};     // device_id -> listas lidas do F5
+const F5_TIPO_INFO = {
+  vip_pool: ['O fluxo completo: cria o pool com os membros e o Virtual Server apontando para ele.', 'pool · members · virtual'],
+  gtm: ['Pool GTM com servidores em ordem e o Wide IP (FQDN) associado. Precisa de BIG-IP com GTM.', 'gtm pool a · gtm wideip a'],
+  vip: ['Só o Virtual Server: IP, porta, protocolo, Auto Last Hop. Pode apontar para um pool existente.', 'ltm virtual'],
+  pool: ['Pool novo com seus membros, método de balanceamento e monitor.', 'ltm pool · members'],
+  membros: ['Escolhe um pool que já existe e acrescenta membros.', 'pool members add'],
+  node: ['Cria nodes avulsos (nome + IP) numa partition.', 'ltm node'],
+  address_list: ['Acrescenta IPs/CIDRs numa Address List existente (AFM). Repetidos são ignorados.', 'security firewall address-list'],
+};
+const chipOk = t => `<span class="tag" style="background:#132a22;color:#7ee2a8">${t}</span>`;
+const chipAv = t => `<span class="tag" style="background:#3a2a10;color:#f0c674">${t}</span>`;
+const chipEr = t => `<span class="tag" style="background:#3a1d1d;color:#ff9b94">${t}</span>`;
+const chipNeutro = t => `<span class="chip">${t}</span>`;
+function f5Failover(f) { return !f ? chipNeutro('?') : f === 'ACTIVE' ? chipOk('ACTIVE') : f === 'STANDBY' ? chipAv('STANDBY') : chipAv(esc(f)); }
+function f5Sync(s) { return !s ? '' : s === 'In Sync' ? chipOk('In Sync') : s === 'Changes Pending' ? chipAv('Changes Pending') : chipNeutro(esc(s)); }
+
+// login no F5 (usuário de rede do analista; senha não fica guardada)
+function f5Login(dev, depois, motivo) {
+  dialogo(`<div><div class="aviso">ENTRAR NO F5</div><h3 style="margin:4px 0 0">${esc(dev.nome)}</h3>
+      <div class="sub" style="margin-top:4px">${esc(motivo || 'Use o seu usuário do BIG-IP (o mesmo do Quasar).')} A senha não é guardada: o Phantom guarda só o acesso temporário que o F5 devolve.</div></div>
+    <label class="f">Usuário<input class="in" id="f5u" autocomplete="username" value="${esc(EU?.usuario || '')}"></label>
+    <label class="f">Senha<input class="in" id="f5s" type="password" autocomplete="current-password"></label>
+    <div id="f5e" class="falhou" hidden></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="f5ok">Entrar</button></div>`);
+  setTimeout(() => $('#f5s').focus(), 50);
+  const ir = async () => {
+    const b = $('#f5ok'); b.disabled = true; b.textContent = 'Entrando…';
+    const r = await api(`/api/f5/devices/${dev.id}/login`, {method: 'POST', body: JSON.stringify({usuario: $('#f5u').value, senha: $('#f5s').value})});
+    b.disabled = false; b.textContent = 'Entrar';
+    if (!r.ok) { $('#f5e').textContent = r.erro; $('#f5e').hidden = false; return; }
+    fechar(); toast(`Conectado ao ${dev.nome} como ${r.usuario}`); depois && depois();
+  };
+  $('#f5ok').onclick = ir; $('#f5s').onkeydown = e => { if (e.key === 'Enter') ir(); };
+}
+// chama a API; se o F5 pedir login, abre o diálogo e repete
+async function f5api(url, opt, dev) {
+  const r = await api(url, opt);
+  if (r.precisa_login) return new Promise(res => f5Login(dev, async () => res(await api(url, opt))));
+  return r;
+}
+async function f5Carregar() { F5 = await api('/api/f5'); return F5; }
+const f5Dev = id => F5?.devices.find(d => d.id === +id);
+
+// ---------- 1. Equipamentos
+async function viewF5() {
+  const d = await f5Carregar();
+  if (!d.ok) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">${esc(d.erro)}</div></div>`; return; }
+  $('#view').innerHTML = `<div class="wrap">
+    <div class="topo"><div><h1>F5 · Equipamentos</h1><div class="sub" style="margin-top:2px">BIG-IPs cadastrados. ${d.conta_leitura ? 'O status vem da conta de leitura do .env.' : 'Para ver o status, entre com o seu usuário do F5 (ou configure F5_API_USUARIO no .env).'}</div></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">${d.admin ? '<button class="btn" id="f5add">+ Cadastrar BIG-IP</button>' : ''}${d.operador ? '<a class="btn pri" href="#/f5/nova">Nova mudança</a>' : ''}</div></div>
+    ${d.devices.length ? `<div class="grade">${d.devices.map(f5Card).join('')}</div>` : `<div class="card vazio">Nenhum BIG-IP cadastrado.${d.admin ? ' Clique em <b>+ Cadastrar BIG-IP</b>.' : ''}</div>`}
+    <section class="card" style="display:flex;flex-direction:column;gap:10px">
+      <div class="topo"><h2>Últimas mudanças</h2><a href="#/f5/historico" class="sub">ver histórico</a></div>
+      ${f5TabelaMud(d.mudancas.slice(0, 8))}</section></div>`;
+  if (d.admin) $('#f5add').onclick = () => f5CadDev(null);
+  f5LigarCards();
+  d.devices.forEach(dv => { if (d.conta_leitura || d.conectados.includes(dv.id)) f5Atualizar(dv.id, true); });
+}
+function f5Card(dv) {
+  const s = dv.status || {};
+  const conectado = F5.conectados.includes(dv.id);
+  return `<div class="card" id="f5c${dv.id}" style="display:flex;flex-direction:column;gap:12px">
+    <div class="lrow"><div style="min-width:0"><b style="font-size:17px">${esc(dv.nome)}</b><div class="sub" style="font-family:var(--mono)">${esc(dv.host)}${s.versao ? ' · v' + esc(s.versao) : ''}${dv.site ? ' · ' + esc(dv.site) : ''}</div></div>
+      <div style="display:flex;gap:6px;align-items:center">${s.failover ? f5Failover(s.failover) : ''}${F5.admin ? `<button class="edit" data-f5ed="${dv.id}" aria-label="Editar ${esc(dv.nome)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>` : ''}</div></div>
+    ${s.erro ? `<div class="falhou">${esc(s.erro)}</div>` : s.lido ? `<div class="chips">${(s.modulos || []).map(chipNeutro).join('')}${f5Sync(s.sync)}</div>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+        <div style="background:var(--deep);border-radius:10px;padding:8px 12px"><div class="sub">CPU</div><b style="font-size:18px">${s.cpu ?? '—'}${s.cpu != null ? '%' : ''}</b></div>
+        <div style="background:var(--deep);border-radius:10px;padding:8px 12px"><div class="sub">Memória</div><b style="font-size:18px">${s.mem ?? '—'}${s.mem != null ? '%' : ''}</b></div></div>
+      <div class="sub">${s.failover === 'STANDBY' ? 'Standby: aplicar pede a palavra-passe SEGUIR; Sync por aqui bloqueado. ' : ''}Lido ${esc(s.lido)}${s.ha_par?.length ? ' · par: ' + s.ha_par.map(esc).join(', ') : ''}</div>`
+      : `<div class="sub">${F5.conta_leitura || conectado ? 'Lendo status…' : 'Status não lido ainda.'}</div>`}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto">
+      ${conectado || F5.conta_leitura ? `<button class="btn peq" data-f5st="${dv.id}">Atualizar</button>` : `<button class="btn peq" data-f5in="${dv.id}">Entrar no F5</button>`}
+      ${s.sync === 'Changes Pending' && s.failover === 'ACTIVE' && F5.operador ? `<button class="btn peq" data-f5sy="${dv.id}">Sincronizar</button>` : ''}
+      ${F5.operador ? `<a class="btn peq" href="#/f5/nova?d=${dv.id}">Nova mudança</a>` : ''}</div></div>`;
+}
+function f5LigarCards() {
+  document.querySelectorAll('[data-f5st]').forEach(b => b.onclick = () => f5Atualizar(+b.dataset.f5st));
+  document.querySelectorAll('[data-f5in]').forEach(b => b.onclick = () => f5Login(f5Dev(b.dataset.f5in), async () => { await f5Carregar(); f5Atualizar(+b.dataset.f5in); }));
+  document.querySelectorAll('[data-f5sy]').forEach(b => b.onclick = () => f5SyncDialog(f5Dev(b.dataset.f5sy)));
+  document.querySelectorAll('[data-f5ed]').forEach(b => b.onclick = () => f5CadDev(f5Dev(b.dataset.f5ed)));
+}
+async function f5Atualizar(id, silencioso) {
+  const dv = f5Dev(id), el = $('#f5c' + id); if (!dv || !el) return;
+  const r = await f5api(`/api/f5/devices/${id}/status`, {method: 'POST', body: '{}'}, dv);
+  if (r.ok) dv.status = r.status; else { dv.status = {erro: r.erro, lido: ''}; if (!silencioso) toast(r.erro, true); }
+  const ag = await api('/api/f5'); if (ag.ok) F5.conectados = ag.conectados;
+  const c = $('#f5c' + id); if (c) { c.outerHTML = f5Card(dv); f5LigarCards(); }
+}
+function f5CadDev(dv) {
+  dialogo(`<div><div class="aviso">${dv ? 'EDITAR' : 'CADASTRAR'} BIG-IP</div><h3 style="margin:4px 0 0">${dv ? esc(dv.nome) : 'Novo BIG-IP'}</h3></div>
+    <div class="g2"><label class="f">Nome<input class="in" id="dvn" value="${esc(dv?.nome || '')}" placeholder="bigip-sp4-01"></label>
+      <label class="f">IP de gerência<input class="in m" id="dvh" value="${esc(dv?.host || '')}" placeholder="10.10.1.10 (ou IP:porta)"></label></div>
+    <div class="g2"><label class="f">Site<input class="in" id="dvs" value="${esc(dv?.site || '')}" list="lst_sites" placeholder="SP4"></label>
+      <label class="f">Observação<input class="in" id="dvo" value="${esc(dv?.obs || '')}" placeholder="opcional"></label></div>
+    <div class="sub">Cadastre cada BIG-IP do par HA separado. Mudanças são feitas no ACTIVE.</div>
+    <div id="dve" class="falhou" hidden></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end">${dv ? '<button class="btn" id="dvx" style="color:var(--down);margin-right:auto">Apagar</button>' : ''}<button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="dvok">Salvar</button></div>`);
+  $('#dvok').onclick = async () => {
+    const body = {nome: $('#dvn').value, host: $('#dvh').value, site: $('#dvs').value, obs: $('#dvo').value};
+    const r = await api(dv ? `/api/f5/devices/${dv.id}` : '/api/f5/devices', {method: dv ? 'PUT' : 'POST', body: JSON.stringify(body)});
+    if (!r.ok) { $('#dve').textContent = r.erro; $('#dve').hidden = false; return; }
+    fechar(); toast('BIG-IP salvo'); viewF5();
+  };
+  if (dv) $('#dvx').onclick = () => pedirSenha(`Apagar o BIG-IP "${dv.nome}" do Phantom? (não mexe no F5; o histórico continua)`, async () => {
+    const r = await api(`/api/f5/devices/${dv.id}`, {method: 'DELETE'}); if (!r.ok) return r.erro; toast('BIG-IP apagado'); viewF5();
+  });
+}
+function f5SyncDialog(dv, grupos, aoFim) {
+  const gs = grupos || dv.status?.grupos || [];
+  dialogo(`<div><div class="aviso">SYNC DO CLUSTER</div><h3 style="margin:4px 0 0">${esc(dv.nome)}</h3></div>
+    <label class="f">Device group (lido do F5)<select class="in" id="sygr">${gs.map(g => `<option>${esc(g)}</option>`).join('')}</select></label>
+    <div class="sub">Roda <span style="font-family:var(--mono)">config-sync to-group</span> a partir deste equipamento. Só no ACTIVE e só se houver mudança pendente (como no Quasar).</div>
+    <div id="sye" class="falhou" hidden></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="syok" ${gs.length ? '' : 'disabled'}>Sincronizar</button></div>`);
+  $('#syok').onclick = async () => {
+    const b = $('#syok'); b.disabled = true; b.textContent = 'Sincronizando…';
+    const r = await f5api(`/api/f5/devices/${dv.id}/sync`, {method: 'POST', body: JSON.stringify({grupo: $('#sygr').value})}, dv);
+    b.disabled = false; b.textContent = 'Sincronizar';
+    if (!r.ok) { $('#sye').textContent = r.erro; $('#sye').hidden = false; return; }
+    fechar(); toast(r.msg); if (r.status) dv.status = r.status; aoFim ? aoFim(r) : viewF5();
+  };
+}
+function f5TabelaMud(lst) {
+  if (!lst.length) return '<div class="sub">Nenhuma mudança ainda.</div>';
+  return `<div class="tw"><table class="u"><thead><tr><th>#</th><th>Mudança</th><th>Equipamento</th><th>Quem</th><th>Itens</th><th>Situação</th><th></th></tr></thead><tbody>
+    ${lst.map(m => `<tr><td style="font-family:var(--mono)">${m.id}</td><td><b>${esc(m.nome)}</b><div class="sub">${esc(m.criado || '')}</div></td><td>${esc(m.device_nome || '—')}</td>
+      <td>${esc(m.aplicado_por || m.criado_por || '')}</td><td>${m.itens.length}</td>
+      <td>${m.status === 'aplicada' ? chipOk('APLICADA') : m.resultado && !m.resultado.ok ? chipEr('FALHOU · nada aplicado') : chipNeutro('rascunho')}</td>
+      <td><a class="btn peq" href="#/f5/m/${m.id}${m.status === 'aplicada' ? '/revisar' : ''}">${m.status === 'aplicada' ? 'Ver' : 'Abrir'}</a></td></tr>`).join('')}</tbody></table></div>`;
+}
+async function viewF5Historico() {
+  const d = await f5Carregar();
+  $('#view').innerHTML = `<div class="wrap"><div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a></div><h1 style="margin-top:4px">Histórico de mudanças</h1></div></div>
+    <section class="card">${f5TabelaMud(d.mudancas || [])}</section></div>`;
+}
+
+// ---------- 2. Nova mudança
+async function viewF5Nova() {
+  const d = await f5Carregar();
+  const pre = +(new URLSearchParams(location.hash.split('?')[1] || '').get('d') || 0);
+  if (!d.devices.length) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">Cadastre um BIG-IP primeiro em <a href="#/f5">F5 · Equipamentos</a>.</div></div>`; return; }
+  $('#view').innerHTML = `<div class="wrap">
+    <div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a></div><h1 style="margin-top:4px">Nova mudança no F5</h1><div class="sub" style="margin-top:2px">Os itens do Quasar Flow, pela tela. Dá para juntar vários itens numa mudança e aplicar tudo de uma vez.</div></div></div>
+    <div class="card g2" style="align-items:end">
+      <label class="f">Equipamento (BIG-IP)<select class="in" id="nmdev">${d.devices.map(x => `<option value="${x.id}" ${x.id === pre ? 'selected' : ''}>${esc(x.nome)} · ${esc(x.host)}${x.status?.failover ? ' · ' + x.status.failover : ''}</option>`).join('')}</select></label>
+      <label class="f">Nome da mudança (para o histórico)<input class="in" id="nmnome" placeholder="ex.: Publicação API Pix · CHG0123456"></label></div>
+    <div class="grade">${Object.entries(d.tipos).map(([k, t]) => `<button class="card" data-nt="${k}" style="text-align:left;display:flex;flex-direction:column;gap:8px;cursor:pointer;color:inherit;font:inherit">
+        <b style="font-size:16px">${esc(t)}</b><span class="sub">${F5_TIPO_INFO[k][0]}</span><span style="font-family:var(--mono);font-size:12px;color:#7cb7ff">${F5_TIPO_INFO[k][1]}</span></button>`).join('')}
+      <a class="card" href="#/f5/planilha" style="display:flex;flex-direction:column;gap:8px;text-decoration:none;color:inherit"><b style="font-size:16px">Importar planilha (.xlsx)</b><span class="sub">As mesmas planilhas do Quasar: lê, confere linha a linha e monta os itens para revisão.</span><span style="font-family:var(--mono);font-size:12px;color:#7cb7ff">xlsx → itens da mudança</span></a></div></div>`;
+  document.querySelectorAll('[data-nt]').forEach(b => b.onclick = async () => {
+    const r = await api('/api/f5/mudancas', {method: 'POST', body: JSON.stringify({device_id: +$('#nmdev').value, nome: $('#nmnome').value.trim() || F5.tipos[b.dataset.nt], itens: []})});
+    if (!r.ok) return toast(r.erro, true);
+    location.hash = `#/f5/m/${r.id}?novo=${b.dataset.nt}`;
+  });
+}
+
+// ---------- 3. Montar (editor de itens)
+let FM = null;  // {m, dev, listas, ed: {idx, item}}
+const F5_NOVO = {
+  vip_pool: () => ({tipo: 'vip_pool', particao: 'Common', pool: {nome: '', descricao: '', lb: 'round-robin', monitor: 'tcp_half_open'}, membros: [{nome: '', ip: '', porta: ''}], vip: {nome: '', ip: '', porta: '', protocolo: 'tcp', descricao: '', auto_last_hop: true}}),
+  pool: () => ({tipo: 'pool', particao: 'Common', pool: {nome: '', descricao: '', lb: 'round-robin', monitor: 'tcp_half_open'}, membros: [{nome: '', ip: '', porta: ''}]}),
+  membros: () => ({tipo: 'membros', particao: 'Common', pool_nome: '', membros: [{nome: '', ip: '', porta: ''}]}),
+  node: () => ({tipo: 'node', particao: 'Common', nodes: [{nome: '', ip: '', descricao: ''}]}),
+  vip: () => ({tipo: 'vip', particao: 'Common', vip: {nome: '', ip: '', porta: '', protocolo: 'tcp', descricao: '', auto_last_hop: true, pool: ''}}),
+  gtm: () => ({tipo: 'gtm', particao: 'Common', pool_nome: '', ttl: 0, vip_nome: '', servidores: [], wideip: {nome: '', descricao: ''}}),
+  address_list: () => ({tipo: 'address_list', particao: 'Common', lista: '', enderecos: ''}),
+};
+async function viewF5Mudanca(id) {
+  const r = await api(`/api/f5/mudancas/${id}`);
+  if (!r.ok) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">${esc(r.erro)}</div></div>`; return; }
+  if (r.mudanca.status === 'aplicada') { location.replace(`#/f5/m/${id}/revisar`); return; }
+  await f5Carregar();
+  const dev = f5Dev(r.mudanca.device_id);
+  FM = {m: r.mudanca, dev, listas: F5_LISTAS[dev.id] || null, ed: null};
+  const novo = new URLSearchParams(location.hash.split('?')[1] || '').get('novo');
+  if (novo && F5_NOVO[novo]) FM.ed = {idx: null, item: F5_NOVO[novo]()};
+  else if (!FM.m.itens.length) FM.ed = {idx: null, item: F5_NOVO.vip_pool()};
+  f5DesenharMontar();
+  if (!FM.listas) {
+    const l = await f5api(`/api/f5/devices/${dev.id}/listas`, {}, dev);
+    if (l.ok) { F5_LISTAS[dev.id] = FM.listas = l.listas; f5DesenharMontar(); } else toast('Não li as listas do F5: ' + l.erro, true);
+  }
+}
+const _dl = (id, arr) => `<datalist id="${id}">${(arr || []).map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
+function f5DesenharMontar() {
+  const {m, dev, listas, ed} = FM;
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
+    <div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a> · ${esc(dev.nome)} ${dev.status?.failover ? f5Failover(dev.status.failover) : ''}</div>
+      <input class="in" id="fmnome" value="${esc(m.nome)}" aria-label="Nome da mudança" style="margin-top:6px;font-size:22px;font-weight:700;background:transparent;border-color:transparent;padding-left:0;min-width:320px"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="fmapaga" style="color:var(--down)">Apagar rascunho</button><button class="btn pri" id="fmrev" ${m.itens.length && !ed ? '' : 'disabled'}>Revisar →</button></div></div>
+    ${listas ? '' : '<div class="card sub">Lendo partitions, pools, monitores e servidores do F5…</div>'}
+    <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start">
+      <section class="card" style="flex:999 1 620px;min-width:0;display:flex;flex-direction:column;gap:14px">${ed ? f5Form(ed.item) : `<div class="vazio" style="padding:30px 10px;text-align:center"><b>Itens prontos.</b><div class="sub" style="margin-top:6px">Adicione outro item ao lado ou clique em <b>Revisar</b>.</div></div>`}</section>
+      <aside class="card" style="flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:10px">
+        <h2>Itens desta mudança</h2>
+        ${m.itens.length ? m.itens.map((it, i) => `<div style="background:var(--deep);border:1px solid ${ed && ed.idx === i ? '#2563eb' : 'var(--line)'};border-radius:10px;padding:10px 12px;display:flex;gap:10px;align-items:center">
+          <div style="flex:1;min-width:0"><b>${i + 1} · ${esc(F5.tipos[it.tipo])}</b><div class="sub" style="font-family:var(--mono);overflow-wrap:anywhere">/${esc(it.particao)} · ${esc(it._resumo || f5ResumoLocal(it))}</div></div>
+          <button class="btn peq" data-fe="${i}">Editar</button><button class="btn peq" data-fx="${i}" aria-label="Remover item ${i + 1}" style="color:var(--down)">✕</button></div>`).join('') : '<div class="sub">Nenhum item ainda.</div>'}
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><select class="in" id="fmtipo" style="flex:1;min-width:180px">${Object.entries(F5.tipos).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select><button class="btn" id="fmadd">+ Adicionar item</button></div>
+        <div class="sub">O rascunho é salvo a cada item. Pode fechar e continuar depois.</div></aside></div>
+    ${_dl('dl_mon', listas?.monitores)}${_dl('dl_pool', listas?.pools)}${_dl('dl_vs', listas?.virtuals)}${_dl('dl_al', listas?.address_lists)}</div>`;
+  $('#fmnome').onchange = () => f5SalvarMud();
+  $('#fmapaga').onclick = () => pedirSenha(`Apagar o rascunho "${m.nome}"?`, async () => { const r = await api(`/api/f5/mudancas/${m.id}`, {method: 'DELETE'}); if (!r.ok) return r.erro; toast('Rascunho apagado'); location.hash = '#/f5'; });
+  $('#fmrev').onclick = () => { location.hash = `#/f5/m/${m.id}/revisar`; };
+  $('#fmadd').onclick = () => { FM.ed = {idx: null, item: F5_NOVO[$('#fmtipo').value]()}; f5DesenharMontar(); };
+  document.querySelectorAll('[data-fe]').forEach(b => b.onclick = () => { const i = +b.dataset.fe; FM.ed = {idx: i, item: structuredClone(FM.m.itens[i])}; f5PrepEdicao(FM.ed.item); f5DesenharMontar(); });
+  document.querySelectorAll('[data-fx]').forEach(b => b.onclick = async () => { FM.m.itens.splice(+b.dataset.fx, 1); FM.ed = null; await f5SalvarMud(); f5DesenharMontar(); });
+  if (ed) f5LigarForm();
+}
+function f5ResumoLocal(it) {
+  return it.tipo === 'vip_pool' ? `${it.pool.nome} (${it.membros.length} nodes) + ${it.vip.nome}` : it.tipo === 'pool' ? `${it.pool.nome} (${it.membros.length} nodes)`
+    : it.tipo === 'membros' ? `${it.pool_nome} +${it.membros.length}` : it.tipo === 'node' ? it.nodes.map(n => n.nome).join(', ')
+    : it.tipo === 'vip' ? `${it.vip.nome} ${it.vip.ip}:${it.vip.porta}` : it.tipo === 'gtm' ? it.pool_nome + (it.wideip?.nome ? ' + ' + it.wideip.nome : '')
+    : `${it.lista} +${(it.enderecos || []).length}`;
+}
+function f5PrepEdicao(it) {  // item salvo → formato do formulário
+  if (it.tipo === 'address_list' && Array.isArray(it.enderecos)) it.enderecos = it.enderecos.join('\n');
+  if (it.tipo === 'gtm' && !it.wideip) it.wideip = {nome: '', descricao: '', _sem: true};
+}
+// campos
+const fIn = (rot, path, val, extra = '') => `<label class="f">${rot}<input class="in${/ip|porta|nome|ttl/.test(path) ? ' m' : ''}" data-p="${path}" value="${esc(val ?? '')}" autocapitalize="off" autocorrect="off" spellcheck="false" ${extra}></label>`;
+function fPart(it) {
+  const ps = FM.listas?.particoes || ['Common'];
+  return `<label class="f">Partition (lida do F5)<select class="in" data-p="particao">${[...new Set([...ps, it.particao])].map(p => `<option ${p === it.particao ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>`;
+}
+function fPool(it) {
+  return `<h2 style="margin-top:4px">Pool</h2><div class="g2">${fPart(it)}${fIn('Nome do pool', 'pool.nome', it.pool.nome, 'placeholder="pool_aplicacao_80"')}
+    ${fIn('Descrição', 'pool.descricao', it.pool.descricao, 'placeholder="opcional"')}
+    <label class="f">Método de balanceamento<select class="in" data-p="pool.lb">${F5.lb.map(x => `<option ${x === it.pool.lb ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+    ${fIn('Monitor (lista do F5)', 'pool.monitor', it.pool.monitor, 'list="dl_mon"')}<div class="sub" style="align-self:center">Igual ao Quasar: round-robin e tcp_half_open já vêm preenchidos.</div></div>`;
+}
+function fMembros(it) {
+  return `<div class="topo" style="margin-top:4px"><h2>Membros (nodes)</h2><div style="display:flex;gap:8px"><button class="btn peq" id="fmcola">Colar lista</button><button class="btn peq" id="fmmais">+ Node</button></div></div>
+    ${it.membros.map((x, i) => `<div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 90px 44px;gap:8px;align-items:end">
+      ${fIn(i ? '' : 'Nome do node', `membros.${i}.nome`, x.nome, 'placeholder="node_10.10.10.10 (vazio = node_IP)"')}${fIn(i ? '' : 'IP', `membros.${i}.ip`, x.ip, 'placeholder="10.10.10.10"')}${fIn(i ? '' : 'Porta', `membros.${i}.porta`, x.porta, 'inputmode="numeric" placeholder="80"')}
+      <button class="btn" data-mx="${i}" aria-label="Remover node ${i + 1}" style="color:var(--down);padding:0;min-width:44px">✕</button></div>`).join('')}
+    <div class="sub">Membro no F5 = <span style="font-family:var(--mono)">nome:porta</span>. Se o IP já existir como outro node, a revisão avisa e usa o node existente.</div>`;
+}
+function fVip(it, comPool) {
+  const v = it.vip;
+  return `<h2 style="margin-top:4px">Virtual Server (VIP)</h2>${it.tipo === 'vip' ? `<div class="g2">${fPart(it)}<div></div></div>` : ''}
+    <div class="g2">${fIn('Nome do VIP', 'vip.nome', v.nome, 'placeholder="vs_aplicacao_80"')}${fIn('IP do VIP', 'vip.ip', v.ip, 'placeholder="10.10.10.100"')}
+    ${fIn('Porta', 'vip.porta', v.porta, 'inputmode="numeric" placeholder="80"')}
+    <label class="f">Protocolo<select class="in" data-p="vip.protocolo">${['tcp', 'udp', 'sctp', 'any'].map(x => `<option ${x === v.protocolo ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+    ${fIn('Descrição', 'vip.descricao', v.descricao, 'placeholder="opcional"')}
+    ${comPool ? fIn('Pool (opcional, já existente)', 'vip.pool', v.pool, 'list="dl_pool" placeholder="/Common/pool_existente"') : `<label class="f">Pool<input class="in m" value="/${esc(it.particao)}/${esc(it.pool?.nome || '…')}" disabled></label>`}</div>
+    <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" data-p="vip.auto_last_hop" ${v.auto_last_hop ? 'checked' : ''} style="width:20px;height:20px;flex:none"> Auto Last Hop (enabled)</label>
+    <div class="sub">Máscara 255.255.255.255. Perfis e SNAT ficam no padrão do F5, como o Quasar faz hoje.</div>`;
+}
+function f5Form(it) {
+  let h = `<div class="topo"><h2 style="font-size:19px">${FM.ed.idx == null ? 'Novo item' : 'Editando item ' + (FM.ed.idx + 1)} · ${esc(F5.tipos[it.tipo])}</h2></div>`;
+  if (it.tipo === 'vip_pool') h += fPool(it) + fMembros(it) + fVip(it, false);
+  else if (it.tipo === 'pool') h += fPool(it) + fMembros(it);
+  else if (it.tipo === 'membros') h += `<div class="g2">${fPart(it)}${fIn('Pool que já existe', 'pool_nome', it.pool_nome, 'list="dl_pool" placeholder="pool_aplicacao_80"')}</div>` + fMembros(it);
+  else if (it.tipo === 'vip') h += fVip(it, true);
+  else if (it.tipo === 'node') h += `<div class="g2">${fPart(it)}<div></div></div><h2>Nodes</h2>` + it.nodes.map((x, i) => `<div style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.2fr) 44px;gap:8px;align-items:end">
+      ${fIn(i ? '' : 'Nome', `nodes.${i}.nome`, x.nome, 'placeholder="node_10.10.10.10"')}${fIn(i ? '' : 'IP', `nodes.${i}.ip`, x.ip)}${fIn(i ? '' : 'Descrição', `nodes.${i}.descricao`, x.descricao)}
+      <button class="btn" data-nx="${i}" aria-label="Remover" style="color:var(--down);padding:0;min-width:44px">✕</button></div>`).join('') + '<div><button class="btn peq" id="fmnmais">+ Node</button></div>';
+  else if (it.tipo === 'gtm') {
+    const srv = FM.listas?.gtm_servers;
+    h += `${FM.listas && srv == null ? '<div class="falhou">Este BIG-IP não tem GTM provisionado: escolha um BIG-IP com GTM.</div>' : ''}
+      <div class="g2">${fPart(it)}${fIn('Nome do pool GTM', 'pool_nome', it.pool_nome, 'placeholder="pool_aplicacao.dominio.com.br"')}${fIn('TTL (segundos)', 'ttl', it.ttl, 'inputmode="numeric"')}${fIn('Virtual Server dos membros', 'vip_nome', it.vip_nome, 'list="dl_vs" placeholder="vs_aplicacao_80"')}</div>
+      <h2>Servidores GTM <span class="sub" style="font-weight:400">— clique na ordem: vira o member-order</span></h2>
+      <div style="display:flex;flex-direction:column;gap:6px">${(srv || it.servidores).map(s => { const o = it.servidores.indexOf(s);
+        return `<button type="button" class="btn" data-srv="${esc(s)}" style="justify-content:space-between;${o >= 0 ? 'border-color:#2563eb;background:#111a2e' : ''}"><span style="font-family:var(--mono)">${esc(s)}</span>${o >= 0 ? `<span class="tag">ordem ${o + 1}</span>` : '<span class="sub">—</span>'}</button>`; }).join('') || '<div class="sub">Nenhum servidor GTM lido.</div>'}</div>
+      <h2>Wide IP</h2>
+      <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="fmwide" ${it.wideip._sem ? '' : 'checked'} style="width:20px;height:20px;flex:none"> Criar o Wide IP junto</label>
+      ${it.wideip._sem ? '' : `<div class="g2">${fIn('Nome (FQDN)', 'wideip.nome', it.wideip.nome, 'placeholder="aplicacao.dominio.com.br"')}${fIn('Descrição', 'wideip.descricao', it.wideip.descricao)}</div>`}
+      <div class="sub">Se o VIP é novo, aplique e sincronize o LTM antes do GTM (o GTM precisa enxergar o virtual server), como o Quasar pedia.</div>`;
+  } else if (it.tipo === 'address_list') {
+    h += `${FM.listas && FM.listas.address_lists == null ? '<div class="falhou">Este BIG-IP não tem AFM provisionado.</div>' : ''}
+      <div class="g2">${fPart(it)}${fIn('Address List existente', 'lista', it.lista, 'list="dl_al" placeholder="/Common/al_parceiros"')}</div>
+      <label class="f">IPs / CIDRs (um por linha ou separados por vírgula)<textarea class="in m" data-p="enderecos" rows="5" style="resize:vertical;line-height:1.5" placeholder="10.10.10.10&#10;20.0.0.0/8">${esc(it.enderecos || '')}</textarea></label>`;
+  }
+  return h + `<div id="fmerr" class="falhou" hidden></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ok" id="fmsalva">${FM.ed.idx == null ? 'Adicionar à mudança' : 'Salvar item'}</button><button class="btn" id="fmcancela">Cancelar</button></div>`;
+}
+function f5SetPath(o, path, v) { const ps = path.split('.'); let x = o; ps.slice(0, -1).forEach(p => x = x[p]); x[ps.at(-1)] = v; }
+function f5LigarForm() {
+  const it = FM.ed.item;
+  document.querySelectorAll('[data-p]').forEach(i => {
+    const ev = i.type === 'checkbox' || i.tagName === 'SELECT' ? 'onchange' : 'oninput';
+    i[ev] = () => { f5SetPath(it, i.dataset.p, i.type === 'checkbox' ? i.checked : i.value); if (i.dataset.p === 'particao' || i.dataset.p === 'pool.nome') { const p = document.querySelector('input[disabled][value^="/"]'); if (p) p.value = `/${it.particao}/${it.pool?.nome || '…'}`; } };
+  });
+  const mais = $('#fmmais'); if (mais) mais.onclick = () => { it.membros.push({nome: '', ip: '', porta: it.membros.at(-1)?.porta || ''}); f5DesenharMontar(); };
+  document.querySelectorAll('[data-mx]').forEach(b => b.onclick = () => { it.membros.splice(+b.dataset.mx, 1); if (!it.membros.length) it.membros.push({nome: '', ip: '', porta: ''}); f5DesenharMontar(); });
+  const nm = $('#fmnmais'); if (nm) nm.onclick = () => { it.nodes.push({nome: '', ip: '', descricao: ''}); f5DesenharMontar(); };
+  document.querySelectorAll('[data-nx]').forEach(b => b.onclick = () => { it.nodes.splice(+b.dataset.nx, 1); if (!it.nodes.length) it.nodes.push({nome: '', ip: '', descricao: ''}); f5DesenharMontar(); });
+  document.querySelectorAll('[data-srv]').forEach(b => b.onclick = () => { const s = b.dataset.srv, o = it.servidores.indexOf(s); o >= 0 ? it.servidores.splice(o, 1) : it.servidores.push(s); f5DesenharMontar(); });
+  const w = $('#fmwide'); if (w) w.onchange = () => { it.wideip._sem = !w.checked; f5DesenharMontar(); };
+  const cola = $('#fmcola'); if (cola) cola.onclick = () => f5ColarNodes(it);
+  $('#fmcancela').onclick = () => { FM.ed = null; f5DesenharMontar(); };
+  $('#fmsalva').onclick = async () => {
+    const envio = structuredClone(it);
+    if (envio.tipo === 'gtm' && envio.wideip?._sem) envio.wideip = null;
+    const r = await api('/api/f5/validar', {method: 'POST', body: JSON.stringify(envio)});
+    if (!r.ok) { $('#fmerr').textContent = r.erro; $('#fmerr').hidden = false; $('#fmerr').scrollIntoView({block: 'center'}); return; }
+    if (FM.ed.idx == null) FM.m.itens.push(r.item); else FM.m.itens[FM.ed.idx] = r.item;
+    FM.ed = null;
+    if (await f5SalvarMud()) { toast('Item salvo na mudança'); f5DesenharMontar(); }
+  };
+}
+function f5ColarNodes(it) {
+  dialogo(`<div><div class="aviso">COLAR LISTA</div><h3 style="margin:4px 0 0">Vários nodes de uma vez</h3><div class="sub" style="margin-top:4px">Uma linha por node: <span style="font-family:var(--mono)">nome;ip;porta</span>, <span style="font-family:var(--mono)">ip;porta</span> ou <span style="font-family:var(--mono)">ip:porta</span>. Tabulação (colado do Excel) também vale.</div></div>
+    <textarea class="in m" id="cltxt" rows="8" style="resize:vertical;line-height:1.5" placeholder="node_10.20.30.40;10.20.30.40;443&#10;10.20.30.41:443"></textarea>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="clok">Adicionar</button></div>`);
+  $('#clok').onclick = () => {
+    const novos = $('#cltxt').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+      const p = l.split(/[;\t,]+/).map(x => x.trim()).filter(Boolean);
+      if (p.length === 1 && /:\d+$/.test(p[0])) { const [ip, porta] = p[0].split(':'); return {nome: '', ip, porta}; }
+      return p.length >= 3 ? {nome: p[0], ip: p[1], porta: p[2]} : {nome: '', ip: p[0] || '', porta: p[1] || ''};
+    });
+    it.membros = [...it.membros.filter(m => m.ip || m.nome), ...novos];
+    fechar(); f5DesenharMontar(); toast(`${novos.length} node(s) adicionados`);
+  };
+}
+async function f5SalvarMud() {
+  const nome = $('#fmnome')?.value?.trim() || FM.m.nome;
+  const r = await api(`/api/f5/mudancas/${FM.m.id}`, {method: 'PUT', body: JSON.stringify({nome, itens: FM.m.itens})});
+  if (!r.ok) { toast(r.erro, true); return false; }
+  FM.m.nome = nome; FM.m.itens = r.itens.map((x, i) => ({...x, _resumo: r.resumos[i]}));
+  return true;
+}
+
+// ---------- 4/5. Revisar, aplicar, sync
+async function viewF5Revisar(id) {
+  const r = await api(`/api/f5/mudancas/${id}`);
+  if (!r.ok) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">${esc(r.erro)}</div></div>`; return; }
+  await f5Carregar();
+  const m = r.mudanca, dev = f5Dev(m.device_id);
+  const aplicada = m.status === 'aplicada';
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
+    <div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a> · ${esc(dev?.nome || '?')} · mudança #${m.id}</div><h1 style="margin-top:4px">${esc(m.nome)}</h1></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">${aplicada ? chipOk('APLICADA') + `<span class="sub">${esc(m.aplicado || '')} por ${esc(m.aplicado_por || '')}</span>` : `<a class="btn" href="#/f5/m/${m.id}">Voltar e editar</a>`}</div></div>
+    <div id="rvcorpo" class="sub">${aplicada ? '' : 'Conferindo no F5 (só leitura)…'}</div></div>`;
+  if (aplicada) return f5DesenharResultado(m, dev, m.resultado, null);
+  const rv = await f5api(`/api/f5/mudancas/${id}/revisar`, {method: 'POST', body: '{}'}, dev);
+  if (!rv.ok) { $('#rvcorpo').innerHTML = `<div class="card falhou">${esc(rv.erro)}</div>`; return; }
+  const ic = n => n === 'ok' ? chipOk('OK') : n === 'aviso' ? chipAv('AVISO') : chipEr('ERRO');
+  $('#rvcorpo').outerHTML = `<div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start">
+    <div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:18px">
+      <section class="card"><div class="topo"><h2>Pré-checagem (só leitura, no F5)</h2><button class="btn peq" id="rvdenovo">Checar de novo</button></div>
+        ${rv.checks.map(c => `<div style="display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)"><span style="min-width:64px">${ic(c.nivel)}</span><div><div>${esc(c.titulo)}</div>${c.detalhe ? `<div class="sub">${esc(c.detalhe)}</div>` : ''}</div></div>`).join('')}</section>
+      <section class="card"><h2>O que vai ser feito, nesta ordem</h2>
+        <div class="tw"><table class="u"><thead><tr><th>#</th><th>Ação</th><th>Objeto</th><th>Detalhe</th></tr></thead><tbody>
+        ${rv.ops.map((o, i) => `<tr><td>${i + 1}</td><td>${esc(o.acao)}</td><td style="font-family:var(--mono)">${esc(o.objeto)}</td><td class="sub">${esc(o.detalhe)}</td></tr>`).join('')}</tbody></table></div></section></div>
+    <aside class="card" style="flex:1 1 380px;min-width:0;display:flex;flex-direction:column;gap:12px">
+      <div class="topo"><h2>Equivalente em tmsh</h2><button class="btn peq" id="rvcp">Copiar</button></div>
+      <div class="out" style="max-height:340px;white-space:pre-wrap">${esc(rv.tmsh)}</div>
+      <div style="background:#111a2e;border:1px solid #1e3a8a;border-radius:10px;padding:12px" class="sub"><b style="color:var(--ink)">Tudo ou nada.</b> Os itens vão numa transação da API do F5: se um falhar, nada fica criado pela metade.</div>
+      ${rv.pode_aplicar ? `<button class="btn pri" id="rvaplica">Aplicar no F5</button>` : `<div class="falhou">Corrija os itens em vermelho antes de aplicar.</div>`}
+    </aside></div>`;
+  $('#rvdenovo').onclick = () => viewF5Revisar(id);
+  $('#rvcp').onclick = () => copiar(rv.tmsh, 'tmsh copiado');
+  if (rv.pode_aplicar) $('#rvaplica').onclick = () => f5ConfirmarAplicar(m, dev, rv.info);
+}
+function f5ConfirmarAplicar(m, dev, info) {
+  const standby = info.failover !== 'ACTIVE';
+  dialogo(`<div><div class="aviso">APLICAR NO F5</div><h3 style="margin:4px 0 0">${m.itens.length} item(ns) em ${esc(dev.nome)}</h3>
+      <div class="sub" style="margin-top:4px">Vai com o seu usuário do F5. Se o acesso tiver expirado, o Phantom pede a senha de novo.</div></div>
+    ${standby ? `<div class="falhou">⚠ ${esc(info.nome || dev.nome)} está ${esc(info.failover || 'fora do ACTIVE')}. Digite <b>SEGUIR</b> para confirmar que está ciente.</div><input class="in" id="apseg" placeholder="SEGUIR" autocapitalize="characters">` : ''}
+    <div id="ape" class="falhou" hidden></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="apok">Aplicar</button></div>`);
+  $('#apok').onclick = async () => {
+    const b = $('#apok'); b.disabled = true; b.textContent = 'Aplicando…';
+    const body = JSON.stringify({confirmacao: standby ? $('#apseg').value.trim() : ''});
+    let r = await api(`/api/f5/mudancas/${m.id}/aplicar`, {method: 'POST', body});
+    if (r.precisa_login) { fechar(); return f5Login(dev, async () => { const r2 = await api(`/api/f5/mudancas/${m.id}/aplicar`, {method: 'POST', body}); f5PosAplicar(m, dev, r2); }, 'Para aplicar, entre com o SEU usuário do F5.'); }
+    b.disabled = false; b.textContent = 'Aplicar';
+    if (r.precisa_seguir || (r.checks && !r.passos)) { $('#ape').textContent = r.erro; $('#ape').hidden = false; return; }
+    fechar(); f5PosAplicar(m, dev, r);
+  };
+}
+async function f5PosAplicar(m, dev, r) {
+  if (r.ok) toast('Mudança aplicada no F5'); else toast('Nada foi aplicado: ' + (r.erro || 'erro'), true);
+  if (r.ok) { return viewF5Revisar(m.id); }
+  const box = document.querySelector('#view .wrap'); if (!box) return;
+  const el = document.createElement('section'); el.className = 'card'; el.innerHTML = f5PassosHtml(r); box.after(el);
+}
+function f5PassosHtml(res) {
+  return `<div class="topo"><h2>Resultado</h2>${res.ok ? chipOk(`APLICADO · ${(res.duracao_ms / 1000).toFixed(1)} s`) : chipEr('FALHOU · nada aplicado')}</div>
+    ${(res.passos || []).map(p => `<div style="display:flex;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)"><span style="color:${p.erro ? 'var(--down)' : 'var(--up)'};font-weight:700">${p.erro ? '✕' : '✓'}</span><span style="flex:1;font-family:var(--mono);font-size:13px">${esc(p.texto)}</span><span class="sub" style="font-family:var(--mono)">${p.ms} ms</span></div>`).join('')}
+    ${res.erro ? `<div class="falhou" style="margin-top:8px">${esc(res.erro)}</div>` : ''}${res.usuario_f5 ? `<div class="sub" style="margin-top:8px">Usuário no F5: ${esc(res.usuario_f5)}</div>` : ''}`;
+}
+async function f5DesenharResultado(m, dev, res) {
+  $('#rvcorpo').outerHTML = `<div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start">
+    <section class="card" style="flex:999 1 560px;min-width:0">${f5PassosHtml(res || {})}</section>
+    <aside class="card" style="flex:1 1 380px;min-width:0;display:flex;flex-direction:column;gap:12px">
+      <div class="topo"><h2>Sync do cluster</h2><span id="sysit"></span></div>
+      <div class="sub">Roda <span style="font-family:var(--mono)">config-sync to-group</span> no ${esc(dev?.nome || '')}: só a partir do ACTIVE e só com mudança pendente. Pode deixar para depois — o card do equipamento mostra o botão Sincronizar.</div>
+      <button class="btn pri" id="rvsync">Sincronizar…</button>
+      <div class="topo" style="margin-top:6px"><h2>tmsh aplicado</h2><button class="btn peq" id="rvcp2">Copiar</button></div>
+      <div class="out" style="max-height:260px;white-space:pre-wrap">${esc(res?.tmsh || '')}</div></aside></div>`;
+  $('#rvcp2').onclick = () => copiar(res?.tmsh || '', 'tmsh copiado');
+  $('#rvsync').onclick = async () => {
+    const st = await f5api(`/api/f5/devices/${dev.id}/status`, {method: 'POST', body: '{}'}, dev);
+    if (!st.ok) return toast(st.erro, true);
+    dev.status = st.status; $('#sysit').innerHTML = f5Sync(st.status.sync);
+    if (st.status.sync !== 'Changes Pending') return toast(`Nada pendente: ${st.status.sync}`);
+    f5SyncDialog(dev, st.status.grupos, r => { $('#sysit').innerHTML = f5Sync(r.status?.sync); });
+  };
+}
+
+// ---------- Planilha
+async function viewF5Planilha() {
+  const d = await f5Carregar();
+  if (!d.devices.length) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">Cadastre um BIG-IP primeiro em <a href="#/f5">F5 · Equipamentos</a>.</div></div>`; return; }
+  const tiposPl = ['vip_pool', 'gtm', 'vip', 'pool', 'membros', 'node'];
+  $('#view').innerHTML = `<div class="wrap">
+    <div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a></div><h1 style="margin-top:4px">Importar planilha</h1><div class="sub" style="margin-top:2px">As mesmas planilhas e colunas do Quasar Flow. Nada é aplicado aqui: a planilha vira itens de uma mudança para revisar.</div></div></div>
+    <div class="card" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:end">
+      <label class="f">Equipamento<select class="in" id="pldev">${d.devices.map(x => `<option value="${x.id}">${esc(x.nome)} · ${esc(x.host)}</option>`).join('')}</select></label>
+      <label class="f">Tipo de planilha<select class="in" id="pltipo">${tiposPl.map(k => `<option value="${k}">${esc(d.tipos[k])}</option>`).join('')}</select></label>
+      <a class="btn" id="plmodelo" href="/api/f5/planilha/modelo?tipo=vip_pool" download>Baixar modelo .xlsx</a></div>
+    <label class="card" style="border:2px dashed var(--line2);display:flex;flex-direction:column;align-items:center;gap:8px;padding:26px;cursor:pointer;text-align:center">
+      <b>Escolher a planilha (.xlsx)</b><span class="sub" id="plnome">nenhum arquivo</span>
+      <input type="file" id="plarq" accept=".xlsx" style="position:absolute;width:1px;height:1px;opacity:0"></label>
+    <div id="plres"></div></div>`;
+  $('#pltipo').onchange = () => { $('#plmodelo').href = '/api/f5/planilha/modelo?tipo=' + $('#pltipo').value; $('#plres').innerHTML = ''; };
+  $('#plarq').onchange = async () => {
+    const f = $('#plarq').files[0]; if (!f) return;
+    $('#plnome').textContent = f.name + ' · lendo…';
+    const resp = await fetch('/api/f5/planilha?tipo=' + $('#pltipo').value, {method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: await f.arrayBuffer()});
+    let r = {}; try { r = await resp.json(); } catch {}
+    $('#plnome').textContent = f.name; $('#plarq').value = '';
+    if (!r.ok) { $('#plres').innerHTML = `<div class="card falhou">${esc(r.erro || 'Erro ' + resp.status)}</div>`; return; }
+    const n = k => r.linhas.filter(x => x.status === k).length;
+    $('#plres').innerHTML = `<section class="card" style="display:flex;flex-direction:column;gap:12px">
+      <div class="topo"><h2>Conferência linha a linha</h2><div class="chips">${chipOk(n('ok') + ' ok')}${n('aviso') ? chipAv(n('aviso') + ' aviso') : ''}${n('erro') ? chipEr(n('erro') + ' erro') : ''}</div></div>
+      <div class="tw"><table class="u"><thead><tr><th>Linha</th><th>Status</th><th>Observação</th></tr></thead><tbody>
+      ${r.linhas.map(x => `<tr><td style="font-family:var(--mono)">${x.linha}</td><td>${x.status === 'ok' ? chipOk('ok') : x.status === 'aviso' ? chipAv('aviso') : chipEr('erro')}</td><td class="sub">${x.status === 'ok' ? '' : esc(x.msg)}</td></tr>`).join('')}</tbody></table></div>
+      <div><b>Vai virar ${r.itens.length} item(ns):</b><div class="sub" style="font-family:var(--mono);margin-top:4px">${r.resumos.map(esc).join('<br>') || '—'}</div></div>
+      ${n('erro') ? '<div class="sub">Linhas com erro ficam de fora. Corrija a planilha e escolha de novo, ou siga só com as válidas.</div>' : ''}
+      <div style="display:flex;justify-content:flex-end"><button class="btn pri" id="plgo" ${r.itens.length ? '' : 'disabled'}>Criar mudança e revisar →</button></div></section>`;
+    $('#plgo').onclick = async () => {
+      const c = await api('/api/f5/mudancas', {method: 'POST', body: JSON.stringify({device_id: +$('#pldev').value, nome: 'Planilha ' + f.name, itens: r.itens})});
+      if (!c.ok) return toast(c.erro, true);
+      location.hash = `#/f5/m/${c.id}`;
+    };
+  };
+}
+
 // ---------------------------------------------------------------- certificado (HTTPS)
 function b64DeArquivo(buf) { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
 function certInfoHtml(i, cobre, host) {
@@ -1544,7 +2008,7 @@ function avisoCert(t) {
 }
 
 // ---------------------------------------------------------------- logs do sistema
-const CATEG = {acesso: 'Acesso', circuitos: 'Circuitos', usuarios: 'Usuários', autenticacao: 'Autenticação', backup: 'Backup', integracoes: 'Integrações', certificado: 'Certificado', seguranca: 'Segurança', api: 'APIs'};
+const CATEG = {acesso: 'Acesso', circuitos: 'Circuitos', usuarios: 'Usuários', autenticacao: 'Autenticação', backup: 'Backup', integracoes: 'Integrações', certificado: 'Certificado', seguranca: 'Segurança', api: 'APIs', f5: 'F5'};
 let SIS = {itens: [], mais: false, total: 0, busca: '', filtro: 'todos'};
 function sisLinha(e) {
   return `<div class="hist"><span class="q">${esc(e.quando.slice(5, 16))}</span><b>${esc(e.usuario)}</b>${e.origem === 'tacacs' ? '<span class="tag" style="background:#132a22;color:#7ee2a8">TACACS</span>' : ''}
