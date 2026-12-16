@@ -123,6 +123,15 @@ a.dkpi:hover{border-color:var(--line2)}
 .dmini>div{background:var(--deep);border-radius:10px;padding:8px 10px;min-width:0}
 .dmini b{font-size:20px;font-variant-numeric:tabular-nums}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
+.dcol{cursor:pointer}.dcol rect{transition:opacity .15s}
+.dgraf.foco .dcol:not(.on) rect:not(.dfundo){opacity:.35}
+.dcol.on .dfundo{fill:rgba(255,255,255,.06)}
+#dtt{position:absolute;z-index:60;pointer-events:none;background:#1c2330;border:1px solid var(--line2);border-radius:10px;padding:8px 12px;box-shadow:0 8px 24px rgba(0,0,0,.45);opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s;white-space:nowrap}
+#dtt.on{opacity:1;transform:none}
+#dtt .dtt-l{font-size:11px;color:var(--muted);letter-spacing:.03em;margin-bottom:3px}
+#dtt .dtt-v{font-size:13px;color:var(--ink2);display:flex;align-items:center;gap:7px}
+#dtt .dtt-v b{font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums}
+#dtt .dtt-p{width:10px;height:10px;border-radius:3px;flex:none}
 .eu{margin-top:16px;padding-top:14px;border-top:1px solid #21262d;display:flex;flex-direction:column;gap:6px}
 .eu .quem{display:flex;align-items:center;gap:10px;padding:4px 8px}
 .av{width:32px;height:32px;border-radius:50%;background:var(--sel);color:#cfe3ff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none}
@@ -279,15 +288,16 @@ async function carregar() { EST = await api('/api/estado'); return EST; }
 // ---------------------------------------------------------------- Home: dashboard
 let DASH_DIAS = 7, DASH_T = null;
 const DASH_COR = {up: 'var(--up)', stby: 'var(--stby)', down: 'var(--down)', api: '#a78bfa', com: '#58a6ff', f5: '#f78166', seg: '#f47067'};
+const DASH_SING = {'comutações': 'comutação', 'chamadas': 'chamada', 'logins com falha': 'login com falha', 'mudanças aplicadas': 'mudança aplicada'};
 const nfmt = n => (n ?? 0).toLocaleString('pt-BR');
 function dashRot(r, dias) { return dias === 1 ? r.slice(11, 13) + 'h' : r.slice(8, 10) + '/' + r.slice(5, 7); }
 function dashColunas(serie, rotulos, dias, cor, nome) {  // barras verticais com dica (title) por balde
   const max = Math.max(1, ...serie), n = serie.length, W = 320, H = 70, gap = n > 24 ? 1.5 : 3, bw = (W - gap * (n - 1)) / n;
   const passo = n <= 8 ? 1 : n <= 24 ? 6 : 7;
-  return `<svg viewBox="0 0 ${W} ${H + 16}" width="100%" style="display:block;overflow:visible" role="img" aria-label="${esc(nome)} por ${dias === 1 ? 'hora' : 'dia'}">
+  return `<svg class="dgraf" viewBox="0 0 ${W} ${H + 16}" width="100%" style="display:block;overflow:visible" role="img" aria-label="${esc(nome)} por ${dias === 1 ? 'hora' : 'dia'}: total ${nfmt(serie.reduce((a, b) => a + b, 0))}, máximo ${nfmt(Math.max(...serie))}">
     <line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="var(--line2)" stroke-width="1"/>
     ${serie.map((v, i) => { const h = v ? Math.max(3, v / max * (H - 6)) : 0, x = i * (bw + gap);
-      return `<g><title>${dashRot(rotulos[i], dias)}: ${nfmt(v)} ${esc(nome)}</title><rect x="${x}" y="${H - h}" width="${bw}" height="${h}" rx="${Math.min(3, bw / 2)}" fill="${cor}"/><rect x="${x}" y="0" width="${bw}" height="${H}" fill="transparent"/></g>`; }).join('')}
+      return `<g class="dcol" data-tt="${i}" data-l="${dias === 1 ? dashRot(rotulos[i], dias).replace('h', ':00') + '–' + String((+rotulos[i].slice(11, 13) + 1) % 24).padStart(2, '0') + ':00' : ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(rotulos[i] + 'T12:00').getDay()] + ', ' + rotulos[i].slice(8, 10) + '/' + rotulos[i].slice(5, 7)}" data-v="${v}" data-n="${esc(v === 1 ? (DASH_SING[nome] || nome) : nome)}" data-c="${cor}"><rect class="dfundo" x="${x - gap / 2}" y="0" width="${bw + gap}" height="${H}" rx="3" fill="transparent"/><rect x="${x}" y="${H - h}" width="${bw}" height="${h}" rx="${Math.min(3, bw / 2)}" fill="${cor}"/></g>`; }).join('')}
     ${rotulos.map((r, i) => (i % passo === 0 && n - 1 - i >= passo / 2) || i === n - 1 ? `<text x="${i * (bw + gap) + bw / 2}" y="${H + 13}" text-anchor="middle" font-size="10" fill="var(--muted)">${dashRot(r, dias)}</text>` : '').join('')}</svg>`;
 }
 function dashBarras(lst, cor, vazio) {  // ranking horizontal
@@ -312,8 +322,7 @@ async function viewHome() {
     $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
     <div class="topo"><div style="display:flex;align-items:center;gap:14px">${svg(GHOST, 44)}<div><h1>Dashboard</h1><div class="sub" id="dash_quando" style="margin-top:2px">Carregando…</div></div></div>
       <div class="pills bfil" style="align-items:center">${[[1, 'Hoje'], [7, '7 dias'], [30, '30 dias']].map(([k, n]) => `<button class="pill" data-dd="${k}">${n}</button>`).join('')}<button class="btn peq" id="dash_at" style="min-height:38px" aria-label="Atualizar o dashboard">↻</button></div></div>
-    <div id="dash" style="display:flex;flex-direction:column;gap:14px"></div>
-    <div id="dash_ferr"></div></div>`;
+    <div id="dash" style="display:flex;flex-direction:column;gap:14px"></div></div>`;
     document.querySelectorAll('[data-dd]').forEach(b => b.onclick = () => { DASH_DIAS = +b.dataset.dd; viewHome(); });
     $('#dash_at').onclick = () => viewHome();
   }
@@ -394,25 +403,29 @@ function dashDesenhar(d) {
           ${dashLinha('Controle de acesso por IP', H.acl ? 'ligado' : 'desligado', H.acl ? 'ok' : 'neutro')}
           ${dashLinha('HTTPS', H.https ? (H.https.dias < 0 ? 'vencido' : `vence em ${H.https.dias} dia(s)`) + (H.https.autoassinado ? ' · autoassinado' : '') : 'sem certificado (HTTP)', !H.https ? 'aviso' : H.https.dias < 15 ? 'ruim' : H.https.dias < 45 ? 'aviso' : 'ok')}
           ${dashLinha('Banco de dados', H.banco_mb + ' MB', 'neutro')}</div></div></section>` : ''}`;
-  if (!$('#dash_ferr').innerHTML) $('#dash_ferr').innerHTML = dashFerramentas(d);
+  dashDicas();
 }
-function dashFerramentas(d) {
-  const r = {ativos: d.links.ativos, standby: d.links.standby, desligados: d.links.desligados};
-  return `<details class="card" style="margin-top:4px"><summary style="cursor:pointer;font-weight:600">Ferramentas</summary><div style="margin-top:12px">
-    <div class="grade" style="grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))">
-      <a class="card tool" href="#/links"><div style="display:flex;align-items:center;gap:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7cb7ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg><b>Painel de Links</b></div>
-        <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:13px"><span><b style="color:var(--up)">${r.ativos ?? 0}</b> <span class="sub">ativos</span></span><span><b style="color:var(--stby)">${r.standby ?? 0}</b> <span class="sub">standby</span></span><span><b style="color:var(--down)">${r.desligados ?? 0}</b> <span class="sub">desligados</span></span></div>
-        <span style="font-size:13px;color:#7cb7ff">Abrir painel →</span></a>
-      <a class="card tool" href="#/apis"><div style="display:flex;align-items:center;gap:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 4l-3 16"/></svg><b>APIs</b></div>
-        <div class="sub">Consultas show que outros sistemas chamam com token</div>
-        <span style="font-size:13px;color:#7cb7ff">Abrir APIs →</span></a>
-      <a class="card tool" href="#/f5"><div style="display:flex;align-items:center;gap:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7cb7ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><b>Gerenciamento F5</b></div>
-        <div class="sub">VIP, pool, nodes, GTM e Address List nos BIG-IPs, com revisão e Sync</div>
-        <span style="font-size:13px;color:#7cb7ff">Abrir F5 →</span></a>
-      <div class="card tool dash"><div style="display:flex;align-items:center;gap:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#9aa4b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v10M11 6.5l-5 11M13 6.5l5 11"/></svg><b style="color:var(--ink2)">ACI</b></div>
-        <div class="sub">Cisco ACI (APIC): tenants, EPGs e contratos</div><span class="tag" style="align-self:flex-start">EM BREVE</span></div>
-    </div></div></details>`;
+function dashDicas() {  // dica estilizada ao passar o mouse (ou tocar) nas colunas dos gráficos
+  let tt = $('#dtt'); if (!tt) { tt = document.createElement('div'); tt.id = 'dtt'; tt.setAttribute('role', 'tooltip'); document.body.appendChild(tt); }
+  const sair = () => { tt.classList.remove('on'); document.querySelectorAll('.dgraf.foco').forEach(g => g.classList.remove('foco')); document.querySelectorAll('.dcol.on').forEach(g => g.classList.remove('on')); };
+  document.querySelectorAll('#dash .dcol').forEach(g => {
+    const mostrar = e => {
+      sair(); g.classList.add('on'); g.closest('svg').classList.add('foco');
+      const v = +g.dataset.v;
+      tt.innerHTML = `<div class="dtt-l">${g.dataset.l}</div><div class="dtt-v"><span class="dtt-p" style="background:${g.dataset.c}"></span><b>${nfmt(v)}</b> ${g.dataset.n}</div>`;
+      tt.classList.add('on');
+      const r = g.getBoundingClientRect(), w = tt.offsetWidth, h = tt.offsetHeight;
+      let x = r.left + r.width / 2 - w / 2, y = r.top - h - 10;
+      x = Math.max(8, Math.min(x, innerWidth - w - 8)); if (y < 8) y = r.bottom + 10;
+      tt.style.left = x + scrollX + 'px'; tt.style.top = y + scrollY + 'px';
+    };
+    g.addEventListener('mouseenter', mostrar); g.addEventListener('click', mostrar);
+    g.addEventListener('mouseleave', sair);
+  });
+  window.removeEventListener('scroll', dashSairDica, true); window.addEventListener('scroll', dashSairDica, true);
+  window.removeEventListener('hashchange', dashSairDica); window.addEventListener('hashchange', dashSairDica);
 }
+function dashSairDica() { const t = $('#dtt'); if (t) t.classList.remove('on'); }
 let _svgN = 0;
 function svg(o, w, label = 'Fantasma do Phantom') {
   const h = Math.round(w * o.h / o.w), id = 'pg' + (++_svgN);
