@@ -1175,7 +1175,7 @@ let APIS = null;
 const ICO_API = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 4l-3 16"/></svg>';
 const baseUrl = () => location.origin;
 function corpoExemplo(r) {
-  const o = r.hosts && r.hosts.length > 1 ? {hosts: r.hosts} : {host: (r.hosts && r.hosts[0]) || '10.29.0.2'};
+  const o = r.hosts && r.hosts.length > 1 ? {hosts: r.hosts} : {host: (r.hosts && r.hosts[0]) || '192.168.0.1'};
   for (const [k, v] of Object.entries(r.variaveis)) o[k] = v.exemplo || (APIS?.tipos[v.tipo]?.exemplo ?? '');
   return o;
 }
@@ -1339,7 +1339,7 @@ function testarApi(r) {
   const vars = Object.entries(r.variaveis);
   dialogo(`<div><div class="aviso">TESTAR API</div><h3 style="margin:4px 0 0">${esc(r.nome)}</h3>
       <div class="sub" style="font-family:var(--mono);margin-top:4px">POST ${esc(r.caminho)}</div></div>
-    <label class="f">Equipamento(s) — um ou vários, separados por vírgula (IP ou IP:porta)<input class="in m" id="ta_host" value="${esc((r.hosts || []).join(', '))}" placeholder="10.29.0.2, 10.29.0.3" autocapitalize="off" autocorrect="off"></label>
+    <label class="f">Equipamento(s) — um ou vários, separados por vírgula (IP ou IP:porta)<input class="in m" id="ta_host" value="${esc((r.hosts || []).join(', '))}" placeholder="192.168.0.1, 192.168.0.2" autocapitalize="off" autocorrect="off"></label>
     <div class="g2"><label class="f">porta SSH padrão<input class="in m" id="ta_porta" value="22" inputmode="numeric"></label><div></div></div>
     ${vars.length ? `<div class="g2">${vars.map(([k, v]) => `<label class="f">${esc(k)} <span class="sub">${esc(APIS.tipos[v.tipo]?.label || v.tipo)}</span><input class="in m" data-tv="${esc(k)}" value="${esc(v.exemplo || '')}" placeholder="${esc(APIS.tipos[v.tipo]?.exemplo || '')}" autocapitalize="off" autocorrect="off"></label>`).join('')}</div>` : ''}
     <div class="sub">Roda com a conta SSH de serviço do .env, igual a uma chamada de outro sistema. Fica no log do sistema.</div>
@@ -1376,7 +1376,7 @@ async function viewApiForm(id) {
         <label class="f">Rota<div style="display:flex;align-items:center;gap:6px"><span class="sub" style="font-family:var(--mono);white-space:nowrap">/api/x/</span><input class="in m" id="fa_slug" value="${esc(FA.slug)}" placeholder="validacao-pix" autocapitalize="off" autocorrect="off" spellcheck="false"></div></label>
         <label class="f">Descrição<input class="in" id="fa_desc" value="${esc(FA.descricao)}" placeholder="O que essa consulta mostra" maxlength="300"></label>
         <label class="f">Tipo de equipamento<select class="in" id="fa_fab">${Object.entries(d.fabricantes).map(([k, v]) => `<option value="${k}" ${k === FA.fabricante ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
-        <label class="f">Equipamentos (IPs) — um ou vários<textarea class="in m" id="fa_hosts" rows="3" spellcheck="false" autocapitalize="off" autocorrect="off" style="resize:vertical;line-height:1.5" placeholder="10.29.0.2&#10;10.29.0.3">${esc(FA.hosts)}</textarea></label>
+        <label class="f">Equipamentos (IPs) — um ou vários<textarea class="in m" id="fa_hosts" rows="3" spellcheck="false" autocapitalize="off" autocorrect="off" style="resize:vertical;line-height:1.5" placeholder="192.168.0.1&#10;192.168.0.2">${esc(FA.hosts)}</textarea></label>
         <div class="sub" style="margin-top:-8px">Um por linha (ou separados por vírgula). Porta diferente de 22: <span style="font-family:var(--mono)">IP:porta</span> (ex.: 192.168.68.250:2211). Sem "host" na chamada, a API roda em todos eles. Deixe vazio para a chamada sempre informar o IP.</div>
         <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="fa_livre" ${FA.host_livre ? 'checked' : ''} style="width:20px;height:20px;flex:none"> A chamada pode mandar outro IP (qualquer equipamento)</label>
         <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="fa_ativo" ${FA.ativo ? 'checked' : ''} style="width:20px;height:20px;flex:none"> API ativa (aceita chamadas)</label>
@@ -1412,7 +1412,7 @@ async function viewApiForm(id) {
   };
   const prev = nomes => {
     const hs = FA.hosts.split(/[\s,;]+/).filter(Boolean);
-    const o = hs.length > 1 ? {hosts: hs} : {host: hs[0] || '10.29.0.2'}; for (const n of nomes) o[n] = FA.variaveis[n].exemplo || APIS.tipos[FA.variaveis[n].tipo].exemplo;
+    const o = hs.length > 1 ? {hosts: hs} : {host: hs[0] || '192.168.0.1'}; for (const n of nomes) o[n] = FA.variaveis[n].exemplo || APIS.tipos[FA.variaveis[n].tipo].exemplo;
     $('#fa_prev').textContent = `POST ${baseUrl()}/api/x/${FA.slug || 'rota'}\nAuthorization: Bearer <token>\n\n${JSON.stringify(o, null, 2)}`
       + (hs.length ? `\n\n// sem "host"/"hosts" roda em: ${hs.join(', ')}` : '') + (FA.host_livre ? `\n// ${hs.length ? 'também aceita' : 'aceita'} qualquer outro IP em "host" ou vários em "hosts": ["10.0.0.1", "10.0.0.2"]` : '');
   };

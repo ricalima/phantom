@@ -3186,7 +3186,7 @@ def api_openapi_doc(base=""):
         dh = ("Opcional: sem ele roda nos equipamentos da API (" + ", ".join(fixos) + ")." if fixos else "IP ou nome do equipamento.")
         if fixos and not r["host_livre"]:
             dh += " Só aceita esses equipamentos."
-        props = {"host": {"type": "string", "description": dh, "examples": [fixos[0] if fixos else "10.29.0.2"]},
+        props = {"host": {"type": "string", "description": dh, "examples": [fixos[0] if fixos else "192.168.0.1"]},
                  "hosts": {"type": "array", "items": {"type": "string"}, "description": "Vários equipamentos de uma vez (cada um vira um item em \"equipamentos\" na resposta)."},
                  "porta": {"type": "integer", "default": 22}}
         for v, m in r["variaveis"].items():
