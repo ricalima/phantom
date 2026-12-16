@@ -76,6 +76,30 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--in
 .in{background:var(--deep);border:1px solid var(--line2);border-radius:8px;color:var(--ink);padding:11px 12px;font-size:16px;min-width:0;width:100%}
 .in.m{font-family:var(--mono);font-size:14px}
 input.in:not([type=checkbox]):not([type=file]),select.in{height:46px}
+select.in{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238b949e' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:40px;cursor:pointer}
+select.in.sx-nat{display:none}
+.sx{display:flex;align-items:center;gap:10px;text-align:left;cursor:pointer;height:46px;font-family:inherit;transition:border-color .15s,box-shadow .15s}
+.sx:hover:not(:disabled){border-color:#3d4654}
+.sx:disabled{opacity:.55;cursor:not-allowed}
+.sx.abr,.sx:focus-visible{border-color:#58a6ff;outline:none;box-shadow:0 0 0 3px rgba(88,166,255,.18)}
+.sx-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sx-ch{flex:none;color:var(--muted);transition:transform .18s}
+.sx.abr .sx-ch{transform:rotate(180deg);color:#7cb7ff}
+.sx-pop{position:absolute;z-index:90;background:#1c2330;border:1px solid var(--line2);border-radius:12px;box-shadow:0 14px 36px rgba(0,0,0,.55);padding:6px;display:flex;flex-direction:column;gap:6px;animation:sxIn .12s ease-out}
+.sx-pop.cima{animation-name:sxInC}
+@keyframes sxIn{from{opacity:0;transform:translateY(-4px)}}
+@keyframes sxInC{from{opacity:0;transform:translateY(4px)}}
+.sx-q{height:40px!important;font-size:14px!important}
+.sx-l{overflow:auto;display:flex;flex-direction:column;gap:2px;overscroll-behavior:contain}
+.sx-o{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;cursor:pointer;font-size:15px;min-height:40px;color:var(--ink2)}
+.sx-o span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sx-o .ck{flex:none;color:#58a6ff;opacity:0}
+.sx-o.foco{background:rgba(88,166,255,.12);color:var(--ink)}
+.sx-o.sel{color:#cfe2ff;font-weight:600}
+.sx-o.sel .ck{opacity:1}
+.sx-o.dis{opacity:.4;pointer-events:none}
+.sx-o[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.sx-pop{animation:none}.sx-ch{transition:none}}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
 @media (max-width:480px){.g2{grid-template-columns:1fr}}
 .g3{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr)}
@@ -2451,6 +2475,86 @@ iniciar();
   document.addEventListener('click', e => { if (longo && toque && e.target.closest?.('.fant')) { e.preventDefault(); e.stopPropagation(); longo = false; } }, true);  // segurar o dedo não conta como clique
   document.addEventListener('contextmenu', e => { if (e.target.closest?.('.fant')) e.preventDefault(); });
   window.addEventListener('hashchange', fim);
+})();
+
+// ---------------------------------------------------------------- listas (select) estilizadas
+// No computador, cada <select class="in"> ganha um botão + lista no visual do Phantom; o select original continua
+// por baixo (valor, onchange e formulários seguem iguais). No celular fica o seletor nativo do sistema (só com a seta nova).
+(function () {
+  if (!matchMedia('(pointer:fine)').matches) return;
+  const CK = '<svg class="ck" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const CH = '<svg class="sx-ch" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  let ab = null;  // {sel, pop, foco}
+  const sync = sel => { const b = sel._sx; if (!b) return; const o = sel.options[sel.selectedIndex]; b.querySelector('.sx-t').textContent = o ? o.textContent : '—'; b.disabled = sel.disabled; };
+  const fechar = foco => { if (!ab) return; const {sel, pop} = ab; ab = null; pop.remove(); sel._sx.classList.remove('abr'); sel._sx.setAttribute('aria-expanded', 'false'); if (foco) sel._sx.focus(); };
+  const escolher = (sel, i) => {
+    if (i < 0 || sel.options[i]?.disabled) return;
+    if (sel.selectedIndex !== i) { sel.selectedIndex = i; sel.dispatchEvent(new Event('input', {bubbles: true})); sel.dispatchEvent(new Event('change', {bubbles: true})); }
+    sync(sel); fechar(true);
+  };
+  const visiveis = () => [...ab.pop.querySelectorAll('.sx-o:not([hidden]):not(.dis)')];
+  const marcar = i => { if (!ab) return; ab.pop.querySelectorAll('.sx-o.foco').forEach(o => o.classList.remove('foco')); const el = ab.pop.querySelector(`.sx-o[data-i="${i}"]`); if (el) { el.classList.add('foco'); el.scrollIntoView({block: 'nearest'}); ab.foco = i; } };
+  const andar = d => { const v = visiveis(); if (!v.length) return; let k = v.findIndex(o => +o.dataset.i === ab.foco); k = k < 0 ? 0 : Math.max(0, Math.min(v.length - 1, k + d)); marcar(+v[k].dataset.i); };
+  function abrir(sel) {
+    fechar(); const b = sel._sx, ops = [...sel.options];
+    const pop = document.createElement('div'); pop.className = 'sx-pop';
+    pop.innerHTML = (ops.length > 10 ? '<input class="in sx-q" type="search" placeholder="Procurar…" aria-label="Procurar na lista" autocomplete="off" spellcheck="false">' : '') +
+      `<div class="sx-l" role="listbox" aria-label="${esc(b.getAttribute('aria-label') || '')}">${ops.map((o, i) => `<div class="sx-o${i === sel.selectedIndex ? ' sel' : ''}${o.disabled ? ' dis' : ''}" role="option" data-i="${i}" data-n="${esc(norm(o.textContent))}" aria-selected="${i === sel.selectedIndex}"><span>${esc(o.textContent)}</span>${CK}</div>`).join('')}</div>`;
+    document.body.appendChild(pop);
+    const r = b.getBoundingClientRect(), embaixo = innerHeight - r.bottom - 12, emcima = r.top - 12, cima = embaixo < 220 && emcima > embaixo;
+    pop.style.width = Math.max(r.width, 200) + 'px';
+    pop.querySelector('.sx-l').style.maxHeight = Math.max(160, Math.min(340, (cima ? emcima : embaixo) - (ops.length > 10 ? 52 : 0) - 14)) + 'px';
+    pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + scrollX + 'px';
+    pop.style.top = (cima ? r.top - pop.offsetHeight - 6 : r.bottom + 6) + scrollY + 'px';
+    if (cima) pop.classList.add('cima');
+    ab = {sel, pop, foco: -1};
+    b.classList.add('abr'); b.setAttribute('aria-expanded', 'true');
+    marcar(sel.selectedIndex >= 0 ? sel.selectedIndex : 0);
+    pop.addEventListener('pointerdown', e => { if (!e.target.closest('.sx-q')) e.preventDefault(); });
+    pop.querySelectorAll('.sx-o').forEach(o => { o.onclick = () => escolher(sel, +o.dataset.i); o.onpointermove = () => marcar(+o.dataset.i); });
+    const q = pop.querySelector('.sx-q');
+    if (q) {
+      q.oninput = () => { const t = norm(q.value); pop.querySelectorAll('.sx-o').forEach(o => o.hidden = !o.dataset.n.includes(t)); const v = visiveis(); if (v.length) marcar(+v[0].dataset.i); };
+      q.onkeydown = e => teclas(e, sel); setTimeout(() => q.focus(), 10);
+    }
+  }
+  let busca = '', tBusca = null;
+  function teclas(e, sel) {
+    const aberto = ab && ab.sel === sel;
+    if (e.key === 'Escape' && aberto) { e.preventDefault(); e.stopPropagation(); fechar(true); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!aberto) abrir(sel); else andar(e.key === 'ArrowDown' ? 1 : -1); }
+    else if (e.key === 'Home' && aberto) { e.preventDefault(); const v = visiveis(); if (v.length) marcar(+v[0].dataset.i); }
+    else if (e.key === 'End' && aberto) { e.preventDefault(); const v = visiveis(); if (v.length) marcar(+v[v.length - 1].dataset.i); }
+    else if (e.key === 'Enter' || (e.key === ' ' && !e.target.classList.contains('sx-q'))) { e.preventDefault(); if (aberto) escolher(sel, ab.foco); else abrir(sel); }
+    else if (e.key === 'Tab' && aberto) fechar();
+    else if (e.key.length === 1 && !e.target.classList.contains('sx-q') && !e.ctrlKey && !e.metaKey && !e.altKey) {  // digitar a inicial pula para a opção
+      clearTimeout(tBusca); busca += norm(e.key); tBusca = setTimeout(() => busca = '', 700);
+      const i = [...sel.options].findIndex(o => !o.disabled && norm(o.textContent).startsWith(busca));
+      if (i >= 0) { if (aberto) marcar(i); else { sel.selectedIndex = i; sel.dispatchEvent(new Event('change', {bubbles: true})); sync(sel); } }
+    }
+  }
+  function enfeitar(sel) {
+    if (sel._sx || sel.multiple || sel.size > 1 || !sel.classList.contains('in')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'in sx'; b.style.cssText = sel.style.cssText;
+    const rot = sel.getAttribute('aria-label') || sel.closest('label')?.firstChild?.textContent?.trim() || '';
+    b.setAttribute('aria-haspopup', 'listbox'); b.setAttribute('aria-expanded', 'false'); if (rot) b.setAttribute('aria-label', rot);
+    b.innerHTML = `<span class="sx-t"></span>${CH}`;
+    sel.classList.add('sx-nat'); sel.tabIndex = -1; sel.after(b); sel._sx = b; sync(sel);
+    b.onclick = e => { e.preventDefault(); ab && ab.sel === sel ? fechar(true) : abrir(sel); };
+    b.onkeydown = e => teclas(e, sel);
+    new MutationObserver(() => { sync(sel); if (ab && ab.sel === sel) fechar(); }).observe(sel, {childList: true, subtree: true, attributes: true, attributeFilter: ['disabled']});
+  }
+  for (const prop of ['value', 'selectedIndex']) {  // o código que troca o valor por script também atualiza o botão
+    const d = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, prop);
+    Object.defineProperty(HTMLSelectElement.prototype, prop, {configurable: true, get() { return d.get.call(this); }, set(v) { d.set.call(this, v); if (this._sx) sync(this); }});
+  }
+  document.addEventListener('change', e => { if (e.target._sx) sync(e.target); }, true);
+  document.addEventListener('pointerdown', e => { if (ab && !ab.pop.contains(e.target) && !ab.sel._sx.contains(e.target)) fechar(); });
+  window.addEventListener('scroll', e => { if (ab && !ab.pop.contains(e.target)) fechar(); }, true);
+  window.addEventListener('resize', () => fechar()); window.addEventListener('hashchange', () => fechar());
+  const varrer = raiz => (raiz.matches?.('select.in') ? [raiz] : raiz.querySelectorAll?.('select.in') || []).forEach(enfeitar);
+  varrer(document);
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && varrer(n)))).observe(document.body, {childList: true, subtree: true});
 })();
 </script>
 </body>
