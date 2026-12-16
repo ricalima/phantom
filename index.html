@@ -356,12 +356,13 @@ function histLinha(e) {
     <span class="sub">— ${esc(e.motivo)}</span>${e.simulado ? '<span class="tag">SIMULADO</span>' : ''}${e.resultado !== 'ok' ? '<span class="falhou">FALHOU</span>' : ''}
     <button class="btn peq" data-h="${e.id}" style="margin-left:auto">saída</button></div>`;
 }
-function ligarSaidas(raiz, itens) {
+function ligarSaidas(raiz, itens, voltar) {
   raiz.querySelectorAll('[data-h]').forEach(b => b.onclick = () => {
     const e = itens.find(x => x.id == b.dataset.h); if (!e) return;
     dialogo(`<div><div class="aviso">SAÍDA DA EXECUÇÃO${e.simulado ? ' · SIMULADO' : ''}</div><h3 style="margin:4px 0 0">${e.acao === 'desligar' ? 'Desligou' : 'Religou'} ${esc(e.circuito)} · ${esc(e.quando)}</h3>
       <div class="sub" style="margin-top:4px">Phantom: ${esc(e.usuario)}${e.rede_usuario ? ' · rede: ' + esc(e.rede_usuario) : ''} · ${esc(e.grupo)} · motivo: ${esc(e.motivo)}</div></div>
-      <div class="out">${esc(e.saida)}</div><div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`);
+      <div class="out">${esc(e.saida)}</div><div style="display:flex;justify-content:flex-end;gap:10px">${voltar ? '<button class="btn" id="hvolta">← Últimos logs</button>' : ''}<button class="btn" data-fechar>Fechar</button></div>`);
+    if (voltar) $('#hvolta').onclick = voltar;
   });
 }
 
@@ -419,17 +420,14 @@ async function viewLinks() {
   await carregar();
   if (!EST.ok) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">Não consegui ler o estado: ${esc(EST.erro)}</div></div>`; return; }
   const r = EST.resumo;
-  const hist = await api('/api/historico?limite=5');
   $('#view').innerHTML = `<div class="wrap">
     <div class="topo"><div><h1>Painel de Links</h1><div class="sub" style="margin-top:2px">Circuitos e failover manual</div></div>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><a class="btn" href="/api/links/exportar" download>Exportar links</a>${podeOperar() ? '<a class="btn pri" href="#/links/novo">+ Cadastrar circuito</a>' : ''}</div></div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn" id="bt_ultlogs">Últimos logs</button><a class="btn" href="/api/links/exportar" download>Exportar links</a>${podeOperar() ? '<a class="btn pri" href="#/links/novo">+ Cadastrar circuito</a>' : ''}</div></div>
     <div class="kpis">
       <div class="card kpi"><div class="sub">Circuitos</div><div class="v">${r.total}</div></div>
       <div class="card kpi"><div class="sub">Em uso (ativos)</div><div class="v" style="color:var(--up)">${r.ativos}</div></div>
       <div class="card kpi"><div class="sub">Standby prontos</div><div class="v" style="color:var(--stby)">${r.standby}</div></div>
       <div class="card kpi"><div class="sub">Desligados</div><div class="v" style="color:var(--down)">${r.desligados}</div></div></div>
-    <div class="card"><div class="topo" style="margin-bottom:4px"><h2>Últimos logs</h2>${EU.perfil === 'admin' ? '<a href="#/admin/logs/comutacao" style="font-size:13px;text-decoration:none">Ver todos os logs →</a>' : ''}</div>
-      ${(hist.itens || []).length ? hist.itens.map(histLinha).join('') : '<div class="sub">Nenhuma comutação ainda.</div>'}</div>
     ${EST.grupos.length ? `<div class="busca">
       <div class="bcampo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input id="busca" type="search" placeholder="Buscar link, tipo, site, operadora, designação, equipamento, interface, IP…" aria-label="Buscar links" value="${esc(BUSCA)}" autocapitalize="off" autocorrect="off" spellcheck="false">
@@ -445,7 +443,20 @@ async function viewLinks() {
     $('#blimpa').onclick = limparBusca;
     document.querySelectorAll('[data-filtro]').forEach(b => b.onclick = () => { FILTRO = b.dataset.filtro; marcarFiltro(); desenharGrade(); });
   }
-  ligarSaidas($('#view'), hist.itens || []);
+  $('#bt_ultlogs').onclick = abrirUltimosLogs;
+}
+async function abrirUltimosLogs() {
+  dialogo(`<div class="topo" style="align-items:flex-start"><div><div class="aviso">PAINEL DE LINKS</div><h3 style="margin:4px 0 0">Últimos logs</h3>
+      <div class="sub" style="margin-top:4px">As 5 comutações mais recentes. Clique em <b>saída</b> para ver o que o equipamento respondeu.</div></div></div>
+    <div id="ul_lista"><div class="sub">Carregando…</div></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="btn" data-fechar>Fechar</button>${EU.perfil === 'admin' ? '<a class="btn pri" href="#/admin/logs/comutacao" id="ul_todos">Ver todos os logs</a>' : ''}</div>`);
+  $('#dlg .box').style.maxWidth = '900px';
+  if ($('#ul_todos')) $('#ul_todos').addEventListener('click', fechar);
+  const hist = await api('/api/historico?limite=5'); const el = $('#ul_lista'); if (!el) return;
+  if (!hist.ok && hist.erro) { el.innerHTML = `<div class="falhou">${esc(hist.erro)}</div>`; return; }
+  const itens = hist.itens || [];
+  el.innerHTML = itens.length ? itens.map(histLinha).join('') : '<div class="sub">Nenhuma comutação ainda.</div>';
+  ligarSaidas(el, itens, abrirUltimosLogs);
 }
 
 function dialogo(html) {
