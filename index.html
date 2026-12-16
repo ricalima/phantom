@@ -122,6 +122,7 @@ a.dkpi:hover{border-color:var(--line2)}
 .dmini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .dmini>div{background:var(--deep);border-radius:10px;padding:8px 10px;min-width:0}
 .dmini b{font-size:20px;font-variant-numeric:tabular-nums}
+.dmini .sub{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
 .fant{display:inline-flex;flex:none;background:none;border:0;padding:0;margin:0;cursor:pointer;line-height:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;border-radius:8px}
 .fant:focus-visible{outline:2px solid #7cb7ff;outline-offset:3px}
@@ -303,7 +304,14 @@ async function carregar() { EST = await api('/api/estado'); return EST; }
 
 // ---------------------------------------------------------------- home
 // ---------------------------------------------------------------- Home: dashboard
-let DASH_DIAS = 7, DASH_T = null;
+let DASH_DIAS = 7, DASH_T = null, DASH_F5 = 0;
+async function dashF5Ler() {  // relê ACTIVE/STANDBY/CPU dos BIG-IPs que dá para ler (conta do .env ou login da sessão)
+  const b = $('#dash_f5at'); if (b) { b.disabled = true; b.textContent = 'lendo…'; }
+  DASH_F5 = Date.now();
+  const g = await api('/api/f5');
+  if (g.ok) await Promise.all(g.devices.filter(x => g.conta_leitura || g.conectados.includes(x.id)).map(x => api(`/api/f5/devices/${x.id}/status`, {method: 'POST', body: '{}'})));
+  if ($('#dash')) await viewHome(true);
+}
 const DASH_COR = {up: 'var(--up)', stby: 'var(--stby)', down: 'var(--down)', api: '#a78bfa', com: '#58a6ff', f5: '#f78166', seg: '#f47067'};
 const DASH_SING = {'comutações': 'comutação', 'chamadas': 'chamada', 'logins com falha': 'login com falha', 'mudanças aplicadas': 'mudança aplicada'};
 const nfmt = n => (n ?? 0).toLocaleString('pt-BR');
@@ -333,9 +341,10 @@ function dashLinha(rot, val, est) {  // linha de "saúde": ok / aviso / ruim / n
   return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px"><span style="width:8px;height:8px;border-radius:50%;background:${cor};flex:none"></span><span style="flex:1;min-width:0">${rot}</span><span class="sub" style="text-align:right">${val}</span></div>`;
 }
 function dashQuando(q) { if (!q) return '—'; const d = q.slice(0, 10), hoje = new Date().toLocaleDateString('sv-SE'); return (d === hoje ? 'hoje ' : q.slice(8, 10) + '/' + q.slice(5, 7) + ' ') + q.slice(11, 16); }
-async function viewHome() {
+async function viewHome(semF5) {
   if (DASH_T) { clearInterval(DASH_T); DASH_T = null; }
-  if (!$('#dash')) {
+  const entrando = !$('#dash');
+  if (entrando) {
     $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
     <div class="topo"><div style="display:flex;align-items:center;gap:14px"><button type="button" class="fant" id="dash_fant" aria-label="Phantom — atualizar o dashboard">${fantSvg(44)}</button><div><h1>Dashboard</h1><div class="sub" id="dash_quando" style="margin-top:2px">Carregando…</div></div></div>
       <div class="pills bfil" style="align-items:center">${[[1, 'Hoje'], [7, '7 dias'], [30, '30 dias']].map(([k, n]) => `<button class="pill" data-dd="${k}">${n}</button>`).join('')}<button class="btn peq" id="dash_at" style="min-height:38px" aria-label="Atualizar o dashboard">↻</button></div></div>
@@ -350,6 +359,8 @@ async function viewHome() {
   if (!d.ok) { $('#dash').innerHTML = `<div class="card falhou">${esc(d.erro || 'Não consegui ler o dashboard.')}</div>`; return; }
   dashDesenhar(d);
   DASH_T = setInterval(() => { if (!$('#dash') || document.hidden) return; viewHome(); }, 60000);
+  // F5: lê o status ao abrir a Home e depois a cada 5 minutos (o resto do dashboard é a cada minuto)
+  if (!semF5 && d.f5.devices && (entrando || Date.now() - DASH_F5 > 300000)) dashF5Ler();
 }
 function dashDesenhar(d) {
   const L = d.links, C = d.comutacoes, A = d.apis, F = d.f5, U = d.acesso, S = d.seguranca, H = d.saude;
@@ -393,9 +404,9 @@ function dashDesenhar(d) {
       <section class="card dcard"><h2>Links por operadora</h2>${dashBarras(L.operadoras, '#7cb7ff', 'Nenhum circuito.')}</section>
     </div>
     <div class="dgrade">
-      <section class="card dcard"><div class="topo"><h2>F5</h2><a href="#/f5" class="sub">abrir →</a></div>
+      <section class="card dcard"><div class="topo"><h2>F5</h2><div style="display:flex;align-items:center;gap:10px">${F.devices ? `<button class="btn peq" id="dash_f5at" title="Ler de novo ACTIVE/STANDBY, CPU e memória dos BIG-IPs">↻ atualizar</button>` : ''}<a href="#/f5" class="sub">abrir →</a></div></div>
         <div class="dmini">${[['BIG-IPs', F.devices, 'var(--ink)'], ['Active', F.active, DASH_COR.up], ['Standby', F.standby, DASH_COR.stby], ['Standalone', F.standalone, '#7cb7ff']].map(([r, v, c]) => `<div><div class="sub">${r}</div><b style="color:${c}">${nfmt(v)}</b></div>`).join('')}</div>
-        ${F.sem_status ? `<div class="sub" style="font-size:12px">${F.sem_status} sem status lido — use "Atualizar tudo" em Equipamentos.</div>` : ''}
+        <div class="sub" style="font-size:12px">${F.lido ? 'Status lido ' + dashQuando(F.lido) + ' · relido sozinho a cada 5 min' : 'Status ainda não lido'}${F.sem_status ? ` · ${F.sem_status} sem status (fora do ar ou sem acesso: login no F5 ou F5_API_USUARIO no .env)` : ''}</div>
         ${dashLinha('Mudanças aplicadas ' + per, nfmt(F.aplicadas), F.aplicadas ? 'ok' : 'neutro')}${dashLinha('Mudanças que falharam (nada aplicado)', nfmt(F.falhas), F.falhas ? 'ruim' : 'neutro')}${dashLinha('Rascunhos abertos', nfmt(F.rascunhos), F.rascunhos ? 'aviso' : 'neutro')}</section>
       <section class="card dcard"><h2>Quem está usando</h2>
         <div class="dmini">${[['Online agora', U.online, DASH_COR.up], ['Sessões', U.sessoes, 'var(--ink)'], ['Logins ' + (d.dias === 1 ? 'hoje' : d.dias + 'd'), U.logins, '#7cb7ff'], ['Usuários locais', U.usuarios, 'var(--ink)']].map(([r, v, c]) => `<div><div class="sub">${r}</div><b style="color:${c}">${nfmt(v)}</b></div>`).join('')}</div>
@@ -421,6 +432,7 @@ function dashDesenhar(d) {
           ${dashLinha('Controle de acesso por IP', H.acl ? 'ligado' : 'desligado', H.acl ? 'ok' : 'neutro')}
           ${dashLinha('HTTPS', H.https ? (H.https.dias < 0 ? 'vencido' : `vence em ${H.https.dias} dia(s)`) + (H.https.autoassinado ? ' · autoassinado' : '') : 'sem certificado (HTTP)', !H.https ? 'aviso' : H.https.dias < 15 ? 'ruim' : H.https.dias < 45 ? 'aviso' : 'ok')}
           ${dashLinha('Banco de dados', H.banco_mb + ' MB', 'neutro')}</div></div></section>` : ''}`;
+  if ($('#dash_f5at')) $('#dash_f5at').onclick = dashF5Ler;
   dashDicas();
 }
 function dashDicas() {  // dica estilizada ao passar o mouse (ou tocar) nas colunas dos gráficos

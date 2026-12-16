@@ -3480,6 +3480,8 @@ def _dash_dados(dias, adm):
         # F5
         f5d = [dict(r) for r in c.execute("SELECT id, nome FROM f5_devices")]
         papeis = {"active": 0, "standby": 0, "standalone": 0, "sem_status": 0}
+        lidos = [(_f5_status.get(d["id"]) or {}).get("lido") for d in f5d]
+        lidos = [x for x in lidos if x]
         for d in f5d:
             st = _f5_status.get(d["id"]) or {}
             fo = st.get("failover") or ""
@@ -3494,7 +3496,7 @@ def _dash_dados(dias, adm):
                 r = None
             if x["status"] != "aplicada" and r and not r.get("ok") and (x["aplicado"] or "") >= ini_s:
                 falhas_f5 += 1
-        out["f5"] = {"devices": len(f5d), **papeis, "aplicadas": len(aplic), "falhas": falhas_f5,
+        out["f5"] = {"devices": len(f5d), **papeis, "lido": min(lidos) if lidos else None, "aplicadas": len(aplic), "falhas": falhas_f5,
                      "rascunhos": sum(1 for x in fm if x["status"] == "rascunho"), "serie": serie(x["aplicado"] for x in aplic)}
         # acesso
         ok_login = [dict(r) for r in c.execute("SELECT quando, usuario FROM auditoria WHERE categoria='acesso' AND acao='entrou' AND quando>=?", (ini_s,))]
