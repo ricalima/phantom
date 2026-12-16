@@ -180,6 +180,24 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .bcampo input::-webkit-search-cancel-button{display:none}
 .bx{width:36px;height:36px;border:0;border-radius:8px;background:#21262d;color:var(--ink2)}
 .bfil .pill{min-height:38px;padding:0 12px;font-size:13px}
+.fsep{width:1px;align-self:stretch;background:var(--line2);margin:4px 4px}
+.fchip{display:inline-flex;align-items:center;gap:6px;font-weight:500;max-width:240px}
+.fchip b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fchip .fseta{font-size:10px;opacity:.7}
+.fchip.on{background:#16243b;border-color:#3b6fc4;color:#cfe2ff}
+.fchip[aria-expanded=true]{border-color:#7cb7ff}
+.flimpa{min-height:38px;color:var(--muted)}
+#facpop{position:absolute;z-index:70;width:280px;max-width:calc(100vw - 16px);background:#1c2330;border:1px solid var(--line2);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.5);padding:10px;display:flex;flex-direction:column;gap:8px}
+#facpop .fp-top{display:flex;align-items:center;justify-content:space-between;padding:2px 4px}
+#facpop .fp-x{background:none;border:0;color:var(--muted);font-size:14px;cursor:pointer;min-width:32px;min-height:32px}
+#facpop .fp-busca{min-height:38px}
+#facpop .fp-lista{max-height:280px;overflow:auto;display:flex;flex-direction:column}
+#facpop .fp-op{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:8px;cursor:pointer;min-height:40px}
+#facpop .fp-op:hover{background:rgba(255,255,255,.05)}
+#facpop .fp-op input{width:18px;height:18px;accent-color:var(--blue);flex:none}
+#facpop .fp-nome{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#facpop .fp-n{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#facpop .fp-pe{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:8px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -496,6 +514,45 @@ function grupoHtml(g, circs) {
 }
 const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 let BUSCA = '', FILTRO = 'todos';
+// Filtros selecionáveis do Painel de Links (vários valores por filtro; entre filtros diferentes vale "e")
+let FACETAS = {};
+const FACETA_DEF = [['tipo', 'Tipo', (c, g) => c.tipo], ['site', 'Site', (c, g) => c.site || g.site], ['operadora', 'Operadora', c => c.operadora],
+  ['fab', 'Fabricante', c => c.fabricante_label], ['grupo', 'Grupo', (c, g) => g.nome]];
+const facVal = (d, c, g) => String(d[2](c, g) || '').trim() || '—';
+const facAtivas = () => FACETA_DEF.filter(d => FACETAS[d[0]]?.size).length;
+function passaFacetas(c, g, exceto) { return FACETA_DEF.every(d => d[0] === exceto || !FACETAS[d[0]]?.size || FACETAS[d[0]].has(facVal(d, c, g))); }
+function marcarFacetas() {
+  FACETA_DEF.forEach(([k, n]) => { const b = document.querySelector(`[data-fac="${k}"]`); if (!b) return; const sel = [...(FACETAS[k] || [])];
+    b.classList.toggle('on', sel.length > 0); b.setAttribute('aria-expanded', $('#facpop')?.dataset.k === k);
+    b.innerHTML = `${n}${sel.length ? `: <b>${esc(sel.length === 1 ? sel[0] : sel.length + ' selecionados')}</b>` : ''}<span class="fseta" aria-hidden="true">▾</span>`; });
+  const l = $('#faclimpa'); if (l) l.hidden = !facAtivas();
+}
+function fecharFaceta() { const p = $('#facpop'); if (p) p.remove(); marcarFacetas(); }
+function abrirFaceta(k, botao) {
+  if ($('#facpop')?.dataset.k === k) return fecharFaceta();
+  fecharFaceta();
+  const d = FACETA_DEF.find(x => x[0] === k), cont = {};
+  EST.grupos.forEach(g => g.circuitos.forEach(c => { if (passaFacetas(c, g, k)) { const v = facVal(d, c, g); cont[v] = (cont[v] || 0) + 1; } }));
+  (FACETAS[k] || new Set()).forEach(v => { if (!(v in cont)) cont[v] = 0; });
+  const ops = Object.entries(cont).sort((a, b) => a[0] === '—' ? 1 : b[0] === '—' ? -1 : a[0].localeCompare(b[0], 'pt-BR', {numeric: true}));
+  const p = document.createElement('div'); p.id = 'facpop'; p.dataset.k = k; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Filtrar por ' + d[1]);
+  p.innerHTML = `<div class="fp-top"><b>${d[1]}</b><button class="fp-x" type="button" aria-label="Fechar">✕</button></div>
+    ${ops.length > 7 ? `<input class="in fp-busca" type="search" placeholder="Procurar ${d[1].toLowerCase()}…" autocapitalize="off" spellcheck="false">` : ''}
+    <div class="fp-lista">${ops.length ? ops.map(([v, n]) => `<label class="fp-op" data-v="${esc(norm(v))}"><input type="checkbox" value="${esc(v)}" ${FACETAS[k]?.has(v) ? 'checked' : ''}><span class="fp-nome">${v === '—' ? '<i class="sub">(sem ' + d[1].toLowerCase() + ')</i>' : esc(v)}</span><span class="fp-n">${n}</span></label>`).join('') : '<div class="sub" style="padding:8px">Nada para escolher.</div>'}</div>
+    <div class="fp-pe"><button class="btn peq" type="button" id="fp_limpa">Limpar</button><button class="btn peq pri" type="button" id="fp_ok">Pronto</button></div>`;
+  document.body.appendChild(p);
+  const r = botao.getBoundingClientRect();
+  p.style.left = Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - p.offsetWidth - 8)) + 'px'; p.style.top = (r.bottom + scrollY + 6) + 'px';
+  p.querySelectorAll('input[type=checkbox]').forEach(cb => cb.onchange = () => {
+    const set = FACETAS[k] || (FACETAS[k] = new Set()); cb.checked ? set.add(cb.value) : set.delete(cb.value); desenharGrade(); });
+  const bq = p.querySelector('.fp-busca'); if (bq) { bq.oninput = () => { const t = norm(bq.value); p.querySelectorAll('.fp-op').forEach(o => o.hidden = !o.dataset.v.includes(t)); }; setTimeout(() => bq.focus(), 20); }
+  p.querySelector('.fp-x').onclick = fecharFaceta; $('#fp_ok').onclick = fecharFaceta;
+  $('#fp_limpa').onclick = () => { delete FACETAS[k]; p.querySelectorAll('input[type=checkbox]').forEach(cb => cb.checked = false); desenharGrade(); };
+  marcarFacetas();
+}
+document.addEventListener('pointerdown', e => { const p = $('#facpop'); if (p && !p.contains(e.target) && !e.target.closest('[data-fac]')) fecharFaceta(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#facpop')) { e.stopPropagation(); const k = $('#facpop').dataset.k; fecharFaceta(); document.querySelector(`[data-fac="${k}"]`)?.focus(); } }, true);
+window.addEventListener('hashchange', () => { const p = $('#facpop'); if (p) p.remove(); });
 function estadoDe(c, g) {
   if (!c.ligado) return 'desligados';
   if (c.papel === 'ativo' || /em uso/.test(papelTxt(c, g))) return 'uso';
@@ -509,19 +566,20 @@ function gradeHtml() {
     total += g.circuitos.length;
     const circs = g.circuitos.filter(c => {
       const txt = txtG + ' ' + norm([c.nome, c.tipo, c.site, c.operadora, c.designacao, c.velocidade, c.fabricante_label, c.equipamento, c.host, c.interface, papelTxt(c, g)].join(' '));
-      return termos.every(w => txt.includes(w)) && (FILTRO === 'todos' || estadoDe(c, g) === FILTRO);
+      return termos.every(w => txt.includes(w)) && (FILTRO === 'todos' || estadoDe(c, g) === FILTRO) && passaFacetas(c, g);
     });
     achados += circs.length;
-    const filtrando = termos.length || FILTRO !== 'todos';
+    const filtrando = termos.length || FILTRO !== 'todos' || facAtivas();
     if (filtrando && !circs.length) return '';
     return grupoHtml(g, circs);
   }).join('');
-  const filtrando = termos.length || FILTRO !== 'todos';
-  const qtd = {todos: total, uso: 0, standby: 0, desligados: 0};  // contagem de cada filtro (todos os circuitos, sem a busca)
-  EST.grupos.forEach(g => g.circuitos.forEach(c => qtd[estadoDe(c, g)]++));
+  const filtrando = termos.length || FILTRO !== 'todos' || facAtivas();
+  const qtd = {todos: 0, uso: 0, standby: 0, desligados: 0};  // contagem de cada filtro (respeita Tipo/Site/…; não a busca)
+  EST.grupos.forEach(g => g.circuitos.forEach(c => { if (passaFacetas(c, g)) { qtd.todos++; qtd[estadoDe(c, g)]++; } }));
+  marcarFacetas();
   document.querySelectorAll('[data-filtro]').forEach(b => { b.textContent = `${{todos: 'Todos', uso: 'Em uso', standby: 'Standby', desligados: 'Desligados'}[b.dataset.filtro]} (${qtd[b.dataset.filtro]})`; });
   $('#bcont').textContent = filtrando ? `${achados} de ${total} circuitos` : `${total} circuitos`;
-  return html || (filtrando ? `<div class="card vazio" style="grid-column:1/-1">Nenhum link encontrado para "${esc(BUSCA)}"${FILTRO !== 'todos' ? ' neste filtro' : ''}. <button class="btn peq" id="blimpa2" style="margin-left:8px">Limpar busca</button></div>` : '');
+  return html || (filtrando ? `<div class="card vazio" style="grid-column:1/-1">Nenhum link encontrado${BUSCA.trim() ? ` para "${esc(BUSCA)}"` : ''}${FILTRO !== 'todos' || facAtivas() ? ' com esses filtros' : ''}. <button class="btn peq" id="blimpa2" style="margin-left:8px">Limpar filtros</button></div>` : '');
 }
 function desenharGrade() {
   const gr = $('#grade'); if (!gr) return;
@@ -535,7 +593,7 @@ function desenharGrade() {
   const l2 = $('#blimpa2'); if (l2) l2.onclick = limparBusca;
   $('#blimpa').hidden = !BUSCA;
 }
-function limparBusca() { BUSCA = ''; FILTRO = 'todos'; $('#busca').value = ''; marcarFiltro(); desenharGrade(); $('#busca').focus(); }
+function limparBusca() { BUSCA = ''; FILTRO = 'todos'; FACETAS = {}; fecharFaceta(); $('#busca').value = ''; marcarFiltro(); desenharGrade(); $('#busca').focus(); }
 function marcarFiltro() { document.querySelectorAll('[data-filtro]').forEach(b => { b.classList.toggle('sel', b.dataset.filtro === FILTRO); b.setAttribute('aria-pressed', b.dataset.filtro === FILTRO); }); }
 function histLinha(e) {
   return `<div class="hist"><span class="q">${esc(e.quando.slice(5, 16))}</span><b>${esc(e.usuario)}</b>${e.rede_usuario && e.rede_usuario.toLowerCase() !== e.usuario.toLowerCase() ? `<span class="sub">(rede: <span style="font-family:var(--mono)">${esc(e.rede_usuario)}</span>)</span>` : ''}
@@ -619,7 +677,7 @@ async function viewLinks() {
       <div class="bcampo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input id="busca" type="search" placeholder="Buscar link, tipo, site, operadora, designação, equipamento, interface, IP…" aria-label="Buscar links" value="${esc(BUSCA)}" autocapitalize="off" autocorrect="off" spellcheck="false">
         <button id="blimpa" class="bx" aria-label="Limpar busca" hidden>✕</button></div>
-      <div class="pills bfil">${[['todos', 'Todos'], ['uso', 'Em uso'], ['standby', 'Standby'], ['desligados', 'Desligados']].map(([k, n]) => `<button class="pill" data-filtro="${k}">${n}</button>`).join('')}<span class="sub" id="bcont" style="align-self:center"></span></div>
+      <div class="pills bfil">${[['todos', 'Todos'], ['uso', 'Em uso'], ['standby', 'Standby'], ['desligados', 'Desligados']].map(([k, n]) => `<button class="pill" data-filtro="${k}">${n}</button>`).join('')}<span class="fsep" aria-hidden="true"></span>${FACETA_DEF.map(([k, n]) => `<button class="pill fchip" type="button" data-fac="${k}" aria-haspopup="dialog">${n}</button>`).join('')}<button class="btn peq flimpa" type="button" id="faclimpa" hidden>✕ Limpar filtros</button><span class="sub" id="bcont" style="align-self:center"></span></div>
     </div>
     <div class="grade" id="grade"></div>` : `<div class="card vazio">Nenhum circuito ainda.${podeOperar() ? ' Comece em <a href="#/links/novo">+ Cadastrar circuito</a> (o grupo é criado no mesmo formulário).' : ''}</div>`}
   </div>`;
@@ -629,6 +687,8 @@ async function viewLinks() {
     $('#busca').onkeydown = e => { if (e.key === 'Escape' && BUSCA) { e.stopPropagation(); limparBusca(); } };
     $('#blimpa').onclick = limparBusca;
     document.querySelectorAll('[data-filtro]').forEach(b => b.onclick = () => { FILTRO = b.dataset.filtro; marcarFiltro(); desenharGrade(); });
+    document.querySelectorAll('[data-fac]').forEach(b => b.onclick = () => abrirFaceta(b.dataset.fac, b));
+    $('#faclimpa').onclick = () => { FACETAS = {}; fecharFaceta(); desenharGrade(); };
   }
   $('#bt_ultlogs').onclick = abrirUltimosLogs;
 }
