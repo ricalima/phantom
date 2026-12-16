@@ -3401,14 +3401,14 @@ async def apis_token_revogar(req):
     return j({"ok": True})
 
 
-# ---------------------------------------------------------------- Módulo F5 (BIG-IP) — a partir do Quasar Flow v2
+# ---------------------------------------------------------------- Módulo F5 (BIG-IP)
 # Tudo pela API REST do BIG-IP (iControl REST), sem f5-sdk:
 #   login por token (/mgmt/shared/authn/login), listas lidas do F5, pré-checagem só leitura,
 #   aplicação numa TRANSAÇÃO (tudo ou nada) e config-sync to-group.
-# Credencial: quem aplica usa o PRÓPRIO usuário/senha do F5 (como no Quasar). A senha não é guardada: o Phantom
+# Credencial: quem aplica usa o PRÓPRIO usuário/senha do F5. A senha não é guardada: o Phantom
 # guarda só o token do F5 em memória, por sessão do Phantom e por equipamento, até expirar.
 # Opcional no .env: F5_API_USUARIO / F5_API_SENHA = conta SÓ DE LEITURA, para o status e as listas sem pedir senha.
-# TLS: PHANTOM_F5_TLS_VERIFICAR=0 desliga a checagem do certificado de gerência (padrão: verifica, como o Quasar);
+# TLS: PHANTOM_F5_TLS_VERIFICAR=0 desliga a checagem do certificado de gerência (padrão: verifica);
 #      PHANTOM_F5_CA=/caminho/ca.pem usa uma CA própria.
 import urllib.request  # noqa: E402
 import urllib.error  # noqa: E402
@@ -3420,7 +3420,7 @@ F5_PART_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_\-]{0,63}")
 F5_LB = ["round-robin", "least-connections-member", "least-connections-node", "ratio-member", "ratio-node",
          "fastest-node", "observed-member", "predictive-member", "dynamic-ratio-member", "least-sessions"]
 F5_MONITOR_TIPOS = ["tcp-half-open", "tcp", "http", "https", "gateway-icmp", "icmp", "udp", "tcp-echo"]
-F5_GRUPOS_FORA = {"device_trust_group", "gtm", "dos-global-dg"}  # iguais ao Quasar: não aparecem no Sync
+F5_GRUPOS_FORA = {"device_trust_group", "gtm", "dos-global-dg"}  # não aparecem no Sync
 F5_TIPOS = {
     "vip_pool": "VIP + Pool + Nodes", "gtm": "GTM Pool + Wide IP", "vip": "Virtual Server (VIP)", "pool": "Pool",
     "membros": "Adicionar nodes a um pool", "node": "Node", "address_list": "Address List (AFM)",
@@ -3431,7 +3431,7 @@ _f5_lock = threading.Lock()
 
 
 def f5_desc(txt):
-    """Igual ao sanitize_description do Quasar: sem acento, sem aspas/barra, só [A-Za-z0-9 espaço - _ , .]."""
+    """Limpa a descrição: sem acento, sem aspas/barra, só [A-Za-z0-9 espaço - _ , .]."""
     s = unicodedata.normalize("NFKD", str(txt or "").strip())
     s = "".join(ch for ch in s if not unicodedata.combining(ch))
     s = s.replace("–", "-").replace("—", "-").replace('"', "").replace("\\", "")
@@ -3921,7 +3921,7 @@ def f5_precheck(host, tok, itens):
                     criado_aqui = (part, it["vip_nome"]) in novos_vs
                     chk("aviso", f"{it['vip_nome']} ainda não aparece no servidor GTM {sv}",
                         "O VIP está sendo criado nesta mesma mudança: aplique e faça o Sync do LTM antes do GTM (crie o GTM numa mudança "
-                        "separada), como o Quasar pedia." if criado_aqui else
+                        "separada)." if criado_aqui else
                         "Confira se o virtual server existe e foi descoberto pelo GTM (Sync feito?). Senão o F5 recusa o membro.")
             try:
                 existe = any(x["name"] == it["pool_nome"] and x.get("partition") == part
@@ -4008,7 +4008,7 @@ def f5_aplicar_transacao(host, tok, ops):
     return True, passos, None
 
 
-# ---------- planilhas (mesmas colunas do Quasar Flow)
+# ---------- planilhas (.xlsx)
 F5_PLANILHAS = {
     "vip_pool": ["pool_partition", "pool_name", "pool_description", "load_balancing_mode", "monitor", "vip_name", "vip_ip",
                  "vip_port", "vip_description", "vip_protocol", "auto_last_hop", "node_name", "node_ip", "node_port"],
@@ -4063,7 +4063,7 @@ def f5_ler_planilha(conteudo, tipo):
         grupos, ordem = {}, []
         ultimo = {}
         for n, d in regs:
-            if tipo == "pool" and not d.get("pool_name"):  # Quasar: linha sem pool_name continua o pool anterior
+            if tipo == "pool" and not d.get("pool_name"):  # linha sem pool_name continua o pool anterior
                 d = {**ultimo, **{k: v for k, v in d.items() if v not in (None, "")}}
             ultimo = d
             chave = (d.get("pool_partition") or "Common", d.get("pool_name"), d.get("vip_name") if tipo == "vip_pool" else "")
@@ -4146,7 +4146,6 @@ def f5_modelo_xlsx(tipo):
         ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = max(14, len(col) + 4)
     leg = wb.create_sheet("Como preencher")
     for linha in (["Linha 2 da primeira aba é um EXEMPLO (azul): troque pelos seus dados e acrescente linhas abaixo."],
-                  ["Colunas iguais às planilhas do Quasar Flow."],
                   ["auto_last_hop: enabled ou default. Portas: 1 a 65535. Descrições: acentos e símbolos são removidos."]):
         leg.append(linha)
     buf = io.BytesIO()

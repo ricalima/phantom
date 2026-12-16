@@ -1497,7 +1497,7 @@ function f5Sync(s) { return !s ? '' : s === 'In Sync' ? chipOk('In Sync') : s ==
 // login no F5 (usuário de rede do analista; senha não fica guardada)
 function f5Login(dev, depois, motivo) {
   dialogo(`<div><div class="aviso">ENTRAR NO F5</div><h3 style="margin:4px 0 0">${esc(dev.nome)}</h3>
-      <div class="sub" style="margin-top:4px">${esc(motivo || 'Use o seu usuário do BIG-IP (o mesmo do Quasar).')} A senha não é guardada: o Phantom guarda só o acesso temporário que o F5 devolve.</div></div>
+      <div class="sub" style="margin-top:4px">${esc(motivo || 'Use o seu usuário do BIG-IP.')} A senha não é guardada: o Phantom guarda só o acesso temporário que o F5 devolve.</div></div>
     <label class="f">Usuário<input class="in" id="f5u" autocomplete="username" value="${esc(EU?.usuario || '')}"></label>
     <label class="f">Senha<input class="in" id="f5s" type="password" autocomplete="current-password"></label>
     <div id="f5e" class="falhou" hidden></div>
@@ -1624,7 +1624,7 @@ function f5SyncDialog(dv, grupos, aoFim) {
   const gs = grupos || dv.status?.grupos || [];
   dialogo(`<div><div class="aviso">SYNC DO CLUSTER</div><h3 style="margin:4px 0 0">${esc(dv.nome)}</h3></div>
     <label class="f">Device group (lido do F5)<select class="in" id="sygr">${gs.map(g => `<option>${esc(g)}</option>`).join('')}</select></label>
-    <div class="sub">Roda <span style="font-family:var(--mono)">config-sync to-group</span> a partir deste equipamento. Só no ACTIVE e só se houver mudança pendente (como no Quasar).</div>
+    <div class="sub">Roda <span style="font-family:var(--mono)">config-sync to-group</span> a partir deste equipamento. Só no ACTIVE e só se houver mudança pendente.</div>
     <div id="sye" class="falhou" hidden></div>
     <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="syok" ${gs.length ? '' : 'disabled'}>Sincronizar</button></div>`);
   $('#syok').onclick = async () => {
@@ -1665,10 +1665,10 @@ async function f5StatusFresco(d) {
   await Promise.all(lidos.map(async x => { const r = await api(`/api/f5/devices/${x.id}/status`, {method: 'POST', body: '{}'}); if (r.ok) x.status = r.status; }));
 }
 function f5SelActive(d, id, rotulo, pre) {
-  const at = d.devices.filter(x => x.status?.failover === 'ACTIVE'), fora = d.devices.filter(x => x.status?.failover !== 'ACTIVE');
+  const at = d.devices.filter(x => x.status?.failover === 'ACTIVE');
   const sel = at.length ? `<label class="f">${rotulo}<select class="in" id="${id}">${at.map(x => `<option value="${x.id}" ${x.id === pre ? 'selected' : ''}>${esc(x.nome)} · ${esc(x.host)} · ACTIVE</option>`).join('')}</select></label>`
     : `<div class="f">${rotulo}<div class="falhou">Nenhum BIG-IP ACTIVE disponível. Entre no F5 (ou atualize o status) em <a href="#/f5">Equipamentos</a>.</div></div>`;
-  const aviso = fora.length ? `<div class="sub" style="grid-column:1/-1">Mudanças só no BIG-IP <b>ACTIVE</b> (o sync leva para o par). Fora da lista: ${fora.map(x => `${esc(x.nome)} (${x.status?.failover ? esc(x.status.failover) : 'status não lido'})`).join(', ')}.</div>` : '';
+  const aviso = '';
   return {ok: at.length > 0, sel, aviso};
 }
 async function viewF5Nova() {
@@ -1678,13 +1678,13 @@ async function viewF5Nova() {
   const sa = f5SelActive(d, 'nmdev', 'Equipamento (BIG-IP)', pre);
   if (!d.devices.length) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">Cadastre um BIG-IP primeiro em <a href="#/f5">F5 · Equipamentos</a>.</div></div>`; return; }
   $('#view').innerHTML = `<div class="wrap">
-    <div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a></div><h1 style="margin-top:4px">Nova mudança no F5</h1><div class="sub" style="margin-top:2px">Os itens do Quasar Flow, pela tela. Dá para juntar vários itens numa mudança e aplicar tudo de uma vez.</div></div></div>
+    <div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a></div><h1 style="margin-top:4px">Nova mudança no F5</h1><div class="sub" style="margin-top:2px">Dá para juntar vários itens numa mudança e aplicar tudo de uma vez.</div></div></div>
     <div class="card g2" style="align-items:end">
       ${sa.sel}
       <label class="f">Nome da mudança (para o histórico)<input class="in" id="nmnome" placeholder="ex.: Publicação API Pix · CHG0123456"></label>${sa.aviso}</div>
     <div class="grade">${Object.entries(d.tipos).map(([k, t]) => `<button class="card" data-nt="${k}" style="text-align:left;display:flex;flex-direction:column;gap:8px;cursor:pointer;color:inherit;font:inherit">
         <b style="font-size:16px">${esc(t)}</b><span class="sub">${F5_TIPO_INFO[k][0]}</span><span style="font-family:var(--mono);font-size:12px;color:#7cb7ff">${F5_TIPO_INFO[k][1]}</span></button>`).join('')}
-      <a class="card" href="#/f5/planilha" style="display:flex;flex-direction:column;gap:8px;text-decoration:none;color:inherit"><b style="font-size:16px">Importar planilha (.xlsx)</b><span class="sub">As mesmas planilhas do Quasar: lê, confere linha a linha e monta os itens para revisão.</span><span style="font-family:var(--mono);font-size:12px;color:#7cb7ff">xlsx → itens da mudança</span></a></div></div>`;
+      <a class="card" href="#/f5/planilha" style="display:flex;flex-direction:column;gap:8px;text-decoration:none;color:inherit"><b style="font-size:16px">Importar planilha (.xlsx)</b><span class="sub">Lê a planilha, confere linha a linha e monta os itens para revisão.</span><span style="font-family:var(--mono);font-size:12px;color:#7cb7ff">xlsx → itens da mudança</span></a></div></div>`;
   document.querySelectorAll('[data-nt]').forEach(b => b.onclick = async () => {
     if (!$('#nmdev')) return toast('Nenhum BIG-IP ACTIVE disponível para mudança.', true);
     const r = await api('/api/f5/mudancas', {method: 'POST', body: JSON.stringify({device_id: +$('#nmdev').value, nome: $('#nmnome').value.trim() || F5.tipos[b.dataset.nt], itens: []})});
@@ -1767,7 +1767,7 @@ function fPool(it) {
   return `<h2 style="margin-top:4px">Pool</h2><div class="g2">${fPart(it)}${fIn('Nome do pool', 'pool.nome', it.pool.nome, 'placeholder="pool_aplicacao_80"')}
     ${fIn('Descrição', 'pool.descricao', it.pool.descricao, 'placeholder="opcional"')}
     <label class="f">Método de balanceamento<select class="in" data-p="pool.lb">${F5.lb.map(x => `<option ${x === it.pool.lb ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
-    ${fIn('Monitor (lista do F5)', 'pool.monitor', it.pool.monitor, 'list="dl_mon"')}<div class="sub" style="align-self:center">Igual ao Quasar: round-robin e tcp_half_open já vêm preenchidos.</div></div>`;
+    ${fIn('Monitor (lista do F5)', 'pool.monitor', it.pool.monitor, 'list="dl_mon"')}<div class="sub" style="align-self:center">round-robin e tcp_half_open já vêm preenchidos.</div></div>`;
 }
 function fMembros(it) {
   return `<div class="topo" style="margin-top:4px"><h2>Membros (nodes)</h2><div style="display:flex;gap:8px"><button class="btn peq" id="fmcola">Colar lista</button><button class="btn peq" id="fmmais">+ Node</button></div></div>
@@ -1785,7 +1785,7 @@ function fVip(it, comPool) {
     ${fIn('Descrição', 'vip.descricao', v.descricao, 'placeholder="opcional"')}
     ${comPool ? fIn('Pool (opcional, já existente)', 'vip.pool', v.pool, 'list="dl_pool" placeholder="/Common/pool_existente"') : `<label class="f">Pool<input class="in m" value="/${esc(it.particao)}/${esc(it.pool?.nome || '…')}" disabled></label>`}</div>
     <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" data-p="vip.auto_last_hop" ${v.auto_last_hop ? 'checked' : ''} style="width:20px;height:20px;flex:none"> Auto Last Hop (enabled)</label>
-    <div class="sub">Máscara 255.255.255.255. Perfis e SNAT ficam no padrão do F5, como o Quasar faz hoje.</div>`;
+    <div class="sub">Máscara 255.255.255.255. Perfis e SNAT ficam no padrão do F5.</div>`;
 }
 function f5Form(it) {
   let h = `<div class="topo"><h2 style="font-size:19px">${FM.ed.idx == null ? 'Novo item' : 'Editando item ' + (FM.ed.idx + 1)} · ${esc(F5.tipos[it.tipo])}</h2></div>`;
@@ -1806,7 +1806,7 @@ function f5Form(it) {
       <h2>Wide IP</h2>
       <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="fmwide" ${it.wideip._sem ? '' : 'checked'} style="width:20px;height:20px;flex:none"> Criar o Wide IP junto</label>
       ${it.wideip._sem ? '' : `<div class="g2">${fIn('Nome (FQDN)', 'wideip.nome', it.wideip.nome, 'placeholder="aplicacao.dominio.com.br"')}${fIn('Descrição', 'wideip.descricao', it.wideip.descricao)}</div>`}
-      <div class="sub">Se o VIP é novo, aplique e sincronize o LTM antes do GTM (o GTM precisa enxergar o virtual server), como o Quasar pedia.</div>`;
+      <div class="sub">Se o VIP é novo, aplique e sincronize o LTM antes do GTM (o GTM precisa enxergar o virtual server).</div>`;
   } else if (it.tipo === 'address_list') {
     h += `${FM.listas && FM.listas.address_lists == null ? '<div class="falhou">Este BIG-IP não tem AFM provisionado.</div>' : ''}
       <div class="g2">${fPart(it)}${fIn('Address List existente', 'lista', it.lista, 'list="dl_al" placeholder="/Common/al_parceiros"')}</div>
@@ -1947,7 +1947,7 @@ async function viewF5Planilha() {
   if (!d.devices.length) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">Cadastre um BIG-IP primeiro em <a href="#/f5">F5 · Equipamentos</a>.</div></div>`; return; }
   const tiposPl = ['vip_pool', 'gtm', 'vip', 'pool', 'membros', 'node'];
   $('#view').innerHTML = `<div class="wrap">
-    <div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a></div><h1 style="margin-top:4px">Importar planilha</h1><div class="sub" style="margin-top:2px">As mesmas planilhas e colunas do Quasar Flow. Nada é aplicado aqui: a planilha vira itens de uma mudança para revisar.</div></div></div>
+    <div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a></div><h1 style="margin-top:4px">Importar planilha</h1><div class="sub" style="margin-top:2px">Use o modelo .xlsx de cada tipo. Nada é aplicado aqui: a planilha vira itens de uma mudança para revisar.</div></div></div>
     <div class="card" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:end">
       ${sa.sel}
       <label class="f">Tipo de planilha<select class="in" id="pltipo">${tiposPl.map(k => `<option value="${k}">${esc(d.tipos[k])}</option>`).join('')}</select></label>
