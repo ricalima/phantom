@@ -1532,7 +1532,7 @@ async function viewF5() {
       <div class="bcampo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input id="f5busca" type="search" placeholder="Buscar BIG-IP: nome, IP, site, observação…" aria-label="Buscar BIG-IPs" value="${esc(BUSCA_F5)}" autocapitalize="off" autocorrect="off" spellcheck="false">
         <button id="f5limpa" class="bx" aria-label="Limpar busca" hidden>✕</button></div>
-      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span class="sub" id="f5cont"></span><button class="btn peq" id="f5tudo">↻ Atualizar tudo</button></div></div>
+      <div class="pills bfil" style="align-items:center"><button class="btn peq" id="f5tudo" style="min-height:38px">↻ Atualizar tudo</button>${[['todos', 'Todos'], ['active', 'Active'], ['standby', 'Standby'], ['standalone', 'Standalone']].map(([k, n]) => `<button class="pill" data-f5f="${k}">${n}</button>`).join('')}<span class="sub" id="f5cont" style="align-self:center"></span></div></div>
     <div class="grade" id="f5grade">${d.devices.map(f5Card).join('')}</div><div id="f5nada"></div>` : `<div class="card vazio">Nenhum BIG-IP cadastrado.${d.admin ? ' Clique em <b>+ Cadastrar BIG-IP</b>.' : ''}</div>`}</div>`;
   $('#f5ult').onclick = f5UltimasMudancas;
   if (d.admin) $('#f5add').onclick = () => f5CadDev(null);
@@ -1542,23 +1542,29 @@ async function viewF5() {
     $('#f5busca').onkeydown = e => { if (e.key === 'Escape' && BUSCA_F5) { e.stopPropagation(); f5LimparBusca(); } };
     $('#f5limpa').onclick = f5LimparBusca;
     $('#f5tudo').onclick = f5AtualizarTudo;
+    document.querySelectorAll('[data-f5f]').forEach(b => b.onclick = () => { FILTRO_F5 = b.dataset.f5f; f5Filtrar(); });
     f5Filtrar();
   }
   d.devices.forEach(dv => { if (d.conta_leitura || d.conectados.includes(dv.id)) f5Atualizar(dv.id, true); });
 }
-let BUSCA_F5 = '';
+let BUSCA_F5 = '', FILTRO_F5 = 'todos';
+// Standalone = ACTIVE sem par (sem outro device no cluster); Active = ACTIVE de um par; Standby = STANDBY
+function f5Papel(dv) { const s = dv.status || {}; return s.failover === 'STANDBY' ? 'standby' : s.failover === 'ACTIVE' ? (s.ha_par?.length ? 'active' : 'standalone') : ''; }
 function f5Filtrar() {  // esconde os cards que não batem (não redesenha: mantém o status já lido)
   const termos = norm(BUSCA_F5).split(/\s+/).filter(Boolean);
   let vis = 0;
   F5.devices.forEach(dv => {
     const el = $('#f5c' + dv.id); if (!el) return;
-    const alvo = norm([dv.nome, dv.host, dv.site, dv.obs, dv.status?.versao, dv.status?.failover].filter(Boolean).join(' '));
-    const ok = termos.every(t => alvo.includes(t)); el.hidden = !ok; if (ok) vis++;
+    const alvo = norm([dv.nome, dv.host, dv.site, dv.obs, dv.status?.versao, dv.status?.failover, f5Papel(dv)].filter(Boolean).join(' '));
+    const ok = termos.every(t => alvo.includes(t)) && (FILTRO_F5 === 'todos' || f5Papel(dv) === FILTRO_F5); el.hidden = !ok; if (ok) vis++;
   });
-  $('#f5cont').textContent = termos.length ? `${vis} de ${F5.devices.length}` : `${F5.devices.length} BIG-IP${F5.devices.length === 1 ? '' : 's'}`;
+  document.querySelectorAll('[data-f5f]').forEach(b => { const on = b.dataset.f5f === FILTRO_F5; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on);
+    const n = b.dataset.f5f === 'todos' ? F5.devices.length : F5.devices.filter(dv => f5Papel(dv) === b.dataset.f5f).length; b.textContent = `${{todos: 'Todos', active: 'Active', standby: 'Standby', standalone: 'Standalone'}[b.dataset.f5f]} (${n})`; });
+  const filtrando = termos.length || FILTRO_F5 !== 'todos';
+  $('#f5cont').textContent = filtrando ? `${vis} de ${F5.devices.length}` : `${F5.devices.length} BIG-IP${F5.devices.length === 1 ? '' : 's'}`;
   $('#f5limpa').hidden = !BUSCA_F5;
-  $('#f5nada').innerHTML = termos.length && !vis ? `<div class="card vazio">Nenhum BIG-IP com "${esc(BUSCA_F5)}". <button class="btn peq" id="f5limpa2">Limpar busca</button></div>` : '';
-  if ($('#f5limpa2')) $('#f5limpa2').onclick = f5LimparBusca;
+  $('#f5nada').innerHTML = filtrando && !vis ? `<div class="card vazio">Nenhum BIG-IP ${termos.length ? `com "${esc(BUSCA_F5)}"` : ''}${FILTRO_F5 !== 'todos' ? ` no filtro ${esc(FILTRO_F5)}` : ''}. <button class="btn peq" id="f5limpa2">Limpar filtros</button></div>` : '';
+  if ($('#f5limpa2')) $('#f5limpa2').onclick = f5LimparTudo;
 }
 async function f5AtualizarTudo() {  // relê status (ACTIVE/STANDBY, sync, CPU, memória) de todos os que dá para ler
   const b = $('#f5tudo'); const ag = await api('/api/f5'); if (ag.ok) { F5.conectados = ag.conectados; F5.conta_leitura = ag.conta_leitura; }
@@ -1570,6 +1576,7 @@ async function f5AtualizarTudo() {  // relê status (ACTIVE/STANDBY, sync, CPU, 
   const erros = lidos.filter(x => f5Dev(x.id)?.status?.erro).length;
   toast(`${lidos.length - erros} BIG-IP(s) atualizado(s)${erros ? ` · ${erros} com erro` : ''}${fora ? ` · ${fora} sem login (Entrar no F5)` : ''}`, erros > 0);
 }
+function f5LimparTudo() { FILTRO_F5 = 'todos'; f5LimparBusca(); }
 function f5LimparBusca() { BUSCA_F5 = ''; $('#f5busca').value = ''; f5Filtrar(); $('#f5busca').focus(); }
 function f5Card(dv) {
   const s = dv.status || {};
