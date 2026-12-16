@@ -111,6 +111,18 @@ input.in:not([type=checkbox]):not([type=file]),select.in{height:46px}
 .hero{display:flex;flex-wrap:wrap;align-items:center;gap:24px;padding:28px}
 .tool{text-decoration:none;color:var(--ink);display:flex;flex-direction:column;gap:12px}
 .tool.dash{border-style:dashed;border-color:var(--line2)}
+.dkpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+@media (max-width:1100px){.dkpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:560px){.dkpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.dkpi{display:flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--ink);min-width:0}
+a.dkpi:hover{border-color:var(--line2)}
+.dkpi .v{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15}
+.dgrade{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px}
+.dcard{display:flex;flex-direction:column;gap:10px;min-width:0}
+.dmini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.dmini>div{background:var(--deep);border-radius:10px;padding:8px 10px;min-width:0}
+.dmini b{font-size:20px;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
 .eu{margin-top:16px;padding-top:14px;border-top:1px solid #21262d;display:flex;flex-direction:column;gap:6px}
 .eu .quem{display:flex;align-items:center;gap:10px;padding:4px 8px}
 .av{width:32px;height:32px;border-radius:50%;background:var(--sel);color:#cfe3ff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none}
@@ -264,14 +276,129 @@ window.addEventListener('hashchange', rota);
 async function carregar() { EST = await api('/api/estado'); return EST; }
 
 // ---------------------------------------------------------------- home
+// ---------------------------------------------------------------- Home: dashboard
+let DASH_DIAS = 7, DASH_T = null;
+const DASH_COR = {up: 'var(--up)', stby: 'var(--stby)', down: 'var(--down)', api: '#a78bfa', com: '#58a6ff', f5: '#f78166', seg: '#f47067'};
+const nfmt = n => (n ?? 0).toLocaleString('pt-BR');
+function dashRot(r, dias) { return dias === 1 ? r.slice(11, 13) + 'h' : r.slice(8, 10) + '/' + r.slice(5, 7); }
+function dashColunas(serie, rotulos, dias, cor, nome) {  // barras verticais com dica (title) por balde
+  const max = Math.max(1, ...serie), n = serie.length, W = 320, H = 70, gap = n > 24 ? 1.5 : 3, bw = (W - gap * (n - 1)) / n;
+  const passo = n <= 8 ? 1 : n <= 24 ? 6 : 7;
+  return `<svg viewBox="0 0 ${W} ${H + 16}" width="100%" style="display:block;overflow:visible" role="img" aria-label="${esc(nome)} por ${dias === 1 ? 'hora' : 'dia'}">
+    <line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="var(--line2)" stroke-width="1"/>
+    ${serie.map((v, i) => { const h = v ? Math.max(3, v / max * (H - 6)) : 0, x = i * (bw + gap);
+      return `<g><title>${dashRot(rotulos[i], dias)}: ${nfmt(v)} ${esc(nome)}</title><rect x="${x}" y="${H - h}" width="${bw}" height="${h}" rx="${Math.min(3, bw / 2)}" fill="${cor}"/><rect x="${x}" y="0" width="${bw}" height="${H}" fill="transparent"/></g>`; }).join('')}
+    ${rotulos.map((r, i) => (i % passo === 0 && n - 1 - i >= passo / 2) || i === n - 1 ? `<text x="${i * (bw + gap) + bw / 2}" y="${H + 13}" text-anchor="middle" font-size="10" fill="var(--muted)">${dashRot(r, dias)}</text>` : '').join('')}</svg>`;
+}
+function dashBarras(lst, cor, vazio) {  // ranking horizontal
+  if (!lst || !lst.length) return `<div class="sub" style="padding:6px 0">${vazio}</div>`;
+  const max = Math.max(...lst.map(x => x.n));
+  return lst.map(x => `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center">
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px" title="${esc(x.nome)}">${esc(x.nome)}</span><b style="font-size:13px;font-variant-numeric:tabular-nums">${nfmt(x.n)}</b>
+      <div style="grid-column:1/-1;height:6px;border-radius:3px;background:var(--deep)"><div style="width:${Math.max(3, x.n / max * 100)}%;height:6px;border-radius:3px;background:${cor}"></div></div></div>`).join('');
+}
+function dashKpi(rot, v, cor, extra = '', link = '') {
+  const tag = link ? 'a' : 'div';
+  return `<${tag} class="card dkpi"${link ? ` href="${link}"` : ''}><div class="sub">${rot}</div><div class="v" style="color:${cor}">${v}</div>${extra ? `<div class="sub" style="font-size:12px">${extra}</div>` : ''}</${tag}>`;
+}
+function dashLinha(rot, val, est) {  // linha de "saúde": ok / aviso / ruim / neutro
+  const cor = {ok: 'var(--up)', aviso: 'var(--stby)', ruim: 'var(--down)', neutro: 'var(--muted)'}[est] || 'var(--muted)';
+  return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px"><span style="width:8px;height:8px;border-radius:50%;background:${cor};flex:none"></span><span style="flex:1;min-width:0">${rot}</span><span class="sub" style="text-align:right">${val}</span></div>`;
+}
+function dashQuando(q) { if (!q) return '—'; const d = q.slice(0, 10), hoje = new Date().toLocaleDateString('sv-SE'); return (d === hoje ? 'hoje ' : q.slice(8, 10) + '/' + q.slice(5, 7) + ' ') + q.slice(11, 16); }
 async function viewHome() {
-  await carregar(); const r = EST.resumo || {};
-  $('#view').innerHTML = `<div class="wrap" style="max-width:1100px">
-    <section class="card hero">${svg(GHOST, 130)}<div style="flex:1 1 280px;min-width:0">
-      <h1 style="line-height:0">${svg(WORD, 320, 'Phantom')}</h1>
-      <p class="sub" style="font-size:15px;line-height:1.5;margin:12px 0 0">Plataforma de gerência de equipamentos de rede. Cadastre circuitos, monte os comandos por fabricante e comute links com autorização.</p>
-</div></section>
-    <h2 style="color:var(--ink2)">Ferramentas</h2>
+  if (DASH_T) { clearInterval(DASH_T); DASH_T = null; }
+  if (!$('#dash')) {
+    $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
+    <div class="topo"><div style="display:flex;align-items:center;gap:14px">${svg(GHOST, 44)}<div><h1>Dashboard</h1><div class="sub" id="dash_quando" style="margin-top:2px">Carregando…</div></div></div>
+      <div class="pills bfil" style="align-items:center">${[[1, 'Hoje'], [7, '7 dias'], [30, '30 dias']].map(([k, n]) => `<button class="pill" data-dd="${k}">${n}</button>`).join('')}<button class="btn peq" id="dash_at" style="min-height:38px" aria-label="Atualizar o dashboard">↻</button></div></div>
+    <div id="dash" style="display:flex;flex-direction:column;gap:14px"></div>
+    <div id="dash_ferr"></div></div>`;
+    document.querySelectorAll('[data-dd]').forEach(b => b.onclick = () => { DASH_DIAS = +b.dataset.dd; viewHome(); });
+    $('#dash_at').onclick = () => viewHome();
+  }
+  document.querySelectorAll('[data-dd]').forEach(b => { const on = +b.dataset.dd === DASH_DIAS; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); });
+  const d = await api('/api/dashboard?dias=' + DASH_DIAS);
+  if (!$('#dash')) return;  // saiu da Home enquanto carregava
+  if (!d.ok) { $('#dash').innerHTML = `<div class="card falhou">${esc(d.erro || 'Não consegui ler o dashboard.')}</div>`; return; }
+  dashDesenhar(d);
+  DASH_T = setInterval(() => { if (!$('#dash') || document.hidden) return; viewHome(); }, 60000);
+}
+function dashDesenhar(d) {
+  const L = d.links, C = d.comutacoes, A = d.apis, F = d.f5, U = d.acesso, S = d.seguranca, H = d.saude;
+  const per = {1: 'hoje', 7: 'nos últimos 7 dias', 30: 'nos últimos 30 dias'}[d.dias];
+  $('#dash_quando').textContent = `Atualizado ${d.gerado.slice(11, 16)} · números ${per} · atualiza sozinho a cada minuto`;
+  const pct = v => L.total ? (v / L.total * 100) : 0;
+  const alertas = [...L.fora.map(g => `<span class="tag" style="background:#3a1414;color:#ffa198">SEM LINK · ${esc(g)}</span>`), ...L.em_backup.map(g => `<span class="tag" style="background:#3b2a0e;color:#f0c674">NO BACKUP · ${esc(g)}</span>`)];
+  $('#dash').innerHTML = `
+    <div class="dkpis">
+      ${dashKpi('Links', nfmt(L.total), 'var(--ink)', `${nfmt(L.grupos)} grupos`, '#/links')}
+      ${dashKpi('Em uso', nfmt(L.ativos), DASH_COR.up, L.total ? Math.round(pct(L.ativos)) + '% dos links' : '', '#/links')}
+      ${dashKpi('Standby', nfmt(L.standby), DASH_COR.stby, 'prontos para assumir', '#/links')}
+      ${dashKpi('Desligados', nfmt(L.desligados), L.desligados ? DASH_COR.down : 'var(--muted)', L.fora.length || L.em_backup.length ? `${L.em_backup.length} grupo(s) no backup` : 'nenhum grupo afetado', '#/links')}
+      ${dashKpi('Chamadas de API', nfmt(A.chamadas), DASH_COR.api, A.chamadas ? `${A.falhas ? `<span style="color:var(--down)">${nfmt(A.falhas)} com erro</span>` : 'sem erros'}${A.tempo_medio_ms != null ? ' · ' + (A.tempo_medio_ms / 1000).toFixed(1) + ' s em média' : ''}` : 'nenhuma ' + per, '#/apis')}
+      ${S ? dashKpi('Logins com falha', nfmt(S.login_falhas), S.login_falhas ? DASH_COR.seg : 'var(--muted)', S.login_bloqueios ? `${nfmt(S.login_bloqueios)} bloqueio(s) por excesso` : 'nenhum bloqueio', '#/admin/logs/sistema')
+          : dashKpi('Comutações', nfmt(C.total), DASH_COR.com, C.falhas ? `${nfmt(C.falhas)} falharam` : 'sem falhas')}
+    </div>
+    <section class="card" style="display:flex;flex-direction:column;gap:10px">
+      <div class="topo"><h2>Saúde dos links</h2><a href="#/links" class="sub">abrir painel →</a></div>
+      ${L.total ? `<div style="display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--deep)" role="img" aria-label="${L.ativos} em uso, ${L.standby} em standby, ${L.desligados} desligados">
+        <div title="Em uso: ${L.ativos}" style="width:${pct(L.ativos)}%;background:${DASH_COR.up}"></div><div title="Standby: ${L.standby}" style="width:${pct(L.standby)}%;background:${DASH_COR.stby}"></div><div title="Desligados: ${L.desligados}" style="width:${pct(L.desligados)}%;background:${DASH_COR.down}"></div></div>
+      <div style="display:flex;flex-wrap:wrap;gap:16px;font-size:13px"><span><span class="dot" style="background:${DASH_COR.up}"></span>Em uso ${nfmt(L.ativos)}</span><span><span class="dot" style="background:${DASH_COR.stby}"></span>Standby ${nfmt(L.standby)}</span><span><span class="dot" style="background:${DASH_COR.down}"></span>Desligados ${nfmt(L.desligados)}</span></div>
+      ${alertas.length ? `<div class="chips">${alertas.join('')}</div>` : '<div class="sub">Todos os grupos rodando no link principal.</div>'}` : '<div class="sub">Nenhum circuito cadastrado ainda.</div>'}
+    </section>
+    <div class="dgrade">
+      <section class="card dcard"><div class="topo"><h2>Comutações</h2><span class="sub">${nfmt(C.total)} ${per}</span></div>
+        ${dashColunas(C.serie, d.rotulos, d.dias, DASH_COR.com, 'comutações')}
+        <div class="sub" style="font-size:12px">${nfmt(C.desligar)} desligar · ${nfmt(C.religar)} religar${C.falhas ? ` · <span style="color:var(--down)">${nfmt(C.falhas)} falharam</span>` : ''}</div></section>
+      <section class="card dcard"><div class="topo"><h2>Chamadas de API</h2><span class="sub">${nfmt(A.chamadas)} ${per}</span></div>
+        ${dashColunas(A.serie, d.rotulos, d.dias, DASH_COR.api, 'chamadas')}
+        <div class="sub" style="font-size:12px">${nfmt(A.rotas_ativas)} de ${nfmt(A.rotas)} APIs ativas · ${nfmt(A.tokens)} token(s)</div></section>
+      ${S ? `<section class="card dcard"><div class="topo"><h2>Logins com falha</h2><span class="sub">${nfmt(S.login_falhas)} ${per}</span></div>
+        ${dashColunas(S.serie, d.rotulos, d.dias, DASH_COR.seg, 'logins com falha')}
+        <div class="sub" style="font-size:12px">${nfmt(U.logins)} login(s) com sucesso · ${nfmt(U.usuarios_distintos)} usuário(s)</div></section>`
+        : `<section class="card dcard"><div class="topo"><h2>Mudanças no F5</h2><span class="sub">${nfmt(F.aplicadas)} ${per}</span></div>
+        ${dashColunas(F.serie, d.rotulos, d.dias, DASH_COR.f5, 'mudanças aplicadas')}</section>`}
+    </div>
+    <div class="dgrade">
+      <section class="card dcard"><h2>APIs mais chamadas</h2>${dashBarras(A.top, DASH_COR.api, 'Nenhuma chamada ' + per + '.')}</section>
+      <section class="card dcard"><h2>Circuitos mais comutados</h2>${dashBarras(C.top_circuitos, DASH_COR.com, 'Nenhuma comutação ' + per + '.')}</section>
+      <section class="card dcard"><h2>Links por operadora</h2>${dashBarras(L.operadoras, '#7cb7ff', 'Nenhum circuito.')}</section>
+    </div>
+    <div class="dgrade">
+      <section class="card dcard"><div class="topo"><h2>F5</h2><a href="#/f5" class="sub">abrir →</a></div>
+        <div class="dmini">${[['BIG-IPs', F.devices, 'var(--ink)'], ['Active', F.active, DASH_COR.up], ['Standby', F.standby, DASH_COR.stby], ['Standalone', F.standalone, '#7cb7ff']].map(([r, v, c]) => `<div><div class="sub">${r}</div><b style="color:${c}">${nfmt(v)}</b></div>`).join('')}</div>
+        ${F.sem_status ? `<div class="sub" style="font-size:12px">${F.sem_status} sem status lido — use "Atualizar tudo" em Equipamentos.</div>` : ''}
+        ${dashLinha('Mudanças aplicadas ' + per, nfmt(F.aplicadas), F.aplicadas ? 'ok' : 'neutro')}${dashLinha('Mudanças que falharam (nada aplicado)', nfmt(F.falhas), F.falhas ? 'ruim' : 'neutro')}${dashLinha('Rascunhos abertos', nfmt(F.rascunhos), F.rascunhos ? 'aviso' : 'neutro')}</section>
+      <section class="card dcard"><h2>Quem está usando</h2>
+        <div class="dmini">${[['Online agora', U.online, DASH_COR.up], ['Sessões', U.sessoes, 'var(--ink)'], ['Logins ' + (d.dias === 1 ? 'hoje' : d.dias + 'd'), U.logins, '#7cb7ff'], ['Usuários locais', U.usuarios, 'var(--ink)']].map(([r, v, c]) => `<div><div class="sub">${r}</div><b style="color:${c}">${nfmt(v)}</b></div>`).join('')}</div>
+        ${U.online_lista ? `<div class="chips">${U.online_lista.map(u => `<span class="tag" style="background:#132a22;color:#7ee2a8">● ${esc(u)}</span>`).join('')}</div>` : ''}
+        <h2 style="font-size:14px;margin-top:4px">Quem mais comutou</h2>${dashBarras(C.top_usuarios, DASH_COR.com, 'Ninguém ' + per + '.')}</section>
+      ${S ? `<section class="card dcard"><div class="topo"><h2>Segurança</h2><a href="#/admin/logs/sistema" class="sub">logs →</a></div>
+        ${dashLinha('Logins com falha', nfmt(S.login_falhas), S.login_falhas ? 'ruim' : 'ok')}${dashLinha('Bloqueios por excesso de tentativas', nfmt(S.login_bloqueios), S.login_bloqueios ? 'ruim' : 'ok')}
+        ${dashLinha('IP barrado pelo controle de acesso', nfmt(S.ip_bloqueado), S.ip_bloqueado ? 'aviso' : 'ok')}${dashLinha('Token de API inválido', nfmt(S.token_invalido), S.token_invalido ? 'aviso' : 'ok')}
+        ${dashLinha('Comando bloqueado barrado (Danger Zone)', nfmt(S.cmd_barrado), S.cmd_barrado ? 'aviso' : 'ok')}${dashLinha('Falha ao entrar na Danger Zone', nfmt(S.danger_falhas), S.danger_falhas ? 'ruim' : 'ok')}
+        ${dashLinha('Login no F5 recusado', nfmt(S.f5_login_recusado), S.f5_login_recusado ? 'aviso' : 'ok')}</section>` : ''}
+    </div>
+    ${S ? `<div class="dgrade">
+      <section class="card dcard"><h2>Usuários com mais falhas de login</h2>${dashBarras(S.top_usuarios, DASH_COR.seg, 'Nenhuma falha ' + per + '.')}</section>
+      <section class="card dcard"><h2>IPs com mais falhas de login</h2>${dashBarras(S.top_ips, DASH_COR.seg, 'Nenhuma falha ' + per + '.')}</section>
+      <section class="card dcard"><h2>Últimos eventos de segurança</h2>${S.ultimos.length ? S.ultimos.map(x => `<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px"><span class="sub" style="font-family:var(--mono);white-space:nowrap">${dashQuando(x.quando)}</span><span style="min-width:0">${esc(x.acao)}${x.alvo ? ` <span class="sub">· ${esc(x.alvo)}</span>` : ''}${x.ip ? ` <span class="sub" style="font-family:var(--mono)">${esc(x.ip)}</span>` : ''}</span></div>`).join('') : `<div class="sub">Nada ${per}.</div>`}</section>
+    </div>` : ''}
+    ${H ? `<section class="card"><div class="topo"><h2>Saúde do sistema</h2><a href="#/admin/backup" class="sub">administração →</a></div>
+      <div class="dgrade" style="gap:0 24px">
+        <div>${dashLinha('Último backup guardado', H.backup ? dashQuando(H.backup.quando) + ` · ${H.backup.arquivos} arquivo(s)` : 'nenhum', !H.backup ? 'ruim' : (Date.now() - new Date(H.backup.quando.replace(' ', 'T'))) > 36e5 * 36 ? 'aviso' : 'ok')}
+          ${dashLinha('Envio ao SFTP', H.sftp.ativo ? (H.sftp.ultimo?.quando ? (H.sftp.ultimo.ok === false ? 'falhou ' : '') + dashQuando(H.sftp.ultimo.quando) : 'ligado') : 'desligado', !H.sftp.ativo ? 'neutro' : H.sftp.ultimo?.ok === false ? 'ruim' : 'ok')}
+          ${dashLinha('Syslog', H.syslog.ativo ? esc(H.syslog.host) : 'desligado', H.syslog.ativo ? 'ok' : 'neutro')}</div>
+        <div>${dashLinha('TACACS (ISE)', H.tacacs ? 'ligado' : 'desligado', H.tacacs ? 'ok' : 'neutro')}
+          ${dashLinha('Controle de acesso por IP', H.acl ? 'ligado' : 'desligado', H.acl ? 'ok' : 'neutro')}
+          ${dashLinha('HTTPS', H.https ? (H.https.dias < 0 ? 'vencido' : `vence em ${H.https.dias} dia(s)`) + (H.https.autoassinado ? ' · autoassinado' : '') : 'sem certificado (HTTP)', !H.https ? 'aviso' : H.https.dias < 15 ? 'ruim' : H.https.dias < 45 ? 'aviso' : 'ok')}
+          ${dashLinha('Banco de dados', H.banco_mb + ' MB', 'neutro')}</div></div></section>` : ''}`;
+  if (!$('#dash_ferr').innerHTML) $('#dash_ferr').innerHTML = dashFerramentas(d);
+}
+function dashFerramentas(d) {
+  const r = {ativos: d.links.ativos, standby: d.links.standby, desligados: d.links.desligados};
+  return `<details class="card" style="margin-top:4px"><summary style="cursor:pointer;font-weight:600">Ferramentas</summary><div style="margin-top:12px">
     <div class="grade" style="grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))">
       <a class="card tool" href="#/links"><div style="display:flex;align-items:center;gap:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7cb7ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg><b>Painel de Links</b></div>
         <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:13px"><span><b style="color:var(--up)">${r.ativos ?? 0}</b> <span class="sub">ativos</span></span><span><b style="color:var(--stby)">${r.standby ?? 0}</b> <span class="sub">standby</span></span><span><b style="color:var(--down)">${r.desligados ?? 0}</b> <span class="sub">desligados</span></span></div>
@@ -284,7 +411,7 @@ async function viewHome() {
         <span style="font-size:13px;color:#7cb7ff">Abrir F5 →</span></a>
       <div class="card tool dash"><div style="display:flex;align-items:center;gap:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#9aa4b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v10M11 6.5l-5 11M13 6.5l5 11"/></svg><b style="color:var(--ink2)">ACI</b></div>
         <div class="sub">Cisco ACI (APIC): tenants, EPGs e contratos</div><span class="tag" style="align-self:flex-start">EM BREVE</span></div>
-    </div></div>`;
+    </div></div></details>`;
 }
 let _svgN = 0;
 function svg(o, w, label = 'Fantasma do Phantom') {

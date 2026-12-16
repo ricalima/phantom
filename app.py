@@ -3401,6 +3401,160 @@ async def apis_token_revogar(req):
     return j({"ok": True})
 
 
+# ---------------------------------------------------------------- dashboard (Home)
+def _dash_dados(dias, adm):
+    """Números da Home. dias: 1 (hoje, por hora), 7 ou 30 (por dia). Segurança/saúde só para admin."""
+    agora_dt = datetime.now(FUSO)
+    if dias == 1:
+        ini = agora_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+        rotulos = [(ini + timedelta(hours=h)).strftime("%Y-%m-%d %H") for h in range(24)]
+        corte = 13
+    else:
+        ini = (agora_dt - timedelta(days=dias - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        rotulos = [(ini + timedelta(days=d)).strftime("%Y-%m-%d") for d in range(dias)]
+        corte = 10
+    ini_s = ini.strftime("%Y-%m-%d %H:%M:%S")
+    idx = {r: i for i, r in enumerate(rotulos)}
+
+    def serie(linhas):  # linhas: iterável de 'quando' → contagem por balde
+        v = [0] * len(rotulos)
+        for q in linhas:
+            i = idx.get((q or "")[:corte])
+            if i is not None:
+                v[i] += 1
+        return v
+
+    def top(cont, n=5):
+        return [{"nome": k, "n": v} for k, v in sorted(cont.items(), key=lambda x: -x[1])[:n]]
+
+    out = {"ok": True, "dias": dias, "gerado": agora(), "rotulos": rotulos, "admin": adm}
+    with closing(conectar()) as c:
+        # links
+        circs = [dict(r) for r in c.execute("SELECT c.*, g.nome AS gnome, g.modo AS gmodo FROM circuitos c LEFT JOIN grupos g ON g.id=c.grupo_id")]
+        grupos = {}
+        for x in circs:
+            grupos.setdefault(x["grupo_id"], {"nome": x["gnome"], "modo": x["gmodo"], "c": []})["c"].append(x)
+        em_backup, fora = [], []
+        for g in grupos.values():
+            lig = [x for x in g["c"] if x["ligado"]]
+            if not lig:
+                fora.append(g["nome"])
+            elif g["modo"] != "ativo-ativo" and any(x["papel"] == "ativo" for x in g["c"]) and not any(x["papel"] == "ativo" for x in lig):
+                em_backup.append(g["nome"])
+        op, tp = {}, {}
+        for x in circs:
+            op[(x.get("operadora") or "").strip() or "—"] = op.get((x.get("operadora") or "").strip() or "—", 0) + 1
+            tp[(x.get("tipo") or "").strip() or "—"] = tp.get((x.get("tipo") or "").strip() or "—", 0) + 1
+        out["links"] = {"total": len(circs), "grupos": len(grupos),
+                        "ativos": sum(1 for x in circs if x["ligado"] and x["papel"] == "ativo"),
+                        "standby": sum(1 for x in circs if x["ligado"] and x["papel"] == "standby"),
+                        "desligados": sum(1 for x in circs if not x["ligado"]),
+                        "em_backup": em_backup, "fora": fora, "operadoras": top(op, 6), "tipos": top(tp, 6)}
+        # comutações
+        h = [dict(r) for r in c.execute("SELECT quando, usuario, circuito, grupo, acao, resultado FROM historico WHERE quando>=?", (ini_s,))]
+        cc, cu = {}, {}
+        for x in h:
+            k = f"{x['circuito']} · {x['grupo']}"
+            cc[k] = cc.get(k, 0) + 1
+            cu[x["usuario"] or "?"] = cu.get(x["usuario"] or "?", 0) + 1
+        out["comutacoes"] = {"total": len(h), "falhas": sum(1 for x in h if x["resultado"] != "ok"),
+                             "desligar": sum(1 for x in h if x["acao"] == "desligar"), "religar": sum(1 for x in h if x["acao"] == "religar"),
+                             "serie": serie(x["quando"] for x in h), "top_circuitos": top(cc), "top_usuarios": top(cu)}
+        # APIs
+        a = [dict(r) for r in c.execute("SELECT quando, alvo, detalhe, resultado, usuario FROM auditoria WHERE categoria='api' AND acao='chamou API' AND quando>=?", (ini_s,))]
+        ca, durs = {}, []
+        for x in a:
+            ca[x["alvo"] or "?"] = ca.get(x["alvo"] or "?", 0) + 1
+            try:
+                d = json.loads(x["detalhe"] or "{}")
+                if isinstance(d.get("duracao_ms"), (int, float)):
+                    durs.append(d["duracao_ms"])
+            except (ValueError, TypeError):
+                pass
+        rot = c.execute("SELECT COUNT(*) AS t, SUM(ativo) AS a FROM api_rotas").fetchone()
+        tok = c.execute("SELECT COUNT(*) AS t FROM api_tokens WHERE ativo=1").fetchone()
+        out["apis"] = {"chamadas": len(a), "falhas": sum(1 for x in a if x["resultado"] != "ok"),
+                       "tempo_medio_ms": int(sum(durs) / len(durs)) if durs else None,
+                       "serie": serie(x["quando"] for x in a), "top": top(ca),
+                       "rotas": rot["t"] or 0, "rotas_ativas": rot["a"] or 0, "tokens": tok["t"] or 0}
+        # F5
+        f5d = [dict(r) for r in c.execute("SELECT id, nome FROM f5_devices")]
+        papeis = {"active": 0, "standby": 0, "standalone": 0, "sem_status": 0}
+        for d in f5d:
+            st = _f5_status.get(d["id"]) or {}
+            fo = st.get("failover") or ""
+            papeis["standby" if fo == "STANDBY" else ("active" if st.get("ha_par") else "standalone") if fo == "ACTIVE" else "sem_status"] += 1
+        fm = [dict(r) for r in c.execute("SELECT status, aplicado, resultado FROM f5_mudancas")]
+        aplic = [x for x in fm if x["status"] == "aplicada" and (x["aplicado"] or "") >= ini_s]
+        falhas_f5 = 0
+        for x in fm:
+            try:
+                r = json.loads(x["resultado"]) if x["resultado"] else None
+            except ValueError:
+                r = None
+            if x["status"] != "aplicada" and r and not r.get("ok") and (x["aplicado"] or "") >= ini_s:
+                falhas_f5 += 1
+        out["f5"] = {"devices": len(f5d), **papeis, "aplicadas": len(aplic), "falhas": falhas_f5,
+                     "rascunhos": sum(1 for x in fm if x["status"] == "rascunho"), "serie": serie(x["aplicado"] for x in aplic)}
+        # acesso
+        ok_login = [dict(r) for r in c.execute("SELECT quando, usuario FROM auditoria WHERE categoria='acesso' AND acao='entrou' AND quando>=?", (ini_s,))]
+        sess = [dict(r) for r in c.execute("SELECT usuario, origem, ultimo, criada, ip FROM sessoes WHERE expira>?", (time.time(),))]
+        inat = politica("sessao_inatividade")
+        vivas = [x for x in sess if not inat or time.time() - (x["ultimo"] or x["criada"]) <= inat * 60]
+        out["acesso"] = {"logins": len(ok_login), "usuarios_distintos": len({x["usuario"] for x in ok_login}),
+                         "online": len({x["usuario"].lower() for x in vivas}), "sessoes": len(vivas),
+                         "usuarios": c.execute("SELECT COUNT(*) FROM usuarios WHERE ativo=1").fetchone()[0]}
+        if adm:
+            out["acesso"]["online_lista"] = sorted({x["usuario"] for x in vivas}, key=str.lower)[:12]
+            seg = [dict(r) for r in c.execute(
+                "SELECT quando, usuario, ip, categoria, acao, alvo FROM auditoria WHERE quando>=? AND ("
+                "(categoria='acesso' AND (acao LIKE 'login falhou%' OR acao LIKE 'login recusado%' OR acao LIKE 'login bloqueado%' OR acao LIKE 'acesso bloqueado%')) "
+                "OR (categoria='api' AND acao='token inválido recusado') OR (categoria='seguranca' AND (acao LIKE 'falhou%' OR acao LIKE 'comutação barrada%' OR acao LIKE 'tentou%')) "
+                "OR (categoria='f5' AND acao='login no F5 recusado')) ORDER BY id DESC", (ini_s,))]
+            falhas = [x for x in seg if x["categoria"] == "acesso" and (x["acao"].startswith("login falhou") or x["acao"].startswith("login recusado"))]
+            fu, fi = {}, {}
+            for x in falhas:
+                u = (x["alvo"] or x["usuario"] or "?").strip() or "?"
+                fu[u] = fu.get(u, 0) + 1
+                fi[x["ip"] or "?"] = fi.get(x["ip"] or "?", 0) + 1
+            out["seguranca"] = {
+                "login_falhas": len(falhas),
+                "login_bloqueios": sum(1 for x in seg if x["acao"].startswith("login bloqueado")),
+                "ip_bloqueado": sum(1 for x in seg if x["acao"].startswith("acesso bloqueado")),
+                "token_invalido": sum(1 for x in seg if x["acao"] == "token inválido recusado"),
+                "danger_falhas": sum(1 for x in seg if x["categoria"] == "seguranca" and "Danger Zone" in x["acao"]),
+                "cmd_barrado": sum(1 for x in seg if x["categoria"] == "seguranca" and ("barrada" in x["acao"] or x["acao"].startswith("tentou"))),
+                "f5_login_recusado": sum(1 for x in seg if x["categoria"] == "f5"),
+                "serie": serie(x["quando"] for x in falhas), "top_usuarios": top(fu), "top_ips": top(fi),
+                "ultimos": [{"quando": x["quando"], "acao": x["acao"], "usuario": x["usuario"], "alvo": x["alvo"], "ip": x["ip"]} for x in seg[:8]]}
+    if adm:
+        k = cfg()
+        bk = sorted(BACKUP_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+        try:
+            sftp_u = json.loads(k.get("sftp_ultimo") or "{}")
+        except ValueError:
+            sftp_u = {}
+        tls, _ = tls_atual()
+        out["saude"] = {
+            "backup": {"quando": datetime.fromtimestamp(bk[0].stat().st_mtime, FUSO).strftime("%Y-%m-%d %H:%M:%S"), "arquivos": len(bk)} if bk else None,
+            "sftp": {"ativo": k.get("sftp_ativo") == "1", "ultimo": sftp_u},
+            "syslog": {"ativo": k.get("syslog_ativo") == "1", "host": k.get("syslog_host") or ""},
+            "tacacs": tacacs_ligado(k), "acl": k.get("acl_ativo") == "1",
+            "https": {"dias": tls["dias"], "fim": tls["fim"], "autoassinado": tls["autoassinado"]} if tls else None,
+            "banco_mb": round(DB.stat().st_size / 1048576, 1) if DB.exists() else 0,
+        }
+    return out
+
+
+async def dashboard(req):
+    try:
+        dias = int(req.query_params.get("dias") or 7)
+    except ValueError:
+        dias = 7
+    dias = dias if dias in (1, 7, 30) else 7
+    return j(await run_in_threadpool(_dash_dados, dias, pode(req, "admin")))
+
+
 # ---------------------------------------------------------------- Módulo F5 (BIG-IP)
 # Tudo pela API REST do BIG-IP (iControl REST), sem f5-sdk:
 #   login por token (/mgmt/shared/authn/login), listas lidas do F5, pré-checagem só leitura,
@@ -4496,7 +4650,7 @@ def parametros_servidor():
 routes = [
     Route("/", index), Route("/health", health),
     Route("/manifest.webmanifest", manifest), Route("/apple-touch-icon.png", touch_icon),
-    Route("/api/estado", estado), Route("/api/catalogo", catalogo),
+    Route("/api/estado", estado), Route("/api/dashboard", dashboard), Route("/api/catalogo", catalogo),
     Route("/api/catalogo", catalogo_add, methods=["POST"]),
     Route("/api/catalogo/{id:int}", catalogo_del, methods=["DELETE"]),
     Route("/api/auth", auth_check, methods=["POST"]),
