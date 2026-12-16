@@ -3774,11 +3774,10 @@ def f5_precheck(host, tok, itens):
     st = f5_ler_status(host, tok)
     if st["failover"] == "ACTIVE":
         chk("ok", f"{st['nome'] or host} está ACTIVE")
-    elif st["failover"] == "STANDBY":
-        chk("aviso", f"{st['nome'] or host} está em STANDBY",
-            "Para aplicar, digite SEGUIR (como no Quasar). O Sync por aqui fica bloqueado.")
-    else:
-        chk("aviso", f"Estado de failover: {st['failover'] or 'desconhecido'}")
+    else:  # mudança só no ACTIVE (Standalone também responde ACTIVE): evita criar objeto na caixa errada
+        par = ", ".join(st.get("ha_par") or [])
+        chk("erro", f"{st['nome'] or host} está {st['failover'] or 'com failover desconhecido'}: mudanças só no ACTIVE",
+            f"Faça a mudança no BIG-IP ACTIVE do par{' (' + par + ')' if par else ''}; o sync leva para este.")
     parts = {x["name"] for x in g("/mgmt/tm/auth/partition")}
     pools = {(x["partition"], x["name"]) for x in g("/mgmt/tm/ltm/pool?$select=name,partition")}
     vs = g("/mgmt/tm/ltm/virtual?$select=name,partition,destination")
@@ -4302,6 +4301,10 @@ async def f5_mudanca_criar(req):
     dev = f5_device(d.get("device_id"))
     if not dev:
         return erro("Escolha o BIG-IP.")
+    fo = (_f5_status.get(dev["id"]) or {}).get("failover") or ""
+    if fo != "ACTIVE":
+        return erro(f"{dev['nome']} está {fo or 'sem status lido'}: mudanças só em BIG-IP ACTIVE. "
+                    "Atualize o status em F5 › Equipamentos ou escolha o ACTIVE do par.", 409)
     nome = str(d.get("nome") or "").strip()[:120] or "Mudança sem nome"
     itens = d.get("itens") or []
     try:
@@ -4402,9 +4405,9 @@ async def f5_aplicar(req):
         return erro(str(ex), 502)
     if any(c["nivel"] == "erro" for c in checks):
         return j({"ok": False, "erro": "A pré-checagem encontrou problemas. Revise antes de aplicar.", "checks": checks}, 409)
-    if info["failover"] != "ACTIVE" and str(d.get("confirmacao") or "") != "SEGUIR":
-        return j({"ok": False, "precisa_seguir": True, "erro": f"{info['nome'] or dev['nome']} está {info['failover'] or 'fora do ACTIVE'}. "
-                  "Digite SEGUIR para confirmar que está ciente."}, 409)
+    if info["failover"] != "ACTIVE":
+        return j({"ok": False, "erro": f"{info['nome'] or dev['nome']} está {info['failover'] or 'fora do ACTIVE'}: "
+                  "mudanças só no BIG-IP ACTIVE. Nada foi aplicado."}, 409)
     t0 = time.time()
     try:
         ok, passos, err = await run_in_threadpool(f5_aplicar_transacao, dev["host"], tok, ops)

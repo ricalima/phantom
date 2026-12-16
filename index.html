@@ -1570,12 +1570,12 @@ function f5Card(dv) {
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
         <div style="background:var(--deep);border-radius:10px;padding:8px 12px"><div class="sub">CPU</div><b style="font-size:18px">${s.cpu ?? '—'}${s.cpu != null ? '%' : ''}</b></div>
         <div style="background:var(--deep);border-radius:10px;padding:8px 12px"><div class="sub">Memória</div><b style="font-size:18px">${s.mem ?? '—'}${s.mem != null ? '%' : ''}</b></div></div>
-      <div class="sub">${s.failover === 'STANDBY' ? 'Standby: aplicar pede a palavra-passe SEGUIR; Sync por aqui bloqueado. ' : ''}Lido ${esc(s.lido)}${s.ha_par?.length ? ' · par: ' + s.ha_par.map(esc).join(', ') : ''}</div>`
+      <div class="sub">${s.failover && s.failover !== 'ACTIVE' ? `${esc(s.failover)}: sem mudanças por aqui (só no ACTIVE do par). ` : ''}Lido ${esc(s.lido)}${s.ha_par?.length ? ' · par: ' + s.ha_par.map(esc).join(', ') : ''}</div>`
       : `<div class="sub">${F5.conta_leitura || conectado ? 'Lendo status…' : 'Status não lido ainda.'}</div>`}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto">
       ${conectado || F5.conta_leitura ? `<button class="btn peq" data-f5st="${dv.id}">Atualizar</button>` : `<button class="btn peq" data-f5in="${dv.id}">Entrar no F5</button>`}
       ${s.sync === 'Changes Pending' && s.failover === 'ACTIVE' && F5.operador ? `<button class="btn peq" data-f5sy="${dv.id}">Sincronizar</button>` : ''}
-      ${F5.operador ? `<a class="btn peq" href="#/f5/nova?d=${dv.id}">Nova mudança</a>` : ''}</div></div>`;
+      ${F5.operador && (s.failover === 'ACTIVE' || (!s.failover && !s.erro)) ? `<a class="btn peq" href="#/f5/nova?d=${dv.id}">Nova mudança</a>` : ''}</div></div>`;
 }
 function f5LigarCards() {
   document.querySelectorAll('[data-f5st]').forEach(b => b.onclick = () => f5Atualizar(+b.dataset.f5st));
@@ -1648,19 +1648,34 @@ async function viewF5Historico() {
 }
 
 // ---------- 2. Nova mudança
+// Mudança só em BIG-IP ACTIVE (Standalone também é ACTIVE): STANDBY e status não lido ficam fora da lista
+async function f5StatusFresco(d) {
+  const lidos = d.devices.filter(x => d.conta_leitura || d.conectados.includes(x.id));
+  await Promise.all(lidos.map(async x => { const r = await api(`/api/f5/devices/${x.id}/status`, {method: 'POST', body: '{}'}); if (r.ok) x.status = r.status; }));
+}
+function f5SelActive(d, id, rotulo, pre) {
+  const at = d.devices.filter(x => x.status?.failover === 'ACTIVE'), fora = d.devices.filter(x => x.status?.failover !== 'ACTIVE');
+  const sel = at.length ? `<label class="f">${rotulo}<select class="in" id="${id}">${at.map(x => `<option value="${x.id}" ${x.id === pre ? 'selected' : ''}>${esc(x.nome)} · ${esc(x.host)} · ACTIVE</option>`).join('')}</select></label>`
+    : `<div class="f">${rotulo}<div class="falhou">Nenhum BIG-IP ACTIVE disponível. Entre no F5 (ou atualize o status) em <a href="#/f5">Equipamentos</a>.</div></div>`;
+  const aviso = fora.length ? `<div class="sub" style="grid-column:1/-1">Mudanças só no BIG-IP <b>ACTIVE</b> (o sync leva para o par). Fora da lista: ${fora.map(x => `${esc(x.nome)} (${x.status?.failover ? esc(x.status.failover) : 'status não lido'})`).join(', ')}.</div>` : '';
+  return {ok: at.length > 0, sel, aviso};
+}
 async function viewF5Nova() {
   const d = await f5Carregar();
+  if (d.devices.length) { $('#view').innerHTML = '<div class="wrap"><div class="card sub">Lendo o status dos BIG-IPs…</div></div>'; await f5StatusFresco(d); }
   const pre = +(new URLSearchParams(location.hash.split('?')[1] || '').get('d') || 0);
+  const sa = f5SelActive(d, 'nmdev', 'Equipamento (BIG-IP)', pre);
   if (!d.devices.length) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">Cadastre um BIG-IP primeiro em <a href="#/f5">F5 · Equipamentos</a>.</div></div>`; return; }
   $('#view').innerHTML = `<div class="wrap">
     <div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a></div><h1 style="margin-top:4px">Nova mudança no F5</h1><div class="sub" style="margin-top:2px">Os itens do Quasar Flow, pela tela. Dá para juntar vários itens numa mudança e aplicar tudo de uma vez.</div></div></div>
     <div class="card g2" style="align-items:end">
-      <label class="f">Equipamento (BIG-IP)<select class="in" id="nmdev">${d.devices.map(x => `<option value="${x.id}" ${x.id === pre ? 'selected' : ''}>${esc(x.nome)} · ${esc(x.host)}${x.status?.failover ? ' · ' + x.status.failover : ''}</option>`).join('')}</select></label>
-      <label class="f">Nome da mudança (para o histórico)<input class="in" id="nmnome" placeholder="ex.: Publicação API Pix · CHG0123456"></label></div>
+      ${sa.sel}
+      <label class="f">Nome da mudança (para o histórico)<input class="in" id="nmnome" placeholder="ex.: Publicação API Pix · CHG0123456"></label>${sa.aviso}</div>
     <div class="grade">${Object.entries(d.tipos).map(([k, t]) => `<button class="card" data-nt="${k}" style="text-align:left;display:flex;flex-direction:column;gap:8px;cursor:pointer;color:inherit;font:inherit">
         <b style="font-size:16px">${esc(t)}</b><span class="sub">${F5_TIPO_INFO[k][0]}</span><span style="font-family:var(--mono);font-size:12px;color:#7cb7ff">${F5_TIPO_INFO[k][1]}</span></button>`).join('')}
       <a class="card" href="#/f5/planilha" style="display:flex;flex-direction:column;gap:8px;text-decoration:none;color:inherit"><b style="font-size:16px">Importar planilha (.xlsx)</b><span class="sub">As mesmas planilhas do Quasar: lê, confere linha a linha e monta os itens para revisão.</span><span style="font-family:var(--mono);font-size:12px;color:#7cb7ff">xlsx → itens da mudança</span></a></div></div>`;
   document.querySelectorAll('[data-nt]').forEach(b => b.onclick = async () => {
+    if (!$('#nmdev')) return toast('Nenhum BIG-IP ACTIVE disponível para mudança.', true);
     const r = await api('/api/f5/mudancas', {method: 'POST', body: JSON.stringify({device_id: +$('#nmdev').value, nome: $('#nmnome').value.trim() || F5.tipos[b.dataset.nt], itens: []})});
     if (!r.ok) return toast(r.erro, true);
     location.hash = `#/f5/m/${r.id}?novo=${b.dataset.nt}`;
@@ -1869,19 +1884,17 @@ async function viewF5Revisar(id) {
   if (rv.pode_aplicar) $('#rvaplica').onclick = () => f5ConfirmarAplicar(m, dev, rv.info);
 }
 function f5ConfirmarAplicar(m, dev, info) {
-  const standby = info.failover !== 'ACTIVE';
   dialogo(`<div><div class="aviso">APLICAR NO F5</div><h3 style="margin:4px 0 0">${m.itens.length} item(ns) em ${esc(dev.nome)}</h3>
       <div class="sub" style="margin-top:4px">Vai com o seu usuário do F5. Se o acesso tiver expirado, o Phantom pede a senha de novo.</div></div>
-    ${standby ? `<div class="falhou">⚠ ${esc(info.nome || dev.nome)} está ${esc(info.failover || 'fora do ACTIVE')}. Digite <b>SEGUIR</b> para confirmar que está ciente.</div><input class="in" id="apseg" placeholder="SEGUIR" autocapitalize="characters">` : ''}
     <div id="ape" class="falhou" hidden></div>
     <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="apok">Aplicar</button></div>`);
   $('#apok').onclick = async () => {
     const b = $('#apok'); b.disabled = true; b.textContent = 'Aplicando…';
-    const body = JSON.stringify({confirmacao: standby ? $('#apseg').value.trim() : ''});
+    const body = '{}';
     let r = await api(`/api/f5/mudancas/${m.id}/aplicar`, {method: 'POST', body});
     if (r.precisa_login) { fechar(); return f5Login(dev, async () => { const r2 = await api(`/api/f5/mudancas/${m.id}/aplicar`, {method: 'POST', body}); f5PosAplicar(m, dev, r2); }, 'Para aplicar, entre com o SEU usuário do F5.'); }
     b.disabled = false; b.textContent = 'Aplicar';
-    if (r.precisa_seguir || (r.checks && !r.passos)) { $('#ape').textContent = r.erro; $('#ape').hidden = false; return; }
+    if ((r.checks && !r.passos) || (!r.ok && !r.passos)) { $('#ape').textContent = r.erro; $('#ape').hidden = false; return; }
     fechar(); f5PosAplicar(m, dev, r);
   };
 }
@@ -1918,14 +1931,16 @@ async function f5DesenharResultado(m, dev, res) {
 // ---------- Planilha
 async function viewF5Planilha() {
   const d = await f5Carregar();
+  if (d.devices.length) { $('#view').innerHTML = '<div class="wrap"><div class="card sub">Lendo o status dos BIG-IPs…</div></div>'; await f5StatusFresco(d); }
+  const sa = f5SelActive(d, 'pldev', 'Equipamento');
   if (!d.devices.length) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">Cadastre um BIG-IP primeiro em <a href="#/f5">F5 · Equipamentos</a>.</div></div>`; return; }
   const tiposPl = ['vip_pool', 'gtm', 'vip', 'pool', 'membros', 'node'];
   $('#view').innerHTML = `<div class="wrap">
     <div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a></div><h1 style="margin-top:4px">Importar planilha</h1><div class="sub" style="margin-top:2px">As mesmas planilhas e colunas do Quasar Flow. Nada é aplicado aqui: a planilha vira itens de uma mudança para revisar.</div></div></div>
     <div class="card" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:end">
-      <label class="f">Equipamento<select class="in" id="pldev">${d.devices.map(x => `<option value="${x.id}">${esc(x.nome)} · ${esc(x.host)}</option>`).join('')}</select></label>
+      ${sa.sel}
       <label class="f">Tipo de planilha<select class="in" id="pltipo">${tiposPl.map(k => `<option value="${k}">${esc(d.tipos[k])}</option>`).join('')}</select></label>
-      <a class="btn" id="plmodelo" href="/api/f5/planilha/modelo?tipo=vip_pool" download>Baixar modelo .xlsx</a></div>
+      <a class="btn" id="plmodelo" href="/api/f5/planilha/modelo?tipo=vip_pool" download>Baixar modelo .xlsx</a>${sa.aviso}</div>
     <label class="card" style="border:2px dashed var(--line2);display:flex;flex-direction:column;align-items:center;gap:8px;padding:26px;cursor:pointer;text-align:center">
       <b>Escolher a planilha (.xlsx)</b><span class="sub" id="plnome">nenhum arquivo</span>
       <input type="file" id="plarq" accept=".xlsx" style="position:absolute;width:1px;height:1px;opacity:0"></label>
@@ -1947,6 +1962,7 @@ async function viewF5Planilha() {
       ${n('erro') ? '<div class="sub">Linhas com erro ficam de fora. Corrija a planilha e escolha de novo, ou siga só com as válidas.</div>' : ''}
       <div style="display:flex;justify-content:flex-end"><button class="btn pri" id="plgo" ${r.itens.length ? '' : 'disabled'}>Criar mudança e revisar →</button></div></section>`;
     $('#plgo').onclick = async () => {
+      if (!$('#pldev')) return toast('Nenhum BIG-IP ACTIVE disponível para mudança.', true);
       const c = await api('/api/f5/mudancas', {method: 'POST', body: JSON.stringify({device_id: +$('#pldev').value, nome: 'Planilha ' + f.name, itens: r.itens})});
       if (!c.ok) return toast(c.erro, true);
       location.hash = `#/f5/m/${c.id}`;
