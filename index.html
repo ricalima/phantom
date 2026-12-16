@@ -18,7 +18,7 @@
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 a{color:#7cb7ff}
 [hidden]{display:none!important}
@@ -78,6 +78,8 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--in
 input.in:not([type=checkbox]):not([type=file]),select.in{height:46px}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
 @media (max-width:480px){.g2{grid-template-columns:1fr}}
+.g3{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr)}
+@media (max-width:600px){.g3{grid-template-columns:1fr}}
 .cols{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
 .cols>.esq{flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:14px}
 .cols>.dir{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
@@ -152,6 +154,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
     <nav aria-label="Menu principal">
       <a href="#/" data-r="home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span class="rot">Home</span></a>
       <a href="#/links" data-r="links"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg><span class="rot">Painel de Links</span></a>
+      <a href="#/apis" data-r="apis"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 4l-3 16"/></svg><span class="rot">APIs</span></a>
       <div class="off" aria-disabled="true" title="Em breve"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><span class="rot" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Gerenciamento F5 <span class="tag">EM BREVE</span></span></div>
       <div class="grp" id="navadmin" hidden>
         <button type="button" id="btadmin" class="pai" aria-expanded="false" aria-controls="subadmin"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span class="rot" style="flex:1;text-align:left">Administração</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -181,7 +184,7 @@ const rotSenha = () => EU && EU.origem === 'tacacs' ? `sua senha de rede (${esc(
 function camposRede() {
   if (!EST || EST.credencial_ssh !== 'usuario') return `<label class="f">Confirme com a ${rotSenha()}<input class="in" type="password" id="sen" autocomplete="current-password"></label>`;
   const fixo = EU.origem === 'tacacs';
-  const como = EST.tacacs ? ', validada antes no TACACS' : EST.modo === 'real' ? ' (quem valida é o próprio equipamento)' : ' — em simulação, sem TACACS ligado, ela não é verificada';
+  const como = EST.tacacs ? ', validada antes no TACACS' : ' (quem valida é o próprio equipamento)';
   return `<div class="g2"><label class="f">Usuário de rede<input class="in m" id="rus" value="${esc(EU.usuario)}" ${fixo ? 'readonly' : ''} autocapitalize="off" autocorrect="off" autocomplete="username"></label>
     <label class="f">Senha de rede<input class="in" type="password" id="rse" autocomplete="current-password"></label></div>
     <div class="sub" style="margin-top:-6px">O SSH no equipamento é feito com a sua credencial de rede${como}. Ela não é gravada.</div>`;
@@ -205,7 +208,6 @@ function toast(msg, err) {
 function cor(c) { return !c.ligado ? 'var(--down)' : c.papel === 'ativo' ? 'var(--up)' : 'var(--stby)'; }
 function papelTxt(c, g) { if (!c.ligado) return 'DESLIGADO'; if (c.papel === 'ativo') return 'ATIVO · em uso';
   return g && g.modo !== 'ativo-ativo' && !g.circuitos.some(x => x.papel === 'ativo' && x.ligado) ? 'STANDBY · em uso' : 'STANDBY'; }
-function modoChip() { return EST && EST.modo === 'real' ? '<span class="real">MODO REAL</span>' : '<span class="sim">SIMULAÇÃO</span>'; }
 
 // ---------------------------------------------------------------- menu
 const menu = $('#menu');
@@ -221,7 +223,7 @@ $('#btadmin').onclick = () => {
 async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
-  const sec = h.startsWith('/links') ? 'links' : h.startsWith('/admin') ? 'admin' : 'home';
+  const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/admin') ? 'admin' : 'home';
   const sub = sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog'
     : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
@@ -229,6 +231,9 @@ async function rota() {
   if (h.split('?')[0] === '/links/novo') return viewForm(null);
   const m = h.match(/^\/links\/editar\/(\d+)$/); if (m) return viewForm(+m[1]);
   if (sec === 'links') return viewLinks();
+  if (h === '/apis/nova') return viewApiForm(null);
+  const ma = h.match(/^\/apis\/editar\/(\d+)$/); if (ma) return viewApiForm(+ma[1]);
+  if (sec === 'apis') return viewApis();
   if (sec === 'admin') {
     if (EU.perfil !== 'admin') return (location.hash = '#/');
     abrirAdmin(true);
@@ -252,6 +257,9 @@ async function viewHome() {
       <a class="card tool" href="#/links"><div style="display:flex;align-items:center;gap:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7cb7ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg><b>Painel de Links</b></div>
         <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:13px"><span><b style="color:var(--up)">${r.ativos ?? 0}</b> <span class="sub">ativos</span></span><span><b style="color:var(--stby)">${r.standby ?? 0}</b> <span class="sub">standby</span></span><span><b style="color:var(--down)">${r.desligados ?? 0}</b> <span class="sub">desligados</span></span></div>
         <span style="font-size:13px;color:#7cb7ff">Abrir painel →</span></a>
+      <a class="card tool" href="#/apis"><div style="display:flex;align-items:center;gap:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 4l-3 16"/></svg><b>APIs</b></div>
+        <div class="sub">Consultas show que outros sistemas chamam com token</div>
+        <span style="font-size:13px;color:#7cb7ff">Abrir APIs →</span></a>
       <div class="card tool dash"><div style="display:flex;align-items:center;gap:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#9aa4b0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><b style="color:var(--ink2)">Gerenciamento F5</b></div>
         <div class="sub">Configuração dos balanceadores F5</div><span class="tag" style="align-self:flex-start">EM BREVE</span></div>
     </div></div>`;
@@ -447,7 +455,7 @@ function abrirComutar(id) {
   if (off && c.papel === 'ativo' && outro && outro.ligado) efeito = `O tráfego deve comutar para ${outro.nome}${outro.operadora ? ' (' + outro.operadora + ')' : ''}.`;
   if (off && g.circuitos.length > 1 && g.circuitos.filter(x => x.id !== id).every(x => !x.ligado)) efeito = `ATENÇÃO: os outros links do grupo já estão desligados — o grupo "${g.nome}" fica sem link.`;
   const cmds = (off ? c.cmds_desligar : c.cmds_religar).map(x => sub(x, c));
-  dialogo(`<div><div class="aviso">CONFIRMAR COMUTAÇÃO${EST.modo === 'real' ? '' : ' · SIMULAÇÃO'}</div>
+  dialogo(`<div><div class="aviso">CONFIRMAR COMUTAÇÃO</div>
       <h3 style="margin:4px 0 0">${off ? 'Desligar' : 'Religar'} ${esc(c.nome)}${c.operadora ? ' · ' + esc(c.operadora) : ''}</h3>
       <div class="sub" style="margin-top:4px">${esc(efeito)}</div></div>
     <div class="out">${esc((c.equipamento || c.host) + ' (' + c.fabricante_label + ')')}\n${cmds.length ? esc(cmds.join('\n')) : '(sem comandos cadastrados)'}</div>
@@ -461,7 +469,7 @@ function abrirComutar(id) {
     const d = await api(`/api/circuitos/${id}/comutar`, {method: 'POST', body: JSON.stringify({acao: off ? 'desligar' : 'religar', motivo: $('#mot').value, ...lerRede()})});
     b.disabled = false; b.textContent = off ? 'Desligar e comutar' : 'Religar link';
     const res = $('#res'); res.hidden = false;
-    if (d.ok) { fechar(); toast((off ? 'Link desligado' : 'Link religado') + (d.simulado ? ' (simulação)' : '')); viewLinks(); }
+    if (d.ok) { fechar(); toast((off ? 'Link desligado' : 'Link religado') ); viewLinks(); }
     else res.innerHTML = `<div class="falhou" style="margin-bottom:6px">${esc(d.erro)}</div>${d.saida ? `<div class="out">${esc(d.saida)}</div>` : ''}`;
   };
 }
@@ -998,7 +1006,7 @@ async function viewDanger() {
   let regras = r.regras.map(x => ({...x}));
   const fabs = Object.entries(r.fabricantes);
   $('#view').innerHTML = `<div class="wrap" style="max-width:1100px">
-    <div class="topo"><div><div class="sub">Administração</div><h1 style="margin-top:4px;color:var(--down)">Danger Zone</h1><div class="sub" style="margin-top:2px">Comandos que o Phantom recusa no cadastro, no catálogo e na hora de executar</div></div>
+    <div class="topo"><div><div class="sub">Administração</div><h1 style="margin-top:4px;color:var(--down)">Danger Zone</h1><div class="sub" style="margin-top:2px">Comandos que o Phantom recusa no cadastro, no catálogo e na hora de executar — vale para o Painel de Links e para as APIs</div></div>
       <span class="tag">${r.padrao ? 'LISTA PADRÃO' : 'LISTA PERSONALIZADA'}</span></div>
     <section class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-color:#5c2626">
       <span>🔓 Liberada por <b>${esc(r.admin_local)}</b> (admin local) até <b>${esc(r.dz_ate)}</b>.</span>
@@ -1011,7 +1019,7 @@ async function viewDanger() {
     </section>
     <section class="card" style="display:flex;flex-direction:column;gap:10px">
       <h2>Comandos bloqueados</h2>
-      <div class="sub">Cada regra é uma expressão regular aplicada a cada linha (sem diferenciar maiúsculas). <span style="font-family:var(--mono)">^\\s*reload\\b</span> = linha que começa com "reload". Comandos de comutação (shutdown, no shutdown, disable, commit, write memory, rollback 0) não estão bloqueados. A lista padrão já vem preenchida; acrescente ou tire o que quiser.</div>
+      <div class="sub">Cada regra é uma expressão regular aplicada a cada linha (sem diferenciar maiúsculas). <span style="font-family:var(--mono)">^\\s*reload\\b</span> = linha que começa com "reload". Comandos de comutação (shutdown, no shutdown, disable, commit, write memory, rollback 0) não estão bloqueados. Nas APIs, além desta lista, só passam comandos show. A lista padrão já vem preenchida; acrescente ou tire o que quiser.</div>
       <div id="bq_lista" style="display:flex;flex-direction:column;gap:8px"></div>
       <div><button class="btn peq" id="bq_add">+ Comando bloqueado</button></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;border-top:1px solid #21262d;padding-top:12px">
@@ -1162,6 +1170,271 @@ async function viewAcesso() {
   };
 }
 
+// ---------------------------------------------------------------- Central de APIs
+let APIS = null;
+const ICO_API = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 4l-3 16"/></svg>';
+const baseUrl = () => location.origin;
+function corpoExemplo(r) {
+  const o = r.hosts && r.hosts.length > 1 ? {hosts: r.hosts} : {host: (r.hosts && r.hosts[0]) || '10.29.0.2'};
+  for (const [k, v] of Object.entries(r.variaveis)) o[k] = v.exemplo || (APIS?.tipos[v.tipo]?.exemplo ?? '');
+  return o;
+}
+function copiarAntigo(txt) {  // http:// por IP não é "contexto seguro": o navegador bloqueia navigator.clipboard
+  const t = document.createElement('textarea'); t.value = txt; t.setAttribute('readonly', '');
+  t.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+  (document.querySelector('#dlg .box') || document.body).appendChild(t); t.focus(); t.select(); t.setSelectionRange(0, txt.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch {} t.remove(); return ok;
+}
+function copiar(txt, msg) {
+  const falhou = () => toast('Não consegui copiar — selecione o texto e use Ctrl+C', true);
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(() => toast(msg || 'Copiado'), () => copiarAntigo(txt) ? toast(msg || 'Copiado') : falhou());
+  else copiarAntigo(txt) ? toast(msg || 'Copiado') : falhou();
+}
+function resultadoApiHtml(d) {
+  if (d.equipamentos) return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${d.ok ? '<span class="tag" style="background:#132a22;color:#7ee2a8">OK</span>' : '<span class="tag" style="background:#3a1d1d;color:#ff9b94">COM ERRO</span>'}
+    <span class="sub">${d.equipamentos.length} equipamentos · ${(d.duracao_ms / 1000).toFixed(1)} s</span></div>${d.erro ? `<div class="falhou">${esc(d.erro)}</div>` : ''}`
+    + d.equipamentos.map(e => `<div style="border:1px solid var(--line2);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px"><b style="font-family:var(--mono)">${esc(e.host)}</b>${resultadoApiHtml(e)}</div>`).join('');
+  if (!d.results) return `<div class="falhou">${esc(d.erro || 'Falhou')}</div>`;
+  const cab = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${d.ok ? '<span class="tag" style="background:#132a22;color:#7ee2a8">OK</span>' : '<span class="tag" style="background:#3a1d1d;color:#ff9b94">COM ERRO</span>'}
+    <span class="sub">${esc(d.equipamento || d.host)} · ${d.results.length} comando${d.results.length === 1 ? '' : 's'} · ${(d.duracao_ms / 1000).toFixed(1)} s</span></div>
+    ${d.erro ? `<div class="falhou">${esc(d.erro)}</div>` : ''}`;
+  return cab + d.results.map((x, i) => `<details ${i === 0 || x.error ? 'open' : ''} style="border:1px solid var(--line);border-radius:8px;padding:8px 10px">
+    <summary style="cursor:pointer;font-family:var(--mono);font-size:13px;${x.error ? 'color:var(--down)' : ''}">${x.error ? '✕' : '✓'} ${esc(x.command)}</summary>
+    ${x.error ? `<div class="falhou" style="margin:6px 0">${esc(x.error)}</div>` : ''}${x.lines.length ? `<div class="out" style="margin-top:6px">${esc(x.lines.join('\n'))}</div>` : ''}</details>`).join('');
+}
+
+let BUSCA_API = '';
+function apiCard(r, adm) {
+  return `<div class="card" style="display:flex;flex-direction:column;gap:10px;${r.ativo ? '' : 'opacity:.6'}">
+      <div class="lrow"><div style="min-width:0"><b>${esc(r.nome)}</b>${r.descricao ? `<div class="sub">${esc(r.descricao)}</div>` : ''}</div>
+        <div style="display:flex;align-items:center;gap:4px;flex:none">${adm ? `<a class="edit" href="#/apis/editar/${r.id}" aria-label="Editar ${esc(r.nome)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></a>` : ''}
+          <button class="sw ${r.ativo ? 'on' : ''}" data-ativa="${r.id}" ${adm ? '' : 'disabled style="opacity:.5;cursor:not-allowed"'} title="${r.ativo ? 'Ativa — clique para desativar' : 'Desativada — clique para ativar'}" aria-label="${r.ativo ? 'Desativar' : 'Ativar'} ${esc(r.nome)}"><span></span></button></div></div>
+      <div style="display:flex;gap:8px;align-items:center;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere"><span class="tag" style="background:#132a22;color:#7ee2a8;font-family:inherit">POST</span>${esc(r.caminho)}</div>
+      <div class="chips"><span class="chip">${esc(r.fabricante_label)}</span>${r.hosts.length ? `<span class="chip m" title="${esc(r.hosts.join(', '))}">${r.hosts.length === 1 ? esc(r.hosts[0]) : r.hosts.length + ' equipamentos'}</span>` : ''}${r.hosts.length && !r.host_livre ? '<span class="chip">só esses IPs</span>' : ''}<span class="chip">${r.comandos.length} comando${r.comandos.length === 1 ? '' : 's'}</span>
+        ${['host', ...Object.keys(r.variaveis)].map(k => `<span class="chip m">${esc(k)}</span>`).join('')}${r.ativo ? '' : '<span class="chip" style="color:var(--down)">DESATIVADA</span>'}</div>
+      <div class="sub">${r.chamadas ? `${r.chamadas} chamada${r.chamadas === 1 ? '' : 's'} · última ${esc(r.ultima_chamada)}` : 'Nenhuma chamada ainda'}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${podeOperar() ? `<button class="btn peq" data-testar="${r.id}">Testar</button>` : ''}<button class="btn peq" data-exemplo="${r.id}">Como chamar</button></div>
+    </div>`;
+}
+function apisFiltradas() {
+  const termos = norm(BUSCA_API).split(/\s+/).filter(Boolean);
+  if (!termos.length) return APIS.rotas;
+  return APIS.rotas.filter(r => {
+    const txt = norm([r.nome, r.slug, r.caminho, r.descricao, r.fabricante_label, r.fabricante.replace("_", " "), ...r.hosts, ...r.comandos, ...Object.keys(r.variaveis), r.ativo ? '' : 'desativada'].join(' '));
+    return termos.every(t => txt.includes(t));
+  });
+}
+function desenharApis() {
+  const gr = $('#apis_grade'); if (!gr) return;
+  const lst = apisFiltradas(), adm = APIS.admin;
+  gr.innerHTML = lst.length ? lst.map(r => apiCard(r, adm)).join('')
+    : `<div class="card vazio" style="grid-column:1/-1">Nenhuma API com "${esc(BUSCA_API)}". <button class="btn peq" id="ab_limpa2">Limpar busca</button></div>`;
+  $('#ab_cont').textContent = BUSCA_API.trim() ? `${lst.length} de ${APIS.rotas.length}` : `${APIS.rotas.length} API${APIS.rotas.length === 1 ? '' : 's'}`;
+  $('#ab_limpa').hidden = !BUSCA_API;
+  gr.querySelectorAll('[data-testar]').forEach(b => b.onclick = () => testarApi(APIS.rotas.find(r => r.id === +b.dataset.testar)));
+  gr.querySelectorAll('[data-exemplo]').forEach(b => b.onclick = () => exemploApi(APIS.rotas.find(r => r.id === +b.dataset.exemplo)));
+  gr.querySelectorAll('[data-ativa]').forEach(b => b.onclick = async () => {
+    if (!adm) return;
+    const r = APIS.rotas.find(x => x.id === +b.dataset.ativa); b.disabled = true;
+    const d = await api(`/api/apis/${r.id}/ativo`, {method: 'POST', body: JSON.stringify({ativo: !r.ativo})});
+    if (!d.ok) { b.disabled = false; return toast(d.erro, true); }
+    r.ativo = d.ativo; toast(d.ativo ? `API "${r.nome}" ativada` : `API "${r.nome}" desativada — saiu do Swagger e não aceita chamadas`); desenharApis();
+  });
+  const l2 = $('#ab_limpa2'); if (l2) l2.onclick = limparBuscaApi;
+}
+function limparBuscaApi() { BUSCA_API = ''; $('#ab_busca').value = ''; desenharApis(); $('#ab_busca').focus(); }
+
+async function viewApis() {
+  const d = await api('/api/apis'); APIS = d;
+  if (!d.ok) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">${esc(d.erro)}</div></div>`; return; }
+  const adm = d.admin;
+  $('#view').innerHTML = `<div class="wrap">
+    <div class="topo"><div><h1>APIs</h1><div class="sub" style="margin-top:2px">Rotas de consulta (somente <b>show</b>) que outros sistemas chamam com token. Rodam nos IPs cadastrados na API ou nos que a chamada mandar (um ou vários).</div></div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><a class="btn" href="/api/x/docs" target="_blank" rel="noopener">Swagger</a><a class="btn" href="/api/x/openapi.json" target="_blank" rel="noopener">openapi.json</a>${adm ? '<button class="btn" id="bt_tokens">Tokens</button><a class="btn pri" href="#/apis/nova">+ Nova API</a>' : ''}</div></div>
+    ${!d.credencial_ok ? `<div class="card" style="border-color:#6b4e1a;color:#f0c674">⚠ Falta a conta SSH de serviço: defina <b style="font-family:var(--mono)">API_SSH_USUARIO</b> e <b style="font-family:var(--mono)">API_SSH_SENHA</b> no .env (ou SSH_USUARIO/SSH_SENHA) e reinicie. Sem ela as chamadas falham.</div>` : ''}
+    ${d.rotas.length ? `<div class="busca">
+      <div class="bcampo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="ab_busca" type="search" placeholder="Buscar API: nome, rota, comando, IP, variável…" aria-label="Buscar APIs" value="${esc(BUSCA_API)}" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button id="ab_limpa" class="bx" aria-label="Limpar busca" hidden>✕</button></div>
+      <span class="sub" id="ab_cont"></span></div>
+    <div class="grade" id="apis_grade"></div>` : `<div class="card vazio">Nenhuma API ainda.${adm ? ' Crie a primeira em <a href="#/apis/nova">+ Nova API</a>.' : ''}</div>`}
+  </div>`;
+  if ($('#apis_grade')) {
+    desenharApis();
+    $('#ab_busca').oninput = e => { BUSCA_API = e.target.value; desenharApis(); };
+    $('#ab_busca').onkeydown = e => { if (e.key === 'Escape' && BUSCA_API) { e.stopPropagation(); limparBuscaApi(); } };
+    $('#ab_limpa').onclick = limparBuscaApi;
+  }
+  if (adm) $('#bt_tokens').onclick = abrirTokens;
+}
+
+function abrirTokens() {
+  dialogo(`<div class="topo" style="align-items:flex-start"><div><div class="aviso">TOKENS DE ACESSO</div><h3 style="margin:4px 0 0">Quem pode chamar as APIs</h3>
+      <div class="sub" style="margin-top:4px">Um token por sistema (IA interna, scripts…). Vale para todas as APIs ativas e aparece uma vez só, na criação.</div></div></div>
+    <div id="tk_lista" style="display:flex;flex-direction:column;gap:8px"><div class="sub">Carregando…</div></div>
+    <div class="sub">A whitelist de IP (Controle de acesso) também vale para as APIs: libere o IP do sistema que vai chamar.</div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="btn" data-fechar>Fechar</button><button class="btn pri" id="tk_novo">+ Novo token</button></div>`);
+  $('#dlg .box').style.maxWidth = '620px';
+  $('#tk_novo').onclick = novoToken;
+  carregarTokens();
+}
+async function carregarTokens() {
+  const t = await api('/api/apis/tokens'); const el = $('#tk_lista'); if (!el) return;
+  if (!t.ok) { el.innerHTML = `<div class="falhou">${esc(t.erro)}</div>`; return; }
+  el.innerHTML = t.tokens.length ? t.tokens.map(x => `<div style="display:flex;align-items:center;gap:12px;background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:10px 12px">
+      <div style="flex:1;min-width:0"><div><b>${esc(x.nome)}</b> <span style="font-family:var(--mono);font-size:12px;color:var(--muted)">${esc(x.prefixo)}…</span></div>
+        <div class="sub">criado ${esc(x.criado)} por ${esc(x.criado_por || '')}</div>
+        <div class="sub">${x.ultimo_uso ? `último uso ${esc(x.ultimo_uso)} de ${esc(x.ultimo_ip || '?')} · ${x.usos || 0} chamada${x.usos === 1 ? '' : 's'}` : 'nunca usado'}</div></div>
+      <button class="btn peq" data-rev="${x.id}" style="color:var(--down);flex:none">Revogar</button></div>`).join('')
+    : '<div class="sub" style="padding:8px 0">Nenhum token ativo. Sem token, nenhum sistema consegue chamar as APIs.</div>';
+  el.querySelectorAll('[data-rev]').forEach(b => b.onclick = () => {
+    const x = t.tokens.find(y => y.id === +b.dataset.rev);
+    pedirSenha(`Revogar o token "${x.nome}"? O sistema que usa ele para de funcionar na hora.`, async senha => {
+      const r = await api(`/api/apis/tokens/${x.id}/revogar`, {method: 'POST', body: JSON.stringify({senha})});
+      if (!r.ok) return r.erro; toast('Token revogado'); setTimeout(abrirTokens, 0);
+    });
+  });
+}
+
+function novoToken() {
+  dialogo(`<div><div class="aviso">NOVO TOKEN</div><h3 style="margin:4px 0 0">Token de acesso às APIs</h3></div>
+    <label class="f">Nome (quem vai usar)<input class="in" id="tk_nome" placeholder="ex.: IA interna" maxlength="60"></label>
+    <label class="f">Confirme com a ${rotSenha()}<input class="in" type="password" id="tk_sen" autocomplete="current-password"></label>
+    <div id="tk_err" class="falhou" hidden></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="tk_volta">Voltar</button><button class="btn pri" id="tk_ok">Gerar token</button></div>`);
+  $('#tk_volta').onclick = abrirTokens;
+  $('#tk_ok').onclick = async () => {
+    const b = $('#tk_ok'); b.disabled = true;
+    const r = await api('/api/apis/tokens', {method: 'POST', body: JSON.stringify({nome: $('#tk_nome').value, senha: $('#tk_sen').value})}); b.disabled = false;
+    if (!r.ok) { $('#tk_err').textContent = r.erro; $('#tk_err').hidden = false; return; }
+    dialogo(`<div><div class="aviso">GUARDE AGORA</div><h3 style="margin:4px 0 0">Token criado</h3><div class="sub" style="margin-top:4px">Ele não aparece de novo. Se perder, revogue e gere outro.</div></div>
+      <div class="prev" style="user-select:all;font-size:13px">${esc(r.token)}</div>
+      <div class="sub">Use no cabeçalho: <span style="font-family:var(--mono)">Authorization: Bearer &lt;token&gt;</span></div>
+      <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="tk_cp">Copiar</button><button class="btn pri" id="tk_pronto">Pronto</button></div>`);
+    $('#tk_cp').onclick = () => copiar(r.token, 'Token copiado');
+    $('#tk_pronto').onclick = abrirTokens;
+  };
+}
+
+function exemploApi(r) {
+  const corpoJ = JSON.stringify(corpoExemplo(r), null, 2), url = baseUrl() + r.caminho;
+  const ps = `$token = "COLE_O_TOKEN"\n$corpo = '${JSON.stringify(corpoExemplo(r))}'\nInvoke-RestMethod -Method Post -Uri "${url}" \`\n  -Headers @{ Authorization = "Bearer $token" } \`\n  -ContentType "application/json" -Body $corpo | ConvertTo-Json -Depth 6`;
+  const curl = `curl -X POST "${url}" \\\n  -H "Authorization: Bearer $TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(corpoExemplo(r))}'`;
+  const py = `import requests\nr = requests.post("${url}",\n    headers={"Authorization": "Bearer " + TOKEN},\n    json=${JSON.stringify(corpoExemplo(r))}, timeout=120)\nfor c in r.json()["results"]:\n    print(c["command"], c["error"] or "\\n".join(c["lines"]))`;
+  const ex = {PowerShell: ps, curl, Python: py};
+  dialogo(`<div><div class="aviso">COMO CHAMAR</div><h3 style="margin:4px 0 0">${esc(r.nome)}</h3>
+      <div style="font-family:var(--mono);font-size:13px;margin-top:6px;overflow-wrap:anywhere">POST ${esc(url)}</div></div>
+    <div><div class="sub" style="margin-bottom:6px">Corpo (JSON)</div><div class="prev">${esc(corpoJ)}</div></div>
+    <div class="tabs" id="ex_tabs">${Object.keys(ex).map((k, i) => `<button class="tab ${i ? '' : 'sel'}" data-ex="${k}">${k}</button>`).join('')}</div>
+    <div class="prev" id="ex_txt" style="color:var(--ink2)">${esc(ps)}</div>
+    <div><div class="sub" style="margin-bottom:6px">Comandos que rodam</div><div class="out">${esc(r.comandos.join('\n'))}</div></div>
+    <div class="sub">Resposta: <span style="font-family:var(--mono)">{ok, host, results: [{command, lines, error}]}</span> — o mesmo formato da sua API Tech Redes. Com vários equipamentos (<span style="font-family:var(--mono)">"hosts": [...]</span>) vem <span style="font-family:var(--mono)">{ok, hosts, equipamentos: [{host, ok, erro, results}]}</span>.</div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="ex_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
+  let atual = 'PowerShell';
+  document.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { atual = b.dataset.ex; document.querySelectorAll('[data-ex]').forEach(x => x.classList.toggle('sel', x === b)); $('#ex_txt').textContent = ex[atual]; });
+  $('#ex_cp').onclick = () => copiar(ex[atual]);
+}
+
+function testarApi(r) {
+  const vars = Object.entries(r.variaveis);
+  dialogo(`<div><div class="aviso">TESTAR API</div><h3 style="margin:4px 0 0">${esc(r.nome)}</h3>
+      <div class="sub" style="font-family:var(--mono);margin-top:4px">POST ${esc(r.caminho)}</div></div>
+    <label class="f">Equipamento(s) — um ou vários, separados por vírgula (IP ou IP:porta)<input class="in m" id="ta_host" value="${esc((r.hosts || []).join(', '))}" placeholder="10.29.0.2, 10.29.0.3" autocapitalize="off" autocorrect="off"></label>
+    <div class="g2"><label class="f">porta SSH padrão<input class="in m" id="ta_porta" value="22" inputmode="numeric"></label><div></div></div>
+    ${vars.length ? `<div class="g2">${vars.map(([k, v]) => `<label class="f">${esc(k)} <span class="sub">${esc(APIS.tipos[v.tipo]?.label || v.tipo)}</span><input class="in m" data-tv="${esc(k)}" value="${esc(v.exemplo || '')}" placeholder="${esc(APIS.tipos[v.tipo]?.exemplo || '')}" autocapitalize="off" autocorrect="off"></label>`).join('')}</div>` : ''}
+    <div class="sub">Roda com a conta SSH de serviço do .env, igual a uma chamada de outro sistema. Fica no log do sistema.</div>
+    <div id="ta_res" style="display:flex;flex-direction:column;gap:8px" hidden></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button><button class="btn pri" id="ta_go">Executar</button></div>`);
+  $('#dlg .box').style.maxWidth = '760px';
+  $('#ta_go').onclick = async () => {
+    const b = $('#ta_go'); b.disabled = true; b.textContent = 'Executando…';
+    const hs = $('#ta_host').value.split(/[\s,;]+/).filter(Boolean);
+    const body = {hosts: hs, porta: +$('#ta_porta').value || 22};
+    document.querySelectorAll('[data-tv]').forEach(i => body[i.dataset.tv] = i.value.trim());
+    const d = await api(`/api/apis/${r.id}/testar`, {method: 'POST', body: JSON.stringify(body)});
+    b.disabled = false; b.textContent = 'Executar';
+    const el = $('#ta_res'); el.hidden = false; el.innerHTML = resultadoApiHtml(d);
+  };
+}
+
+// --- cadastro / edição
+let FA = null;
+const slugify = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 49);
+async function viewApiForm(id) {
+  const d = await api('/api/apis'); APIS = d;
+  if (!d.ok || !d.admin) { location.hash = '#/apis'; return; }
+  const r = id ? d.rotas.find(x => x.id === id) : null;
+  if (id && !r) { toast('API não encontrada', true); location.hash = '#/apis'; return; }
+  FA = r ? {id: r.id, nome: r.nome, slug: r.slug, descricao: r.descricao, fabricante: r.fabricante, comandos: r.comandos.join('\n'), variaveis: structuredClone(r.variaveis), ativo: r.ativo, hosts: r.hosts.join('\n'), host_livre: r.host_livre, slugManual: true}
+         : {id: null, nome: '', slug: '', descricao: '', fabricante: 'cisco_ios', comandos: '', variaveis: {}, ativo: true, hosts: '', host_livre: true, slugManual: false};
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1100px">
+    <div class="topo"><div><div class="sub"><a href="#/apis" style="text-decoration:none">APIs</a></div><h1 style="margin-top:4px">${r ? 'Editar API' : 'Nova API'}</h1></div></div>
+    <div class="cols">
+      <section class="card esq">
+        <h2>Dados da API</h2>
+        <label class="f">Nome<input class="in" id="fa_nome" value="${esc(FA.nome)}" placeholder="ex.: Validação Pix" maxlength="80"></label>
+        <label class="f">Rota<div style="display:flex;align-items:center;gap:6px"><span class="sub" style="font-family:var(--mono);white-space:nowrap">/api/x/</span><input class="in m" id="fa_slug" value="${esc(FA.slug)}" placeholder="validacao-pix" autocapitalize="off" autocorrect="off" spellcheck="false"></div></label>
+        <label class="f">Descrição<input class="in" id="fa_desc" value="${esc(FA.descricao)}" placeholder="O que essa consulta mostra" maxlength="300"></label>
+        <label class="f">Tipo de equipamento<select class="in" id="fa_fab">${Object.entries(d.fabricantes).map(([k, v]) => `<option value="${k}" ${k === FA.fabricante ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+        <label class="f">Equipamentos (IPs) — um ou vários<textarea class="in m" id="fa_hosts" rows="3" spellcheck="false" autocapitalize="off" autocorrect="off" style="resize:vertical;line-height:1.5" placeholder="10.29.0.2&#10;10.29.0.3">${esc(FA.hosts)}</textarea></label>
+        <div class="sub" style="margin-top:-8px">Um por linha (ou separados por vírgula). Porta diferente de 22: <span style="font-family:var(--mono)">IP:porta</span> (ex.: 192.168.68.250:2211). Sem "host" na chamada, a API roda em todos eles. Deixe vazio para a chamada sempre informar o IP.</div>
+        <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="fa_livre" ${FA.host_livre ? 'checked' : ''} style="width:20px;height:20px;flex:none"> A chamada pode mandar outro IP (qualquer equipamento)</label>
+        <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="fa_ativo" ${FA.ativo ? 'checked' : ''} style="width:20px;height:20px;flex:none"> API ativa (aceita chamadas)</label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px"><button class="btn ok" id="fa_salvar">${r ? 'Salvar' : 'Criar API'}</button><a class="btn" href="#/apis">Cancelar</a>${r ? '<button class="btn" id="fa_apagar" style="color:var(--down);margin-left:auto">Apagar</button>' : ''}</div>
+        <div id="fa_err" class="falhou" hidden></div>
+      </section>
+      <section class="card dir">
+        <h2>Comandos</h2>
+        <div class="sub">Um por linha, executados nessa ordem numa única sessão SSH. Só <b>show</b>. Use <span style="font-family:var(--mono)">{nome}</span> para um valor que vem na chamada — ex.: <span style="font-family:var(--mono)">show ip route {destino} vrf {vrf}</span>. O equipamento vem dos IPs cadastrados ao lado ou do campo <span style="font-family:var(--mono)">host</span>/<span style="font-family:var(--mono)">hosts</span> da chamada.</div>
+        <textarea class="in m" id="fa_cmds" rows="10" spellcheck="false" autocapitalize="off" autocorrect="off" style="resize:vertical;line-height:1.5" placeholder="show clock&#10;show interface {interface}&#10;show ip bgp neighbors {vizinho} vrf {vrf} | no-more">${esc(FA.comandos)}</textarea>
+        <div id="fa_avisos"></div>
+        <h2 style="margin-top:6px">Variáveis da chamada</h2>
+        <div id="fa_vars"></div>
+        <h2 style="margin-top:6px">Exemplo de chamada</h2>
+        <div class="prev" id="fa_prev"></div>
+      </section>
+    </div></div>`;
+  const ler = () => { FA.nome = $('#fa_nome').value; FA.slug = $('#fa_slug').value; FA.descricao = $('#fa_desc').value; FA.fabricante = $('#fa_fab').value; FA.ativo = $('#fa_ativo').checked; FA.comandos = $('#fa_cmds').value; FA.hosts = $('#fa_hosts').value; FA.host_livre = $('#fa_livre').checked; };
+  const desenharVars = () => {
+    const linhas = FA.comandos.split('\n').map(x => x.trim()).filter(Boolean), nomes = [];
+    linhas.forEach(l => { for (const m of l.matchAll(/\{([A-Za-z_][A-Za-z0-9_]{0,30})\}/g)) if (!nomes.includes(m[1])) nomes.push(m[1]); });
+    for (const n of nomes) if (!FA.variaveis[n]) FA.variaveis[n] = {tipo: /^(ip|vizinho|neighbor|destino|peer|gw|gateway)$/i.test(n) ? 'ip' : /interface|^int|porta?_?if/i.test(n) ? 'interface' : /vrf|nome|policy/i.test(n) ? 'nome' : /vlan|id|num/i.test(n) ? 'numero' : 'texto', exemplo: '', descricao: ''};
+    const avisos = linhas.map((l, i) => !/^(show|sh)\s+\S/i.test(l) ? `Linha ${i + 1}: só comandos show.` : /[;`$<>\\]/.test(l) ? `Linha ${i + 1}: caractere não permitido.` : /\{(host|porta)\}/i.test(l) ? `Linha ${i + 1}: {host} é reservado — o equipamento vem na chamada.` : '').filter(Boolean);
+    $('#fa_avisos').innerHTML = avisos.length ? avisos.map(a => `<div class="falhou" style="font-size:13px">${esc(a)}</div>`).join('') : `<div class="sub">${linhas.length} comando${linhas.length === 1 ? '' : 's'}</div>`;
+    $('#fa_vars').innerHTML = `<div class="sub" style="margin-bottom:8px"><span class="chip m">host</span> / <span class="chip m">hosts</span> equipamento(s) da chamada — ${FA.hosts.trim() ? 'opcional (sem eles usa os IPs cadastrados)' : 'obrigatório'}${nomes.length ? '' : '. Nenhuma outra variável nos comandos.'}</div>` + nomes.map(n => `<div class="g2 g3" style="margin-bottom:10px">
+      <label class="f"><span><span class="chip m">${esc(n)}</span></span><select class="in" data-vt="${esc(n)}">${Object.entries(APIS.tipos).map(([k, t]) => `<option value="${k}" ${FA.variaveis[n].tipo === k ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
+      <label class="f">Exemplo<input class="in m" data-ve="${esc(n)}" value="${esc(FA.variaveis[n].exemplo)}" placeholder="${esc(APIS.tipos[FA.variaveis[n].tipo].exemplo)}" autocapitalize="off" autocorrect="off"></label>
+      <label class="f">Descrição<input class="in" data-vd="${esc(n)}" value="${esc(FA.variaveis[n].descricao || '')}" placeholder="opcional"></label></div>`).join('');
+    $('#fa_vars').querySelectorAll('[data-vt]').forEach(s => s.onchange = () => { FA.variaveis[s.dataset.vt].tipo = s.value; desenharVars(); });
+    $('#fa_vars').querySelectorAll('[data-ve]').forEach(s => s.oninput = () => { FA.variaveis[s.dataset.ve].exemplo = s.value; prev(nomes); });
+    $('#fa_vars').querySelectorAll('[data-vd]').forEach(s => s.oninput = () => { FA.variaveis[s.dataset.vd].descricao = s.value; });
+    prev(nomes);
+  };
+  const prev = nomes => {
+    const hs = FA.hosts.split(/[\s,;]+/).filter(Boolean);
+    const o = hs.length > 1 ? {hosts: hs} : {host: hs[0] || '10.29.0.2'}; for (const n of nomes) o[n] = FA.variaveis[n].exemplo || APIS.tipos[FA.variaveis[n].tipo].exemplo;
+    $('#fa_prev').textContent = `POST ${baseUrl()}/api/x/${FA.slug || 'rota'}\nAuthorization: Bearer <token>\n\n${JSON.stringify(o, null, 2)}`
+      + (hs.length ? `\n\n// sem "host"/"hosts" roda em: ${hs.join(', ')}` : '') + (FA.host_livre ? `\n// ${hs.length ? 'também aceita' : 'aceita'} qualquer outro IP em "host" ou vários em "hosts": ["10.0.0.1", "10.0.0.2"]` : '');
+  };
+  $('#fa_nome').oninput = () => { ler(); if (!FA.slugManual) { FA.slug = slugify(FA.nome); $('#fa_slug').value = FA.slug; prev(Object.keys(FA.variaveis)); } };
+  $('#fa_slug').oninput = () => { FA.slugManual = true; ler(); prev(Object.keys(FA.variaveis)); };
+  $('#fa_cmds').oninput = () => { ler(); desenharVars(); };
+  $('#fa_hosts').oninput = $('#fa_livre').onchange = () => { ler(); desenharVars(); };
+  desenharVars();
+  $('#fa_salvar').onclick = async () => {
+    ler(); const b = $('#fa_salvar'); b.disabled = true;
+    const usadas = Object.keys(FA.variaveis).filter(n => FA.comandos.includes('{' + n + '}'));
+    const body = {nome: FA.nome, slug: FA.slug, descricao: FA.descricao, fabricante: FA.fabricante, ativo: FA.ativo, comandos: FA.comandos, hosts: FA.hosts, host_livre: FA.host_livre,
+                  variaveis: Object.fromEntries(usadas.map(n => [n, FA.variaveis[n]]))};
+    const r2 = await api(FA.id ? `/api/apis/${FA.id}` : '/api/apis', {method: FA.id ? 'PUT' : 'POST', body: JSON.stringify(body)}); b.disabled = false;
+    if (!r2.ok) { $('#fa_err').textContent = r2.erro; $('#fa_err').hidden = false; return; }
+    toast(FA.id ? 'API atualizada' : 'API criada'); location.hash = '#/apis';
+  };
+  if (r) $('#fa_apagar').onclick = () => pedirSenha(`Apagar a API "${r.nome}"? Quem chama ${r.caminho} passa a receber erro 404.`, async () => {
+    const x = await api(`/api/apis/${r.id}`, {method: 'DELETE'}); if (!x.ok) return x.erro; toast('API apagada'); location.hash = '#/apis';
+  });
+}
+
 // ---------------------------------------------------------------- certificado (HTTPS)
 function b64DeArquivo(buf) { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
 function certInfoHtml(i, cobre, host) {
@@ -1261,7 +1534,7 @@ function avisoCert(t) {
 }
 
 // ---------------------------------------------------------------- logs do sistema
-const CATEG = {acesso: 'Acesso', circuitos: 'Circuitos', usuarios: 'Usuários', autenticacao: 'Autenticação', backup: 'Backup', integracoes: 'Integrações', certificado: 'Certificado', seguranca: 'Segurança'};
+const CATEG = {acesso: 'Acesso', circuitos: 'Circuitos', usuarios: 'Usuários', autenticacao: 'Autenticação', backup: 'Backup', integracoes: 'Integrações', certificado: 'Certificado', seguranca: 'Segurança', api: 'APIs'};
 let SIS = {itens: [], mais: false, total: 0, busca: '', filtro: 'todos'};
 function sisLinha(e) {
   return `<div class="hist"><span class="q">${esc(e.quando.slice(5, 16))}</span><b>${esc(e.usuario)}</b>${e.origem === 'tacacs' ? '<span class="tag" style="background:#132a22;color:#7ee2a8">TACACS</span>' : ''}

@@ -3,9 +3,8 @@
 Módulo atual: Painel de Links (cadastro de circuitos por grupo, comutação ativo/standby
 com autorização por senha e montador de comandos por fabricante).
 
-Modo de execução (PHANTOM_MODO no .env):
-  simulacao (padrão) -> a comutação NÃO acessa equipamento: só registra os comandos e muda o estado.
-  real               -> conecta por SSH (Netmiko) e executa a sequência cadastrada.
+Execução: sempre real — conecta por SSH (Netmiko) e executa a sequência cadastrada.
+(O modo simulação e a variável PHANTOM_MODO foram removidos em 2026-12-15; se ainda existir no .env, é ignorada.)
 
 Acesso: TACACS+ (Cisco ISE), configurado em Administração › Autenticação, ou usuário local de emergência.
 Quem entra pelo ISE NÃO vira conta no Phantom: a sessão guarda só login e perfil. Perfil pelo priv-lvl
@@ -52,8 +51,7 @@ DATA = Path(os.environ.get("DATA_DIR", "/data"))
 DATA.mkdir(parents=True, exist_ok=True)
 DB = DATA / "phantom.db"
 PORTA = int(os.environ.get("PORTA", "8797"))
-MODO = os.environ.get("PHANTOM_MODO", "simulacao").strip().lower()
-REAL = MODO == "real"
+REAL = True  # modo simulação removido (2026-12-15): tudo roda de verdade no equipamento
 SESSAO_HORAS = int(os.environ.get("PHANTOM_SESSAO_HORAS", "12"))
 COOKIE = "phantom_sessao"
 PERFIS = ("admin", "operador", "leitura")
@@ -90,6 +88,23 @@ def conectar():
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA foreign_keys=ON")
     return c
+
+
+def _migr_tech(c):
+    """2026-12-15: show tech-support / request support information entram na Danger Zone. Quem já tem lista
+    personalizada ganha as duas regras uma vez só (marca em config 'migr_tech'); se tirar depois, não voltam."""
+    if c.execute("SELECT 1 FROM config WHERE chave='migr_tech'").fetchone():
+        return
+    r = c.execute("SELECT valor FROM config WHERE chave='cmd_bloqueios'").fetchone()
+    if r and r[0]:
+        try:
+            regras = json.loads(r[0])
+            novas = [x for x in BLOQUEIOS_PADRAO if "tech" in x["regex"] or "support" in x["regex"]]
+            regras += [x for x in novas if x["regex"] not in [y.get("regex") for y in regras]]
+            c.execute("UPDATE config SET valor=? WHERE chave='cmd_bloqueios'", (json.dumps(regras, ensure_ascii=False),))
+        except Exception:
+            pass
+    c.execute("INSERT OR REPLACE INTO config(chave, valor) VALUES('migr_tech', '1')")
 
 
 def iniciar_banco():
@@ -130,6 +145,22 @@ def iniciar_banco():
             c.executemany("INSERT OR IGNORE INTO tipos(nome) VALUES(?)", [("Internet",), ("L2L",), ("DWDM",)])
         c.execute("INSERT OR IGNORE INTO tipos(nome) SELECT DISTINCT TRIM(tipo) FROM circuitos WHERE TRIM(COALESCE(tipo,''))<>''")
         c.execute("INSERT OR IGNORE INTO operadoras(nome) SELECT DISTINCT TRIM(operadora) FROM circuitos WHERE TRIM(COALESCE(operadora,''))<>''")
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE name='api_rotas'").fetchone():  # Central de APIs
+            c.execute("""CREATE TABLE api_rotas(
+              id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, nome TEXT NOT NULL, descricao TEXT DEFAULT '',
+              fabricante TEXT NOT NULL DEFAULT 'cisco_ios', comandos TEXT NOT NULL DEFAULT '[]', variaveis TEXT NOT NULL DEFAULT '{}',
+              ativo INTEGER NOT NULL DEFAULT 1, chamadas INTEGER DEFAULT 0, ultima_chamada TEXT, criado TEXT, alterado TEXT)""")
+            c.execute("INSERT INTO api_rotas(slug, nome, descricao, fabricante, comandos, variaveis, criado, alterado) VALUES(?,?,?,?,?,?,?,?)",
+                      ("show-interface", "Show interface", "Exemplo: estado e contadores de uma interface.", "cisco_ios",
+                       json.dumps(["show interfaces {interface}"]),
+                       json.dumps({"interface": {"tipo": "interface", "exemplo": "GigabitEthernet1/0/1", "descricao": "Interface"}}), agora(), agora()))
+        cols_a = [r[1] for r in c.execute("PRAGMA table_info(api_rotas)")]
+        if "hosts" not in cols_a:  # equipamentos fixos da API (um ou vários) e se a chamada pode mandar outro IP
+            c.execute("ALTER TABLE api_rotas ADD COLUMN hosts TEXT NOT NULL DEFAULT '[]'")
+            c.execute("ALTER TABLE api_rotas ADD COLUMN host_livre INTEGER NOT NULL DEFAULT 1")
+        c.execute("""CREATE TABLE IF NOT EXISTS api_tokens(
+          id INTEGER PRIMARY KEY, nome TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, prefixo TEXT, criado TEXT, criado_por TEXT,
+          ultimo_uso TEXT, ultimo_ip TEXT, usos INTEGER DEFAULT 0, ativo INTEGER NOT NULL DEFAULT 1)""")
         cols_s = [r[1] for r in c.execute("PRAGMA table_info(sessoes)")]
         if cols_s and "origem" not in cols_s:
             c.execute("DROP TABLE sessoes")  # sessões antigas: todo mundo entra de novo
@@ -152,6 +183,7 @@ def iniciar_banco():
         if "rede_usuario" not in cols_h:
             c.execute("ALTER TABLE historico ADD COLUMN rede_usuario TEXT")
         c.execute("DELETE FROM usuarios WHERE origem='tacacs'")  # quem é do ISE não tem conta no Phantom
+        _migr_tech(c)
         c.execute(f"DELETE FROM config WHERE chave NOT IN ({','.join('?' * len(CFG_PADRAO))})", list(CFG_PADRAO))
         c.execute("DELETE FROM sessoes WHERE expira < ?", (time.time(),))
         # fabricantes removidos em 2026-12-13 (só Cisco e Juniper): o que sobrar vira Cisco
@@ -257,7 +289,7 @@ CFG_PADRAO = {
     # controle de acesso por IP (whitelist)
     "acl_ativo": "0", "acl_redes": "[]",
     # segurança: comandos bloqueados ("" = lista padrão) e inatividade das sessões (minutos, 0 = desligado)
-    "cmd_bloqueios": "", "sessao_inatividade": "30",
+    "cmd_bloqueios": "", "migr_tech": "", "sessao_inatividade": "30",
     # políticas de acesso (Administração › Sessões e políticas)
     "sessao_horas": os.environ.get("PHANTOM_SESSAO_HORAS", "12"), "login_tentativas": "5", "login_bloqueio_min": "5",
     "senha_minimo": "8",
@@ -700,6 +732,8 @@ class Autenticacao(BaseHTTPMiddleware):
                 return JSONResponse({"ok": False, "erro": f"Acesso não permitido a partir de {ip}."}, status_code=403)
             return Response(PAGINA_NEGADA.replace("{ip}", ip.replace("<", "").replace(">", "")), status_code=403,
                             media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-store"})
+        if p.startswith("/api/x/") or p == "/api/x":  # Central de APIs: autentica por token (ou sessão) na própria rota
+            return await call_next(req)
         if p in ABERTAS or p.startswith("/static/"):
             req.state.usuario = usuario_da_sessao(req.cookies.get(COOKIE))
             return await call_next(req)
@@ -752,8 +786,7 @@ async def credencial_rede(req: Request, d: dict):
     if bloqueado(chave):
         return "Muitas tentativas erradas. Aguarde alguns minutos.", None, None, ""
     if not tacacs_ligado(c):  # sem TACACS no Phantom: quem valida é o próprio equipamento (modo real)
-        nota = ("credencial de rede validada pelo próprio equipamento" if REAL
-                else "credencial de rede NÃO verificada (simulação, TACACS do Phantom desligado)")
+        nota = "credencial de rede validada pelo próprio equipamento"
         return None, (ru, rs), ru, nota
     r = await run_in_threadpool(tacacs_autenticar, ru, rs, ip_cliente(req), c)
     if r["ok"] is None:
@@ -870,7 +903,7 @@ async def estado(_):
               "standby": sum(1 for x in circs if x["ligado"] and x["papel"] == "standby"),
               "desligados": sum(1 for x in circs if not x["ligado"])}
     c = cfg()
-    return j({"ok": True, "modo": "real" if REAL else "simulacao", "grupos": grupos, "resumo": resumo,
+    return j({"ok": True, "modo": "real", "grupos": grupos, "resumo": resumo,
               "credencial_ssh": "usuario", "tacacs": tacacs_ligado(c)})
 
 
@@ -1111,19 +1144,15 @@ async def comutar(req):
         return erro("Já existe uma comutação em andamento. Aguarde.", 409)
     try:
         cab = f"[{nota}]\n" if nota else ""
-        if REAL:
-            ok, saida = await run_in_threadpool(ssh_executar, circ, cmds, False, cred)
-            saida = cab + saida
-        else:
-            ok, saida = True, cab + "[SIMULAÇÃO — nada foi enviado ao equipamento]\n" + "\n".join(
-                f"{circ['equipamento'] or circ['host']}> {x}" for x in cmds)
+        ok, saida = await run_in_threadpool(ssh_executar, circ, cmds, False, cred)
+        saida = cab + saida
         with _db_lock, closing(conectar()) as c, c:
             if ok:
                 c.execute("UPDATE circuitos SET ligado=?, alterado=? WHERE id=?", (0 if acao == "desligar" else 1, agora(), circ["id"]))
             c.execute("INSERT INTO historico(quando, usuario, circuito_id, circuito, grupo, acao, motivo, resultado, simulado, saida, rede_usuario)"
                       " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                       (agora(), req.state.usuario["usuario"], circ["id"], circ["nome"], circ["grupo_nome"], acao, motivo,
-                       "ok" if ok else "falhou", 0 if REAL else 1, saida[-20000:], rede_u))
+                       "ok" if ok else "falhou", 0, saida[-20000:], rede_u))
     finally:
         _comutando.release()
     syslog_enfileirar("comutacao", "nota" if ok else "erro",
@@ -1131,13 +1160,13 @@ async def comutar(req):
                       {"usuario": req.state.usuario["usuario"], "rede_usuario": rede_u, "ip": ip_cliente(req), "acao": acao,
                        "circuito": circ["nome"], "grupo": circ["grupo_nome"], "operadora": circ["operadora"], "designacao": circ["designacao"],
                        "equipamento": circ["equipamento"] or circ["host"], "interface": circ["interface"], "motivo": motivo,
-                       "resultado": "ok" if ok else "falhou", "simulado": 0 if REAL else 1})
+                       "resultado": "ok" if ok else "falhou"})
     await run_in_threadpool(tacacs_accounting, rede_u or req.state.usuario["usuario"], {
         "service": "shell", "task_id": str(int(time.time())), "protocol": "phantom",
         "cmd": f"phantom {acao} {circ['nome']} ({circ['grupo_nome']}) {circ['equipamento'] or circ['host']} {circ['interface']}",
-        "phantom-usuario": req.state.usuario["usuario"], "phantom-resultado": ("ok" if ok else "falhou") + ("" if REAL else " simulado"),
+        "phantom-usuario": req.state.usuario["usuario"], "phantom-resultado": "ok" if ok else "falhou",
         "phantom-motivo": motivo[:120]}, ip_cliente(req))
-    return j({"ok": ok, "saida": saida, "simulado": not REAL,
+    return j({"ok": ok, "saida": saida,
               **({} if ok else {"erro": "A execução falhou. O estado do link não foi alterado — veja a saída."})},
              200 if ok else 502)
 
@@ -1151,8 +1180,6 @@ async def testar(req):
         r = c.execute("SELECT * FROM circuitos WHERE id=?", (req.path_params["id"],)).fetchone()
     if not r:
         return erro("Circuito não encontrado.", 404)
-    if not REAL:
-        return j({"ok": True, "saida": (f"[{nota}]\n" if nota else "") + "Modo simulação: o teste de acesso SSH só roda com PHANTOM_MODO=real."})
     ok, saida = await run_in_threadpool(ssh_executar, circ_dict(r), [], True, cred)
     auditar(req, "circuitos", "testou acesso SSH", f"{r['nome']} ({r['equipamento'] or r['host']})", {"rede_usuario": _},
             resultado="ok" if ok else "falhou")
@@ -1206,7 +1233,7 @@ def total_usuarios():
 async def sessao(req):
     u = req.state.usuario
     return j({"ok": True, "logado": bool(u), "usuario": pub_usuario(u) if u else None,
-              "setup": total_usuarios() == 0, "modo": "real" if REAL else "simulacao", "tacacs": tacacs_ligado(),
+              "setup": total_usuarios() == 0, "modo": "real", "tacacs": tacacs_ligado(),
               "tls": tls_resumo_sessao() if u and u["perfil"] == "admin" else {"ativo": TLS_ATIVO}})
 
 
@@ -1391,7 +1418,7 @@ async def auth_config(req):
         return erro(m, 403)
     c = cfg()
     return j({"ok": True, "config": {**c, "tacacs_servidores": json.loads(c["tacacs_servidores"])},
-              "chave_definida": bool(tacacs_chave()), "ligado": tacacs_ligado(c), "modo": "real" if REAL else "simulacao"})
+              "chave_definida": bool(tacacs_chave()), "ligado": tacacs_ligado(c), "modo": "real"})
 
 
 async def auth_config_salvar(req):
@@ -1443,11 +1470,13 @@ FORMATO_BACKUP = 1
 TABELAS_BACKUP = {  # tabela -> colunas (ordem fixa = formato estável)
     "grupos": ["id", "nome", "site", "modo", "ordem"],
     "circuitos": ["id", "grupo_id", "nome", "operadora", "designacao", "velocidade", "fabricante", "host", "porta",
-                  "equipamento", "interface", "papel", "ligado", "cmds_desligar", "cmds_religar", "criado", "alterado", "site"],
+                  "equipamento", "interface", "papel", "ligado", "cmds_desligar", "cmds_religar", "criado", "alterado", "site", "tipo"],
     "catalogo": ["id", "fabricante", "cmd"],
     "sites": ["id", "nome"],
     "operadoras": ["id", "nome"],
     "tipos": ["id", "nome"],
+    "api_rotas": ["id", "slug", "nome", "descricao", "fabricante", "comandos", "variaveis", "ativo", "chamadas", "ultima_chamada", "criado", "alterado", "hosts", "host_livre"],
+    "api_tokens": ["id", "nome", "token_hash", "prefixo", "criado", "criado_por", "ultimo_uso", "ultimo_ip", "usos", "ativo"],
     "config": ["chave", "valor"],
     "usuarios": ["id", "usuario", "nome", "senha_hash", "perfil", "ativo", "criado", "ultimo_login", "origem"],
     "historico": ["id", "quando", "usuario", "circuito_id", "circuito", "grupo", "acao", "motivo", "resultado", "simulado",
@@ -1470,7 +1499,7 @@ def montar_backup(historico=True, usuarios=True, origem="manual", autor=""):
             where = " WHERE origem='local'" if tab == "usuarios" else ""
             conteudo[tab] = [dict(zip(cols, r)) for r in c.execute(f"SELECT {','.join(cols)} FROM {tab}{where} ORDER BY 1")]
     return {"phantom_backup": FORMATO_BACKUP, "gerado": agora(), "origem": origem, "autor": autor,
-            "modo": "real" if REAL else "simulacao", "conteudo": conteudo, "sha256": _soma(conteudo)}
+            "modo": "real", "conteudo": conteudo, "sha256": _soma(conteudo)}
 
 
 def resumo_backup(b):
@@ -1563,6 +1592,9 @@ def restaurar(b):
             con.execute("DELETE FROM sites")
             con.execute("DELETE FROM operadoras")
             con.execute("DELETE FROM tipos")
+            for tab in ("api_rotas", "api_tokens"):
+                if tab in c:
+                    con.execute(f"DELETE FROM {tab}")
             if "historico" in c:
                 con.execute("DELETE FROM historico")
             if "auditoria" in c:
@@ -2071,6 +2103,7 @@ BLOQUEIOS_PADRAO = [
     {"fab": "cisco_ios", "regex": r"^\s*(no\s+)?username\b", "desc": "mexe em contas locais"},
     {"fab": "cisco_ios", "regex": r"^\s*(no\s+)?(aaa|enable\s+(secret|password)|line\s+vty)\b", "desc": "mexe em autenticação / acesso"},
     {"fab": "cisco_ios", "regex": r"^\s*debug\s+all\b", "desc": "pode travar o equipamento"},
+    {"fab": "cisco_ios", "regex": r"^\s*sh(ow)?\s+tech(-support)?\b", "desc": "show tech-support: saída gigante, pesa na CPU do equipamento"},
     {"fab": "juniper", "regex": r"^\s*request\s+system\s+(reboot|halt|power-off|zeroize|snapshot|software)\b", "desc": "reinicia, desliga, zera ou troca o software"},
     {"fab": "juniper", "regex": r"^\s*request\s+(chassis|vmhost)\b", "desc": "reinicia hardware"},
     {"fab": "juniper", "regex": r"^\s*load\s+(override|factory-default|replace)\b", "desc": "substitui a configuração inteira"},
@@ -2081,6 +2114,7 @@ BLOQUEIOS_PADRAO = [
     {"fab": "juniper", "regex": r"^\s*(set|delete)\s+system\s+(root-authentication|login|services)\b", "desc": "mexe em contas e acesso"},
     {"fab": "juniper", "regex": r"^\s*file\s+(delete|copy|rename)\b", "desc": "mexe em arquivos do equipamento"},
     {"fab": "juniper", "regex": r"^\s*clear\s+bgp\s+neighbor\s*$", "desc": "derruba todas as sessões BGP"},
+    {"fab": "juniper", "regex": r"^\s*request\s+support\s+information\b", "desc": "coleta de suporte: saída gigante, pesa no equipamento"},
     {"fab": "todos", "regex": r"^\s*(start\s+shell|bash|run\s+start\s+shell)\b", "desc": "abre shell do sistema"},
 ]
 _bloq_cache = {"t": 0.0, "regras": []}
@@ -2114,7 +2148,7 @@ def comando_bloqueado(fab, cmd):
 def checar_comandos(fab, cmds):
     for cmd in cmds:
         if (r := comando_bloqueado(fab, cmd)):
-            return f"Comando bloqueado por segurança: \"{cmd}\" ({r['desc']}). Um administrador pode rever a lista em Administração › Comandos bloqueados."
+            return f"Comando bloqueado por segurança: \"{cmd}\" ({r['desc']}). Um administrador pode rever a lista em Administração › Danger Zone."
     return None
 
 
@@ -2748,6 +2782,603 @@ async def tls_remover(req):
     return j({"ok": True, "reiniciando": reiniciar})
 
 
+# ---------------------------------------------------------------- Central de APIs (rotas customizáveis, só "show")
+# Menu APIs: cada API é uma rota POST /api/x/<rota> que abre UMA sessão SSH no equipamento informado na chamada
+# ("host") e roda a lista de comandos cadastrada, com variáveis {nome} preenchidas pelo corpo JSON.
+# Só comandos de consulta (show) — configuração é recusada no cadastro e de novo na execução.
+# Autenticação de sistemas: token (Authorization: Bearer phk_... ou X-API-Key). A whitelist de IP vale aqui também.
+# Conta SSH de serviço no .env: API_SSH_USUARIO / API_SSH_SENHA (opcional API_SSH_ENABLE); sem elas usa SSH_USUARIO/SSH_SENHA.
+import asyncio  # noqa: E402
+
+API_FAB = {  # chave -> (rótulo, device_type do netmiko, fabricante base p/ comandos bloqueados)
+    "cisco_ios": ("Cisco IOS / IOS-XE", "cisco_ios", "cisco_ios"),
+    "cisco_nxos": ("Cisco NX-OS", "cisco_nxos", "cisco_ios"),
+    "juniper": ("Juniper (Junos)", "juniper_junos", "juniper"),
+}
+API_TIPOS_VAR = {  # tipo -> (rótulo, regex do valor, exemplo)
+    "ip": ("Endereço IP", None, "10.29.0.3"),
+    "prefixo": ("Rede / prefixo", None, "10.80.240.0/24"),
+    "interface": ("Interface", r"[A-Za-z][A-Za-z0-9/.:\-]{0,47}", "Eth5/12"),
+    "numero": ("Número", r"\d{1,10}", "1688"),
+    "nome": ("Nome (VRF, policy…)", r"[A-Za-z0-9_.:/\-]{1,64}", "EXTRANET"),
+    "texto": ("Texto livre", r"[A-Za-z0-9 _.:/@#,=+\-]{1,80}", "detail"),
+}
+API_RESERVADAS = {"host", "porta"}
+API_PIPES_OK = {"include", "inc", "i", "exclude", "exc", "e", "begin", "beg", "b", "section", "sec", "s", "count", "c",
+                "no-more", "json", "json-pretty", "xml", "last", "head", "tail", "grep", "egrep", "wc", "sort", "uniq",
+                "match", "except", "display", "find", "trim", "resolve", "format"}
+API_PROIBIDO = re.compile(r"[\r\n;`$<>\\]")
+API_VAR_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]{0,30})\}")
+API_SLUG_RE = re.compile(r"[a-z0-9][a-z0-9\-]{1,48}")
+API_HOST_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.\-]{0,252}")
+API_MAX_CMDS = 60
+API_PARALELO = max(1, int(os.environ.get("PHANTOM_API_PARALELO", "4") or 4))
+_api_sem = None
+
+
+def api_cmd_problema(cmd):
+    """Mensagem se o comando não for uma consulta segura; None se ok."""
+    cmd = (cmd or "").strip()
+    if not cmd:
+        return "comando vazio"
+    if len(cmd) > 300:
+        return "comando muito longo (máx. 300 caracteres)"
+    if API_PROIBIDO.search(cmd):
+        return "caractere não permitido (quebra de linha, ; ` $ < > \\)"
+    partes = cmd.split("|")
+    if not re.match(r"(?i)^(show|sh)\s+\S", partes[0].strip()):
+        return "só comandos de consulta: precisa começar com \"show\""
+    for p in partes[1:]:
+        mod = (p.strip().split() or [""])[0].lower()
+        if mod not in API_PIPES_OK:
+            return f"filtro \"| {mod}\" não permitido (use include, exclude, begin, section, count, no-more, match…)"
+    return None
+
+
+def api_valor_ok(tipo, v):
+    v = str(v if v is not None else "").strip()
+    if not v:
+        return None
+    if tipo == "ip":
+        try:
+            ipaddress.ip_address(v); return v
+        except ValueError:
+            return None
+    if tipo == "prefixo":
+        try:
+            ipaddress.ip_network(v, strict=False); return v
+        except ValueError:
+            return None
+    rx = API_TIPOS_VAR.get(tipo, API_TIPOS_VAR["texto"])[1]
+    return v if re.fullmatch(rx, v) else None
+
+
+def api_rota_dict(r):
+    d = dict(r)
+    d["comandos"] = json.loads(d["comandos"] or "[]")
+    d["variaveis"] = json.loads(d["variaveis"] or "{}")
+    d["ativo"] = bool(d["ativo"])
+    d["hosts"] = json.loads(d.get("hosts") or "[]")
+    d["host_livre"] = bool(d.get("host_livre", 1))
+    d["fabricante_label"] = API_FAB.get(d["fabricante"], (d["fabricante"],))[0]
+    d["caminho"] = f"/api/x/{d['slug']}"
+    return d
+
+
+def api_validar_rota(d, id_atual=None):
+    """(erro, campos) — normaliza e valida o cadastro de uma API."""
+    nome = str(d.get("nome") or "").strip()[:80]
+    slug = str(d.get("slug") or "").strip().lower()
+    fab = d.get("fabricante") or "cisco_ios"
+    if not nome:
+        return "Dê um nome para a API.", None
+    if not API_SLUG_RE.fullmatch(slug):
+        return "Rota inválida: use letras minúsculas, números e hífen (ex.: show-interface), de 2 a 49 caracteres.", None
+    if fab not in API_FAB:
+        return "Tipo de equipamento inválido.", None
+    cmds = d.get("comandos") or []
+    if isinstance(cmds, str):
+        cmds = cmds.splitlines()
+    cmds = [str(x).strip() for x in cmds if str(x).strip()]
+    if not cmds:
+        return "Cadastre pelo menos um comando.", None
+    if len(cmds) > API_MAX_CMDS:
+        return f"No máximo {API_MAX_CMDS} comandos por API.", None
+    usadas = []
+    for i, cmd in enumerate(cmds, 1):
+        for v in API_VAR_RE.findall(cmd):
+            if v.lower() in API_RESERVADAS:
+                return f"Linha {i}: {{{v}}} é reservado (o equipamento vem no campo \"host\" da chamada).", None
+            if v not in usadas:
+                usadas.append(v)
+        sobra = API_VAR_RE.sub("", cmd)
+        if "{" in sobra or "}" in sobra:
+            return f"Linha {i}: variável mal escrita. Use {{nome}} com letras, números e _.", None
+        if (p := api_cmd_problema(API_VAR_RE.sub("X", cmd))):
+            return f"Linha {i} (\"{cmd}\"): {p}.", None
+    if (b := checar_comandos(API_FAB[fab][2], [API_VAR_RE.sub("X", c) for c in cmds])):
+        return b, None
+    vin = d.get("variaveis") if isinstance(d.get("variaveis"), dict) else {}
+    variaveis = {}
+    for v in usadas:
+        x = vin.get(v) if isinstance(vin.get(v), dict) else {}
+        tipo = x.get("tipo") if x.get("tipo") in API_TIPOS_VAR else "texto"
+        ex = str(x.get("exemplo") or "").strip()[:80]
+        if ex and not api_valor_ok(tipo, ex):
+            return f"O exemplo da variável {{{v}}} não é um {API_TIPOS_VAR[tipo][0].lower()} válido.", None
+        variaveis[v] = {"tipo": tipo, "exemplo": ex, "descricao": str(x.get("descricao") or "").strip()[:120]}
+    eh, hosts = api_lista_hosts(d.get("hosts"))
+    if eh:
+        return eh, None
+    if len(hosts) > API_MAX_HOSTS:
+        return f"No máximo {API_MAX_HOSTS} equipamentos por API.", None
+    host_livre = 1 if d.get("host_livre", True) else 0
+    if not hosts and not host_livre:
+        return "Cadastre pelo menos um equipamento ou deixe a chamada informar o IP.", None
+    with closing(conectar()) as c:
+        dup = c.execute("SELECT id FROM api_rotas WHERE slug=? AND id<>?", (slug, id_atual or 0)).fetchone()
+    if dup:
+        return f"Já existe uma API com a rota /api/x/{slug}.", None
+    return None, {"slug": slug, "nome": nome, "descricao": str(d.get("descricao") or "").strip()[:300], "fabricante": fab,
+                  "comandos": json.dumps(cmds, ensure_ascii=False), "variaveis": json.dumps(variaveis, ensure_ascii=False),
+                  "ativo": 1 if d.get("ativo", True) else 0, "hosts": json.dumps(hosts), "host_livre": host_livre}
+
+
+def api_credenciais(fab_base):
+    u = os.environ.get("API_SSH_USUARIO", "")
+    p = os.environ.get("API_SSH_SENHA", "")
+    e = os.environ.get("API_SSH_ENABLE", "")
+    if u and p:
+        return u, p, e
+    return credenciais(fab_base)
+
+
+API_MAX_HOSTS = 50   # por API cadastrada
+API_MAX_HOSTS_CHAMADA = 20
+
+
+def _host_puro_ok(h):
+    try:
+        ipaddress.ip_address(h); return True
+    except ValueError:
+        return bool(API_HOST_RE.fullmatch(h)) and not h.startswith("-")
+
+
+def api_host_ok(h):
+    """IP/nome, opcionalmente com porta SSH: 10.0.0.1:2211, [2001:db8::1]:2211. Retorna normalizado ou None."""
+    h = str(h or "").strip()
+    m = re.fullmatch(r"\[([0-9A-Fa-f:.]+)\]:(\d{1,5})", h) or (re.fullmatch(r"([^:\s]+):(\d{1,5})", h))
+    if m:
+        base, porta = m.group(1), int(m.group(2))
+        if not (1 <= porta <= 65535) or not _host_puro_ok(base):
+            return None
+        return (f"[{base}]" if ":" in base else base) + (f":{porta}" if porta != 22 else "")
+    return h if _host_puro_ok(h) else None
+
+
+def api_separa_porta(h, porta_padrao=22):
+    m = re.fullmatch(r"\[(.+)\]:(\d+)", h) or re.fullmatch(r"([^:]+):(\d+)", h)
+    return (m.group(1), int(m.group(2))) if m else (h, porta_padrao)
+
+
+def api_lista_hosts(bruto):
+    """Aceita lista ou texto (vírgula, espaço, ; ou linha). Retorna (erro, [hosts sem repetição])."""
+    if bruto in (None, ""):
+        return None, []
+    itens = bruto if isinstance(bruto, list) else re.split(r"[\s,;]+", str(bruto))
+    out = []
+    for x in itens:
+        x = str(x or "").strip()
+        if not x:
+            continue
+        h = api_host_ok(x)
+        if not h:
+            return f"Equipamento inválido: \"{x[:60]}\" (use IP ou nome, opcionalmente com a porta: 10.0.0.1:2211).", None
+        if h.lower() not in [o.lower() for o in out]:
+            out.append(h)
+    return None, out
+
+
+def api_hosts_da_chamada(rota, dados):
+    """(erro, [hosts]). "host" (texto ou lista) e/ou "hosts" (lista); sem nada, usa os equipamentos da API."""
+    pedidos = []
+    for chave in ("hosts", "host"):
+        e, lst = api_lista_hosts(dados.get(chave))
+        if e:
+            return f"Campo \"{chave}\": {e}", None
+        pedidos += [h for h in lst if h.lower() not in [p.lower() for p in pedidos]]
+    fixos = rota.get("hosts") or []
+    if not pedidos:
+        if not fixos:
+            return "Informe o equipamento no campo \"host\" (IP ou nome) ou \"hosts\" (lista).", None
+        pedidos = list(fixos)
+    elif not rota.get("host_livre", True):
+        fora = [h for h in pedidos if h.lower() not in [f.lower() for f in fixos]]
+        if fora:
+            return "Esta API só aceita os equipamentos cadastrados nela: " + ", ".join(fixos) + f". Recusado: {', '.join(fora)}.", None
+    if len(pedidos) > API_MAX_HOSTS_CHAMADA and len(pedidos) > len(fixos):
+        return f"No máximo {API_MAX_HOSTS_CHAMADA} equipamentos por chamada.", None
+    return None, pedidos
+
+
+def api_preparar(rota, dados):
+    """Valida equipamentos/porta/variáveis e monta os comandos finais. (erro, hosts, porta, cmds)."""
+    dados = dados if isinstance(dados, dict) else {}
+    err, hosts = api_hosts_da_chamada(rota, dados)
+    if err:
+        return err, None, None, None
+    try:
+        porta = int(dados.get("porta") or 22)
+        assert 1 <= porta <= 65535
+    except Exception:
+        return "\"porta\" inválida.", None, None, None
+    valores, faltando = {}, []
+    for v, meta in rota["variaveis"].items():
+        bruto = dados.get(v)
+        if bruto in (None, ""):
+            faltando.append(v); continue
+        ok = api_valor_ok(meta["tipo"], bruto)
+        if ok is None:
+            return f"Valor inválido para \"{v}\" (esperado: {API_TIPOS_VAR[meta['tipo']][0]}).", None, None, None
+        valores[v] = ok
+    if faltando:
+        return "Faltam campos na chamada: " + ", ".join(f'"{x}"' for x in faltando) + ".", None, None, None
+    cmds = [API_VAR_RE.sub(lambda m: valores.get(m.group(1), m.group(0)), c) for c in rota["comandos"]]
+    for c in cmds:  # confere de novo já com os valores (defesa em profundidade)
+        if (p := api_cmd_problema(c)):
+            return f"Comando recusado (\"{c}\"): {p}.", None, None, None
+    if (b := checar_comandos(API_FAB[rota["fabricante"]][2], cmds)):
+        return b, None, None, None
+    return None, hosts, porta, cmds
+
+
+def api_ssh(fab, host, porta, cmds):
+    """Uma sessão SSH, todos os comandos. Retorna (resultados, erro_conexao, prompt)."""
+    label, dtype, base = API_FAB[fab]
+    u, p, e = api_credenciais(base)
+    if not u or not p:
+        return [], "Conta SSH de serviço não configurada: defina API_SSH_USUARIO e API_SSH_SENHA no .env.", ""
+    from netmiko import ConnectHandler  # import tardio
+    params = dict(device_type=dtype, host=host, port=porta, username=u, password=p, timeout=15, auth_timeout=15,
+                  banner_timeout=15, conn_timeout=10, fast_cli=False)
+    if e:
+        params["secret"] = e
+    res = []
+    try:
+        with ConnectHandler(**params) as conn:
+            if e and dtype.startswith("cisco"):
+                conn.enable()
+            prompt = conn.find_prompt()
+            for cmd in cmds:
+                t0 = time.time()
+                try:
+                    saida = conn.send_command(cmd, read_timeout=90)
+                    err = None
+                    if ERROS_CLI.search((saida or "")[:400]):
+                        err = "O equipamento recusou o comando: " + next((l.strip() for l in saida.splitlines() if ERROS_CLI.search(l)), "erro")[:200]
+                    res.append({"command": cmd, "lines": (saida or "").splitlines(), "error": err,
+                                "duracao_ms": int((time.time() - t0) * 1000)})
+                except Exception as ex:
+                    res.append({"command": cmd, "lines": [], "error": f"Erro ao executar comando: {type(ex).__name__}: {str(ex)[:200]}",
+                                "duracao_ms": int((time.time() - t0) * 1000)})
+        return res, None, prompt
+    except Exception as ex:
+        detalhe = " ".join(l.strip() for l in str(ex).splitlines() if l.strip())[:300]
+        nome = type(ex).__name__
+        tipo = "Falha de autenticação" if "Authentication" in nome else "Timeout ao conectar" if "Timeout" in nome else "Erro ao conectar"
+        if "protocol banner" in detalhe or "0xff" in detalhe:
+            return [], (f"{host}:{porta} não respondeu como SSH (parece telnet/console — no EVE, as portas 32xxx são console). "
+                        "Confira a porta SSH do equipamento."), ""
+        return [], f"{tipo} em {host}: {detalhe}", ""
+
+
+async def _api_um_host(rota, host, porta, cmds):
+    async with _api_sem:
+        t0 = time.time()
+        h_ssh, p_ssh = api_separa_porta(host, porta)
+        res, erro_con, prompt = await run_in_threadpool(api_ssh, rota["fabricante"], h_ssh, p_ssh, cmds)
+    dur = int((time.time() - t0) * 1000)
+    if erro_con:
+        res = [{"command": c, "lines": [], "error": erro_con, "duracao_ms": 0} for c in cmds]
+    falhas = sum(1 for r in res if r["error"])
+    d = {"ok": not erro_con and falhas == 0, "host": host, "equipamento": prompt.rstrip("#>$ ") if prompt else "",
+         "duracao_ms": dur, "results": res}
+    if erro_con:
+        d["erro"] = erro_con
+    elif falhas:
+        d["erro"] = f"{falhas} de {len(cmds)} comandos com erro."
+    return d
+
+
+async def api_rodar(rota, dados, req, quem, origem):
+    """Executa a API e devolve (status_http, corpo). Usado pela rota externa e pelo botão Testar.
+    Um equipamento: {ok, host, results...} (formato da API Tech Redes). Vários: {ok, hosts, equipamentos:[{host, results...}]}."""
+    global _api_sem
+    err, hosts, porta, cmds = api_preparar(rota, dados)
+    if err:
+        return 422, {"ok": False, "erro": err}
+    if _api_sem is None:
+        _api_sem = asyncio.Semaphore(API_PARALELO)
+    t0 = time.time()
+    try:
+        por_host = await asyncio.wait_for(asyncio.gather(*[_api_um_host(rota, h, porta, cmds) for h in hosts]),
+                                          timeout=max(240, 60 * len(hosts) / API_PARALELO + 180))
+    except asyncio.TimeoutError:
+        return 504, {"ok": False, "erro": "A chamada passou do tempo limite."}
+    dur = int((time.time() - t0) * 1000)
+    ok = all(x["ok"] for x in por_host)
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("UPDATE api_rotas SET chamadas=COALESCE(chamadas,0)+1, ultima_chamada=? WHERE id=?", (agora(), rota["id"]))
+    auditar(req, "api", "chamou API", rota["caminho"],
+            {"hosts": hosts, "comandos": len(cmds), "com_erro": [x["host"] for x in por_host if not x["ok"]],
+             "duracao_ms": dur,
+             **({"erros": {x["host"]: x["erro"] for x in por_host if x.get("erro")}} if not ok else {})},
+            resultado="ok" if ok else "falhou", usuario=quem, origem=origem)
+    if len(por_host) == 1:
+        return 200, {"api": rota["slug"], **por_host[0]}
+    corpo_r = {"ok": ok, "api": rota["slug"], "duracao_ms": dur, "hosts": hosts, "equipamentos": por_host}
+    if not ok:
+        corpo_r["erro"] = f"{sum(1 for x in por_host if not x['ok'])} de {len(hosts)} equipamentos com erro."
+    return 200, corpo_r
+
+
+def api_token_do_pedido(req):
+    h = req.headers.get("authorization", "")
+    if h.lower().startswith("bearer "):
+        return h[7:].strip()
+    return (req.headers.get("x-api-key") or "").strip()
+
+
+def api_token_valido(req):
+    """(token_row ou None, erro, status)."""
+    ip = ip_cliente(req)
+    chave = "apitoken:" + ip
+    if bloqueado(chave):
+        return None, "Muitas tentativas com token inválido. Aguarde alguns minutos.", 429
+    tok = api_token_do_pedido(req)
+    if not tok:
+        return None, "Envie o token no cabeçalho Authorization: Bearer <token> (ou X-API-Key).", 401
+    with closing(conectar()) as c:
+        t = c.execute("SELECT * FROM api_tokens WHERE token_hash=? AND ativo=1", (tok_hash(tok),)).fetchone()
+    if not t:
+        registra_falha(chave)
+        auditar(req, "api", "token inválido recusado", req.url.path, resultado="falhou", usuario="?", origem="token", sev="aviso")
+        return None, "Token inválido ou revogado.", 401
+    limpa_falha(chave)
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("UPDATE api_tokens SET usos=COALESCE(usos,0)+1, ultimo_uso=?, ultimo_ip=? WHERE id=?", (agora(), ip, t["id"]))
+    return dict(t), None, None
+
+
+def api_rota_por_slug(slug):
+    with closing(conectar()) as c:
+        r = c.execute("SELECT * FROM api_rotas WHERE slug=?", (slug,)).fetchone()
+    return api_rota_dict(r) if r else None
+
+
+async def api_externa(req):
+    t, err, st = api_token_valido(req)
+    if not t:
+        return j({"ok": False, "erro": err}, st)
+    rota = api_rota_por_slug(req.path_params["slug"])
+    if not rota or not rota["ativo"]:
+        return j({"ok": False, "erro": "API não encontrada (ou desativada)."}, 404)
+    st, corpo_r = await api_rodar(rota, await corpo(req), req, f"token:{t['nome']}", "token")
+    return j(corpo_r, st)
+
+
+def _api_quem_pode_ler(req):
+    """Token válido ou sessão logada. Retorna erro (str, status) ou None."""
+    if usuario_da_sessao(req.cookies.get(COOKIE)):
+        return None
+    t, err, st = api_token_valido(req)
+    return None if t else (err, st)
+
+
+def api_openapi_doc(base=""):
+    with closing(conectar()) as c:
+        rotas = [api_rota_dict(r) for r in c.execute("SELECT * FROM api_rotas WHERE ativo=1 ORDER BY slug")]
+    res_cmd = {"type": "object", "properties": {"command": {"type": "string"}, "lines": {"type": "array", "items": {"type": "string"}},
+                                                 "error": {"type": ["string", "null"]}, "duracao_ms": {"type": "integer"}}}
+    paths = {}
+    for r in rotas:
+        fixos = r["hosts"]
+        dh = ("Opcional: sem ele roda nos equipamentos da API (" + ", ".join(fixos) + ")." if fixos else "IP ou nome do equipamento.")
+        if fixos and not r["host_livre"]:
+            dh += " Só aceita esses equipamentos."
+        props = {"host": {"type": "string", "description": dh, "examples": [fixos[0] if fixos else "10.29.0.2"]},
+                 "hosts": {"type": "array", "items": {"type": "string"}, "description": "Vários equipamentos de uma vez (cada um vira um item em \"equipamentos\" na resposta)."},
+                 "porta": {"type": "integer", "default": 22}}
+        for v, m in r["variaveis"].items():
+            props[v] = {"type": "string", "description": m.get("descricao") or API_TIPOS_VAR[m["tipo"]][0],
+                        "examples": [m.get("exemplo") or API_TIPOS_VAR[m["tipo"]][2]]}
+        paths[r["caminho"]] = {"post": {
+            "summary": r["nome"], "description": (r["descricao"] + "\n\n" if r["descricao"] else "") + "Comandos:\n" + "\n".join(f"- `{x}`" for x in r["comandos"]),
+            "operationId": r["slug"].replace("-", "_"), "tags": ["Consultas (show)"], "security": [{"token": []}],
+            "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                "type": "object", "required": [*([] if r["hosts"] else ["host"]), *r["variaveis"].keys()], "properties": props}}}},
+            "responses": {"200": {"description": "Saída de cada comando", "content": {"application/json": {"schema": {
+                "type": "object", "properties": {"ok": {"type": "boolean"}, "api": {"type": "string"}, "host": {"type": "string"},
+                                                 "equipamento": {"type": "string"},
+                                                 "duracao_ms": {"type": "integer"}, "erro": {"type": "string"},
+                                                 "results": {"type": "array", "items": res_cmd},
+                                                 "hosts": {"type": "array", "items": {"type": "string"}, "description": "só com vários equipamentos"},
+                                                 "equipamentos": {"type": "array", "description": "só com vários equipamentos: um item por host, com host/ok/erro/results",
+                                                                  "items": {"type": "object"}}}}}}},
+                          "401": {"description": "Token ausente ou inválido"}, "422": {"description": "Campos inválidos"},
+                          "429": {"description": "Ocupado / muitas tentativas"}}}}
+    return {"openapi": "3.1.0", "info": {"title": "Phantom — APIs de consulta", "version": "1.0",
+                                         "description": "Rotas customizadas no Phantom (somente comandos show). Autentique em **Authorize** com o token gerado em APIs › Tokens de acesso (cabeçalho `Authorization: Bearer phk_...`)."},
+            "servers": [{"url": base}] if base else [],
+            "components": {"securitySchemes": {"token": {"type": "http", "scheme": "bearer"}}}, "paths": paths}
+
+
+async def api_openapi(req):
+    if (e := _api_quem_pode_ler(req)):
+        return j({"ok": False, "erro": e[0]}, e[1])
+    base = f"{req.url.scheme}://{req.headers.get('host', '')}"
+    return j(api_openapi_doc(base))
+
+
+API_DOCS_HTML = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phantom — APIs (Swagger)</title><link rel="icon" href="/static/phantom-icone.svg"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/swagger/swagger-ui.css">
+<style>body{margin:0;background:#fafafa}.ph{display:flex;align-items:center;gap:12px;padding:10px 20px;background:#0d1117;color:#e6edf3;font:14px -apple-system,Segoe UI,Roboto,sans-serif}
+.ph a{color:#7cb7ff;text-decoration:none}.ph b{font-size:15px}.topbar{display:none}</style></head><body>
+<div class="ph"><a href="/#/apis">&larr; Voltar ao Phantom</a><b>APIs do Phantom</b><span style="color:#9aa4b0">Clique em <b>Authorize</b> e cole o token para usar o "Try it out"</span></div>
+<div id="swagger"></div><script src="/static/swagger/swagger-ui-bundle.js"></script>
+<script>window.ui=SwaggerUIBundle({url:"/api/x/openapi.json",dom_id:"#swagger",deepLinking:true,persistAuthorization:false,
+tryItOutEnabled:true,displayRequestDuration:true,defaultModelsExpandDepth:0,docExpansion:"list",requestSnippetsEnabled:true});</script>
+</body></html>"""
+
+
+async def api_docs(req):
+    if not usuario_da_sessao(req.cookies.get(COOKIE)):  # a página é para quem está logado; sistemas usam o openapi.json com token
+        return Response(status_code=303, headers={"Location": "/#/apis"})
+    return Response(API_DOCS_HTML, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-store"})
+
+
+async def api_lista_externa(req):
+    if (e := _api_quem_pode_ler(req)):
+        return j({"ok": False, "erro": e[0]}, e[1])
+    with closing(conectar()) as c:
+        rotas = [api_rota_dict(r) for r in c.execute("SELECT * FROM api_rotas WHERE ativo=1 ORDER BY slug")]
+    return j({"ok": True, "apis": [{"rota": r["caminho"], "metodo": "POST", "nome": r["nome"], "descricao": r["descricao"],
+                                    "campos": ["host", *r["variaveis"].keys()], "equipamentos": r["hosts"],
+                                    "aceita_outro_ip": r["host_livre"], "comandos": r["comandos"]} for r in rotas]})
+
+
+# --- gestão pela tela (sessão)
+async def apis_listar(req):
+    with closing(conectar()) as c:
+        rotas = [api_rota_dict(r) for r in c.execute("SELECT * FROM api_rotas ORDER BY nome COLLATE NOCASE")]
+    u, p, _ = api_credenciais("cisco_ios")
+    return j({"ok": True, "rotas": rotas, "modo": "real", "credencial_ok": bool(u and p),
+              "credencial_origem": "API_SSH_USUARIO" if os.environ.get("API_SSH_USUARIO") and os.environ.get("API_SSH_SENHA") else ("SSH_USUARIO" if u and p else ""),
+              "fabricantes": {k: v[0] for k, v in API_FAB.items()},
+              "tipos": {k: {"label": v[0], "exemplo": v[2]} for k, v in API_TIPOS_VAR.items()},
+              "pipes": sorted(API_PIPES_OK), "admin": pode(req, "admin")})
+
+
+async def apis_criar(req):
+    if (e := so_admin(req)):
+        return erro(e, 403)
+    err, campos = api_validar_rota(await corpo(req))
+    if err:
+        return erro(err)
+    campos["criado"] = campos["alterado"] = agora()
+    with _db_lock, closing(conectar()) as c, c:
+        cur = c.execute(f"INSERT INTO api_rotas({','.join(campos)}) VALUES({','.join('?' * len(campos))})", list(campos.values()))
+        nid = cur.lastrowid
+    auditar(req, "api", "criou API", f"/api/x/{campos['slug']}", {"comandos": json.loads(campos["comandos"])})
+    return j({"ok": True, "id": nid})
+
+
+async def apis_alterar(req):
+    if (e := so_admin(req)):
+        return erro(e, 403)
+    rid = req.path_params["id"]
+    with closing(conectar()) as c:
+        antes = c.execute("SELECT * FROM api_rotas WHERE id=?", (rid,)).fetchone()
+    if not antes:
+        return erro("API não encontrada.", 404)
+    err, campos = api_validar_rota(await corpo(req), rid)
+    if err:
+        return erro(err)
+    campos["alterado"] = agora()
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute(f"UPDATE api_rotas SET {','.join(k + '=?' for k in campos)} WHERE id=?", [*campos.values(), rid])
+    auditar(req, "api", "alterou API", f"/api/x/{campos['slug']}", diferencas(dict(antes), campos))
+    return j({"ok": True})
+
+
+async def apis_ativar(req):
+    """Chavinha do card: liga/desliga a API. Desligada some do Swagger/openapi.json e da lista, e a chamada dá 404."""
+    if (e := so_admin(req)):
+        return erro(e, 403)
+    d = await corpo(req)
+    ativo = 1 if d.get("ativo") else 0
+    rid = req.path_params["id"]
+    with _db_lock, closing(conectar()) as c, c:
+        r = c.execute("SELECT slug FROM api_rotas WHERE id=?", (rid,)).fetchone()
+        if not r:
+            return erro("API não encontrada.", 404)
+        c.execute("UPDATE api_rotas SET ativo=?, alterado=? WHERE id=?", (ativo, agora(), rid))
+    auditar(req, "api", "ativou API" if ativo else "desativou API", f"/api/x/{r['slug']}")
+    return j({"ok": True, "ativo": bool(ativo)})
+
+
+async def apis_apagar(req):
+    if (e := so_admin(req)):
+        return erro(e, 403)
+    rid = req.path_params["id"]
+    with _db_lock, closing(conectar()) as c, c:
+        r = c.execute("SELECT slug FROM api_rotas WHERE id=?", (rid,)).fetchone()
+        if not r:
+            return erro("API não encontrada.", 404)
+        c.execute("DELETE FROM api_rotas WHERE id=?", (rid,))
+    auditar(req, "api", "apagou API", f"/api/x/{r['slug']}")
+    return j({"ok": True})
+
+
+async def apis_testar(req):
+    if (e := exigir_operador(req)):
+        return erro(e, 403)
+    with closing(conectar()) as c:
+        r = c.execute("SELECT * FROM api_rotas WHERE id=?", (req.path_params["id"],)).fetchone()
+    if not r:
+        return erro("API não encontrada.", 404)
+    u = req.state.usuario
+    st, corpo_r = await api_rodar(api_rota_dict(r), await corpo(req), req, u["usuario"], u.get("origem", "local"))
+    return j(corpo_r, st)
+
+
+def _tok_pub(t):
+    return {k: t[k] for k in ("id", "nome", "prefixo", "criado", "criado_por", "ultimo_uso", "ultimo_ip", "usos", "ativo")}
+
+
+async def apis_tokens(req):
+    if (e := so_admin(req)):
+        return erro(e, 403)
+    with closing(conectar()) as c:
+        ts = [_tok_pub(dict(t)) for t in c.execute("SELECT * FROM api_tokens WHERE ativo=1 ORDER BY id DESC")]
+    return j({"ok": True, "tokens": ts})
+
+
+async def apis_token_criar(req):
+    if (e := so_admin(req)):
+        return erro(e, 403)
+    d = await corpo(req)
+    if (m := await checar_senha(req, d.get("senha", ""))):
+        return erro(m, 403)
+    nome = str(d.get("nome") or "").strip()[:60]
+    if not nome:
+        return erro("Dê um nome para o token (ex.: IA interna, Zabbix).")
+    tok = "phk_" + secrets.token_urlsafe(32)
+    with _db_lock, closing(conectar()) as c, c:
+        if c.execute("SELECT 1 FROM api_tokens WHERE nome=? AND ativo=1", (nome,)).fetchone():
+            return erro("Já existe um token ativo com esse nome.")
+        c.execute("INSERT INTO api_tokens(nome, token_hash, prefixo, criado, criado_por, usos, ativo) VALUES(?,?,?,?,?,0,1)",
+                  (nome, tok_hash(tok), tok[:10], agora(), req.state.usuario["usuario"]))
+    auditar(req, "api", "criou token de API", nome)
+    return j({"ok": True, "token": tok})
+
+
+async def apis_token_revogar(req):
+    if (e := so_admin(req)):
+        return erro(e, 403)
+    d = await corpo(req)
+    if (m := await checar_senha(req, d.get("senha", "") or req.headers.get("x-phantom-senha", ""))):
+        return erro(m, 403)
+    with _db_lock, closing(conectar()) as c, c:
+        t = c.execute("SELECT nome FROM api_tokens WHERE id=? AND ativo=1", (req.path_params["id"],)).fetchone()
+        if not t:
+            return erro("Token não encontrado.", 404)
+        c.execute("UPDATE api_tokens SET ativo=0 WHERE id=?", (req.path_params["id"],))
+    auditar(req, "api", "revogou token de API", t["nome"])
+    return j({"ok": True})
+
+
 def parametros_servidor():
     """Parâmetros do uvicorn (usado aqui e pelo iniciar.py da versão portátil)."""
     p = dict(host=os.environ.get("PHANTOM_HOST", "0.0.0.0"), port=PORTA, log_level="warning", proxy_headers=False)
@@ -2804,6 +3435,13 @@ routes = [
     Route("/api/acesso", acl_config), Route("/api/acesso", acl_salvar, methods=["PUT"]),
     Route("/api/tls", tls_status), Route("/api/tls/previa", tls_previa, methods=["POST"]),
     Route("/api/tls/aplicar", tls_aplicar, methods=["POST"]), Route("/api/tls/remover", tls_remover, methods=["POST"]),
+    Route("/api/x", api_lista_externa), Route("/api/x/openapi.json", api_openapi), Route("/api/x/docs", api_docs),
+    Route("/api/x/{slug}", api_externa, methods=["POST"]),
+    Route("/api/apis", apis_listar), Route("/api/apis", apis_criar, methods=["POST"]),
+    Route("/api/apis/{id:int}", apis_alterar, methods=["PUT"]), Route("/api/apis/{id:int}", apis_apagar, methods=["DELETE"]),
+    Route("/api/apis/{id:int}/testar", apis_testar, methods=["POST"]), Route("/api/apis/{id:int}/ativo", apis_ativar, methods=["POST"]),
+    Route("/api/apis/tokens", apis_tokens), Route("/api/apis/tokens", apis_token_criar, methods=["POST"]),
+    Route("/api/apis/tokens/{id:int}/revogar", apis_token_revogar, methods=["POST"]),
     Mount("/static", StaticFiles(directory=BASE / "static"), name="static"),
 ]
 

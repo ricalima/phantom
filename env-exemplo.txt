@@ -1,7 +1,5 @@
 # Phantom — copie para .env e preencha. Nunca coloque este arquivo no Obsidian.
 
-# simulacao (padrão: só registra, não acessa equipamento)  |  real (executa por SSH)
-PHANTOM_MODO=simulacao
 
 # Horas até a sessão expirar e pedir login de novo
 PHANTOM_SESSAO_HORAS=12
@@ -14,6 +12,12 @@ PHANTOM_TACACS_CHAVE=
 # (nada de conta de serviço). Com TACACS ligado ela é validada antes no ISE; sem TACACS, pelo próprio equipamento.
 # Enable do Cisco (opcional)
 SSH_ENABLE=
+
+# Menu APIs: conta SSH de servico usada nas chamadas das APIs (so comandos show).
+# Sem estas linhas, usa SSH_USUARIO / SSH_SENHA.
+API_SSH_USUARIO=
+API_SSH_SENHA=
+API_SSH_ENABLE=
 
 
 # Backup automático diário (hora local, 0-23) e quantos guardar em /data/backups

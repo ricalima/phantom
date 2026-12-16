@@ -5,7 +5,7 @@ Plataforma de gerência de equipamentos de rede. Módulo atual: Painel de Links
 (circuitos por grupo, comutação ativo/standby com senha, montador de comandos por fabricante).
 
 1) Primeira vez
-   - Copie .env.example para .env (pode deixar como está para começar em simulação).
+   - Copie .env.example para .env e preencha o que for usar.
    - Suba a stack (PowerShell):
        cd "$env:USERPROFILE\Documents\docker\phantom"; docker compose up -d --build
      ou clique em Rebuild em "phantom" no painel Docker Rebuild.
@@ -62,14 +62,14 @@ Plataforma de gerência de equipamentos de rede. Módulo atual: Painel de Links
      Severidade: comutação OK = notice, comutação falhou = error, sistema = info, login falho = warning.
    - Os envios saem numa fila em segundo plano (não atrasam a tela); se o servidor cair, tenta de novo.
 
-2) Modo simulação x modo real
-   - PHANTOM_MODO=simulacao (padrão): a comutação NÃO acessa equipamento nenhum. Só registra os
-     comandos no histórico e muda o estado na tela. Use para montar e conferir os circuitos.
-   - PHANTOM_MODO=real: conecta por SSH (Netmiko) a partir deste PC e executa a sequência
-     cadastrada, linha a linha, com o usuário/senha de rede que a pessoa digitou na comutação.
+2) Execução (sempre real)
+   - A comutação e as APIs conectam por SSH (Netmiko) a partir deste PC e executam a sequência
+     cadastrada, linha a linha. Comutação: com o usuário/senha de rede que a pessoa digitou.
+     APIs: com a conta de serviço API_SSH_USUARIO/API_SSH_SENHA (ou SSH_USUARIO/SSH_SENHA).
      Precisa de rota até o equipamento.
      Se o equipamento devolver erro, a sequência para, o Phantom tenta sair do modo de configuração
      (Junos: rollback 0) e o estado do link NÃO muda.
+   - Não existe mais modo simulação (removido em 2026-12-15); PHANTOM_MODO no .env é ignorado.
    - Depois de mudar o .env: Rebuild.
 
 1f) HTTPS com certificado (Administração -> Certificado)

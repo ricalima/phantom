@@ -9,7 +9,7 @@ Plataforma de gerência de equipamentos de rede: **Painel de Links** (circuitos 
 2. **Python portátil** (não instala, não pede administrador): em <https://www.python.org/downloads/windows/> baixe o
    **"Windows embeddable package (64-bit)" do Python 3.13** e descompacte o conteúdo numa pasta `python` dentro da pasta do Phantom.
    Tem que ficar `python\python.exe`.
-3. **Configuração (opcional)**: renomeie `env-exemplo.txt` para `env.txt` e ajuste. Sem ele o Phantom sobe em **modo simulação** (não acessa equipamento).
+3. **Configuração (opcional)**: renomeie `env-exemplo.txt` para `env.txt` e ajuste.
 4. **Iniciar**: duplo clique em **`Iniciar Phantom.bat`** (ou `python\python.exe iniciar.py`).
    Na 1ª vez ele descompacta sozinho o `pacotes.dat` (bibliotecas já prontas para Windows 64 bits / Python 3.13) — leva uns 30 s.
    Deixe a janela aberta e acesse <http://127.0.0.1:8797>.
@@ -18,7 +18,7 @@ Plataforma de gerência de equipamentos de rede: **Painel de Links** (circuitos 
 Observações
 - Dados ficam em `dados\` (banco SQLite + backups). Para mudar de máquina, copie a pasta inteira ou use o backup.
 - Só neste computador: `PHANTOM_HOST=127.0.0.1` no `env.txt`. Outra porta: `PORTA=8800`.
-- Modo real (`PHANTOM_MODO=real`): o SSH sai **desta** máquina — ela precisa alcançar os equipamentos.
+- O SSH sai **desta** máquina — ela precisa alcançar os equipamentos (não existe mais modo simulação).
 - Controle de acesso por IP fixo no arquivo: `PHANTOM_WHITELIST_IPS=10.33.0.0/16, 192.168.68.76` no `env.txt` (soma com a lista da tela Administração › Controle de acesso).
 - Emergência: `PHANTOM_HTTPS=0` (volta para HTTP) e `PHANTOM_WHITELIST=0` (desliga o controle de acesso).
 
