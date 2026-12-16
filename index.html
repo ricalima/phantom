@@ -333,6 +333,9 @@ function gradeHtml() {
     return grupoHtml(g, circs);
   }).join('');
   const filtrando = termos.length || FILTRO !== 'todos';
+  const qtd = {todos: total, uso: 0, standby: 0, desligados: 0};  // contagem de cada filtro (todos os circuitos, sem a busca)
+  EST.grupos.forEach(g => g.circuitos.forEach(c => qtd[estadoDe(c, g)]++));
+  document.querySelectorAll('[data-filtro]').forEach(b => { b.textContent = `${{todos: 'Todos', uso: 'Em uso', standby: 'Standby', desligados: 'Desligados'}[b.dataset.filtro]} (${qtd[b.dataset.filtro]})`; });
   $('#bcont').textContent = filtrando ? `${achados} de ${total} circuitos` : `${total} circuitos`;
   return html || (filtrando ? `<div class="card vazio" style="grid-column:1/-1">Nenhum link encontrado para "${esc(BUSCA)}"${FILTRO !== 'todos' ? ' neste filtro' : ''}. <button class="btn peq" id="blimpa2" style="margin-left:8px">Limpar busca</button></div>` : '');
 }
