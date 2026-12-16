@@ -1190,17 +1190,26 @@ function copiar(txt, msg) {
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(() => toast(msg || 'Copiado'), () => copiarAntigo(txt) ? toast(msg || 'Copiado') : falhou());
   else copiarAntigo(txt) ? toast(msg || 'Copiado') : falhou();
 }
+function transcricaoApi(e) {  // tudo num bloco só, como no terminal: "EQUIP# comando" + saída
+  const p = (e.equipamento || e.host || '') + '#';
+  return (e.results || []).map(x => `${p} ${x.command}` + (x.error ? `\n!! ${x.error}` : '') + (x.lines.length ? '\n' + x.lines.join('\n') : '')).join('\n\n');
+}
+function textoResultadoApi(d) {
+  if (d.equipamentos) return d.equipamentos.map(e => `===== ${e.host}${e.equipamento ? ' (' + e.equipamento + ')' : ''} =====\n` + (e.results && e.results.length ? transcricaoApi(e) : '!! ' + (e.erro || 'falhou'))).join('\n\n');
+  return d.results ? transcricaoApi(d) : (d.erro || '');
+}
+let RES_API_TXT = '';
 function resultadoApiHtml(d) {
-  if (d.equipamentos) return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${d.ok ? '<span class="tag" style="background:#132a22;color:#7ee2a8">OK</span>' : '<span class="tag" style="background:#3a1d1d;color:#ff9b94">COM ERRO</span>'}
-    <span class="sub">${d.equipamentos.length} equipamentos · ${(d.duracao_ms / 1000).toFixed(1)} s</span></div>${d.erro ? `<div class="falhou">${esc(d.erro)}</div>` : ''}`
-    + d.equipamentos.map(e => `<div style="border:1px solid var(--line2);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px"><b style="font-family:var(--mono)">${esc(e.host)}</b>${resultadoApiHtml(e)}</div>`).join('');
-  if (!d.results) return `<div class="falhou">${esc(d.erro || 'Falhou')}</div>`;
-  const cab = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${d.ok ? '<span class="tag" style="background:#132a22;color:#7ee2a8">OK</span>' : '<span class="tag" style="background:#3a1d1d;color:#ff9b94">COM ERRO</span>'}
-    <span class="sub">${esc(d.equipamento || d.host)} · ${d.results.length} comando${d.results.length === 1 ? '' : 's'} · ${(d.duracao_ms / 1000).toFixed(1)} s</span></div>
-    ${d.erro ? `<div class="falhou">${esc(d.erro)}</div>` : ''}`;
-  return cab + d.results.map((x, i) => `<details ${i === 0 || x.error ? 'open' : ''} style="border:1px solid var(--line);border-radius:8px;padding:8px 10px">
-    <summary style="cursor:pointer;font-family:var(--mono);font-size:13px;${x.error ? 'color:var(--down)' : ''}">${x.error ? '✕' : '✓'} ${esc(x.command)}</summary>
-    ${x.error ? `<div class="falhou" style="margin:6px 0">${esc(x.error)}</div>` : ''}${x.lines.length ? `<div class="out" style="margin-top:6px">${esc(x.lines.join('\n'))}</div>` : ''}</details>`).join('');
+  RES_API_TXT = textoResultadoApi(d);
+  const okTag = d.ok ? '<span class="tag" style="background:#132a22;color:#7ee2a8">OK</span>' : '<span class="tag" style="background:#3a1d1d;color:#ff9b94">COM ERRO</span>';
+  if (!d.results && !d.equipamentos) return `<div class="falhou">${esc(d.erro || 'Falhou')}</div>`;
+  const resumo = d.equipamentos ? `${d.equipamentos.length} equipamentos` : `${esc(d.equipamento || d.host)} · ${d.results.length} comando${d.results.length === 1 ? '' : 's'}`;
+  const erros = (d.equipamentos || [d]).flatMap(e => (e.results || []).filter(x => x.error).map(x => (d.equipamentos ? e.host + ': ' : '') + x.command));
+  return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${okTag}<span class="sub">${resumo} · ${(d.duracao_ms / 1000).toFixed(1)} s</span>
+      <button class="btn peq" data-copiar-res style="margin-left:auto">Copiar tudo</button></div>
+    ${d.erro ? `<div class="falhou">${esc(d.erro)}</div>` : ''}
+    ${erros.length && erros.length < 10 ? `<div class="sub" style="color:var(--down)">Com erro: ${erros.map(esc).join(' · ')}</div>` : ''}
+    <div class="out" style="max-height:60vh;color:var(--ink)">${esc(RES_API_TXT)}</div>`;
 }
 
 let BUSCA_API = '';
@@ -1354,6 +1363,7 @@ function testarApi(r) {
     const d = await api(`/api/apis/${r.id}/testar`, {method: 'POST', body: JSON.stringify(body)});
     b.disabled = false; b.textContent = 'Executar';
     const el = $('#ta_res'); el.hidden = false; el.innerHTML = resultadoApiHtml(d);
+    const cp = el.querySelector('[data-copiar-res]'); if (cp) cp.onclick = () => copiar(RES_API_TXT, 'Resultado copiado');
   };
 }
 
