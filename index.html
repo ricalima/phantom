@@ -1516,16 +1516,14 @@ async function viewF5() {
   if (!d.ok) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">${esc(d.erro)}</div></div>`; return; }
   $('#view').innerHTML = `<div class="wrap">
     <div class="topo"><div><h1>F5 · Equipamentos</h1><div class="sub" style="margin-top:2px">BIG-IPs cadastrados. ${d.conta_leitura ? 'O status vem da conta de leitura do .env.' : 'Para ver o status, entre com o seu usuário do F5 (ou configure F5_API_USUARIO no .env).'}</div></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap">${d.admin ? '<button class="btn" id="f5add">+ Cadastrar BIG-IP</button>' : ''}${d.operador ? '<a class="btn pri" href="#/f5/nova">Nova mudança</a>' : ''}</div></div>
-    <section class="card" style="display:flex;flex-direction:column;gap:10px">
-      <div class="topo"><h2>Últimas mudanças</h2><a href="#/f5/historico" class="sub">ver histórico</a></div>
-      ${f5TabelaMud(d.mudancas.slice(0, 5))}</section>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="f5ult">Últimas mudanças</button>${d.admin ? '<button class="btn" id="f5add">+ Cadastrar BIG-IP</button>' : ''}${d.operador ? '<a class="btn pri" href="#/f5/nova">Nova mudança</a>' : ''}</div></div>
     ${d.devices.length ? `<div class="busca">
       <div class="bcampo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input id="f5busca" type="search" placeholder="Buscar BIG-IP: nome, IP, site, observação…" aria-label="Buscar BIG-IPs" value="${esc(BUSCA_F5)}" autocapitalize="off" autocorrect="off" spellcheck="false">
         <button id="f5limpa" class="bx" aria-label="Limpar busca" hidden>✕</button></div>
       <span class="sub" id="f5cont"></span></div>
     <div class="grade" id="f5grade">${d.devices.map(f5Card).join('')}</div><div id="f5nada"></div>` : `<div class="card vazio">Nenhum BIG-IP cadastrado.${d.admin ? ' Clique em <b>+ Cadastrar BIG-IP</b>.' : ''}</div>`}</div>`;
+  $('#f5ult').onclick = f5UltimasMudancas;
   if (d.admin) $('#f5add').onclick = () => f5CadDev(null);
   f5LigarCards();
   if ($('#f5busca')) {
@@ -1614,6 +1612,15 @@ function f5SyncDialog(dv, grupos, aoFim) {
     if (!r.ok) { $('#sye').textContent = r.erro; $('#sye').hidden = false; return; }
     fechar(); toast(r.msg); if (r.status) dv.status = r.status; aoFim ? aoFim(r) : viewF5();
   };
+}
+function f5UltimasMudancas() {
+  const lst = (F5.mudancas || []).slice(0, 5);
+  dialogo(`<div class="topo" style="align-items:flex-start"><div><div class="aviso">F5</div><h3 style="margin:4px 0 0">Últimas mudanças</h3>
+      <div class="sub" style="margin-top:4px">As 5 mais recentes, de todos os BIG-IPs.</div></div></div>
+    ${f5TabelaMud(lst)}
+    <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="btn" data-fechar>Fechar</button><a class="btn pri" href="#/f5/historico">Ver histórico completo</a></div>`);
+  $('#dlg .box').style.maxWidth = '860px';
+  $('#dlg').querySelectorAll('a[href^="#/"]').forEach(a => a.addEventListener('click', fechar));
 }
 function f5TabelaMud(lst) {
   if (!lst.length) return '<div class="sub">Nenhuma mudança ainda.</div>';
