@@ -1665,13 +1665,14 @@ function f5DesenharMontar() {
         ${m.itens.length ? m.itens.map((it, i) => `<div style="background:var(--deep);border:1px solid ${ed && ed.idx === i ? '#2563eb' : 'var(--line)'};border-radius:10px;padding:10px 12px;display:flex;gap:10px;align-items:center">
           <div style="flex:1;min-width:0"><b>${i + 1} · ${esc(F5.tipos[it.tipo])}</b><div class="sub" style="font-family:var(--mono);overflow-wrap:anywhere">/${esc(it.particao)} · ${esc(it._resumo || f5ResumoLocal(it))}</div></div>
           <button class="btn peq" data-fe="${i}">Editar</button><button class="btn peq" data-fx="${i}" aria-label="Remover item ${i + 1}" style="color:var(--down)">✕</button></div>`).join('') : '<div class="sub">Nenhum item ainda.</div>'}
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><select class="in" id="fmtipo" style="flex:1;min-width:180px">${Object.entries(F5.tipos).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select><button class="btn" id="fmadd">+ Adicionar item</button></div>
+        ${ed ? `<div class="sub" style="border-top:1px solid var(--line);padding-top:10px">${ed.idx == null ? 'Termine o item aberto (<b>Adicionar à mudança</b>) ou cancele para incluir outro tipo.' : 'Salve ou cancele a edição para incluir outro item.'}</div>`
+          : `<div style="display:flex;gap:8px;flex-wrap:wrap"><select class="in" id="fmtipo" aria-label="Tipo do próximo item" style="flex:1;min-width:180px">${Object.entries(F5.tipos).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select><button class="btn" id="fmadd">+ Adicionar item</button></div>`}
         <div class="sub">O rascunho é salvo a cada item. Pode fechar e continuar depois.</div></aside></div>
     ${_dl('dl_mon', listas?.monitores)}${_dl('dl_pool', listas?.pools)}${_dl('dl_vs', listas?.virtuals)}${_dl('dl_al', listas?.address_lists)}</div>`;
   $('#fmnome').onchange = () => f5SalvarMud();
   $('#fmapaga').onclick = () => pedirSenha(`Apagar o rascunho "${m.nome}"?`, async () => { const r = await api(`/api/f5/mudancas/${m.id}`, {method: 'DELETE'}); if (!r.ok) return r.erro; toast('Rascunho apagado'); location.hash = '#/f5'; });
   $('#fmrev').onclick = () => { location.hash = `#/f5/m/${m.id}/revisar`; };
-  $('#fmadd').onclick = () => { FM.ed = {idx: null, item: F5_NOVO[$('#fmtipo').value]()}; f5DesenharMontar(); };
+  if ($('#fmadd')) $('#fmadd').onclick = () => { FM.ed = {idx: null, item: F5_NOVO[$('#fmtipo').value]()}; f5DesenharMontar(); };
   document.querySelectorAll('[data-fe]').forEach(b => b.onclick = () => { const i = +b.dataset.fe; FM.ed = {idx: i, item: structuredClone(FM.m.itens[i])}; f5PrepEdicao(FM.ed.item); f5DesenharMontar(); });
   document.querySelectorAll('[data-fx]').forEach(b => b.onclick = async () => { FM.m.itens.splice(+b.dataset.fx, 1); FM.ed = null; await f5SalvarMud(); f5DesenharMontar(); });
   if (ed) f5LigarForm();
