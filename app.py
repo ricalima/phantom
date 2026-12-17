@@ -197,6 +197,7 @@ def iniciar_banco():
         c.execute("""CREATE TABLE IF NOT EXISTS mfa(
           usuario TEXT PRIMARY KEY, segredo TEXT NOT NULL, criado TEXT NOT NULL, ultimo_uso TEXT, ultimo_passo INTEGER DEFAULT 0,
           recuperacao TEXT NOT NULL DEFAULT '[]')""")
+        c.execute("UPDATE mfa SET recuperacao='[]' WHERE recuperacao<>'[]'")  # códigos de recuperação suspensos (2026-12-17): zera os antigos
         if not tem_mfa:  # MFA passou a ser obrigatório: quem do TACACS já estava logado entra de novo
             c.execute("DELETE FROM sessoes WHERE origem='tacacs'")
         _migr_tech(c)
@@ -1376,15 +1377,6 @@ def totp_confere(segredo_b32, codigo, ultimo_passo=0):
     return None
 
 
-def _mfa_rec_hash(cod):
-    return hashlib.sha256(re.sub(r"[^a-z0-9]", "", cod.lower()).encode()).hexdigest()
-
-
-def mfa_novos_codigos():
-    cods = [f"{secrets.token_hex(2)}-{secrets.token_hex(2)}" for _ in range(8)]
-    return cods, json.dumps([_mfa_rec_hash(x) for x in cods])
-
-
 def mfa_registro(usuario):
     with closing(conectar()) as c:
         r = c.execute("SELECT * FROM mfa WHERE usuario=?", (usuario.lower(),)).fetchone()
@@ -1437,14 +1429,12 @@ async def login_mfa(req):
     if bloqueado(chave):
         return erro(f"Muitas tentativas erradas. Aguarde {politica('login_bloqueio_min')} minuto(s).", 429)
     codigo = (d.get("codigo") or "").strip()
-    recup = None
     if p["segredo"]:  # cadastro: confirma o primeiro código e grava
         passo = totp_confere(p["segredo"], codigo)
         if passo:
-            recup, rec_json = mfa_novos_codigos()
             with _db_lock, closing(conectar()) as c, c:
-                c.execute("INSERT OR REPLACE INTO mfa(usuario, segredo, criado, ultimo_uso, ultimo_passo, recuperacao) VALUES(?,?,?,?,?,?)",
-                          (u["usuario"].lower(), _mfa_cifra(p["segredo"]), agora(), agora(), passo, rec_json))
+                c.execute("INSERT OR REPLACE INTO mfa(usuario, segredo, criado, ultimo_uso, ultimo_passo) VALUES(?,?,?,?,?)",
+                          (u["usuario"].lower(), _mfa_cifra(p["segredo"]), agora(), agora(), passo))
             auditar(req, "acesso", "cadastrou o MFA", u["usuario"], usuario=u["usuario"], origem="tacacs")
     else:
         reg = mfa_registro(u["usuario"])
@@ -1454,15 +1444,6 @@ async def login_mfa(req):
         if passo:
             with _db_lock, closing(conectar()) as c, c:
                 c.execute("UPDATE mfa SET ultimo_uso=?, ultimo_passo=? WHERE usuario=?", (agora(), passo, reg["usuario"]))
-        else:  # código de recuperação (uso único)
-            hs = json.loads(reg["recuperacao"] or "[]")
-            h = _mfa_rec_hash(codigo)
-            if len(re.sub(r"[^a-z0-9]", "", codigo.lower())) == 8 and h in hs:
-                hs.remove(h)
-                passo = -1
-                with _db_lock, closing(conectar()) as c, c:
-                    c.execute("UPDATE mfa SET ultimo_uso=?, recuperacao=? WHERE usuario=?", (agora(), json.dumps(hs), reg["usuario"]))
-                auditar(req, "acesso", "entrou com código de recuperação do MFA", f"restam {len(hs)}", usuario=u["usuario"], origem="tacacs", sev="aviso")
     if not passo:
         registra_falha(chave)
         p["erros"] += 1
@@ -1477,7 +1458,7 @@ async def login_mfa(req):
     limpa_falha(chave)
     limpa_falha("ip:" + (req.client.host if req.client else "?"))
     auditar(req, "acesso", "entrou", f"perfil {u['perfil']} · MFA", usuario=u["usuario"], origem="tacacs")
-    return cookie_resp({"ok": True, "usuario": pub_usuario(u), "recuperacao": recup}, tok=abrir_sessao(u, req))
+    return cookie_resp({"ok": True, "usuario": pub_usuario(u)}, tok=abrir_sessao(u, req))
 
 
 async def meu_mfa(req):
@@ -1485,12 +1466,12 @@ async def meu_mfa(req):
     if u.get("origem") != "tacacs":
         return j({"ok": True, "usa": False})
     reg = mfa_registro(u["usuario"])
-    return j({"ok": True, "usa": MFA_LIGADO, "criado": reg and reg["criado"], "ultimo_uso": reg and reg["ultimo_uso"],
-              "recuperacao": len(json.loads(reg["recuperacao"])) if reg else 0})
+    return j({"ok": True, "usa": MFA_LIGADO, "criado": reg and reg["criado"], "ultimo_uso": reg and reg["ultimo_uso"]})
 
 
 async def meu_mfa_trocar(req):
-    """Trocar de celular: confirma com o código atual, apaga o cadastro e encerra as sessões; no próximo login aparece o QR."""
+    """Trocar de celular: confirma com o código atual, apaga o cadastro e encerra as sessões; no próximo login aparece o QR.
+    Sem o celular antigo: um administrador reseta (não há códigos de recuperação)."""
     u = req.state.usuario
     if u.get("origem") != "tacacs":
         return erro("Só usuários de rede (TACACS) usam MFA.")
@@ -1514,9 +1495,7 @@ async def mfa_lista(req):
     if (m := so_admin(req)):
         return erro(m, 403)
     with closing(conectar()) as c:
-        rows = [dict(r) for r in c.execute("SELECT usuario, criado, ultimo_uso, recuperacao FROM mfa ORDER BY usuario")]
-    for r in rows:
-        r["recuperacao"] = len(json.loads(r["recuperacao"] or "[]"))
+        rows = [dict(r) for r in c.execute("SELECT usuario, criado, ultimo_uso FROM mfa ORDER BY usuario")]
     return j({"ok": True, "ligado": MFA_LIGADO, "usuarios": rows, "qr": mfa_qr_svg("teste") is not None})
 
 
