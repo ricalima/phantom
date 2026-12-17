@@ -166,6 +166,9 @@ select.in.sx-nat{display:none}
 .dkpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
 @media (max-width:1100px){.dkpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:560px){.dkpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.dkpis.chk{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:760px){.dkpis.chk{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.chtab tbody tr:hover td{background:rgba(255,255,255,.03)}
 .dkpi{display:flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--ink);min-width:0}
 a.dkpi:hover{border-color:var(--line2)}
 .dkpi .v{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15}
@@ -264,7 +267,10 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
     <nav aria-label="Menu principal">
       <a href="#/" data-r="home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span class="rot">Home</span></a>
       <a href="#/links" data-r="links"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg><span class="rot">Painel de Links</span></a>
-      <a href="#/apis" data-r="apis"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 4l-3 16"/></svg><span class="rot">APIs</span></a>
+      <div class="grp">
+        <button type="button" id="btapis" class="pai" aria-expanded="false" aria-controls="subapis"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 4l-3 16"/></svg><span class="rot" style="flex:1;text-align:left">APIs</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="subm rot" id="subapis" hidden><a href="#/apis" data-r="apis-lista">Lista de APIs</a><a href="#/apis/chamadas" data-r="apis-cham">Chamadas</a></div>
+      </div>
       <div class="grp">
         <button type="button" id="btf5" class="pai" aria-expanded="false" aria-controls="subf5"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><span class="rot" style="flex:1;text-align:left">F5</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="subm rot" id="subf5" hidden><a href="#/f5" data-r="f5-equip">Equipamentos</a><a href="#/f5/nova" data-r="f5-nova">Nova mudança</a><a href="#/f5/planilha" data-r="f5-planilha">Importar planilha</a><a href="#/f5/historico" data-r="f5-hist">Histórico</a></div>
@@ -328,6 +334,10 @@ const menu = $('#menu');
 try { localStorage.removeItem('phantom-menu'); } catch {}
 function abrirSub(bt, sub, abrir) { $(sub).hidden = !abrir; $(bt).setAttribute('aria-expanded', abrir); }
 const abrirAdmin = abrir => abrirSub('#btadmin', '#subadmin', abrir);
+$('#btapis').onclick = () => {
+  if (menu.classList.contains('fechado')) { location.hash = '#/apis'; return; }
+  abrirSub('#btapis', '#subapis', $('#subapis').hidden);
+};
 $('#btf5').onclick = () => {
   if (menu.classList.contains('fechado')) { location.hash = '#/f5'; return; }
   abrirSub('#btf5', '#subf5', $('#subf5').hidden);
@@ -342,11 +352,13 @@ async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
   const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/admin') ? 'admin' : 'home';
-  const sub = sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog'
+  const sub = sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog'
     : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
   $('#btf5').classList.toggle('ativo', sec === 'f5');
+  $('#btapis').classList.toggle('ativo', sec === 'apis');
+  if (sec === 'apis') abrirSub('#btapis', '#subapis', true);
   if (sec === 'f5') {
     abrirSub('#btf5', '#subf5', true);
     const hp = h.split('?')[0];
@@ -363,6 +375,7 @@ async function rota() {
   if (sec === 'links') return viewLinks();
   if (h === '/apis/nova') return viewApiForm(null);
   const ma = h.match(/^\/apis\/editar\/(\d+)$/); if (ma) return viewApiForm(+ma[1]);
+  if (h.split('?')[0] === '/apis/chamadas') return viewApisChamadas();
   if (sec === 'apis') return viewApis();
   if (sec === 'admin') {
     if (EU.perfil !== 'admin') return (location.hash = '#/');
@@ -397,11 +410,11 @@ function dashColunas(serie, rotulos, dias, cor, nome) {  // barras verticais com
       return `<g class="dcol" data-tt="${i}" data-l="${dias === 1 ? dashRot(rotulos[i], dias).replace('h', ':00') + '–' + String((+rotulos[i].slice(11, 13) + 1) % 24).padStart(2, '0') + ':00' : ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(rotulos[i] + 'T12:00').getDay()] + ', ' + rotulos[i].slice(8, 10) + '/' + rotulos[i].slice(5, 7)}" data-v="${v}" data-n="${esc(v === 1 ? (DASH_SING[nome] || nome) : nome)}" data-c="${cor}"><rect class="dfundo" x="${x - gap / 2}" y="0" width="${bw + gap}" height="${H}" rx="3" fill="transparent"/><rect x="${x}" y="${H - h}" width="${bw}" height="${h}" rx="${Math.min(3, bw / 2)}" fill="${cor}"/></g>`; }).join('')}
     ${rotulos.map((r, i) => (i % passo === 0 && n - 1 - i >= passo / 2) || i === n - 1 ? `<text x="${i * (bw + gap) + bw / 2}" y="${H + 13}" text-anchor="middle" font-size="10" fill="var(--muted)">${dashRot(r, dias)}</text>` : '').join('')}</svg>`;
 }
-function dashBarras(lst, cor, vazio) {  // ranking horizontal
+function dashBarras(lst, cor, vazio, fmt = nfmt) {  // ranking horizontal
   if (!lst || !lst.length) return `<div class="sub" style="padding:6px 0">${vazio}</div>`;
   const max = Math.max(...lst.map(x => x.n));
   return lst.map(x => `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center">
-      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px" title="${esc(x.nome)}">${esc(x.nome)}</span><b style="font-size:13px;font-variant-numeric:tabular-nums">${nfmt(x.n)}</b>
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px" title="${esc(x.nome)}">${esc(x.nome)}</span><b style="font-size:13px;font-variant-numeric:tabular-nums">${fmt(x.n)}</b>
       <div style="grid-column:1/-1;height:6px;border-radius:3px;background:var(--deep)"><div style="width:${Math.max(3, x.n / max * 100)}%;height:6px;border-radius:3px;background:${cor}"></div></div></div>`).join('');
 }
 function dashKpi(rot, v, cor, extra = '', link = '') {
@@ -446,7 +459,7 @@ function dashDesenhar(d) {
       ${dashKpi('Em uso', nfmt(L.ativos), DASH_COR.up, L.total ? Math.round(pct(L.ativos)) + '% dos links' : '', '#/links')}
       ${dashKpi('Standby', nfmt(L.standby), DASH_COR.stby, 'prontos para assumir', '#/links')}
       ${dashKpi('Desligados', nfmt(L.desligados), L.desligados ? DASH_COR.down : 'var(--muted)', L.fora.length || L.em_backup.length ? `${L.em_backup.length} grupo(s) no backup` : 'nenhum grupo afetado', '#/links')}
-      ${dashKpi('Chamadas de API', nfmt(A.chamadas), DASH_COR.api, A.chamadas ? `${A.falhas ? `<span style="color:var(--down)">${nfmt(A.falhas)} com erro</span>` : 'sem erros'}${A.tempo_medio_ms != null ? ' · ' + (A.tempo_medio_ms / 1000).toFixed(1) + ' s em média' : ''}` : 'nenhuma ' + per, '#/apis')}
+      ${dashKpi('Chamadas de API', nfmt(A.chamadas), DASH_COR.api, A.chamadas ? `${A.falhas ? `<span style="color:var(--down)">${nfmt(A.falhas)} com erro</span>` : 'sem erros'}${A.tempo_medio_ms != null ? ' · ' + (A.tempo_medio_ms / 1000).toFixed(1) + ' s em média' : ''}` : 'nenhuma ' + per, '#/apis/chamadas?dias=' + d.dias)}
       ${S ? dashKpi('Logins com falha', nfmt(S.login_falhas), S.login_falhas ? DASH_COR.seg : 'var(--muted)', S.login_bloqueios ? `${nfmt(S.login_bloqueios)} bloqueio(s) por excesso` : 'nenhum bloqueio', '#/admin/logs/sistema')
           : dashKpi('Comutações', nfmt(C.total), DASH_COR.com, C.falhas ? `${nfmt(C.falhas)} falharam` : 'sem falhas')}
     </div>
@@ -471,7 +484,7 @@ function dashDesenhar(d) {
         ${dashColunas(F.serie, d.rotulos, d.dias, DASH_COR.f5, 'mudanças aplicadas')}</section>`}
     </div>
     <div class="dgrade">
-      <section class="card dcard"><h2>APIs mais chamadas</h2>${dashBarras(A.top, DASH_COR.api, 'Nenhuma chamada ' + per + '.')}</section>
+      <section class="card dcard"><div class="lrow"><h2>APIs mais chamadas</h2><a href="#/apis/chamadas?dias=${d.dias}" class="sub" style="font-size:13px">ver todas →</a></div>${dashBarras(A.top, DASH_COR.api, 'Nenhuma chamada ' + per + '.')}</section>
       <section class="card dcard"><h2>Circuitos mais comutados</h2>${dashBarras(C.top_circuitos, DASH_COR.com, 'Nenhuma comutação ' + per + '.')}</section>
       <section class="card dcard"><h2>Links por operadora</h2>${dashBarras(L.operadoras, '#7cb7ff', 'Nenhum circuito.')}</section>
     </div>
@@ -507,14 +520,15 @@ function dashDesenhar(d) {
   if ($('#dash_f5at')) $('#dash_f5at').onclick = dashF5Ler;
   dashDicas();
 }
-function dashDicas() {  // dica estilizada ao passar o mouse (ou tocar) nas colunas dos gráficos
+function dashDicas(raiz = '#dash') {  // dica estilizada ao passar o mouse (ou tocar) nas colunas dos gráficos
   let tt = $('#dtt'); if (!tt) { tt = document.createElement('div'); tt.id = 'dtt'; tt.setAttribute('role', 'tooltip'); document.body.appendChild(tt); }
   const sair = () => { tt.classList.remove('on'); document.querySelectorAll('.dgraf.foco').forEach(g => g.classList.remove('foco')); document.querySelectorAll('.dcol.on').forEach(g => g.classList.remove('on')); };
-  document.querySelectorAll('#dash .dcol').forEach(g => {
+  document.querySelectorAll(raiz + ' .dcol').forEach(g => {
     const mostrar = e => {
       sair(); g.classList.add('on'); g.closest('svg').classList.add('foco');
       const v = +g.dataset.v;
-      tt.innerHTML = `<div class="dtt-l">${g.dataset.l}</div><div class="dtt-v"><span class="dtt-p" style="background:${g.dataset.c}"></span><b>${nfmt(v)}</b> ${g.dataset.n}</div>`;
+      tt.innerHTML = `<div class="dtt-l">${g.dataset.l}</div><div class="dtt-v"><span class="dtt-p" style="background:${g.dataset.c}"></span><b>${nfmt(v)}</b> ${g.dataset.n}</div>`
+        + (g.dataset.n2 ? `<div class="dtt-v"><span class="dtt-p" style="background:${g.dataset.c2}"></span><b>${nfmt(+g.dataset.v2)}</b> ${g.dataset.n2}</div>` : '');
       tt.classList.add('on');
       const r = g.getBoundingClientRect(), w = tt.offsetWidth, h = tt.offsetHeight;
       let x = r.left + r.width / 2 - w / 2, y = r.top - h - 10;
@@ -1604,6 +1618,112 @@ function desenharApis() {
 }
 function limparBuscaApi() { BUSCA_API = ''; $('#ab_busca').value = ''; desenharApis(); $('#ab_busca').focus(); }
 
+// ---------------------------------------------------------------- APIs › Chamadas (todas as chamadas + gráficos)
+const CH = {dias: 7, rota: '', quem: '', res: '', busca: '', mostrar: 50};
+const chMs = ms => ms == null ? '?' : ms < 1000 ? ms + ' ms' : (ms / 1000).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + ' s';
+function chColunas(ok, err, rotulos, dias) {  // colunas empilhadas: ok (roxo) + erro (vermelho)
+  const tot = ok.map((v, i) => v + err[i]), max = Math.max(1, ...tot), n = tot.length, W = Math.max(300, ($('#ch')?.clientWidth || 700) - 36), H = 140, gap = n > 24 ? 2 : 4, bw = (W - gap * (n - 1)) / n;
+  const passo = Math.max(1, Math.ceil(n / Math.max(4, Math.floor(W / 52))));
+  const rotL = r => dias === 1 ? dashRot(r, dias).replace('h', ':00') + ' às ' + String((+r.slice(11, 13) + 1) % 24).padStart(2, '0') + ':00' : ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(r + 'T12:00').getDay()] + ', ' + r.slice(8, 10) + '/' + r.slice(5, 7);
+  return `<svg class="dgraf" viewBox="0 0 ${W} ${H + 18}" width="100%" style="display:block;overflow:visible" role="img" aria-label="Chamadas por ${dias === 1 ? 'hora' : 'dia'}: ${nfmt(tot.reduce((a, b) => a + b, 0))} no total">
+    ${[.5, 1].map(f => `<line x1="0" y1="${H - f * (H - 8)}" x2="${W}" y2="${H - f * (H - 8)}" stroke="var(--line)" stroke-dasharray="3 4"/><text x="${W}" y="${H - f * (H - 8) - 4}" text-anchor="end" font-size="11" fill="var(--muted)">${nfmt(Math.round(max * f))}</text>`).join('')}
+    <line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="var(--line2)"/>
+    ${tot.map((t, i) => { const x = i * (bw + gap), ho = ok[i] ? Math.max(2, ok[i] / max * (H - 8)) : 0, he = err[i] ? Math.max(2, err[i] / max * (H - 8)) : 0;
+      return `<g class="dcol" data-l="${rotL(rotulos[i])}" data-v="${ok[i]}" data-n="${ok[i] === 1 ? 'chamada ok' : 'chamadas ok'}" data-c="${DASH_COR.api}" data-v2="${err[i]}" data-n2="com erro" data-c2="var(--down)">
+        <rect class="dfundo" x="${x - gap / 2}" y="0" width="${bw + gap}" height="${H}" rx="3" fill="transparent"/>
+        ${ho ? `<rect x="${x}" y="${H - ho}" width="${bw}" height="${ho}" rx="${Math.min(3, bw / 2)}" fill="${DASH_COR.api}"/>` : ''}
+        ${he ? `<rect x="${x}" y="${H - ho - he - (ho ? 1 : 0)}" width="${bw}" height="${he}" rx="${Math.min(3, bw / 2)}" fill="var(--down)"/>` : ''}</g>`; }).join('')}
+    ${rotulos.map((r, i) => (i % passo === 0 && n - 1 - i >= passo / 2) || i === n - 1 ? `<text x="${i * (bw + gap) + bw / 2}" y="${H + 14}" text-anchor="middle" font-size="11" fill="var(--muted)">${dashRot(r, dias)}</text>` : '').join('')}</svg>`;
+}
+async function viewApisChamadas() {
+  const qs = new URLSearchParams(location.hash.split('?')[1] || '');
+  if (qs.get('dias')) CH.dias = +qs.get('dias') || 7;
+  if (qs.has('rota')) CH.rota = qs.get('rota');
+  if (!$('#ch')) {
+    $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
+      <div class="topo"><div><div class="sub"><a href="#/apis" style="text-decoration:none">APIs</a></div><h1 style="margin-top:4px">Chamadas</h1><div class="sub" id="ch_quando" style="margin-top:2px">Carregando…</div></div>
+        <div class="pills bfil" style="align-items:center">${[[1, 'Hoje'], [7, '7 dias'], [30, '30 dias']].map(([k, n]) => `<button class="pill" data-chd="${k}">${n}</button>`).join('')}<button class="btn peq" id="ch_at" style="min-height:38px" aria-label="Atualizar">↻</button></div></div>
+      <div id="ch" style="display:flex;flex-direction:column;gap:14px"></div></div>`;
+    document.querySelectorAll('[data-chd]').forEach(b => b.onclick = () => { CH.dias = +b.dataset.chd; chCarregar(); });
+    $('#ch_at').onclick = chCarregar;
+  }
+  chCarregar();
+}
+async function chCarregar() {
+  document.querySelectorAll('[data-chd]').forEach(b => { const on = +b.dataset.chd === CH.dias; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); });
+  const p = new URLSearchParams({dias: CH.dias, rota: CH.rota, quem: CH.quem, res: CH.res});
+  const d = await api('/api/apis/chamadas?' + p);
+  if (!$('#ch')) return;
+  if (!d.ok) { $('#ch').innerHTML = `<div class="card falhou">${esc(d.erro || 'Não consegui ler as chamadas.')}</div>`; return; }
+  CH.d = d; CH.mostrar = 50; chDesenhar();
+}
+function chDesenhar() {
+  const d = CH.d, R = d.resumo, per = {1: 'hoje', 7: 'nos últimos 7 dias', 30: 'nos últimos 30 dias'}[d.dias];
+  const filtrando = CH.rota || CH.quem || CH.res;
+  $('#ch_quando').textContent = `Atualizado ${d.gerado.slice(11, 16)} · chamadas ${per}${filtrando ? ' · com filtro' : ''}`;
+  const pct = R.total ? Math.round(R.falhas / R.total * 100) : 0;
+  const card = (t, corpo, extra = '') => `<section class="card dcard">${extra ? `<div class="lrow"><h2>${t}</h2>${extra}</div>` : `<h2>${t}</h2>`}${corpo}</section>`;
+  $('#ch').innerHTML = `
+    <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;padding:14px 16px">
+      <label class="f" style="flex:1 1 220px;min-width:0;margin:0">API<select class="in" id="ch_rota"><option value="">Todas as APIs</option>${d.rotas.map(r => `<option value="${esc(r)}"${r === CH.rota ? ' selected' : ''}>${esc(r)}</option>`).join('')}${CH.rota && !d.rotas.includes(CH.rota) ? `<option value="${esc(CH.rota)}" selected>${esc(CH.rota)}</option>` : ''}</select></label>
+      <label class="f" style="flex:1 1 180px;min-width:0;margin:0">Quem chamou<select class="in" id="ch_quem"><option value="">Todos</option>${d.quem.map(r => `<option value="${esc(r)}"${r === CH.quem ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+      <div class="pills" style="margin:0">${[['', 'Todas'], ['ok', 'OK'], ['erro', 'Com erro']].map(([k, n]) => `<button class="pill${CH.res === k ? ' sel' : ''}" data-chr="${k}" aria-pressed="${CH.res === k}">${n}</button>`).join('')}</div>
+      ${filtrando ? '<button class="btn peq" id="ch_limpa">Limpar filtros</button>' : ''}</div>
+    <div class="dkpis chk">
+      ${dashKpi('Chamadas', nfmt(R.total), DASH_COR.api, R.total ? `${nfmt(R.ok)} ok` : 'nenhuma ' + per)}
+      ${dashKpi('Com erro', nfmt(R.falhas), R.falhas ? 'var(--down)' : 'var(--up)', R.total ? pct + '% das chamadas' : '')}
+      ${dashKpi('Tempo médio', R.tempo_medio_ms != null ? chMs(R.tempo_medio_ms) : '?', 'var(--ink)', R.p95_ms != null ? '95% em até ' + chMs(R.p95_ms) : '')}
+      ${dashKpi('APIs usadas', nfmt(R.apis), 'var(--ink)', `${nfmt(R.quem)} ${R.quem === 1 ? 'origem' : 'origens'} · ${nfmt(R.equipamentos)} equip.`)}
+    </div>
+    ${card(`Chamadas por ${d.dias === 1 ? 'hora' : 'dia'}`, chColunas(d.serie_ok, d.serie_erro, d.rotulos, d.dias),
+      `<span class="sub" style="font-size:12px;display:flex;gap:12px"><span><span class="dtt-p" style="background:${DASH_COR.api};display:inline-block;width:9px;height:9px;border-radius:3px"></span> ok</span><span><span class="dtt-p" style="background:var(--down);display:inline-block;width:9px;height:9px;border-radius:3px"></span> com erro</span></span>`)}
+    <div class="dgrade" style="grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))">
+      ${card('APIs mais chamadas', `<div style="display:flex;flex-direction:column;gap:10px">${dashBarras(d.top_rotas, DASH_COR.api, 'Nenhuma chamada ' + per + '.')}</div>`)}
+      ${card('Quem mais chama', `<div style="display:flex;flex-direction:column;gap:10px">${dashBarras(d.top_quem, DASH_COR.com, 'Ninguém chamou ' + per + '.')}</div>`, '<span class="sub" style="font-size:12px">token ou usuário</span>')}
+      ${card('Equipamentos mais consultados', `<div style="display:flex;flex-direction:column;gap:10px">${dashBarras(d.top_hosts, DASH_COR.f5, 'Nenhum equipamento ' + per + '.')}</div>`)}
+      ${card('Tempo médio por API', `<div style="display:flex;flex-direction:column;gap:10px">${dashBarras(d.tempo_rotas, 'var(--stby)', 'Sem tempos ' + per + '.', chMs)}</div>`, '<span class="sub" style="font-size:12px">mais lentas primeiro</span>')}
+    </div>
+    <section class="card dcard"><div class="lrow"><h2>Todas as chamadas</h2><span class="sub" id="ch_cont" style="font-size:13px"></span></div>
+      <div class="busca" style="margin:0"><div class="bcampo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="ch_busca" type="search" placeholder="Buscar: API, quem, IP, equipamento, erro…" value="${esc(CH.busca)}" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Buscar chamadas"></div></div>
+      <div class="tw"><table class="u chtab"><thead><tr><th>Quando</th><th>API</th><th>Quem</th><th>Equipamentos</th><th style="text-align:right">Tempo</th><th>Resultado</th></tr></thead><tbody id="ch_corpo"></tbody></table></div>
+      ${d.cortada ? '<div class="sub">Mostrando as 1.000 chamadas mais recentes do período. Os gráficos e números acima contam todas.</div>' : ''}</section>`;
+  $('#ch_rota').onchange = e => { CH.rota = e.target.value; chCarregar(); };
+  $('#ch_quem').onchange = e => { CH.quem = e.target.value; chCarregar(); };
+  document.querySelectorAll('[data-chr]').forEach(b => b.onclick = () => { CH.res = b.dataset.chr; chCarregar(); });
+  if ($('#ch_limpa')) $('#ch_limpa').onclick = () => { CH.rota = CH.quem = CH.res = ''; chCarregar(); };
+  $('#ch_busca').oninput = e => { CH.busca = e.target.value; CH.mostrar = 50; chLista(); };
+  chLista(); dashDicas('#ch');
+}
+function chLista() {
+  const d = CH.d, termos = norm(CH.busca).split(/\s+/).filter(Boolean);
+  const vis = d.lista.filter(x => termos.every(t => norm([x.rota, x.nome, x.quem, x.ip, x.quando, x.ok ? 'ok' : 'erro falhou', ...x.hosts, ...Object.values(x.erros || {})].join(' ')).includes(t)));
+  $('#ch_cont').textContent = termos.length ? `${nfmt(vis.length)} de ${nfmt(d.lista.length)}` : `${nfmt(d.lista.length)} chamada${d.lista.length === 1 ? '' : 's'}`;
+  $('#ch_corpo').innerHTML = vis.length ? vis.slice(0, CH.mostrar).map(x => `<tr data-chi="${x.id}" tabindex="0" style="cursor:pointer">
+      <td class="sub" style="white-space:nowrap">${dashQuando(x.quando)}</td>
+      <td style="font-family:var(--mono);font-size:13px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(x.rota)}">${esc(x.rota.replace(/^\/api\/x\//, ''))}</td>
+      <td style="white-space:nowrap">${esc(x.quem)}</td>
+      <td class="sub" style="font-family:var(--mono);font-size:12px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.hosts.join(', ') || '?')}</td>
+      <td class="sub" style="text-align:right;white-space:nowrap">${chMs(x.duracao_ms)}</td>
+      <td>${x.ok ? '<span class="tag" style="background:#132a22;color:#7ee2a8">OK</span>' : '<span class="tag" style="background:#3a1616;color:#ff9b93">ERRO</span>'}</td></tr>`).join('')
+    + (vis.length > CH.mostrar ? `<tr><td colspan="6" style="text-align:center;padding:12px"><button class="btn peq" id="ch_mais">Mostrar mais ${nfmt(Math.min(50, vis.length - CH.mostrar))} (faltam ${nfmt(vis.length - CH.mostrar)})</button></td></tr>` : '')
+    : `<tr><td colspan="6" class="sub" style="text-align:center;padding:18px">${d.lista.length ? 'Nenhuma chamada com essa busca.' : 'Nenhuma chamada no período.'}</td></tr>`;
+  if ($('#ch_mais')) $('#ch_mais').onclick = () => { CH.mostrar += 50; chLista(); };
+  $('#ch_corpo').querySelectorAll('[data-chi]').forEach(tr => { const abrir = () => chDetalhe(d.lista.find(x => x.id === +tr.dataset.chi));
+    tr.onclick = abrir; tr.onkeydown = e => { if (e.key === 'Enter') abrir(); }; });
+}
+function chDetalhe(x) {
+  if (!x) return;
+  const lin = (r, v) => `<div style="display:grid;grid-template-columns:130px minmax(0,1fr);gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px"><span class="sub">${r}</span><span style="min-width:0;word-break:break-word">${v}</span></div>`;
+  dialogo(`<div><div class="aviso">CHAMADA DE API</div><h3 style="margin:4px 0 0;font-family:var(--mono);font-size:16px;word-break:break-all">${esc(x.rota)}</h3>${x.nome ? `<div class="sub">${esc(x.nome)}</div>` : ''}</div>
+    <div>${lin('Quando', esc(x.quando))}${lin('Resultado', x.ok ? '<span class="tag" style="background:#132a22;color:#7ee2a8">OK</span>' : '<span class="tag" style="background:#3a1616;color:#ff9b93">ERRO</span>')}
+      ${lin('Quem chamou', esc(x.quem) + (x.origem ? ` <span class="sub">(${esc(x.origem)})</span>` : ''))}${lin('IP de origem', `<span style="font-family:var(--mono)">${esc(x.ip || '?')}</span>`)}
+      ${lin('Equipamentos', x.hosts.length ? x.hosts.map(hh => `<span style="font-family:var(--mono)">${esc(hh)}</span>${x.com_erro.includes(hh) ? ' <span class="tag" style="background:#3a1616;color:#ff9b93">ERRO</span>' : ''}`).join('<br>') : '?')}
+      ${lin('Comandos', x.comandos != null ? nfmt(x.comandos) : '?')}${lin('Tempo', chMs(x.duracao_ms))}</div>
+    ${Object.keys(x.erros || {}).length ? `<div class="card" style="background:#2a1414;border-color:#5a2525;padding:12px;font-size:13px;display:flex;flex-direction:column;gap:6px">${Object.entries(x.erros).map(([hh, e]) => `<div><b style="font-family:var(--mono)">${esc(hh)}</b>: <span style="color:#ff9b93">${esc(e)}</span></div>`).join('')}</div>` : ''}
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><button class="btn" id="chd_api">Só esta API</button><button class="btn" data-fechar>Fechar</button></div>`);
+  $('#chd_api').onclick = () => { fechar(); CH.rota = x.rota; chCarregar(); };
+}
 async function viewApis() {
   const d = await api('/api/apis'); APIS = d;
   if (!d.ok) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">${esc(d.erro)}</div></div>`; return; }

@@ -3746,6 +3746,70 @@ async def apis_listar(req):
                         "credencial_ok": bool(os.environ.get("ARUBA_USERNAME") and os.environ.get("ARUBA_PASSWORD")) or bool(u and p)}})
 
 
+async def apis_chamadas(req):
+    """Tela APIs › Chamadas: todas as chamadas do período (auditoria 'chamou API') + números para os gráficos."""
+    q = req.query_params
+    try:
+        dias = int(q.get("dias") or 7)
+    except ValueError:
+        dias = 7
+    dias = dias if dias in (1, 7, 30) else 7
+    f_rota, f_res, f_quem = (q.get("rota") or "").strip(), (q.get("res") or "").strip(), (q.get("quem") or "").strip()
+    agora_dt = datetime.now(FUSO)
+    if dias == 1:
+        ini = agora_dt.replace(hour=0, minute=0, second=0, microsecond=0)
+        rotulos, corte = [(ini + timedelta(hours=h)).strftime("%Y-%m-%d %H") for h in range(24)], 13
+    else:
+        ini = (agora_dt - timedelta(days=dias - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        rotulos, corte = [(ini + timedelta(days=d)).strftime("%Y-%m-%d") for d in range(dias)], 10
+    idx = {r: i for i, r in enumerate(rotulos)}
+    with closing(conectar()) as c:
+        rows = [dict(r) for r in c.execute(
+            "SELECT id, quando, usuario, origem, ip, alvo, detalhe, resultado FROM auditoria "
+            "WHERE categoria='api' AND acao='chamou API' AND quando>=? ORDER BY quando DESC, id DESC", (ini.strftime("%Y-%m-%d %H:%M:%S"),))]
+        nomes = {"/api/x/" + r["slug"]: r["nome"] for r in c.execute("SELECT slug, nome FROM api_rotas")}
+    todas_rotas, todos_quem = sorted({r["alvo"] or "?" for r in rows}), sorted({r["usuario"] or "?" for r in rows})
+    lista, ok_s, err_s, c_rota, c_quem, c_host, t_rota = [], [0] * len(rotulos), [0] * len(rotulos), {}, {}, {}, {}
+    durs, n_err = [], 0
+    for r in rows:
+        if (f_rota and r["alvo"] != f_rota) or (f_quem and r["usuario"] != f_quem) or (f_res == "ok" and r["resultado"] != "ok") or (f_res == "erro" and r["resultado"] == "ok"):
+            continue
+        try:
+            d = json.loads(r["detalhe"] or "{}")
+            d = d if isinstance(d, dict) else {}
+        except ValueError:
+            d = {}
+        dur = d.get("duracao_ms") if isinstance(d.get("duracao_ms"), (int, float)) else None
+        hosts = d.get("hosts") if isinstance(d.get("hosts"), list) else []
+        rota, quem, ok = r["alvo"] or "?", r["usuario"] or "?", r["resultado"] == "ok"
+        n_err += 0 if ok else 1
+        i = idx.get((r["quando"] or "")[:corte])
+        if i is not None:
+            (ok_s if ok else err_s)[i] += 1
+        c_rota[rota] = c_rota.get(rota, 0) + 1
+        c_quem[quem] = c_quem.get(quem, 0) + 1
+        for h in hosts:
+            c_host[str(h)] = c_host.get(str(h), 0) + 1
+        if dur is not None:
+            durs.append(dur)
+            t_rota.setdefault(rota, []).append(dur)
+        if len(lista) < 1000:
+            lista.append({"id": r["id"], "quando": r["quando"], "rota": rota, "nome": nomes.get(rota, ""), "quem": quem, "origem": r["origem"] or "",
+                          "ip": r["ip"] or "", "ok": ok, "duracao_ms": dur, "hosts": hosts, "comandos": d.get("comandos"),
+                          "com_erro": d.get("com_erro") or [], "erros": d.get("erros") or {}})
+    top = lambda cont, n=8: [{"nome": k, "n": v} for k, v in sorted(cont.items(), key=lambda x: -x[1])[:n]]
+    total = sum(c_rota.values())
+    durs.sort()
+    return j({"ok": True, "dias": dias, "gerado": agora(), "rotulos": rotulos, "rotas": todas_rotas, "quem": todos_quem,
+              "resumo": {"total": total, "falhas": n_err, "ok": total - n_err,
+                         "tempo_medio_ms": int(sum(durs) / len(durs)) if durs else None,
+                         "p95_ms": durs[min(len(durs) - 1, int(len(durs) * .95))] if durs else None,
+                         "apis": len(c_rota), "quem": len(c_quem), "equipamentos": len(c_host)},
+              "serie_ok": ok_s, "serie_erro": err_s, "top_rotas": top(c_rota), "top_quem": top(c_quem), "top_hosts": top(c_host),
+              "tempo_rotas": sorted(({"nome": k, "n": int(sum(v) / len(v)), "chamadas": len(v)} for k, v in t_rota.items()), key=lambda x: -x["n"])[:8],
+              "lista": lista, "cortada": total > len(lista)})
+
+
 async def apis_criar(req):
     if (e := so_admin(req)):
         return erro(e, 403)
@@ -5183,7 +5247,7 @@ routes = [
     Route("/api/tls/aplicar", tls_aplicar, methods=["POST"]), Route("/api/tls/remover", tls_remover, methods=["POST"]),
     Route("/api/x", api_lista_externa), Route("/api/x/openapi.json", api_openapi), Route("/api/x/docs", api_docs),
     Route("/api/x/{slug}", api_externa, methods=["POST"]),
-    Route("/api/apis", apis_listar), Route("/api/apis", apis_criar, methods=["POST"]),
+    Route("/api/apis", apis_listar), Route("/api/apis/chamadas", apis_chamadas), Route("/api/apis", apis_criar, methods=["POST"]),
     Route("/api/apis/{id:int}", apis_alterar, methods=["PUT"]), Route("/api/apis/{id:int}", apis_apagar, methods=["DELETE"]),
     Route("/api/apis/{id:int}/testar", apis_testar, methods=["POST"]), Route("/api/apis/{id:int}/ativo", apis_ativar, methods=["POST"]),
     Route("/api/apis/tokens", apis_tokens), Route("/api/apis/tokens", apis_token_criar, methods=["POST"]),
