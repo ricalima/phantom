@@ -2023,11 +2023,13 @@ function f5QuadroDev() {  // quadro separado: em qual BIG-IP a mudança vai ser 
   const at = (F5.devices || []).filter(x => x.status?.failover === 'ACTIVE');
   const atual = FM.dev;
   const lista = atual && !at.some(x => x.id === atual.id) ? [atual, ...at] : at;
-  return `<section class="card f5dev"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+  return `<section class="card f5dev"><div style="display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap">
       <div style="flex:1 1 260px;min-width:0"><div class="aviso" style="margin-bottom:6px">ONDE CRIAR</div>
         ${lista.length ? `<select class="in" id="fmdev" aria-label="BIG-IP onde a mudança vai ser criada">${lista.map(x => `<option value="${x.id}" ${atual && x.id === atual.id ? 'selected' : ''}>${esc(x.nome)} · ${esc(x.host)} · ${esc(x.status?.failover || 'sem status')}</option>`).join('')}</select>`
-          : `<div class="falhou">Nenhum BIG-IP ACTIVE disponível. Entre no F5 (ou atualize o status) em <a href="#/f5">Equipamentos</a>.</div>`}</div>
-      <div class="sub" style="flex:1 1 220px">Só aparecem BIG-IPs <b>ACTIVE</b> (o sync leva para o par). Partitions, pools e monitores do formulário vêm deste equipamento.</div></div></section>`;
+          : `<div class="falhou">Nenhum BIG-IP ACTIVE disponível. Entre no F5 (ou atualize o status) em <a href="#/f5">Equipamentos</a>.</div>`}
+        <div class="sub" style="font-size:12px;margin-top:6px">Só BIG-IPs <b>ACTIVE</b> (o sync leva para o par). Partitions, pools e monitores vêm deste equipamento.</div></div>
+      <div style="flex:1 1 260px;min-width:0"><label for="fmnome" class="aviso" style="display:block;margin-bottom:6px;color:var(--ink2)">NÚMERO DA MUDANÇA / TICKET <span style="font-weight:400;letter-spacing:0;color:var(--muted)">(opcional)</span></label>
+        <input class="in m" id="fmnome" value="${esc(FM.m.nome)}" placeholder="ex.: CHG0123456 ou RITM0123456" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="120"></div></div></section>`;
 }
 
 // ---------- 3. Montar (editor de itens)
@@ -2063,7 +2065,7 @@ function f5DesenharMontar() {
   const {m, dev, listas, ed} = FM;
   $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
     <div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a> · <a href="#/f5/nova" style="text-decoration:none">Nova mudança</a>${m.id ? ` · #${m.id}` : ''}</div>
-      <input class="in" id="fmnome" value="${esc(m.nome)}" aria-label="Nome da mudança" placeholder="Nome da mudança (ex.: CHG0123456)" style="margin-top:6px;font-size:22px;font-weight:700;background:transparent;border-color:transparent;padding-left:0;min-width:320px;width:100%"></div>
+      <h1 style="margin-top:4px">${m.nome ? esc(m.nome) : m.id ? 'Mudança #' + m.id : 'Nova mudança' + (FM.tipo ? ' · ' + esc(F5.tipos[FM.tipo]) : '')}</h1></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">${m.id ? '<button class="btn" id="fmapaga" style="color:var(--down)">Apagar rascunho</button>' : '<a class="btn" href="#/f5/nova">Voltar</a>'}<button class="btn pri" id="fmrev" ${m.id && m.itens.length && !ed ? '' : 'disabled'}>Revisar →</button></div></div>
     ${f5QuadroDev()}
     ${dev && !listas ? '<div class="card sub">Lendo partitions, pools, monitores e servidores do F5…</div>' : ''}
@@ -2078,7 +2080,8 @@ function f5DesenharMontar() {
           : `<div style="display:flex;gap:8px;flex-wrap:wrap"><select class="in" id="fmtipo" aria-label="Tipo do próximo item" style="flex:1;min-width:180px">${Object.entries(F5.tipos).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select><button class="btn" id="fmadd">+ Adicionar item</button></div>`}
         <div class="sub">O rascunho é salvo a cada item. Pode fechar e continuar depois.</div></aside></div>
     ${_dl('dl_mon', listas?.monitores)}${_dl('dl_pool', listas?.pools)}${_dl('dl_vs', listas?.virtuals)}${_dl('dl_al', listas?.address_lists)}</div>`;
-  $('#fmnome').onchange = () => { if (FM.m.id) f5SalvarMud(); else FM.m.nome = $('#fmnome').value.trim(); };
+  $('#fmnome').oninput = () => { if (!FM.m.id) FM.m.nome = $('#fmnome').value.trim(); };  // não perde o texto se a tela redesenhar
+  $('#fmnome').onchange = async () => { if (FM.m.id && await f5SalvarMud()) { toast('Número da mudança salvo'); const h = $('#view h1'); if (h) h.textContent = FM.m.nome || 'Mudança #' + FM.m.id; } };
   if ($('#fmdev')) $('#fmdev').onchange = async () => {
     const novo = f5Dev($('#fmdev').value), antes = FM.dev;
     FM.dev = novo; FM.m.device_id = novo.id; FM.listas = F5_LISTAS[novo.id] || null;
