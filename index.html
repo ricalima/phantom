@@ -147,6 +147,7 @@ a.dkpi:hover{border-color:var(--line2)}
 .dmini>div{background:var(--deep);border-radius:10px;padding:8px 10px;min-width:0}
 .dmini b{font-size:20px;font-variant-numeric:tabular-nums}
 .dmini .sub{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.f5dev{border-color:#2b4a7a;background:linear-gradient(180deg,#121b2b,var(--card))}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
 .fant{display:inline-flex;flex:none;background:none;border:0;padding:0;margin:0;cursor:pointer;line-height:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;border-radius:8px}
 .fant:focus-visible{outline:2px solid #7cb7ff;outline-offset:3px}
@@ -322,6 +323,7 @@ async function rota() {
     abrirSub('#btf5', '#subf5', true);
     const hp = h.split('?')[0];
     if (hp === '/f5/nova') return viewF5Nova();
+    if (/^\/f5\/nova\/[a-z_]+$/.test(hp)) return viewF5NovaTipo(hp.split('/')[3]);
     if (hp === '/f5/planilha') return viewF5Planilha();
     if (hp === '/f5/historico') return viewF5Historico();
     const mr = hp.match(/^\/f5\/m\/(\d+)\/revisar$/); if (mr) return viewF5Revisar(+mr[1]);
@@ -1756,16 +1758,17 @@ async function viewApiForm(id) {
     if (ehAruba() && !desenharVars._aru) { desenharVars._aru = true; desenharAruba(); desenharVars._aru = false; }
     $('#fa_vars').querySelectorAll('[data-ve]').forEach(s => s.oninput = () => { FA.variaveis[s.dataset.ve].exemplo = s.value; prev(nomes); });
     $('#fa_vars').querySelectorAll('[data-vd]').forEach(s => s.oninput = () => { FA.variaveis[s.dataset.vd].descricao = s.value; });
-    prev(nomes);
+    ultNomes = nomes; prev(nomes);
   };
+  let ultNomes = [];  // variáveis que estão nos comandos agora (não as que sobraram de uma versão antiga)
   const prev = nomes => {
     const hs = FA.hosts.split(/[\s,;]+/).filter(Boolean);
     const o = hs.length > 1 ? {hosts: hs} : ehAruba() && !hs.length && ARU.conductor ? {} : {host: hs[0] || '192.168.0.1'}; for (const n of nomes) o[n] = FA.variaveis[n].exemplo || APIS.tipos[FA.variaveis[n].tipo].exemplo;
     $('#fa_prev').textContent = `POST ${baseUrl()}/api/x/${FA.slug || 'rota'}\nAuthorization: Bearer <token>\n\n${JSON.stringify(o, null, 2)}`
       + (hs.length ? `\n\n// sem "host"/"hosts" roda em: ${hs.join(', ')}` : '') + (FA.host_livre ? `\n// ${hs.length ? 'também aceita' : 'aceita'} qualquer outro IP em "host" ou vários em "hosts": ["10.0.0.1", "10.0.0.2"]` : '');
   };
-  $('#fa_nome').oninput = () => { ler(); if (!FA.slugManual) { FA.slug = slugify(FA.nome); $('#fa_slug').value = FA.slug; prev(Object.keys(FA.variaveis)); } };
-  $('#fa_slug').oninput = () => { FA.slugManual = true; ler(); prev(Object.keys(FA.variaveis)); };
+  $('#fa_nome').oninput = () => { ler(); if (!FA.slugManual) { FA.slug = slugify(FA.nome); $('#fa_slug').value = FA.slug; prev(ultNomes); } };
+  $('#fa_slug').oninput = () => { FA.slugManual = true; ler(); prev(ultNomes); };
   $('#fa_cmds').oninput = () => { ler(); desenharVars(); };
   $('#fa_hosts').oninput = $('#fa_livre').onchange = () => { ler(); desenharVars(); };
   $('#fa_fab').onchange = () => { ler(); desenharAruba(); desenharVars(); };
@@ -1987,26 +1990,44 @@ function f5SelActive(d, id, rotulo, pre) {
   const aviso = '';
   return {ok: at.length > 0, sel, aviso};
 }
-async function viewF5Nova() {
+async function viewF5Nova() {  // 1º escolhe o que criar; o BIG-IP vem depois, num quadro próprio do formulário
   const d = await f5Carregar();
-  if (d.devices.length) { $('#view').innerHTML = '<div class="wrap"><div class="card sub">Lendo o status dos BIG-IPs…</div></div>'; await f5StatusFresco(d); }
-  const pre = +(new URLSearchParams(location.hash.split('?')[1] || '').get('d') || 0);
-  const sa = f5SelActive(d, 'nmdev', 'Equipamento (BIG-IP)', pre);
   if (!d.devices.length) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">Cadastre um BIG-IP primeiro em <a href="#/f5">F5 · Equipamentos</a>.</div></div>`; return; }
+  const pre = new URLSearchParams(location.hash.split('?')[1] || '').get('d');
   $('#view').innerHTML = `<div class="wrap">
-    <div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a></div><h1 style="margin-top:4px">Nova mudança no F5</h1><div class="sub" style="margin-top:2px">Dá para juntar vários itens numa mudança e aplicar tudo de uma vez.</div></div></div>
-    <div class="card g2" style="align-items:end">
-      ${sa.sel}
-      <label class="f">Nome da mudança (para o histórico)<input class="in" id="nmnome" placeholder="ex.: Publicação API Pix · CHG0123456"></label>${sa.aviso}</div>
-    <div class="grade">${Object.entries(d.tipos).map(([k, t]) => `<button class="card" data-nt="${k}" style="text-align:left;display:flex;flex-direction:column;gap:8px;cursor:pointer;color:inherit;font:inherit">
-        <b style="font-size:16px">${esc(t)}</b><span class="sub">${F5_TIPO_INFO[k][0]}</span><span style="font-family:var(--mono);font-size:12px;color:#7cb7ff">${F5_TIPO_INFO[k][1]}</span></button>`).join('')}
+    <div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a></div><h1 style="margin-top:4px">Nova mudança no F5</h1><div class="sub" style="margin-top:2px">Escolha o que criar. O BIG-IP você escolhe na próxima tela, e dá para juntar vários itens na mesma mudança.</div></div></div>
+    <div class="grade">${Object.entries(d.tipos).map(([k, t]) => `<a class="card" href="#/f5/nova/${k}${pre ? '?d=' + pre : ''}" style="text-align:left;display:flex;flex-direction:column;gap:8px;text-decoration:none;color:inherit">
+        <b style="font-size:16px">${esc(t)}</b><span class="sub">${F5_TIPO_INFO[k][0]}</span><span style="font-family:var(--mono);font-size:12px;color:#7cb7ff">${F5_TIPO_INFO[k][1]}</span></a>`).join('')}
       <a class="card" href="#/f5/planilha" style="display:flex;flex-direction:column;gap:8px;text-decoration:none;color:inherit"><b style="font-size:16px">Importar planilha (.xlsx)</b><span class="sub">Lê a planilha, confere linha a linha e monta os itens para revisão.</span><span style="font-family:var(--mono);font-size:12px;color:#7cb7ff">xlsx → itens da mudança</span></a></div></div>`;
-  document.querySelectorAll('[data-nt]').forEach(b => b.onclick = async () => {
-    if (!$('#nmdev')) return toast('Nenhum BIG-IP ACTIVE disponível para mudança.', true);
-    const r = await api('/api/f5/mudancas', {method: 'POST', body: JSON.stringify({device_id: +$('#nmdev').value, nome: $('#nmnome').value.trim() || F5.tipos[b.dataset.nt], itens: []})});
-    if (!r.ok) return toast(r.erro, true);
-    location.hash = `#/f5/m/${r.id}?novo=${b.dataset.nt}`;
-  });
+}
+async function viewF5NovaTipo(tipo) {  // formulário do tipo escolhido, ainda sem rascunho gravado
+  if (!F5_NOVO[tipo]) { location.replace('#/f5/nova'); return; }
+  const d = await f5Carregar();
+  if (!d.devices.length) { location.replace('#/f5/nova'); return; }
+  $('#view').innerHTML = '<div class="wrap"><div class="card sub">Lendo o status dos BIG-IPs…</div></div>';
+  await f5StatusFresco(d);
+  const pre = +(new URLSearchParams(location.hash.split('?')[1] || '').get('d') || 0);
+  const at = d.devices.filter(x => x.status?.failover === 'ACTIVE');
+  const dev = at.find(x => x.id === pre) || at[0] || null;
+  FM = {m: {id: null, nome: '', itens: [], device_id: dev?.id || null}, dev, listas: dev ? F5_LISTAS[dev.id] || null : null, ed: {idx: null, item: F5_NOVO[tipo]()}, tipo};
+  f5DesenharMontar();
+  if (dev) f5LerListas();
+}
+async function f5LerListas() {
+  const dev = FM.dev; if (!dev || F5_LISTAS[dev.id]) { FM.listas = dev ? F5_LISTAS[dev.id] : null; return f5DesenharMontar(); }
+  const l = await f5api(`/api/f5/devices/${dev.id}/listas`, {}, dev);
+  if (FM.dev !== dev) return;
+  if (l.ok) { F5_LISTAS[dev.id] = FM.listas = l.listas; f5DesenharMontar(); } else toast('Não li as listas do F5: ' + l.erro, true);
+}
+function f5QuadroDev() {  // quadro separado: em qual BIG-IP a mudança vai ser criada (só ACTIVE)
+  const at = (F5.devices || []).filter(x => x.status?.failover === 'ACTIVE');
+  const atual = FM.dev;
+  const lista = atual && !at.some(x => x.id === atual.id) ? [atual, ...at] : at;
+  return `<section class="card f5dev"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <div style="flex:1 1 260px;min-width:0"><div class="aviso" style="margin-bottom:6px">ONDE CRIAR</div>
+        ${lista.length ? `<select class="in" id="fmdev" aria-label="BIG-IP onde a mudança vai ser criada">${lista.map(x => `<option value="${x.id}" ${atual && x.id === atual.id ? 'selected' : ''}>${esc(x.nome)} · ${esc(x.host)} · ${esc(x.status?.failover || 'sem status')}</option>`).join('')}</select>`
+          : `<div class="falhou">Nenhum BIG-IP ACTIVE disponível. Entre no F5 (ou atualize o status) em <a href="#/f5">Equipamentos</a>.</div>`}</div>
+      <div class="sub" style="flex:1 1 220px">Só aparecem BIG-IPs <b>ACTIVE</b> (o sync leva para o par). Partitions, pools e monitores do formulário vêm deste equipamento.</div></div></section>`;
 }
 
 // ---------- 3. Montar (editor de itens)
@@ -2027,6 +2048,7 @@ async function viewF5Mudanca(id) {
   await f5Carregar();
   const dev = f5Dev(r.mudanca.device_id);
   FM = {m: r.mudanca, dev, listas: F5_LISTAS[dev.id] || null, ed: null};
+  if (!F5.devices.some(x => x.status?.failover)) f5StatusFresco(F5).then(() => { if (FM && FM.m.id === r.mudanca.id && $('#fmdev')) f5DesenharMontar(); });
   const novo = new URLSearchParams(location.hash.split('?')[1] || '').get('novo');
   if (novo && F5_NOVO[novo]) FM.ed = {idx: null, item: F5_NOVO[novo]()};
   else if (!FM.m.itens.length) FM.ed = {idx: null, item: F5_NOVO.vip_pool()};
@@ -2040,10 +2062,11 @@ const _dl = (id, arr) => `<datalist id="${id}">${(arr || []).map(x => `<option v
 function f5DesenharMontar() {
   const {m, dev, listas, ed} = FM;
   $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
-    <div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a> · ${esc(dev.nome)} ${dev.status?.failover ? f5Failover(dev.status.failover) : ''}</div>
-      <input class="in" id="fmnome" value="${esc(m.nome)}" aria-label="Nome da mudança" style="margin-top:6px;font-size:22px;font-weight:700;background:transparent;border-color:transparent;padding-left:0;min-width:320px"></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="fmapaga" style="color:var(--down)">Apagar rascunho</button><button class="btn pri" id="fmrev" ${m.itens.length && !ed ? '' : 'disabled'}>Revisar →</button></div></div>
-    ${listas ? '' : '<div class="card sub">Lendo partitions, pools, monitores e servidores do F5…</div>'}
+    <div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a> · <a href="#/f5/nova" style="text-decoration:none">Nova mudança</a>${m.id ? ` · #${m.id}` : ''}</div>
+      <input class="in" id="fmnome" value="${esc(m.nome)}" aria-label="Nome da mudança" placeholder="Nome da mudança (ex.: CHG0123456)" style="margin-top:6px;font-size:22px;font-weight:700;background:transparent;border-color:transparent;padding-left:0;min-width:320px;width:100%"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">${m.id ? '<button class="btn" id="fmapaga" style="color:var(--down)">Apagar rascunho</button>' : '<a class="btn" href="#/f5/nova">Voltar</a>'}<button class="btn pri" id="fmrev" ${m.id && m.itens.length && !ed ? '' : 'disabled'}>Revisar →</button></div></div>
+    ${f5QuadroDev()}
+    ${dev && !listas ? '<div class="card sub">Lendo partitions, pools, monitores e servidores do F5…</div>' : ''}
     <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start">
       <section class="card" style="flex:999 1 620px;min-width:0;display:flex;flex-direction:column;gap:14px">${ed ? f5Form(ed.item) : `<div class="vazio" style="padding:30px 10px;text-align:center"><b>Itens prontos.</b><div class="sub" style="margin-top:6px">Adicione outro item ao lado ou clique em <b>Revisar</b>.</div></div>`}</section>
       <aside class="card" style="flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:10px">
@@ -2055,8 +2078,15 @@ function f5DesenharMontar() {
           : `<div style="display:flex;gap:8px;flex-wrap:wrap"><select class="in" id="fmtipo" aria-label="Tipo do próximo item" style="flex:1;min-width:180px">${Object.entries(F5.tipos).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select><button class="btn" id="fmadd">+ Adicionar item</button></div>`}
         <div class="sub">O rascunho é salvo a cada item. Pode fechar e continuar depois.</div></aside></div>
     ${_dl('dl_mon', listas?.monitores)}${_dl('dl_pool', listas?.pools)}${_dl('dl_vs', listas?.virtuals)}${_dl('dl_al', listas?.address_lists)}</div>`;
-  $('#fmnome').onchange = () => f5SalvarMud();
-  $('#fmapaga').onclick = () => pedirSenha(`Apagar o rascunho "${m.nome}"?`, async () => { const r = await api(`/api/f5/mudancas/${m.id}`, {method: 'DELETE'}); if (!r.ok) return r.erro; toast('Rascunho apagado'); location.hash = '#/f5'; });
+  $('#fmnome').onchange = () => { if (FM.m.id) f5SalvarMud(); else FM.m.nome = $('#fmnome').value.trim(); };
+  if ($('#fmdev')) $('#fmdev').onchange = async () => {
+    const novo = f5Dev($('#fmdev').value), antes = FM.dev;
+    FM.dev = novo; FM.m.device_id = novo.id; FM.listas = F5_LISTAS[novo.id] || null;
+    if (FM.m.id && !(await f5SalvarMud())) { FM.dev = antes; FM.m.device_id = antes.id; FM.listas = F5_LISTAS[antes.id] || null; return f5DesenharMontar(); }
+    if (FM.m.id) toast('Mudança passa a ser no ' + novo.nome);
+    f5DesenharMontar(); f5LerListas();
+  };
+  if ($('#fmapaga')) $('#fmapaga').onclick = () => pedirSenha(`Apagar o rascunho "${m.nome}"?`, async () => { const r = await api(`/api/f5/mudancas/${m.id}`, {method: 'DELETE'}); if (!r.ok) return r.erro; toast('Rascunho apagado'); location.hash = '#/f5'; });
   $('#fmrev').onclick = () => { location.hash = `#/f5/m/${m.id}/revisar`; };
   if ($('#fmadd')) $('#fmadd').onclick = () => { FM.ed = {idx: null, item: F5_NOVO[$('#fmtipo').value]()}; f5DesenharMontar(); };
   document.querySelectorAll('[data-fe]').forEach(b => b.onclick = () => { const i = +b.dataset.fe; FM.ed = {idx: i, item: structuredClone(FM.m.itens[i])}; f5PrepEdicao(FM.ed.item); f5DesenharMontar(); });
@@ -2145,15 +2175,17 @@ function f5LigarForm() {
   document.querySelectorAll('[data-srv]').forEach(b => b.onclick = () => { const s = b.dataset.srv, o = it.servidores.indexOf(s); o >= 0 ? it.servidores.splice(o, 1) : it.servidores.push(s); f5DesenharMontar(); });
   const w = $('#fmwide'); if (w) w.onchange = () => { it.wideip._sem = !w.checked; f5DesenharMontar(); };
   const cola = $('#fmcola'); if (cola) cola.onclick = () => f5ColarNodes(it);
-  $('#fmcancela').onclick = () => { FM.ed = null; f5DesenharMontar(); };
+  $('#fmcancela').onclick = () => { if (!FM.m.id) { location.hash = '#/f5/nova'; return; } FM.ed = null; f5DesenharMontar(); };
   $('#fmsalva').onclick = async () => {
     const envio = structuredClone(it);
     if (envio.tipo === 'gtm' && envio.wideip?._sem) envio.wideip = null;
     const r = await api('/api/f5/validar', {method: 'POST', body: JSON.stringify(envio)});
     if (!r.ok) { $('#fmerr').textContent = r.erro; $('#fmerr').hidden = false; $('#fmerr').scrollIntoView({block: 'center'}); return; }
+    if (!FM.m.id && !FM.m.device_id) { toast('Escolha o BIG-IP em "Onde criar".', true); return; }
     if (FM.ed.idx == null) FM.m.itens.push(r.item); else FM.m.itens[FM.ed.idx] = r.item;
-    FM.ed = null;
+    const ed = FM.ed; FM.ed = null;
     if (await f5SalvarMud()) { toast('Item salvo na mudança'); f5DesenharMontar(); }
+    else { if (ed.idx == null) FM.m.itens.pop(); FM.ed = ed; f5DesenharMontar(); }
   };
 }
 function f5ColarNodes(it) {
@@ -2171,8 +2203,14 @@ function f5ColarNodes(it) {
   };
 }
 async function f5SalvarMud() {
-  const nome = $('#fmnome')?.value?.trim() || FM.m.nome;
-  const r = await api(`/api/f5/mudancas/${FM.m.id}`, {method: 'PUT', body: JSON.stringify({nome, itens: FM.m.itens})});
+  const nome = $('#fmnome')?.value?.trim() || FM.m.nome || (FM.m.itens[0] ? F5.tipos[FM.m.itens[0].tipo] : '');
+  if (!FM.m.id) {  // 1º item: aí sim grava o rascunho, no BIG-IP escolhido
+    if (!FM.m.device_id) { toast('Escolha o BIG-IP em "Onde criar".', true); return false; }
+    const c = await api('/api/f5/mudancas', {method: 'POST', body: JSON.stringify({device_id: FM.m.device_id, nome, itens: []})});
+    if (!c.ok) { toast(c.erro, true); return false; }
+    FM.m.id = c.id; history.replaceState(null, '', `#/f5/m/${c.id}`);
+  }
+  const r = await api(`/api/f5/mudancas/${FM.m.id}`, {method: 'PUT', body: JSON.stringify({nome, itens: FM.m.itens, device_id: FM.m.device_id})});
   if (!r.ok) { toast(r.erro, true); return false; }
   FM.m.nome = nome; FM.m.itens = r.itens.map((x, i) => ({...x, _resumo: r.resumos[i]}));
   return true;

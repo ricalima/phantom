@@ -4716,8 +4716,17 @@ async def f5_mudanca_salvar(req):
     except ValueError as ex:
         return erro(str(ex))
     nome = str(d.get("nome") or m["nome"]).strip()[:120]
+    dev_id = m["device_id"]
+    if d.get("device_id") and int(d["device_id"]) != m["device_id"]:  # trocou o BIG-IP do rascunho
+        dev = f5_device(d["device_id"])
+        if not dev:
+            return erro("BIG-IP não encontrado.")
+        fo = (_f5_status.get(dev["id"]) or {}).get("failover") or ""
+        if fo != "ACTIVE":
+            return erro(f"{dev['nome']} está {fo or 'sem status lido'}: mudanças só em BIG-IP ACTIVE.", 409)
+        dev_id = dev["id"]
     with _db_lock, closing(conectar()) as c, c:
-        c.execute("UPDATE f5_mudancas SET itens=?, nome=? WHERE id=?", (json.dumps(itens, ensure_ascii=False), nome, m["id"]))
+        c.execute("UPDATE f5_mudancas SET itens=?, nome=?, device_id=? WHERE id=?", (json.dumps(itens, ensure_ascii=False), nome, dev_id, m["id"]))
     return j({"ok": True, "itens": itens, "resumos": [f5_resumo_item(i) for i in itens]})
 
 
