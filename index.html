@@ -168,6 +168,9 @@ select.in.sx-nat{display:none}
 @media (max-width:560px){.dkpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .dkpis.chk{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:760px){.dkpis.chk{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pager{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+.pager .pill{min-width:40px;justify-content:center}
+.pager>.pills{flex:0 1 auto!important;width:auto!important;display:flex;flex-wrap:wrap}
 .chtab tbody tr:hover td{background:rgba(255,255,255,.03)}
 .dkpi{display:flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--ink);min-width:0}
 a.dkpi:hover{border-color:var(--line2)}
@@ -680,10 +683,25 @@ function ligarSaidas(raiz, itens, voltar) {
 }
 
 // ---------------------------------------------------------------- logs
-let LOGS = {itens: [], mais: false, total: 0, busca: '', filtro: 'todos'};
+// paginação dos logs (no servidor, 100 por página)
+function paginador(pg, total, onde) {
+  if (total <= 1) return '';
+  const nums = [...new Set([1, pg - 2, pg - 1, pg, pg + 1, pg + 2, total])].filter(n => n >= 1 && n <= total).sort((a, b) => a - b);
+  let ant = 0, bt = '';
+  nums.forEach(n => { if (n - ant > 1) bt += '<span class="sub" style="padding:0 2px">…</span>'; bt += `<button class="pill${n === pg ? ' sel' : ''}" data-${onde}="${n}" aria-label="Página ${n}"${n === pg ? ' aria-current="page"' : ''}>${n}</button>`; ant = n; });
+  return `<div class="pager" role="navigation" aria-label="Páginas"><button class="btn peq" data-${onde}="${pg - 1}" ${pg <= 1 ? 'disabled' : ''}>‹ Anterior</button><div class="pills" style="margin:0;gap:6px;align-items:center">${bt}</div><button class="btn peq" data-${onde}="${pg + 1}" ${pg >= total ? 'disabled' : ''}>Próxima ›</button></div>`;
+}
+async function baixarTudo(url, nome, cols) {  // CSV com TODOS os registros do filtro (vai buscando de 500 em 500)
+  toast('Preparando o CSV…');
+  let itens = [], pg = 1, paginas = 1;
+  do { const d = await api(`${url}&por=500&pagina=${pg}`); if (!d.ok) return toast(d.erro, true); itens = itens.concat(d.itens); paginas = d.paginas; pg++; } while (pg <= paginas && pg <= 200);
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const csv = '\ufeff' + cols.join(';') + '\n' + itens.map(e => cols.map(c => q(e[c])).join(';')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'})); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+}
+let LOGS = {itens: [], total: 0, filtrados: 0, pagina: 1, paginas: 1, busca: '', filtro: 'todos'}, LOGS_T = null;
 async function viewLogs() {
-  const d = await api('/api/historico?limite=200');
-  LOGS = {itens: d.itens || [], mais: !!d.mais, total: d.total || 0, busca: LOGS.busca, filtro: LOGS.filtro};
+  LOGS.pagina = 1;
   $('#view').innerHTML = `<div class="wrap">
     <div class="topo"><div><div class="sub">Administração</div><h1 style="margin-top:4px">Logs de comutação</h1><div class="sub" style="margin-top:2px">Todas as comutações: quem fez, com qual usuário de rede, motivo e a saída do equipamento</div></div>
       <button class="btn" id="lcsv">Baixar CSV</button></div>
@@ -692,41 +710,36 @@ async function viewLogs() {
         <input id="lbusca" type="search" placeholder="Buscar por circuito, grupo, usuário, motivo, chamado…" aria-label="Buscar nos logs" value="${esc(LOGS.busca)}" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
       <div class="pills bfil">${[['todos', 'Todos'], ['desligar', 'Desligou'], ['religar', 'Religou'], ['falhou', 'Falhou']].map(([k, n]) => `<button class="pill" data-lf="${k}">${n}</button>`).join('')}<span class="sub" id="lcont"></span></div>
     </div>
-    <div class="card" id="llista"></div>
-    <div style="display:flex;justify-content:center" id="lmaisbox"></div>
+    <div id="lpag1"></div>
+    <div class="card" id="llista"><div class="sub">Carregando…</div></div>
+    <div id="lpag2"></div>
   </div>`;
-  $('#lbusca').oninput = e => { LOGS.busca = e.target.value; desenharLogs(); };
-  document.querySelectorAll('[data-lf]').forEach(b => b.onclick = () => { LOGS.filtro = b.dataset.lf; desenharLogs(); });
+  $('#lbusca').oninput = e => { LOGS.busca = e.target.value; clearTimeout(LOGS_T); LOGS_T = setTimeout(() => { LOGS.pagina = 1; carregarLogs(); }, 300); };
+  document.querySelectorAll('[data-lf]').forEach(b => b.onclick = () => { LOGS.filtro = b.dataset.lf; LOGS.pagina = 1; carregarLogs(); });
   $('#lcsv').onclick = baixarCsv;
-  desenharLogs();
+  carregarLogs();
 }
-function logsFiltrados() {
-  const termos = norm(LOGS.busca).split(/\s+/).filter(Boolean);
-  return LOGS.itens.filter(e => {
-    const f = LOGS.filtro;
-    if (f === 'falhou' ? e.resultado === 'ok' : f !== 'todos' && e.acao !== f) return false;
-    const txt = norm([e.quando, e.usuario, e.rede_usuario, e.circuito, e.grupo, e.motivo, e.acao === 'desligar' ? 'desligou' : 'religou', e.resultado].join(' '));
-    return termos.every(w => txt.includes(w));
-  });
+const logsUrl = () => `/api/historico?filtro=${encodeURIComponent(LOGS.filtro)}&busca=${encodeURIComponent(LOGS.busca)}`;
+async function carregarLogs() {
+  const d = await api(`${logsUrl()}&pagina=${LOGS.pagina}&por=100`);
+  if (!$('#llista')) return;
+  if (!d.ok) { $('#llista').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
+  Object.assign(LOGS, {itens: d.itens, total: d.total, filtrados: d.filtrados, pagina: d.pagina, paginas: d.paginas});
+  desenharLogs();
 }
 function desenharLogs() {
   document.querySelectorAll('[data-lf]').forEach(b => b.classList.toggle('sel', b.dataset.lf === LOGS.filtro));
-  const lista = logsFiltrados(), l = $('#llista');
-  l.innerHTML = lista.length ? lista.map(histLinha).join('') : `<div class="vazio">${LOGS.itens.length ? 'Nenhum log com esse filtro.' : 'Nenhuma comutação registrada ainda.'}</div>`;
+  const l = $('#llista'), filtrando = LOGS.busca.trim() || LOGS.filtro !== 'todos';
+  l.innerHTML = LOGS.itens.length ? LOGS.itens.map(histLinha).join('') : `<div class="vazio">${LOGS.total ? 'Nenhum log com esse filtro.' : 'Nenhuma comutação registrada ainda.'}</div>`;
   ligarSaidas(l, LOGS.itens);
-  $('#lcont').textContent = `${lista.length} de ${LOGS.total} registros` + (LOGS.mais ? ' (carregados ' + LOGS.itens.length + ')' : '');
-  $('#lmaisbox').innerHTML = LOGS.mais ? '<button class="btn" id="lmais">Carregar mais antigos</button>' : '';
-  if (LOGS.mais) $('#lmais').onclick = async () => {
-    const d = await api('/api/historico?limite=200&antes=' + LOGS.itens[LOGS.itens.length - 1].id);
-    LOGS.itens = LOGS.itens.concat(d.itens || []); LOGS.mais = !!d.mais; desenharLogs();
-  };
+  const ini = (LOGS.pagina - 1) * 100 + 1;
+  $('#lcont').textContent = LOGS.filtrados ? `${nfmt(ini)} a ${nfmt(ini + LOGS.itens.length - 1)} de ${nfmt(LOGS.filtrados)}${filtrando ? ` (de ${nfmt(LOGS.total)})` : ''} registros` : `0 de ${nfmt(LOGS.total)} registros`;
+  ['#lpag1', '#lpag2'].forEach(s => { $(s).innerHTML = paginador(LOGS.pagina, LOGS.paginas, 'lpg'); });
+  document.querySelectorAll('[data-lpg]').forEach(b => b.onclick = () => { LOGS.pagina = +b.dataset.lpg; carregarLogs().then(() => { if (b.closest('#lpag2')) $('#lpag1').scrollIntoView({block: 'start'}); }); });
 }
 function baixarCsv() {
   const cols = ['quando', 'usuario', 'rede_usuario', 'acao', 'circuito', 'grupo', 'motivo', 'resultado', 'simulado'];
-  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const csv = '﻿' + cols.join(';') + '\n' + logsFiltrados().map(e => cols.map(c => q(e[c])).join(';')).join('\n');
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
-  a.download = 'phantom-logs-painel-links.csv'; document.body.appendChild(a); a.click(); a.remove();
+  baixarTudo(logsUrl(), 'phantom-logs-painel-links.csv', cols);
 }
 
 async function viewLinks() {
@@ -2704,7 +2717,7 @@ function avisoCert(t) {
 
 // ---------------------------------------------------------------- logs do sistema
 const CATEG = {acesso: 'Acesso', circuitos: 'Circuitos', usuarios: 'Usuários', autenticacao: 'Autenticação', backup: 'Backup', integracoes: 'Integrações', certificado: 'Certificado', seguranca: 'Segurança', api: 'APIs', f5: 'F5'};
-let SIS = {itens: [], mais: false, total: 0, busca: '', filtro: 'todos'};
+let SIS = {itens: [], total: 0, filtrados: 0, pagina: 1, paginas: 1, busca: '', filtro: 'todos'}, SIS_T = null;
 function sisLinha(e) {
   return `<div class="hist"><span class="q">${esc(e.quando.slice(5, 16))}</span><b>${esc(e.usuario)}</b>${e.origem === 'tacacs' ? '<span class="tag" style="background:#132a22;color:#7ee2a8">TACACS</span>' : ''}
     <span class="tag">${esc(CATEG[e.categoria] || e.categoria)}</span><span>${esc(e.acao)} <span class="sub">${esc(e.alvo || '')}</span></span>
@@ -2717,8 +2730,7 @@ function detalheTxt(det) {
   return JSON.stringify(o, null, 2);
 }
 async function viewSistema() {
-  const d = await api('/api/auditoria?limite=200');
-  SIS = {itens: d.itens || [], mais: !!d.mais, total: d.total || 0, busca: SIS.busca, filtro: SIS.filtro};
+  SIS.pagina = 1;
   $('#view').innerHTML = `<div class="wrap">
     <div class="topo"><div><div class="sub">Administração</div><h1 style="margin-top:4px">Logs do sistema</h1><div class="sub" style="margin-top:2px">Quem entrou, cadastrou, editou ou apagou o quê — e de qual IP</div></div>
       <button class="btn" id="scsv">Baixar CSV</button></div>
@@ -2727,42 +2739,36 @@ async function viewSistema() {
         <input id="sbusca" type="search" placeholder="Buscar por usuário, ação, circuito, IP…" aria-label="Buscar nos logs do sistema" value="${esc(SIS.busca)}" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
       <div class="pills bfil">${[['todos', 'Todos'], ...Object.entries(CATEG), ['falhou', 'Falhas']].map(([k, n]) => `<button class="pill" data-sf="${k}">${n}</button>`).join('')}<span class="sub" id="scont" style="align-self:center"></span></div>
     </div>
-    <div class="card" id="slista"></div>
-    <div style="display:flex;justify-content:center" id="smaisbox"></div></div>`;
-  $('#sbusca').oninput = e => { SIS.busca = e.target.value; desenharSis(); };
-  document.querySelectorAll('[data-sf]').forEach(b => b.onclick = () => { SIS.filtro = b.dataset.sf; desenharSis(); });
-  $('#scsv').onclick = () => {
-    const cols = ['quando', 'usuario', 'origem', 'ip', 'categoria', 'acao', 'alvo', 'resultado', 'detalhe'];
-    const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-    const csv = '﻿' + cols.join(';') + '\n' + sisFiltrados().map(e => cols.map(c => q(e[c])).join(';')).join('\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'})); a.download = 'phantom-logs-sistema.csv'; document.body.appendChild(a); a.click(); a.remove();
-  };
-  desenharSis();
+    <div id="spag1"></div>
+    <div class="card" id="slista"><div class="sub">Carregando…</div></div>
+    <div id="spag2"></div></div>`;
+  $('#sbusca').oninput = e => { SIS.busca = e.target.value; clearTimeout(SIS_T); SIS_T = setTimeout(() => { SIS.pagina = 1; carregarSis(); }, 300); };
+  document.querySelectorAll('[data-sf]').forEach(b => b.onclick = () => { SIS.filtro = b.dataset.sf; SIS.pagina = 1; carregarSis(); });
+  $('#scsv').onclick = () => baixarTudo(sisUrl(), 'phantom-logs-sistema.csv', ['quando', 'usuario', 'origem', 'ip', 'categoria', 'acao', 'alvo', 'resultado', 'detalhe']);
+  carregarSis();
 }
-function sisFiltrados() {
-  const termos = norm(SIS.busca).split(/\s+/).filter(Boolean);
-  return SIS.itens.filter(e => {
-    if (SIS.filtro === 'falhou' ? e.resultado === 'ok' : SIS.filtro !== 'todos' && e.categoria !== SIS.filtro) return false;
-    const txt = norm([e.quando, e.usuario, e.origem, e.ip, CATEG[e.categoria], e.acao, e.alvo, e.detalhe].join(' '));
-    return termos.every(w => txt.includes(w));
-  });
+const sisUrl = () => `/api/auditoria?filtro=${encodeURIComponent(SIS.filtro)}&busca=${encodeURIComponent(SIS.busca)}`;
+async function carregarSis() {
+  const d = await api(`${sisUrl()}&pagina=${SIS.pagina}&por=100`);
+  if (!$('#slista')) return;
+  if (!d.ok) { $('#slista').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
+  Object.assign(SIS, {itens: d.itens, total: d.total, filtrados: d.filtrados, pagina: d.pagina, paginas: d.paginas});
+  desenharSis();
 }
 function desenharSis() {
   document.querySelectorAll('[data-sf]').forEach(b => b.classList.toggle('sel', b.dataset.sf === SIS.filtro));
-  const lista = sisFiltrados(), l = $('#slista');
-  l.innerHTML = lista.length ? lista.map(sisLinha).join('') : `<div class="vazio">${SIS.itens.length ? 'Nenhum log com esse filtro.' : 'Nada registrado ainda.'}</div>`;
+  const lista = SIS.itens, l = $('#slista'), filtrando = SIS.busca.trim() || SIS.filtro !== 'todos';
+  l.innerHTML = lista.length ? lista.map(sisLinha).join('') : `<div class="vazio">${SIS.total ? 'Nenhum log com esse filtro.' : 'Nada registrado ainda.'}</div>`;
   l.querySelectorAll('[data-det]').forEach(b => b.onclick = () => {
     const e = SIS.itens.find(x => x.id == b.dataset.det);
     dialogo(`<div><div class="aviso">DETALHES · ${esc(CATEG[e.categoria] || e.categoria)}</div><h3 style="margin:4px 0 0">${esc(e.acao)} ${esc(e.alvo || '')}</h3>
       <div class="sub" style="margin-top:4px">${esc(e.usuario)}${e.origem ? ' (' + esc(e.origem) + ')' : ''} · ${esc(e.quando)} · IP ${esc(e.ip || '—')}</div></div>
       <div class="out">${esc(detalheTxt(e.detalhe))}</div><div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`);
   });
-  $('#scont').textContent = `${lista.length} de ${SIS.total} registros` + (SIS.mais ? ' (carregados ' + SIS.itens.length + ')' : '');
-  $('#smaisbox').innerHTML = SIS.mais ? '<button class="btn" id="smais">Carregar mais antigos</button>' : '';
-  if (SIS.mais) $('#smais').onclick = async () => {
-    const d = await api('/api/auditoria?limite=200&antes=' + SIS.itens[SIS.itens.length - 1].id);
-    SIS.itens = SIS.itens.concat(d.itens || []); SIS.mais = !!d.mais; desenharSis();
-  };
+  const ini = (SIS.pagina - 1) * 100 + 1;
+  $('#scont').textContent = SIS.filtrados ? `${nfmt(ini)} a ${nfmt(ini + lista.length - 1)} de ${nfmt(SIS.filtrados)}${filtrando ? ` (de ${nfmt(SIS.total)})` : ''} registros` : `0 de ${nfmt(SIS.total)} registros`;
+  ['#spag1', '#spag2'].forEach(s => { $(s).innerHTML = paginador(SIS.pagina, SIS.paginas, 'spg'); });
+  document.querySelectorAll('[data-spg]').forEach(b => b.onclick = () => { SIS.pagina = +b.dataset.spg; carregarSis().then(() => { if (b.closest('#spag2')) $('#spag1').scrollIntoView({block: 'start'}); }); });
 }
 
 // ---------------------------------------------------------------- login

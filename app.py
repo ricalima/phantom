@@ -1202,8 +1202,44 @@ async def testar(req):
     return j({"ok": ok, "saida": saida}, 200 if ok else 502)
 
 
+def _norm_sql(v):  # busca sem acento e sem maiúscula (igual ao norm() do navegador)
+    return "".join(ch for ch in unicodedata.normalize("NFD", str(v or "").lower()) if unicodedata.category(ch) != "Mn")
+
+
+def _log_pagina(req, tabela, where_filtro, args_filtro, colunas_busca):
+    """Paginação no servidor (100 por página): ?pagina=1&por=100&busca=... Filtros já montados por quem chama."""
+    q = req.query_params
+    try:
+        por = max(10, min(int(q.get("por") or 100), 500))
+        pagina = max(1, int(q.get("pagina") or 1))
+    except ValueError:
+        por, pagina = 100, 1
+    conds, args = list(where_filtro), list(args_filtro)
+    for t in _norm_sql(q.get("busca") or "").split():
+        conds.append("pnorm(" + " || ' ' || ".join(f"COALESCE({c},'')" for c in colunas_busca) + ") LIKE ?")
+        args.append(f"%{t}%")
+    w = (" WHERE " + " AND ".join(conds)) if conds else ""
+    with closing(conectar()) as c:
+        c.create_function("pnorm", 1, _norm_sql, deterministic=True)
+        filtrados = c.execute(f"SELECT COUNT(*) FROM {tabela}{w}", args).fetchone()[0]
+        total = c.execute(f"SELECT COUNT(*) FROM {tabela}").fetchone()[0]
+        paginas = max(1, -(-filtrados // por))
+        pagina = min(pagina, paginas)
+        rows = [dict(r) for r in c.execute(f"SELECT * FROM {tabela}{w} ORDER BY id DESC LIMIT ? OFFSET ?", args + [por, (pagina - 1) * por])]
+    return {"ok": True, "itens": rows, "total": total, "filtrados": filtrados, "pagina": pagina, "paginas": paginas, "por": por}
+
+
 async def historico(req):
-    """Logs do Painel de Links. ?limite=N (até 500) e ?antes=<id> para paginar."""
+    """Logs do Painel de Links. ?pagina=N (100 por página, com ?filtro= e ?busca=) ou o modo antigo ?limite=N&antes=<id>."""
+    if "pagina" in req.query_params:
+        f = req.query_params.get("filtro") or "todos"
+        wf, af = ([], [])
+        if f == "falhou":
+            wf = ["resultado<>'ok'"]
+        elif f in ("desligar", "religar"):
+            wf, af = ["acao=?"], [f]
+        return j(_log_pagina(req, "historico", wf, af, ["quando", "usuario", "rede_usuario", "circuito", "grupo", "motivo",
+                                                          "CASE acao WHEN 'desligar' THEN 'desligou' ELSE 'religou' END", "resultado"]))
     try:
         lim = max(1, min(int(req.query_params.get("limite", 30)), 500))
         antes = int(req.query_params.get("antes") or 0)
@@ -1994,9 +2030,22 @@ async def backup_restaurar(req):
 
 
 # ---------------------------------------------------------------- telas de integração e log do sistema
+CATEG_ROTULO = {"acesso": "Acesso", "circuitos": "Circuitos", "usuarios": "Usuários", "autenticacao": "Autenticação", "backup": "Backup",
+                "integracoes": "Integrações", "certificado": "Certificado", "seguranca": "Segurança", "api": "APIs", "f5": "F5"}
+
+
 async def auditoria_lista(req):
     if (m := so_admin(req)):
         return erro(m, 403)
+    if "pagina" in req.query_params:
+        f = req.query_params.get("filtro") or "todos"
+        wf, af = ([], [])
+        if f == "falhou":
+            wf = ["resultado<>'ok'"]
+        elif f != "todos":
+            wf, af = ["categoria=?"], [f]
+        rot = " ".join(f"WHEN '{k}' THEN '{v}'" for k, v in CATEG_ROTULO.items())
+        return j(_log_pagina(req, "auditoria", wf, af, ["quando", "usuario", "origem", "ip", f"CASE categoria {rot} ELSE categoria END", "acao", "alvo", "detalhe"]))
     try:
         lim = max(1, min(int(req.query_params.get("limite", 200)), 500))
         antes = int(req.query_params.get("antes") or 0)
