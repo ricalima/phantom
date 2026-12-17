@@ -64,6 +64,9 @@ Path(os.environ["DATA_DIR"]).mkdir(parents=True, exist_ok=True)
 import uvicorn  # noqa: E402
 import app  # noqa: E402
 
+if len(sys.argv) == 3 and sys.argv[1] == "--resetar-mfa":  # último recurso: python\python.exe iniciar.py --resetar-mfa USUARIO
+    sys.exit(app.mfa_resetar_cli(sys.argv[2]))
+
 params = app.parametros_servidor()
 esq = "https" if "ssl_certfile" in params else "http"
 porta = params["port"]

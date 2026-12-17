@@ -50,6 +50,11 @@ h2{margin:0;font-size:16px;font-weight:600}
 @media (max-width:640px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .kpi .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
 .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:16px}
+.qrbox{background:#fff;border-radius:14px;padding:10px;width:208px;height:208px;margin:0 auto}.qrbox svg{width:100%;height:100%;display:block}
+.mfacod{font:600 26px/1 var(--mono);letter-spacing:.35em;text-align:center;padding:14px 10px!important}
+.mfachave{font:600 14px/1.5 var(--mono);background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:10px 12px;text-align:center;word-break:break-all;user-select:all}
+.mfarec{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mfarec span{font:600 15px/1 var(--mono);background:var(--deep);border:1px solid var(--line);border-radius:9px;padding:10px;text-align:center;user-select:all}
+.mfapasso{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--ink2)}.mfapasso b.n{flex:none;width:22px;height:22px;border-radius:50%;background:#1f6feb;color:#fff;display:grid;place-items:center;font-size:12px}
 .f5sec{font-size:12px;letter-spacing:.08em;color:var(--muted);font-weight:700;margin:22px 0 10px}
 .f5sec:first-child{margin-top:4px}
 .f5cl{display:flex;flex-direction:column;gap:14px;border:1px solid #2f5d4a;background:linear-gradient(180deg,#14201b 0,var(--card) 90px);margin-bottom:16px}
@@ -962,6 +967,7 @@ async function viewAdmin() {
   $('#view').innerHTML = `<div class="wrap">
     <div class="topo"><div><div class="sub">Administração</div><h1 style="margin-top:4px">Usuários</h1><div class="sub" style="margin-top:2px">Quem entra no Phantom</div></div></div>
     <section class="card" id="secauth" style="display:flex;flex-direction:column;gap:14px"><div class="sub">Carregando autenticação…</div></section>
+    <section class="card" id="secmfa" style="display:flex;flex-direction:column;gap:12px"><div class="sub">Carregando MFA…</div></section>
     <section class="card" style="display:flex;flex-direction:column;gap:12px">
       <div class="topo"><div><h2>Usuários locais</h2><div class="sub">Contas de emergência, para entrar quando o ISE não responder</div></div><button class="btn pri" id="novou">+ Novo usuário</button></div>
       <div class="tw"><table class="u"><thead><tr><th>Usuário</th><th>Nome</th><th>Perfil</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead><tbody>
@@ -973,9 +979,27 @@ async function viewAdmin() {
       </tbody></table></div>
       <div class="sub"><b>Administrador</b>: tudo, inclusive esta tela · <b>Operador</b>: cadastra circuitos e comuta links · <b>Somente leitura</b>: só vê o painel e o histórico.</div>
     </section></div>`;
-  viewAuth();
+  viewAuth(); viewMfaAdm();
   $('#novou').onclick = () => formUsuario(null, d);
   document.querySelectorAll('[data-eu]').forEach(b => b.onclick = () => formUsuario(d.usuarios.find(u => u.id == b.dataset.eu), d));
+}
+async function viewMfaAdm() {
+  const r = await api('/api/mfa'), s = $('#secmfa'); if (!s) return;
+  if (!r.ok) { s.innerHTML = `<div class="falhou">${esc(r.erro)}</div>`; return; }
+  s.innerHTML = `<div class="topo"><div><h2>MFA dos usuários de rede</h2><div class="sub">Obrigatório para quem entra pelo TACACS: no 1º login aparece o QR Code. Contas locais não usam MFA.</div></div>
+      ${r.ligado ? '<span class="tag" style="background:#132a22;color:#7ee2a8">MFA OBRIGATÓRIO</span>' : '<span class="tag" style="background:#3a2a10;color:#f0c674">MFA DESLIGADO (PHANTOM_MFA=0)</span>'}</div>
+    ${r.qr ? '' : '<div class="card" style="background:#2a2112;border-color:#5a4520;color:#f2c260;padding:12px;font-size:13px">A biblioteca do QR Code não está instalada: o cadastro mostra só a chave para digitar no aplicativo.</div>'}
+    ${r.usuarios.length ? `<div class="tw"><table class="u"><thead><tr><th>Usuário</th><th>Cadastrado</th><th>Último uso</th><th>Recuperação</th><th></th></tr></thead><tbody>
+      ${r.usuarios.map(u => `<tr><td style="font-family:var(--mono)">${esc(u.usuario)}${EU && EU.usuario.toLowerCase() === u.usuario ? ' <span class="tag">VOCÊ</span>' : ''}</td>
+        <td class="sub">${esc((u.criado || '').slice(0, 16))}</td><td class="sub">${esc((u.ultimo_uso || '').slice(0, 16) || 'nunca')}</td>
+        <td class="sub" style="${u.recuperacao <= 2 ? 'color:#f0c674' : ''}">${u.recuperacao} de 8</td>
+        <td style="text-align:right">${EU && EU.origem === 'tacacs' && EU.usuario.toLowerCase() === u.usuario ? '' : `<button class="btn peq" data-mfrs="${esc(u.usuario)}">Resetar MFA</button>`}</td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="sub">Nenhum usuário cadastrou o autenticador ainda.</div>'}
+    <div class="sub">Resetar apaga o autenticador da pessoa e encerra as sessões dela: no próximo login ela lê um QR Code novo. Fica registrado nos logs.</div>`;
+  s.querySelectorAll('[data-mfrs]').forEach(b => b.onclick = () => pedirSenha(`Resetar o MFA de ${b.dataset.mfrs}`, async senha => {
+    const x = await api(`/api/mfa/${encodeURIComponent(b.dataset.mfrs)}/resetar`, {method: 'POST', body: JSON.stringify({senha})});
+    if (!x.ok) return x.erro; toast(`MFA de ${b.dataset.mfrs} resetado`); viewMfaAdm();
+  }));
 }
 async function viewAuth() {
   const r = await api('/api/auth/config'); const s = $('#secauth'); if (!s) return;
@@ -1046,6 +1070,7 @@ function formUsuario(u, lista) {
   }); };
 }
 $('#btsenha').onclick = () => {
+  if (EU?.origem === 'tacacs') return meuMfa();
   dialogo(`<div><div class="aviso">MINHA CONTA</div><h3 style="margin:4px 0 0">Trocar minha senha</h3></div>
     <label class="f">Senha atual<input class="in" type="password" id="sa" autocomplete="current-password"></label>
     <label class="f">Nova senha<input class="in" type="password" id="sn" autocomplete="new-password" placeholder="mínimo 8 caracteres"></label>
@@ -2641,8 +2666,72 @@ function telaEntrar(setup) {
     const corpo = {usuario: $('#eus').value, senha: $('#ese').value}; if (setup) corpo.nome = $('#enome').value;
     const d = await api(setup ? '/api/setup' : '/api/login', {method: 'POST', body: JSON.stringify(corpo)});
     if (!d.ok) return er(d.erro);
+    if (d.mfa) return telaMfa(d);
     iniciar();
   };
+}
+// segundo fator (TOTP) dos usuários TACACS: cadastro com QR Code na 1ª vez, depois só o código
+function telaMfa(d) {
+  const el = $('#entrar'), cad = d.mfa === 'cadastro';
+  el.innerHTML = `<div class="entrar"><form class="card" id="fmfa" autocomplete="off" style="gap:16px">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:10px"><span class="fant">${fantSvg(64)}</span>
+      <div class="aviso">${cad ? 'CADASTRAR AUTENTICADOR' : 'VERIFICAÇÃO EM DUAS ETAPAS'}</div>
+      <div class="sub" style="text-align:center">Senha confirmada para <b style="color:var(--ink)">${esc(d.usuario)}</b>. ${cad ? 'Falta cadastrar o autenticador (obrigatório para usuários de rede).' : 'Agora digite o código do autenticador.'}</div></div>
+    ${cad ? `<div class="mfapasso"><b class="n">1</b><div>Abra o <b>Google Authenticator</b> ou o <b>Microsoft Authenticator</b> no celular e toque em <b>+</b> para adicionar uma conta.</div></div>
+      <div class="mfapasso"><b class="n">2</b><div>${d.qr ? 'Leia este QR Code:' : 'Escolha <b>inserir chave</b> e digite a chave abaixo (tipo: baseado em tempo).'}</div></div>
+      ${d.qr ? `<div class="qrbox" role="img" aria-label="QR Code do autenticador">${d.qr}</div>` : ''}
+      <div><div class="sub" style="margin-bottom:6px;text-align:center">${d.qr ? 'Não consegue ler? Use a chave:' : 'Chave'}</div><div class="mfachave" id="mfach">${esc(d.segredo)}</div></div>
+      <div class="mfapasso"><b class="n">3</b><div>Digite o código de 6 dígitos que apareceu no aplicativo.</div></div>` : ''}
+    <label class="f">${cad ? 'Código do aplicativo' : 'Código de 6 dígitos'}<input class="in mfacod" id="mcod" inputmode="numeric" autocomplete="one-time-code" maxlength="${cad ? 6 : 9}" placeholder="000000" required></label>
+    ${cad ? '' : '<div class="sub" style="margin-top:-8px">Perdeu o celular? Digite um <b>código de recuperação</b> (formato abcd-1234) no lugar.</div>'}
+    <div id="merr" class="falhou" hidden></div>
+    <button class="btn pri" type="submit" style="width:100%">${cad ? 'Confirmar e entrar' : 'Entrar'}</button>
+    <button class="btn" type="button" id="mvolta" style="width:100%">Voltar</button>
+    <div class="sub" style="text-align:center" id="mtempo"></div>
+  </form></div>`;
+  const fim = Date.now() + 300000, rel = setInterval(() => { const s = Math.max(0, Math.round((fim - Date.now()) / 1000)), t = $('#mtempo');
+    if (!t) return clearInterval(rel); t.textContent = s ? `Este passo expira em ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'Tempo esgotado: volte e entre de novo.'; }, 1000);
+  setTimeout(() => $('#mcod').focus(), 30);
+  $('#mvolta').onclick = () => { clearInterval(rel); telaEntrar(false); };
+  if (cad) $('#mcod').oninput = e => { e.target.value = e.target.value.replace(/\D/g, ''); };
+  $('#fmfa').onsubmit = async e => {
+    e.preventDefault(); const b = $('#fmfa button[type=submit]'); b.disabled = true;
+    const r = await api('/api/login/mfa', {method: 'POST', body: JSON.stringify({pend: d.pend, codigo: $('#mcod').value})});
+    b.disabled = false;
+    if (!r.ok) { $('#merr').textContent = r.erro; $('#merr').hidden = false; $('#mcod').select(); return; }
+    clearInterval(rel);
+    r.recuperacao ? telaRecuperacao(r.recuperacao) : iniciar();
+  };
+}
+function telaRecuperacao(cods) {
+  $('#entrar').innerHTML = `<div class="entrar"><div class="card" style="display:flex;flex-direction:column;gap:16px">
+    <div><div class="aviso" style="color:var(--up)">AUTENTICADOR CADASTRADO</div><h2 style="margin:6px 0 0">Guarde os códigos de recuperação</h2>
+      <div class="sub" style="margin-top:6px">Se perder ou trocar o celular, cada código abaixo entra uma vez no lugar do código do aplicativo. Guarde num lugar seguro (por exemplo, o cofre de senhas). Eles não aparecem de novo.</div></div>
+    <div class="mfarec">${cods.map(c => `<span>${esc(c)}</span>`).join('')}</div>
+    <button class="btn" id="rcop" style="width:100%">Copiar os códigos</button>
+    <button class="btn pri" id="rok" style="width:100%">Já guardei, entrar</button></div></div>`;
+  $('#rcop').onclick = async () => { try { await navigator.clipboard.writeText(cods.join('\n')); toast('Códigos copiados'); } catch { toast('Não deu para copiar: selecione e copie à mão.', true); } };
+  $('#rok').onclick = iniciar;
+}
+function meuMfa() {
+  api('/api/meu-mfa').then(r => {
+    if (!r.ok) return toast(r.erro, true);
+    dialogo(`<div><div class="aviso">MINHA CONTA</div><h3 style="margin:4px 0 0">Meu autenticador (MFA)</h3></div>
+      ${r.usa ? `<div class="g2"><div><div class="sub">Cadastrado em</div><b>${esc((r.criado || '').slice(0, 16) || '?')}</b></div><div><div class="sub">Último uso</div><b>${esc((r.ultimo_uso || '').slice(0, 16) || '?')}</b></div></div>
+        <div class="sub">Códigos de recuperação restantes: <b style="color:${r.recuperacao > 2 ? 'var(--ink)' : '#f0c674'}">${r.recuperacao} de 8</b></div>
+        <div class="card" style="background:var(--deep);padding:14px;display:flex;flex-direction:column;gap:10px">
+          <b>Trocar de celular</b><div class="sub">Digite o código atual do aplicativo. Você sai do Phantom e, no próximo login, aparece um QR Code novo (e códigos de recuperação novos).</div>
+          <input class="in mfacod" id="tcod" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+          <div id="terr" class="falhou" hidden></div>
+          <button class="btn" id="tok">Trocar autenticador</button></div>
+        <div class="sub">Sem o celular antigo? Peça a um administrador para resetar o seu MFA.</div>` : '<div class="sub">O MFA está desligado neste Phantom.</div>'}
+      <div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`);
+    if ($('#tok')) $('#tok').onclick = async () => {
+      const x = await api('/api/meu-mfa/trocar', {method: 'POST', body: JSON.stringify({codigo: $('#tcod').value})});
+      if (!x.ok) { $('#terr').textContent = x.erro; $('#terr').hidden = false; return; }
+      fechar(); EU = null; toast('Autenticador removido. Entre de novo para cadastrar o novo celular.'); telaEntrar(false);
+    };
+  });
 }
 async function sessaoAtual() {
   const s = await api('/api/sessao'); EU = s.usuario; return s;
@@ -2650,7 +2739,7 @@ async function sessaoAtual() {
 async function iniciar() {
   const s = await sessaoAtual(); TACACS_LOGIN = !!s.tacacs;
   if (!s.logado) return telaEntrar(s.setup);
-  $('#btsenha').hidden = EU.origem === 'tacacs';
+  const tac = EU.origem === 'tacacs'; $('#btsenha').hidden = false; $('#btsenha .rot').textContent = tac ? 'Meu autenticador (MFA)' : 'Trocar minha senha';
   $('#entrar').hidden = true; $('#entrar').innerHTML = ''; $('#app').hidden = false;
   $('#navadmin').hidden = EU.perfil !== 'admin';
   $('#eunome').textContent = EU.nome || EU.usuario; $('#euperfil').textContent = PERFIL[EU.perfil];

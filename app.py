@@ -193,6 +193,12 @@ def iniciar_banco():
         if "rede_usuario" not in cols_h:
             c.execute("ALTER TABLE historico ADD COLUMN rede_usuario TEXT")
         c.execute("DELETE FROM usuarios WHERE origem='tacacs'")  # quem é do ISE não tem conta no Phantom
+        tem_mfa = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mfa'").fetchone()
+        c.execute("""CREATE TABLE IF NOT EXISTS mfa(
+          usuario TEXT PRIMARY KEY, segredo TEXT NOT NULL, criado TEXT NOT NULL, ultimo_uso TEXT, ultimo_passo INTEGER DEFAULT 0,
+          recuperacao TEXT NOT NULL DEFAULT '[]')""")
+        if not tem_mfa:  # MFA passou a ser obrigatório: quem do TACACS já estava logado entra de novo
+            c.execute("DELETE FROM sessoes WHERE origem='tacacs'")
         _migr_tech(c)
         c.execute(f"DELETE FROM config WHERE chave NOT IN ({','.join('?' * len(CFG_PADRAO))})", list(CFG_PADRAO))
         c.execute("DELETE FROM sessoes WHERE expira < ?", (time.time(),))
@@ -725,7 +731,7 @@ def pode(req: Request, perfil_min: str):
     return bool(u) and ordem.get(u["perfil"], -1) >= ordem[perfil_min]
 
 
-ABERTAS = ("/", "/health", "/manifest.webmanifest", "/apple-touch-icon.png", "/api/sessao", "/api/login", "/api/setup")
+ABERTAS = ("/", "/health", "/manifest.webmanifest", "/apple-touch-icon.png", "/api/sessao", "/api/login", "/api/login/mfa", "/api/setup")
 
 
 class Autenticacao(BaseHTTPMiddleware):
@@ -1274,6 +1280,241 @@ async def setup(req):
     return cookie_resp({"ok": True}, tok=abrir_sessao({"id": cur.lastrowid, "usuario": d["usuario"].strip(), "perfil": "admin"}, req))
 
 
+
+# ---------------------------------------------------------------- MFA (TOTP) obrigatório para usuários TACACS
+# Contas locais (emergência) não usam MFA. O código é o padrão TOTP (RFC 6238): Google/Microsoft Authenticator, Authy...
+MFA_LIGADO = os.environ.get("PHANTOM_MFA", "1").strip() != "0"
+MFA_EMISSOR = os.environ.get("PHANTOM_MFA_EMISSOR", "Phantom").strip() or "Phantom"
+MFA_PEND_SEG = 300          # o "meio login" (senha ok, falta o código) vale 5 minutos
+MFA_PEND_ERROS = 5          # erros de código por meio login
+_mfa_pend = {}              # token -> {"u", "segredo"(cadastro), "exp", "erros"}
+_mfa_lock = threading.Lock()
+
+
+def mfa_exigido(u):
+    return MFA_LIGADO and (u or {}).get("origem") == "tacacs"
+
+
+def _mfa_chave():
+    k = os.environ.get("PHANTOM_MFA_CHAVE", "").strip()
+    if k:
+        return hashlib.sha256(k.encode()).digest()
+    p = DATA / "mfa.chave"  # sem chave no .env: gera uma e guarda junto dos dados (fora do banco)
+    if not p.exists():
+        p.write_text(secrets.token_hex(32))
+        try:
+            os.chmod(p, 0o600)
+        except OSError:
+            pass
+    return bytes.fromhex(p.read_text().strip())
+
+
+def _mfa_cifra(txt):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    n = secrets.token_bytes(12)
+    return "v1:" + base64.b64encode(n + AESGCM(_mfa_chave()).encrypt(n, txt.encode(), b"phantom-mfa")).decode()
+
+
+def _mfa_decifra(blob):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    raw = base64.b64decode(blob.split(":", 1)[1])
+    return AESGCM(_mfa_chave()).decrypt(raw[:12], raw[12:], b"phantom-mfa").decode()
+
+
+def totp(segredo_b32, passo):
+    k = base64.b32decode(segredo_b32 + "=" * (-len(segredo_b32) % 8), casefold=True)
+    h = hmac.new(k, passo.to_bytes(8, "big"), hashlib.sha1).digest()
+    o = h[-1] & 15
+    return f"{(int.from_bytes(h[o:o + 4], 'big') & 0x7fffffff) % 1000000:06d}"
+
+
+def totp_confere(segredo_b32, codigo, ultimo_passo=0):
+    """Devolve o passo aceito (aceita ±30 s de diferença de relógio; o mesmo código não vale duas vezes) ou None."""
+    codigo = re.sub(r"\D", "", codigo or "")
+    if len(codigo) != 6:
+        return None
+    agora_p = int(time.time()) // 30
+    for p in (agora_p, agora_p - 1, agora_p + 1):
+        if p > (ultimo_passo or 0) and hmac.compare_digest(totp(segredo_b32, p), codigo):
+            return p
+    return None
+
+
+def _mfa_rec_hash(cod):
+    return hashlib.sha256(re.sub(r"[^a-z0-9]", "", cod.lower()).encode()).hexdigest()
+
+
+def mfa_novos_codigos():
+    cods = [f"{secrets.token_hex(2)}-{secrets.token_hex(2)}" for _ in range(8)]
+    return cods, json.dumps([_mfa_rec_hash(x) for x in cods])
+
+
+def mfa_registro(usuario):
+    with closing(conectar()) as c:
+        r = c.execute("SELECT * FROM mfa WHERE usuario=?", (usuario.lower(),)).fetchone()
+    return dict(r) if r else None
+
+
+def mfa_qr_svg(uri):
+    try:
+        import qrcode
+        import qrcode.image.svg
+    except ImportError:
+        return None
+    img = qrcode.make(uri, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=2)
+    buf = io.BytesIO()
+    img.save(buf)
+    return buf.getvalue().decode()
+
+
+def mfa_uri(usuario, segredo):
+    from urllib.parse import quote
+    return f"otpauth://totp/{quote(MFA_EMISSOR)}:{quote(usuario)}?secret={segredo}&issuer={quote(MFA_EMISSOR)}&algorithm=SHA1&digits=6&period=30"
+
+
+def mfa_iniciar(u):
+    """Senha ok: guarda o meio login e diz ao navegador se é cadastro (QR) ou só o código."""
+    tok = secrets.token_urlsafe(32)
+    reg = mfa_registro(u["usuario"])
+    pend = {"u": u, "exp": time.time() + MFA_PEND_SEG, "erros": 0, "segredo": None}
+    resp = {"ok": True, "mfa": "codigo", "pend": tok, "usuario": u["usuario"]}
+    if not reg:
+        seg = base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
+        pend["segredo"] = seg
+        uri = mfa_uri(u["usuario"], seg)
+        resp.update(mfa="cadastro", segredo=" ".join(seg[i:i + 4] for i in range(0, len(seg), 4)), qr=mfa_qr_svg(uri), uri=uri, emissor=MFA_EMISSOR)
+    with _mfa_lock:
+        for k in [k for k, v in _mfa_pend.items() if v["exp"] < time.time()]:
+            _mfa_pend.pop(k, None)
+        _mfa_pend[tok] = pend
+    return resp
+
+
+async def login_mfa(req):
+    d = await corpo(req)
+    with _mfa_lock:
+        p = _mfa_pend.get(d.get("pend") or "")
+    if not p or p["exp"] < time.time():
+        return erro("O tempo para digitar o código acabou. Entre de novo com usuário e senha.", 401)
+    u = p["u"]
+    chave = "login:" + u["usuario"].lower()
+    if bloqueado(chave):
+        return erro(f"Muitas tentativas erradas. Aguarde {politica('login_bloqueio_min')} minuto(s).", 429)
+    codigo = (d.get("codigo") or "").strip()
+    recup = None
+    if p["segredo"]:  # cadastro: confirma o primeiro código e grava
+        passo = totp_confere(p["segredo"], codigo)
+        if passo:
+            recup, rec_json = mfa_novos_codigos()
+            with _db_lock, closing(conectar()) as c, c:
+                c.execute("INSERT OR REPLACE INTO mfa(usuario, segredo, criado, ultimo_uso, ultimo_passo, recuperacao) VALUES(?,?,?,?,?,?)",
+                          (u["usuario"].lower(), _mfa_cifra(p["segredo"]), agora(), agora(), passo, rec_json))
+            auditar(req, "acesso", "cadastrou o MFA", u["usuario"], usuario=u["usuario"], origem="tacacs")
+    else:
+        reg = mfa_registro(u["usuario"])
+        if not reg:
+            return erro("O MFA deste usuário foi resetado. Entre de novo com usuário e senha para cadastrar.", 401)
+        passo = totp_confere(_mfa_decifra(reg["segredo"]), codigo, reg["ultimo_passo"])
+        if passo:
+            with _db_lock, closing(conectar()) as c, c:
+                c.execute("UPDATE mfa SET ultimo_uso=?, ultimo_passo=? WHERE usuario=?", (agora(), passo, reg["usuario"]))
+        else:  # código de recuperação (uso único)
+            hs = json.loads(reg["recuperacao"] or "[]")
+            h = _mfa_rec_hash(codigo)
+            if len(re.sub(r"[^a-z0-9]", "", codigo.lower())) == 8 and h in hs:
+                hs.remove(h)
+                passo = -1
+                with _db_lock, closing(conectar()) as c, c:
+                    c.execute("UPDATE mfa SET ultimo_uso=?, recuperacao=? WHERE usuario=?", (agora(), json.dumps(hs), reg["usuario"]))
+                auditar(req, "acesso", "entrou com código de recuperação do MFA", f"restam {len(hs)}", usuario=u["usuario"], origem="tacacs", sev="aviso")
+    if not passo:
+        registra_falha(chave)
+        p["erros"] += 1
+        if p["erros"] >= MFA_PEND_ERROS:
+            with _mfa_lock:
+                _mfa_pend.pop(d.get("pend"), None)
+        auditar(req, "acesso", "código MFA errado", u["usuario"], resultado="falhou", usuario=u["usuario"], origem="tacacs", sev="aviso")
+        return erro("Código incorreto. Confira o código no aplicativo (ele muda a cada 30 segundos)."
+                    if p["erros"] < MFA_PEND_ERROS else "Muitos códigos errados. Entre de novo com usuário e senha.", 401)
+    with _mfa_lock:
+        _mfa_pend.pop(d.get("pend"), None)
+    limpa_falha(chave)
+    limpa_falha("ip:" + (req.client.host if req.client else "?"))
+    auditar(req, "acesso", "entrou", f"perfil {u['perfil']} · MFA", usuario=u["usuario"], origem="tacacs")
+    return cookie_resp({"ok": True, "usuario": pub_usuario(u), "recuperacao": recup}, tok=abrir_sessao(u, req))
+
+
+async def meu_mfa(req):
+    u = req.state.usuario
+    if u.get("origem") != "tacacs":
+        return j({"ok": True, "usa": False})
+    reg = mfa_registro(u["usuario"])
+    return j({"ok": True, "usa": MFA_LIGADO, "criado": reg and reg["criado"], "ultimo_uso": reg and reg["ultimo_uso"],
+              "recuperacao": len(json.loads(reg["recuperacao"])) if reg else 0})
+
+
+async def meu_mfa_trocar(req):
+    """Trocar de celular: confirma com o código atual, apaga o cadastro e encerra as sessões; no próximo login aparece o QR."""
+    u = req.state.usuario
+    if u.get("origem") != "tacacs":
+        return erro("Só usuários de rede (TACACS) usam MFA.")
+    d = await corpo(req)
+    reg = mfa_registro(u["usuario"])
+    chave = "reauth:" + u["usuario"].lower()
+    if bloqueado(chave):
+        return erro("Muitas tentativas erradas. Aguarde alguns minutos.", 429)
+    if reg and not totp_confere(_mfa_decifra(reg["segredo"]), d.get("codigo"), reg["ultimo_passo"]):
+        registra_falha(chave)
+        return erro("Código incorreto.", 401)
+    limpa_falha(chave)
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("DELETE FROM mfa WHERE usuario=?", (u["usuario"].lower(),))
+        c.execute("DELETE FROM sessoes WHERE origem='tacacs' AND lower(usuario)=?", (u["usuario"].lower(),))
+    auditar(req, "acesso", "trocou o autenticador (MFA)", u["usuario"])
+    return cookie_resp({"ok": True}, apagar=True)
+
+
+async def mfa_lista(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    with closing(conectar()) as c:
+        rows = [dict(r) for r in c.execute("SELECT usuario, criado, ultimo_uso, recuperacao FROM mfa ORDER BY usuario")]
+    for r in rows:
+        r["recuperacao"] = len(json.loads(r["recuperacao"] or "[]"))
+    return j({"ok": True, "ligado": MFA_LIGADO, "usuarios": rows, "qr": mfa_qr_svg("teste") is not None})
+
+
+async def mfa_resetar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    alvo = (req.path_params["usuario"] or "").lower()
+    eu = req.state.usuario
+    if eu.get("origem") == "tacacs" and eu["usuario"].lower() == alvo:
+        return erro("Você não pode resetar o seu próprio MFA aqui: peça a outro administrador (ou use Meu autenticador).", 403)
+    if (m := await checar_senha(req, d.get("senha", ""))):
+        return erro(m, 401)
+    with _db_lock, closing(conectar()) as c, c:
+        n = c.execute("DELETE FROM mfa WHERE usuario=?", (alvo,)).rowcount
+        c.execute("DELETE FROM sessoes WHERE origem='tacacs' AND lower(usuario)=?", (alvo,))
+    if not n:
+        return erro("Esse usuário não tem MFA cadastrado.", 404)
+    auditar(req, "usuarios", "resetou o MFA", alvo, sev="aviso")
+    return j({"ok": True})
+
+
+def mfa_resetar_cli(usuario):
+    """Último recurso, direto no servidor: python app.py --resetar-mfa USUARIO (no remoto: iniciar.py --resetar-mfa USUARIO)."""
+    try:
+        with _db_lock, closing(conectar()) as c, c:
+            n = c.execute("DELETE FROM mfa WHERE usuario=?", (usuario.lower(),)).rowcount
+            c.execute("DELETE FROM sessoes WHERE origem='tacacs' AND lower(usuario)=?", (usuario.lower(),))
+    except sqlite3.OperationalError:
+        n = 0
+    print(f"MFA de {usuario} resetado: no próximo login aparece o QR Code." if n else f"{usuario} não tinha MFA cadastrado.")
+    return 0
+
+
 async def login(req):
     d = await corpo(req)
     usuario = (d.get("usuario") or "").strip()
@@ -1306,6 +1547,9 @@ async def login(req):
         auditar(req, "acesso", "login falhou" if not ok else "login recusado (usuário desativado)", usuario, resultado="falhou",
                 usuario=usuario or "?", origem=(u or {}).get("origem") or ("tacacs" if tacacs_ligado(conf) else "local"), sev="aviso")
         return erro("Usuário ou senha incorretos." if not ok else "Usuário desativado.", 401)
+    if mfa_exigido(u):  # senha ok no ISE: falta o código do autenticador (a falha da senha já foi limpa só no fim)
+        auditar(req, "acesso", "senha ok, aguardando MFA", usuario, usuario=usuario, origem="tacacs")
+        return j(mfa_iniciar(u))
     for k in chaves:
         limpa_falha(k)
     auditar(req, "acesso", "entrou", f"perfil {u['perfil']}", usuario=u["usuario"], origem=u.get("origem", "local"))
@@ -4906,6 +5150,8 @@ routes = [
     Route("/api/historico", historico),
     Route("/api/sessao", sessao), Route("/api/login", login, methods=["POST"]), Route("/api/setup", setup, methods=["POST"]),
     Route("/api/logout", logout, methods=["POST"]), Route("/api/minha-senha", minha_senha, methods=["POST"]),
+    Route("/api/login/mfa", login_mfa, methods=["POST"]), Route("/api/meu-mfa", meu_mfa), Route("/api/meu-mfa/trocar", meu_mfa_trocar, methods=["POST"]),
+    Route("/api/mfa", mfa_lista), Route("/api/mfa/{usuario}/resetar", mfa_resetar, methods=["POST"]),
     Route("/api/usuarios", usuarios_listar), Route("/api/usuarios", usuario_criar, methods=["POST"]),
     Route("/api/usuarios/{id:int}", usuario_alterar, methods=["PUT"]),
     Route("/api/usuarios/{id:int}", usuario_apagar, methods=["DELETE"]),
@@ -4962,5 +5208,8 @@ threading.Thread(target=trabalhador_syslog, daemon=True, name="syslog").start()
 app = Starlette(routes=routes, middleware=[Middleware(Autenticacao)])
 
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) == 3 and sys.argv[1] == "--resetar-mfa":
+        sys.exit(mfa_resetar_cli(sys.argv[2]))
     print(f"Phantom em {'https' if TLS_ATIVO else 'http'}://0.0.0.0:{PORTA}", flush=True)
     uvicorn.run(app, **parametros_servidor())

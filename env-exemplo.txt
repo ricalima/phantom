@@ -58,3 +58,10 @@ F5_API_SENHA=
 # Certificado de gerencia do F5: CA da empresa (opcional) ou 0 para nao verificar
 PHANTOM_F5_CA=
 PHANTOM_F5_TLS_VERIFICAR=1
+
+# MFA (código do Google/Microsoft Authenticator) obrigatório para quem entra pelo TACACS; contas locais não usam.
+# PHANTOM_MFA_CHAVE: chave que cifra os segredos do MFA no banco (qualquer texto longo e aleatório). Vazio: o Phantom
+# gera uma e guarda em mfa.chave, junto dos dados. Se trocar depois, todo mundo cadastra o autenticador de novo.
+PHANTOM_MFA_CHAVE=
+# PHANTOM_MFA=0 desliga o MFA (só para emergência). PHANTOM_MFA_EMISSOR: nome que aparece no aplicativo.
+PHANTOM_MFA_EMISSOR=Phantom
