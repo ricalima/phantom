@@ -1676,8 +1676,9 @@ async function viewApiForm(id) {
   if (!d.ok || !d.admin) { location.hash = '#/apis'; return; }
   const r = id ? d.rotas.find(x => x.id === id) : null;
   if (id && !r) { toast('API não encontrada', true); location.hash = '#/apis'; return; }
-  FA = r ? {id: r.id, nome: r.nome, slug: r.slug, descricao: r.descricao, fabricante: r.fabricante, comandos: r.comandos.join('\n'), variaveis: structuredClone(r.variaveis), ativo: r.ativo, hosts: r.hosts.join('\n'), host_livre: r.host_livre, slugManual: true}
-         : {id: null, nome: '', slug: '', descricao: '', fabricante: 'cisco_ios', comandos: '', variaveis: {}, ativo: true, hosts: '', host_livre: true, slugManual: false};
+  FA = r ? {id: r.id, nome: r.nome, slug: r.slug, descricao: r.descricao, fabricante: r.fabricante, comandos: r.comandos.join('\n'), variaveis: structuredClone(r.variaveis), ativo: r.ativo, hosts: r.hosts.join('\n'), host_livre: r.host_livre, opcoes: structuredClone(r.opcoes || {}), slugManual: true}
+         : {id: null, nome: '', slug: '', descricao: '', fabricante: 'cisco_ios', comandos: '', variaveis: {}, ativo: true, hosts: '', host_livre: true, opcoes: {}, slugManual: false};
+  const ARU = d.aruba || {alvos: {}, auto: {}};
   $('#view').innerHTML = `<div class="wrap" style="max-width:1100px">
     <div class="topo"><div><div class="sub"><a href="#/apis" style="text-decoration:none">APIs</a></div><h1 style="margin-top:4px">${r ? 'Editar API' : 'Nova API'}</h1></div></div>
     <div class="cols">
@@ -1687,6 +1688,7 @@ async function viewApiForm(id) {
         <label class="f">Rota<div style="display:flex;align-items:center;gap:6px"><span class="sub" style="font-family:var(--mono);white-space:nowrap">/api/x/</span><input class="in m" id="fa_slug" value="${esc(FA.slug)}" placeholder="validacao-pix" autocapitalize="off" autocorrect="off" spellcheck="false"></div></label>
         <label class="f">Descrição<input class="in" id="fa_desc" value="${esc(FA.descricao)}" placeholder="O que essa consulta mostra" maxlength="300"></label>
         <label class="f">Tipo de equipamento<select class="in" id="fa_fab">${Object.entries(d.fabricantes).map(([k, v]) => `<option value="${k}" ${k === FA.fabricante ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+        <div id="fa_aruba"></div>
         <label class="f">Equipamentos (IPs) — um ou vários<textarea class="in m" id="fa_hosts" rows="3" spellcheck="false" autocapitalize="off" autocorrect="off" style="resize:vertical;line-height:1.5" placeholder="192.168.0.1&#10;192.168.0.2">${esc(FA.hosts)}</textarea></label>
         <div class="sub" style="margin-top:-8px">Um por linha (ou separados por vírgula). Porta diferente de 22: <span style="font-family:var(--mono)">IP:porta</span> (ex.: 192.168.68.250:2211). Sem "host" na chamada, a API roda em todos eles. Deixe vazio para a chamada sempre informar o IP.</div>
         <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="fa_livre" ${FA.host_livre ? 'checked' : ''} style="width:20px;height:20px;flex:none"> A chamada pode mandar outro IP (qualquer equipamento)</label>
@@ -1706,24 +1708,59 @@ async function viewApiForm(id) {
       </section>
     </div></div>`;
   const ler = () => { FA.nome = $('#fa_nome').value; FA.slug = $('#fa_slug').value; FA.descricao = $('#fa_desc').value; FA.fabricante = $('#fa_fab').value; FA.ativo = $('#fa_ativo').checked; FA.comandos = $('#fa_cmds').value; FA.hosts = $('#fa_hosts').value; FA.host_livre = $('#fa_livre').checked; };
+  const ARU_CTX = /^(cd\s+[A-Za-z0-9_.:\/\-{}]{1,80}|mdc?|no\s+paging)$/i;
+  const ehAruba = () => FA.fabricante === 'aruba', noMD = () => ehAruba() && Object.keys(ARU.auto).some(a => FA.comandos.includes('{' + a + '}'));
+  const MODELOS_ARUBA = {
+    status: {nome: 'Status do cliente Wi-Fi', slug: 'wifi-client-status', descricao: 'Localiza o MAC no Conductor, entra no MD do cliente e coleta usuário, associação, estatísticas, trail e rádio do AP.',
+      comandos: 'cd {md}\nmd\nno paging\nshow user mac {mac}\nshow ap association client-mac {mac}\nshow ap debug client-stats client-mac {mac}\nshow ap client trail-info {mac}\nshow ap debug radio-stats ap-name {ap} radio 1'},
+    sessoes: {nome: 'Sessões Wi-Fi do usuário', slug: 'wifi-user-sessions', descricao: 'Sessões ativas do usuário na global-user-table (IP, MAC, AP, SSID, controller).',
+      comandos: 'show global-user-table list | include {user}'},
+  };
+  const desenharAruba = () => {
+    const el = $('#fa_aruba');
+    if (!ehAruba()) { el.innerHTML = ''; $('#fa_hosts').placeholder = '192.168.0.1\n192.168.0.2'; return; }
+    const macs = Object.keys(FA.variaveis).filter(n => FA.variaveis[n].tipo === 'mac' && FA.comandos.includes('{' + n + '}'));
+    el.innerHTML = `<div class="card" style="background:var(--deep);display:flex;flex-direction:column;gap:10px;padding:14px">
+      <b style="font-size:14px">Aruba: comandos extras e variáveis da sessão</b>
+      <div class="sub">Além de <b>show</b>, aceita os comandos de contexto <span class="chip m">cd …</span> <span class="chip m">md</span> <span class="chip m">no paging</span> — para entrar num MD a partir do Conductor. Depois deles o Phantom lê a saída até o prompt novo (ex.: <span style="font-family:var(--mono)">[MDC] #</span>).</div>
+      <div class="sub">Variáveis preenchidas sozinhas com a sessão do cliente (não vêm na chamada): ${Object.entries(ARU.auto).map(([k, v]) => `<span class="chip m" title="${esc(v)}">{${k}}</span>`).join(' ')}. Se usar alguma, o Phantom primeiro procura o MAC na <span style="font-family:var(--mono)">global-user-table</span> (e o MD no <span style="font-family:var(--mono)">show switches</span>); MAC fora da tabela → 404.</div>
+      ${noMD() && !macs.length ? '<div class="falhou" style="font-size:13px">Para usar as variáveis da sessão, inclua também uma variável do tipo <b>Endereço MAC</b> (ex.: <span style="font-family:var(--mono)">show user mac {mac}</span>).</div>' : ''}
+      ${noMD() && macs.length > 1 ? `<label class="f">Variável com o MAC do cliente<select class="in" id="fa_varmac">${macs.map(n => `<option ${FA.opcoes.var_mac === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
+      <div class="sub">Com <span style="font-family:var(--mono)">show global-user-table</span> a resposta também traz <b>sessions</b> já interpretadas.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="sub" style="align-self:center">Modelos:</span><button class="btn peq" type="button" data-mod="status">Status do cliente (MAC)</button><button class="btn peq" type="button" data-mod="sessoes">Sessões do usuário</button></div>
+      <div class="sub">Conta SSH: <span style="font-family:var(--mono)">ARUBA_USERNAME</span>/<span style="font-family:var(--mono)">ARUBA_PASSWORD</span> no .env${ARU.credencial_ok ? ' ✓' : ' — <span style="color:var(--down)">não configurada</span>'}.</div></div>`;
+    $('#fa_hosts').placeholder = ARU.conductor ? `vazio = Conductor do .env (${ARU.conductor})` : 'IP do Mobility Conductor';
+    if ($('#fa_varmac')) $('#fa_varmac').onchange = () => { FA.opcoes.var_mac = $('#fa_varmac').value; };
+    el.querySelectorAll('[data-mod]').forEach(b => b.onclick = () => {
+      const m = MODELOS_ARUBA[b.dataset.mod];
+      if (FA.comandos.trim() && !confirm('Trocar os comandos atuais pelos do modelo?')) return;
+      if (!FA.nome.trim()) { $('#fa_nome').value = m.nome; FA.slugManual = false; }
+      if (!FA.slugManual || !FA.slug.trim()) { $('#fa_slug').value = m.slug; }
+      if (!FA.descricao.trim()) $('#fa_desc').value = m.descricao;
+      $('#fa_cmds').value = m.comandos; ler(); desenharVars();
+    });
+  };
   const desenharVars = () => {
     const linhas = FA.comandos.split('\n').map(x => x.trim()).filter(Boolean), nomes = [];
     linhas.forEach(l => { for (const m of l.matchAll(/\{([A-Za-z_][A-Za-z0-9_]{0,30})\}/g)) if (!nomes.includes(m[1])) nomes.push(m[1]); });
-    for (const n of nomes) if (!FA.variaveis[n]) FA.variaveis[n] = {tipo: /^(ip|vizinho|neighbor|destino|peer|gw|gateway)$/i.test(n) ? 'ip' : /interface|^int|porta?_?if/i.test(n) ? 'interface' : /vrf|nome|policy/i.test(n) ? 'nome' : /vlan|id|num/i.test(n) ? 'numero' : 'texto', exemplo: '', descricao: ''};
-    const avisos = linhas.map((l, i) => !/^(show|sh)\s+\S/i.test(l) ? `Linha ${i + 1}: só comandos show.` : /[;`$<>\\]/.test(l) ? `Linha ${i + 1}: caractere não permitido.` : /\{(host|porta)\}/i.test(l) ? `Linha ${i + 1}: {host} é reservado — o equipamento vem na chamada.` : '').filter(Boolean);
+    if (ehAruba()) for (const a of Object.keys(ARU.auto)) { const k = nomes.indexOf(a); if (k >= 0) nomes.splice(k, 1); }
+    for (const n of nomes) if (!FA.variaveis[n]) FA.variaveis[n] = {tipo: /^(mac|client_?mac|mac_?address)$/i.test(n) ? 'mac' : /^(user|usuario|login|username)$/i.test(n) ? 'usuario' : /^(ip|vizinho|neighbor|destino|peer|gw|gateway)$/i.test(n) ? 'ip' : /interface|^int|porta?_?if/i.test(n) ? 'interface' : /vrf|nome|policy/i.test(n) ? 'nome' : /vlan|id|num/i.test(n) ? 'numero' : 'texto', exemplo: '', descricao: ''};
+    const avisos = linhas.map((l, i) => !/^(show|sh)\s+\S/i.test(l) && !(ehAruba() && ARU_CTX.test(l)) ? `Linha ${i + 1}: só comandos show.` : /[;`$<>\\]/.test(l) ? `Linha ${i + 1}: caractere não permitido.` : /\{(host|porta)\}/i.test(l) ? `Linha ${i + 1}: {host} é reservado — o equipamento vem na chamada.` : '').filter(Boolean);
     $('#fa_avisos').innerHTML = avisos.length ? avisos.map(a => `<div class="falhou" style="font-size:13px">${esc(a)}</div>`).join('') : `<div class="sub">${linhas.length} comando${linhas.length === 1 ? '' : 's'}</div>`;
-    $('#fa_vars').innerHTML = `<div class="sub" style="margin-bottom:8px"><span class="chip m">host</span> / <span class="chip m">hosts</span> equipamento(s) da chamada — ${FA.hosts.trim() ? 'opcional (sem eles usa os IPs cadastrados)' : 'obrigatório'}${nomes.length ? '' : '. Nenhuma outra variável nos comandos.'}</div>` + nomes.map(n => `<div class="g2 g3" style="margin-bottom:10px">
+    const condEnv = ehAruba() && !FA.hosts.trim() && ARU.conductor;
+    $('#fa_vars').innerHTML = `<div class="sub" style="margin-bottom:8px"><span class="chip m">host</span> / <span class="chip m">hosts</span> equipamento(s) da chamada — ${condEnv ? `opcional (sem eles usa o Conductor do .env, ${esc(ARU.conductor)})` : FA.hosts.trim() ? 'opcional (sem eles usa os IPs cadastrados)' : 'obrigatório'}${nomes.length ? '' : '. Nenhuma outra variável nos comandos.'}</div>` + nomes.map(n => `<div class="g2 g3" style="margin-bottom:10px">
       <label class="f"><span><span class="chip m">${esc(n)}</span></span><select class="in" data-vt="${esc(n)}">${Object.entries(APIS.tipos).map(([k, t]) => `<option value="${k}" ${FA.variaveis[n].tipo === k ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
       <label class="f">Exemplo<input class="in m" data-ve="${esc(n)}" value="${esc(FA.variaveis[n].exemplo)}" placeholder="${esc(APIS.tipos[FA.variaveis[n].tipo].exemplo)}" autocapitalize="off" autocorrect="off"></label>
       <label class="f">Descrição<input class="in" data-vd="${esc(n)}" value="${esc(FA.variaveis[n].descricao || '')}" placeholder="opcional"></label></div>`).join('');
     $('#fa_vars').querySelectorAll('[data-vt]').forEach(s => s.onchange = () => { FA.variaveis[s.dataset.vt].tipo = s.value; desenharVars(); });
+    if (ehAruba() && !desenharVars._aru) { desenharVars._aru = true; desenharAruba(); desenharVars._aru = false; }
     $('#fa_vars').querySelectorAll('[data-ve]').forEach(s => s.oninput = () => { FA.variaveis[s.dataset.ve].exemplo = s.value; prev(nomes); });
     $('#fa_vars').querySelectorAll('[data-vd]').forEach(s => s.oninput = () => { FA.variaveis[s.dataset.vd].descricao = s.value; });
     prev(nomes);
   };
   const prev = nomes => {
     const hs = FA.hosts.split(/[\s,;]+/).filter(Boolean);
-    const o = hs.length > 1 ? {hosts: hs} : {host: hs[0] || '192.168.0.1'}; for (const n of nomes) o[n] = FA.variaveis[n].exemplo || APIS.tipos[FA.variaveis[n].tipo].exemplo;
+    const o = hs.length > 1 ? {hosts: hs} : ehAruba() && !hs.length && ARU.conductor ? {} : {host: hs[0] || '192.168.0.1'}; for (const n of nomes) o[n] = FA.variaveis[n].exemplo || APIS.tipos[FA.variaveis[n].tipo].exemplo;
     $('#fa_prev').textContent = `POST ${baseUrl()}/api/x/${FA.slug || 'rota'}\nAuthorization: Bearer <token>\n\n${JSON.stringify(o, null, 2)}`
       + (hs.length ? `\n\n// sem "host"/"hosts" roda em: ${hs.join(', ')}` : '') + (FA.host_livre ? `\n// ${hs.length ? 'também aceita' : 'aceita'} qualquer outro IP em "host" ou vários em "hosts": ["10.0.0.1", "10.0.0.2"]` : '');
   };
@@ -1731,11 +1768,12 @@ async function viewApiForm(id) {
   $('#fa_slug').oninput = () => { FA.slugManual = true; ler(); prev(Object.keys(FA.variaveis)); };
   $('#fa_cmds').oninput = () => { ler(); desenharVars(); };
   $('#fa_hosts').oninput = $('#fa_livre').onchange = () => { ler(); desenharVars(); };
-  desenharVars();
+  $('#fa_fab').onchange = () => { ler(); desenharAruba(); desenharVars(); };
+  desenharAruba(); desenharVars();
   $('#fa_salvar').onclick = async () => {
     ler(); const b = $('#fa_salvar'); b.disabled = true;
     const usadas = Object.keys(FA.variaveis).filter(n => FA.comandos.includes('{' + n + '}'));
-    const body = {nome: FA.nome, slug: FA.slug, descricao: FA.descricao, fabricante: FA.fabricante, ativo: FA.ativo, comandos: FA.comandos, hosts: FA.hosts, host_livre: FA.host_livre,
+    const body = {nome: FA.nome, slug: FA.slug, descricao: FA.descricao, fabricante: FA.fabricante, ativo: FA.ativo, comandos: FA.comandos, hosts: FA.hosts, host_livre: FA.host_livre, opcoes: ehAruba() ? FA.opcoes : {},
                   variaveis: Object.fromEntries(usadas.map(n => [n, FA.variaveis[n]]))};
     const r2 = await api(FA.id ? `/api/apis/${FA.id}` : '/api/apis', {method: FA.id ? 'PUT' : 'POST', body: JSON.stringify(body)}); b.disabled = false;
     if (!r2.ok) { $('#fa_err').textContent = r2.erro; $('#fa_err').hidden = false; return; }

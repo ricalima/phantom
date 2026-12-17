@@ -158,6 +158,8 @@ def iniciar_banco():
         if "hosts" not in cols_a:  # equipamentos fixos da API (um ou vários) e se a chamada pode mandar outro IP
             c.execute("ALTER TABLE api_rotas ADD COLUMN hosts TEXT NOT NULL DEFAULT '[]'")
             c.execute("ALTER TABLE api_rotas ADD COLUMN host_livre INTEGER NOT NULL DEFAULT 1")
+        if "opcoes" not in cols_a:  # opções por tipo de equipamento (Aruba: rodar no Conductor ou no MD do cliente)
+            c.execute("ALTER TABLE api_rotas ADD COLUMN opcoes TEXT NOT NULL DEFAULT '{}'")
         c.execute("""CREATE TABLE IF NOT EXISTS f5_devices(
           id INTEGER PRIMARY KEY, nome TEXT NOT NULL, host TEXT NOT NULL, site TEXT DEFAULT '', obs TEXT DEFAULT '', criado TEXT)""")
         c.execute("""CREATE TABLE IF NOT EXISTS f5_mudancas(
@@ -1480,7 +1482,7 @@ TABELAS_BACKUP = {  # tabela -> colunas (ordem fixa = formato estável)
     "sites": ["id", "nome"],
     "operadoras": ["id", "nome"],
     "tipos": ["id", "nome"],
-    "api_rotas": ["id", "slug", "nome", "descricao", "fabricante", "comandos", "variaveis", "ativo", "chamadas", "ultima_chamada", "criado", "alterado", "hosts", "host_livre"],
+    "api_rotas": ["id", "slug", "nome", "descricao", "fabricante", "comandos", "variaveis", "ativo", "chamadas", "ultima_chamada", "criado", "alterado", "hosts", "host_livre", "opcoes"],
     "api_tokens": ["id", "nome", "token_hash", "prefixo", "criado", "criado_por", "ultimo_uso", "ultimo_ip", "usos", "ativo"],
     "f5_devices": ["id", "nome", "host", "site", "obs", "criado"],
     "f5_mudancas": ["id", "device_id", "nome", "itens", "status", "criado", "criado_por", "aplicado", "aplicado_por", "resultado"],
@@ -2801,7 +2803,13 @@ API_FAB = {  # chave -> (rótulo, device_type do netmiko, fabricante base p/ com
     "cisco_ios": ("Cisco IOS / IOS-XE", "cisco_ios", "cisco_ios"),
     "cisco_nxos": ("Cisco NX-OS", "cisco_nxos", "cisco_ios"),
     "juniper": ("Juniper (Junos)", "juniper_junos", "juniper"),
+    "aruba": ("Aruba Wi-Fi (Mobility Conductor / MD)", "aruba_os", "aruba"),
 }
+# Aruba: variáveis que o Phantom preenche sozinho quando a API roda "no MD do cliente" (não vêm na chamada)
+ARUBA_AUTO = {"ap": "nome do AP do cliente", "md": "nome do MD (controller)", "controller": "IP da controller",
+              "ip_cliente": "IP do cliente", "usuario_wifi": "usuário da sessão", "ssid": "SSID", "role": "role"}
+# comandos de contexto aceitos só nas APIs Aruba (entrar no MD a partir do Conductor); o resto continua só "show"
+ARUBA_CTX_RE = re.compile(r"(?i)^(cd\s+[A-Za-z0-9_.:/\-]{1,80}|mdc?|no\s+paging)$")
 API_TIPOS_VAR = {  # tipo -> (rótulo, regex do valor, exemplo)
     "ip": ("Endereço IP", None, "10.29.0.3"),
     "prefixo": ("Rede / prefixo", None, "10.80.240.0/24"),
@@ -2809,6 +2817,8 @@ API_TIPOS_VAR = {  # tipo -> (rótulo, regex do valor, exemplo)
     "numero": ("Número", r"\d{1,10}", "1688"),
     "nome": ("Nome (VRF, policy…)", r"[A-Za-z0-9_.:/\-]{1,64}", "EXTRANET"),
     "texto": ("Texto livre", r"[A-Za-z0-9 _.:/@#,=+\-]{1,80}", "detail"),
+    "mac": ("Endereço MAC", None, "f0:20:ff:b4:9c:fe"),
+    "usuario": ("Usuário (login)", r"[A-Za-z0-9_.@\-]{1,64}", "u002788"),
 }
 API_RESERVADAS = {"host", "porta"}
 API_PIPES_OK = {"include", "inc", "i", "exclude", "exc", "e", "begin", "beg", "b", "section", "sec", "s", "count", "c",
@@ -2823,9 +2833,11 @@ API_PARALELO = max(1, int(os.environ.get("PHANTOM_API_PARALELO", "4") or 4))
 _api_sem = None
 
 
-def api_cmd_problema(cmd):
+def api_cmd_problema(cmd, fab=None):
     """Mensagem se o comando não for uma consulta segura; None se ok."""
     cmd = (cmd or "").strip()
+    if fab == "aruba" and ARUBA_CTX_RE.fullmatch(cmd):
+        return None
     if not cmd:
         return "comando vazio"
     if len(cmd) > 300:
@@ -2856,6 +2868,11 @@ def api_valor_ok(tipo, v):
             ipaddress.ip_network(v, strict=False); return v
         except ValueError:
             return None
+    if tipo == "mac":  # aceita aa:bb:.., AA-BB-.., aabb.ccdd.eeff, aabbccddeeff → devolve aa:bb:cc:dd:ee:ff
+        h = re.sub(r"[:\-.]", "", v).lower()
+        if not re.fullmatch(r"[0-9a-f]{12}", h) or not re.fullmatch(r"[0-9A-Fa-f:\-.]{12,17}", v):
+            return None
+        return ":".join(h[i:i + 2] for i in range(0, 12, 2))
     rx = API_TIPOS_VAR.get(tipo, API_TIPOS_VAR["texto"])[1]
     return v if re.fullmatch(rx, v) else None
 
@@ -2867,6 +2884,10 @@ def api_rota_dict(r):
     d["ativo"] = bool(d["ativo"])
     d["hosts"] = json.loads(d.get("hosts") or "[]")
     d["host_livre"] = bool(d.get("host_livre", 1))
+    try:
+        d["opcoes"] = json.loads(d.get("opcoes") or "{}")
+    except ValueError:
+        d["opcoes"] = {}
     d["fabricante_label"] = API_FAB.get(d["fabricante"], (d["fabricante"],))[0]
     d["caminho"] = f"/api/x/{d['slug']}"
     return d
@@ -2891,19 +2912,24 @@ def api_validar_rota(d, id_atual=None):
         return "Cadastre pelo menos um comando.", None
     if len(cmds) > API_MAX_CMDS:
         return f"No máximo {API_MAX_CMDS} comandos por API.", None
+    opc_in = d.get("opcoes") if isinstance(d.get("opcoes"), dict) else {}
+    opcoes = {}
+    auto = set(ARUBA_AUTO) if fab == "aruba" else set()
     usadas = []
     for i, cmd in enumerate(cmds, 1):
         for v in API_VAR_RE.findall(cmd):
             if v.lower() in API_RESERVADAS:
                 return f"Linha {i}: {{{v}}} é reservado (o equipamento vem no campo \"host\" da chamada).", None
+            if v in auto:
+                continue
             if v not in usadas:
                 usadas.append(v)
         sobra = API_VAR_RE.sub("", cmd)
         if "{" in sobra or "}" in sobra:
             return f"Linha {i}: variável mal escrita. Use {{nome}} com letras, números e _.", None
-        if (p := api_cmd_problema(API_VAR_RE.sub("X", cmd))):
+        if (p := api_cmd_problema(API_VAR_RE.sub("X", cmd), fab)):
             return f"Linha {i} (\"{cmd}\"): {p}.", None
-    if (b := checar_comandos(API_FAB[fab][2], [API_VAR_RE.sub("X", c) for c in cmds])):
+    if (b := checar_comandos(API_FAB[fab][2], [API_VAR_RE.sub("X", c) for c in cmds if not (fab == "aruba" and ARUBA_CTX_RE.fullmatch(API_VAR_RE.sub("X", c)))])):
         return b, None
     vin = d.get("variaveis") if isinstance(d.get("variaveis"), dict) else {}
     variaveis = {}
@@ -2914,13 +2940,20 @@ def api_validar_rota(d, id_atual=None):
         if ex and not api_valor_ok(tipo, ex):
             return f"O exemplo da variável {{{v}}} não é um {API_TIPOS_VAR[tipo][0].lower()} válido.", None
         variaveis[v] = {"tipo": tipo, "exemplo": ex, "descricao": str(x.get("descricao") or "").strip()[:120]}
+    if fab == "aruba" and any(a in API_VAR_RE.findall(c) for c in cmds for a in ARUBA_AUTO):
+        macs = [v for v, m in variaveis.items() if m["tipo"] == "mac"]
+        if not macs:
+            return ("Para usar {md}, {ap} e as outras variáveis da sessão o Phantom localiza o cliente pelo MAC: "
+                    "use também uma variável do tipo Endereço MAC (ex.: show user mac {mac})."), None
+        var_mac = opc_in.get("var_mac") if opc_in.get("var_mac") in macs else macs[0]
+        opcoes["var_mac"] = var_mac
     eh, hosts = api_lista_hosts(d.get("hosts"))
     if eh:
         return eh, None
     if len(hosts) > API_MAX_HOSTS:
         return f"No máximo {API_MAX_HOSTS} equipamentos por API.", None
     host_livre = 1 if d.get("host_livre", True) else 0
-    if not hosts and not host_livre:
+    if not hosts and not host_livre and not (fab == "aruba" and os.environ.get("ARUBA_MC_HOST")):
         return "Cadastre pelo menos um equipamento ou deixe a chamada informar o IP.", None
     with closing(conectar()) as c:
         dup = c.execute("SELECT id FROM api_rotas WHERE slug=? AND id<>?", (slug, id_atual or 0)).fetchone()
@@ -2928,10 +2961,13 @@ def api_validar_rota(d, id_atual=None):
         return f"Já existe uma API com a rota /api/x/{slug}.", None
     return None, {"slug": slug, "nome": nome, "descricao": str(d.get("descricao") or "").strip()[:300], "fabricante": fab,
                   "comandos": json.dumps(cmds, ensure_ascii=False), "variaveis": json.dumps(variaveis, ensure_ascii=False),
-                  "ativo": 1 if d.get("ativo", True) else 0, "hosts": json.dumps(hosts), "host_livre": host_livre}
+                  "ativo": 1 if d.get("ativo", True) else 0, "hosts": json.dumps(hosts), "host_livre": host_livre,
+                  "opcoes": json.dumps(opcoes)}
 
 
 def api_credenciais(fab_base):
+    if fab_base == "aruba" and os.environ.get("ARUBA_USERNAME") and os.environ.get("ARUBA_PASSWORD"):
+        return os.environ["ARUBA_USERNAME"], os.environ["ARUBA_PASSWORD"], ""
     u = os.environ.get("API_SSH_USUARIO", "")
     p = os.environ.get("API_SSH_SENHA", "")
     e = os.environ.get("API_SSH_ENABLE", "")
@@ -3000,6 +3036,8 @@ def api_hosts_da_chamada(rota, dados):
             return f"Campo \"{chave}\": {e}", None
         pedidos += [h for h in lst if h.lower() not in [p.lower() for p in pedidos]]
     fixos = rota.get("hosts") or []
+    if not fixos and rota.get("fabricante") == "aruba" and os.environ.get("ARUBA_MC_HOST"):
+        fixos = [os.environ["ARUBA_MC_HOST"].strip()]  # sem IP cadastrado: Conductor do .env
     if not pedidos:
         if not fixos:
             return "Informe o equipamento no campo \"host\" (IP ou nome) ou \"hosts\" (lista).", None
@@ -3036,10 +3074,12 @@ def api_preparar(rota, dados):
     if faltando:
         return "Faltam campos na chamada: " + ", ".join(f'"{x}"' for x in faltando) + ".", None, None, None
     cmds = [API_VAR_RE.sub(lambda m: valores.get(m.group(1), m.group(0)), c) for c in rota["comandos"]]
+    rota["_valores"] = valores
+    fab = rota["fabricante"]
     for c in cmds:  # confere de novo já com os valores (defesa em profundidade)
-        if (p := api_cmd_problema(c)):
+        if (p := api_cmd_problema(API_VAR_RE.sub("X", c) if fab == "aruba" else c, fab)):
             return f"Comando recusado (\"{c}\"): {p}.", None, None, None
-    if (b := checar_comandos(API_FAB[rota["fabricante"]][2], cmds)):
+    if (b := checar_comandos(API_FAB[fab][2], [c for c in cmds if not (fab == "aruba" and ARUBA_CTX_RE.fullmatch(API_VAR_RE.sub("X", c)))])):
         return b, None, None, None
     return None, hosts, porta, cmds
 
@@ -3089,20 +3129,194 @@ def api_ssh(fab, host, porta, cmds):
         return [], f"{tipo} em {host}: {detalhe}", ""
 
 
+# ---------- Aruba (Mobility Conductor → MD), a partir do aruba_client.py da API Tech Redes
+_ARU_IP = re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}$")
+_ARU_MAC = re.compile(r"^(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$")
+_ARU_MD_RE = re.compile(r"[A-Za-z0-9_.:/\-]{1,80}")
+ARUBA_MD_PROMPT = os.environ.get("ARUBA_MD_PROMPT", "[MDC] #")
+ARUBA_ENTRAR_MD = os.environ.get("ARUBA_ENTRAR_MD", "md")  # comando que entra no MD depois do "cd <md>"
+_aruba_switches = {}  # host -> (quando, {ip: md})
+
+
+def aruba_linha_usuario(line):
+    """Uma linha do "show global-user-table list" → sessão (mesma heurística do aruba_client.py)."""
+    t = (line or "").split()
+    if len(t) < 6 or not _ARU_IP.match(t[0]) or not _ARU_MAC.match(t[1]):
+        return None
+    ic = next((i for i in range(3, len(t)) if _ARU_IP.match(t[i])), None)
+    if ic is None:
+        return None
+    dep = t[ic + 1:]
+    tipo = ssid = None
+    for j, x in enumerate(dep):
+        if x.lower() in ("wireless", "wired"):
+            tipo, ssid = x, (dep[j + 1] if j + 1 < len(dep) else None)
+            break
+    macs = [x for x in t if _ARU_MAC.match(x)]
+    os_ = t[-2] if t[-1].upper() in ("WIRELESS", "WIRED") and len(t) >= 2 else t[-1]
+    return {"client_ip": t[0], "mac": t[1].lower(), "user": t[2], "controller_ip": t[ic],
+            "role": dep[0] if len(dep) > 0 else None, "auth_method": dep[1] if len(dep) > 1 else None,
+            "ap_name": dep[2] if len(dep) > 2 else None, "connection_type": tipo, "ssid": ssid,
+            "bssid": macs[1] if len(macs) > 1 else None, "device_os": os_, "raw_line": line}
+
+
+def _aruba_switches_map(conn, host):
+    q, m = _aruba_switches.get(host, (0, {}))
+    if m and time.time() - q < 300:
+        return m
+    m, ini = {}, False
+    for l in conn.send_command("show switches", read_timeout=60).splitlines():
+        if l.startswith("IP Address"):
+            ini = True; continue
+        p = l.split()
+        if ini and len(p) >= 5 and p[4].upper() == "MD":
+            m[p[0]] = p[2]
+    if m:
+        _aruba_switches[host] = (time.time(), m)
+    return m
+
+
+def _aruba_ler_ate(conn, cmd, prompt, limite=180.0):
+    """Roda depois de trocar de contexto (cd/md) e lê até o prompt novo (o send_command espera o prompt antigo)."""
+    try:
+        conn.clear_buffer()
+    except Exception:
+        pass
+    conn.write_channel(cmd + "\n")
+    out, t0, ult = "", time.monotonic(), time.monotonic()
+    while time.monotonic() - t0 < limite:
+        ch = conn.read_channel()
+        if ch:
+            out += ch; ult = time.monotonic()
+            if "--More--" in out:
+                out = out.replace("--More-- (q) quit (u) pageup (/) search (n) repeat", "").replace("--More--", "")
+                conn.write_channel(" "); continue
+            if prompt and prompt in out[-800:]:
+                break
+        elif time.monotonic() - ult >= 0.8:
+            conn.write_channel("\n"); time.sleep(0.1)
+            out += conn.read_channel() or ""
+            break
+        time.sleep(0.05)
+    linhas = out.replace("\r", "").split("\n")
+    if linhas and cmd in linhas[0]:
+        linhas = linhas[1:]  # tira o eco do comando
+    while linhas and (not linhas[-1].strip() or (prompt and prompt in linhas[-1])):
+        linhas.pop()
+    return linhas
+
+
+def _aruba_prompt_atual(conn):
+    """Descobre o prompt depois de um cd/md (ex.: "(MD-SP4-01) [MDC] #")."""
+    try:
+        conn.clear_buffer()
+    except Exception:
+        pass
+    conn.write_channel("\n"); time.sleep(0.4)
+    txt = (conn.read_channel() or "").replace("\r", "")
+    ult = next((l.strip() for l in reversed(txt.split("\n")) if l.strip()), "")
+    return ult if ult.endswith(("#", ">")) else ARUBA_MD_PROMPT
+
+
+def aruba_rodar(host, porta, cmds, mac):
+    """Executa uma API Aruba na ordem escrita. Se algum comando usa {md}/{ap}/… o cliente é localizado antes pelo MAC
+    (global-user-table → show switches). cd/md/no paging mudam o contexto; depois deles a leitura vai até o prompt novo.
+    Retorna (resultados, erro_conexao, prompt, extra)."""
+    u, p, _ = api_credenciais("aruba")
+    if not u or not p:
+        return [], "Conta SSH da Aruba não configurada: defina ARUBA_USERNAME e ARUBA_PASSWORD no .env.", "", {}
+    from netmiko import ConnectHandler
+    params = dict(device_type=API_FAB["aruba"][1], host=host, port=porta, username=u, password=p, timeout=15,
+                  auth_timeout=15, banner_timeout=15, conn_timeout=10, fast_cli=API_FAST_CLI)
+    precisa = any(a in API_VAR_RE.findall(c) for c in cmds for a in ARUBA_AUTO)
+    res, extra = [], ({"mac": mac} if precisa else {})
+    try:
+        with ConnectHandler(**params) as conn:
+            prompt = conn.base_prompt or ""
+            auto = {}
+            if precisa:
+                t0 = time.time()
+                gut = conn.send_command(f"show global-user-table list | include {mac}", read_timeout=90)
+                sess = next((x for x in map(aruba_linha_usuario, gut.splitlines()) if x and x["mac"] == mac), None)
+                if not sess:
+                    extra.update({"nao_encontrado": True, "erro": f"MAC {mac} não encontrado na global-user-table"})
+                    return [], None, prompt, extra
+                md = _aruba_switches_map(conn, host).get(sess["controller_ip"]) if any("{md}" in c for c in cmds) else None
+                if any("{md}" in c for c in cmds) and (not md or not _ARU_MD_RE.fullmatch(md)):
+                    return [], f"Controller {sess['controller_ip']} não encontrada no \"show switches\" do Conductor.", prompt, extra
+                auto = {"md": md or "", "controller": sess["controller_ip"], "ip_cliente": sess["client_ip"],
+                        "usuario_wifi": sess.get("user") or "", "ssid": sess.get("ssid") or "", "role": sess.get("role") or "",
+                        "ap": sess.get("ap_name") or ""}
+                extra.update({"controller_ip": sess["controller_ip"], **({"md_name": md} if md else {}),
+                              "ap_name": sess.get("ap_name"), "sessao": sess, "localizar_ms": int((time.time() - t0) * 1000)})
+            novo_prompt = None  # depois de cd/md o prompt muda
+            for cmd in cmds:
+                t1 = time.time()
+                if "{ap}" in cmd and not auto.get("ap"):  # como no script: tenta o AP na saída do "show ap association"
+                    for r in res:
+                        if "association" in r["command"]:
+                            auto["ap"] = next((l.split()[0] for l in r["lines"] if l.strip().startswith("AP-")), "")
+                    extra["ap_name"] = extra.get("ap_name") or auto.get("ap") or None
+                final = API_VAR_RE.sub(lambda m: auto.get(m.group(1), m.group(0)) if m.group(1) in ARUBA_AUTO else m.group(0), cmd)
+                if API_VAR_RE.search(final) or not re.fullmatch(r"[A-Za-z0-9 _.:/@#,=+|\-]+", final):
+                    res.append({"command": final, "lines": [], "error": "Não deu para preencher este comando (valor da sessão vazio ou inválido).", "duracao_ms": 0})
+                    continue
+                try:
+                    if ARUBA_CTX_RE.fullmatch(final):  # cd / md / no paging: não espera prompt (ele muda)
+                        espera = 1.2 if re.fullmatch(r"(?i)mdc?", final) else 0.6
+                        saida = conn.send_command_timing(final, last_read=espera)
+                        if not final.lower().startswith("no"):
+                            novo_prompt = ""  # descobre na próxima leitura
+                        res.append({"command": final, "lines": [l for l in (saida or "").replace("\r", "").split("\n") if l.strip() and not l.strip().endswith(("#", ">"))],
+                                    "error": None, "duracao_ms": int((time.time() - t1) * 1000), "contexto": True})
+                        continue
+                    if novo_prompt is not None:
+                        if not novo_prompt:
+                            novo_prompt = _aruba_prompt_atual(conn); extra["prompt_md"] = novo_prompt
+                        linhas = _aruba_ler_ate(conn, final, novo_prompt)
+                    else:
+                        linhas = (conn.send_command(final, read_timeout=90) or "").splitlines()
+                    err = None
+                    if ERROS_CLI.search("\n".join(linhas[:6])):
+                        err = "O equipamento recusou o comando: " + next((l.strip() for l in linhas if ERROS_CLI.search(l)), "erro")[:200]
+                    res.append({"command": final, "lines": linhas, "error": err, "duracao_ms": int((time.time() - t1) * 1000)})
+                except Exception as ex:
+                    res.append({"command": final, "lines": [], "error": f"Erro ao executar comando: {type(ex).__name__}: {str(ex)[:200]}",
+                                "duracao_ms": int((time.time() - t1) * 1000)})
+        return res, None, prompt, extra
+    except Exception as ex:
+        detalhe = " ".join(l.strip() for l in str(ex).splitlines() if l.strip())[:300]
+        nome = type(ex).__name__
+        tipo = "Falha de autenticação" if "Authentication" in nome else "Timeout ao conectar" if "Timeout" in nome else "Erro ao conectar"
+        return [], f"{tipo} no Conductor {host}: {detalhe}", "", extra
+
+
 async def _api_um_host(rota, host, porta, cmds):
+    extra = {}
     async with _api_sem:
         t0 = time.time()
         h_ssh, p_ssh = api_separa_porta(host, porta)
-        res, erro_con, prompt = await run_in_threadpool(api_ssh, rota["fabricante"], h_ssh, p_ssh, cmds)
+        if rota["fabricante"] == "aruba":
+            mac = rota.get("_valores", {}).get(rota.get("opcoes", {}).get("var_mac", "mac"), "")
+            res, erro_con, prompt, extra = await run_in_threadpool(aruba_rodar, h_ssh, p_ssh, cmds, mac)
+            if any("global-user-table" in r["command"] for r in res):  # sessões interpretadas, como na API Tech Redes
+                sess = [x for r in res if "global-user-table" in r["command"] for x in map(aruba_linha_usuario, r["lines"]) if x]
+                extra.update({"connected": bool(sess), "multiple_sessions": len(sess) > 1, "sessions": sess})
+        else:
+            res, erro_con, prompt = await run_in_threadpool(api_ssh, rota["fabricante"], h_ssh, p_ssh, cmds)
     dur = int((time.time() - t0) * 1000)
     con_ms = None if erro_con else max(0, dur - sum(r.get("duracao_ms", 0) for r in res))
     if erro_con:
         res = [{"command": c, "lines": [], "error": erro_con, "duracao_ms": 0} for c in cmds]
     falhas = sum(1 for r in res if r["error"])
+    if extra.get("nao_encontrado"):
+        falhas = max(falhas, 1)
     d = {"ok": not erro_con and falhas == 0, "host": host, "equipamento": prompt.rstrip("#>$ ") if prompt else "",
-         "duracao_ms": dur, **({"conexao_ms": con_ms} if con_ms is not None else {}), "results": res}
+         "duracao_ms": dur, **({"conexao_ms": con_ms} if con_ms is not None else {}), **extra, "results": res}
     if erro_con:
         d["erro"] = erro_con
+    elif extra.get("erro"):
+        pass
     elif falhas:
         d["erro"] = f"{falhas} de {len(cmds)} comandos com erro."
     return d
@@ -3133,7 +3347,7 @@ async def api_rodar(rota, dados, req, quem, origem):
              **({"erros": {x["host"]: x["erro"] for x in por_host if x.get("erro")}} if not ok else {})},
             resultado="ok" if ok else "falhou", usuario=quem, origem=origem)
     if len(por_host) == 1:
-        return 200, {"api": rota["slug"], **por_host[0]}
+        return (404 if por_host[0].get("nao_encontrado") else 200), {"api": rota["slug"], **por_host[0]}
     corpo_r = {"ok": ok, "api": rota["slug"], "duracao_ms": dur, "hosts": hosts, "equipamentos": por_host}
     if not ok:
         corpo_r["erro"] = f"{sum(1 for x in por_host if not x['ok'])} de {len(hosts)} equipamentos com erro."
@@ -3200,7 +3414,8 @@ def api_openapi_doc(base=""):
                                                  "error": {"type": ["string", "null"]}, "duracao_ms": {"type": "integer"}}}
     paths = {}
     for r in rotas:
-        fixos = r["hosts"]
+        aruba_env = r["fabricante"] == "aruba" and not r["hosts"] and os.environ.get("ARUBA_MC_HOST")
+        fixos = r["hosts"] or ([os.environ["ARUBA_MC_HOST"].strip()] if aruba_env else [])
         dh = ("Opcional: sem ele roda nos equipamentos da API (" + ", ".join(fixos) + ")." if fixos else "IP ou nome do equipamento.")
         if fixos and not r["host_livre"]:
             dh += " Só aceita esses equipamentos."
@@ -3211,14 +3426,14 @@ def api_openapi_doc(base=""):
         for v, m in r["variaveis"].items():
             props[v] = {"type": "string", "description": m.get("descricao") or API_TIPOS_VAR[m["tipo"]][0],
                         "examples": [m.get("exemplo") or API_TIPOS_VAR[m["tipo"]][2]]}
-        exemplo = {"host": fixos[0] if fixos else "192.168.0.1"}  # corpo pré-preenchido no Swagger (sem "hosts"/"porta")
+        exemplo = {} if r["fabricante"] == "aruba" and fixos else {"host": fixos[0] if fixos else "192.168.0.1"}  # corpo pré-preenchido no Swagger
         for v, m in r["variaveis"].items():
             exemplo[v] = m.get("exemplo") or API_TIPOS_VAR[m["tipo"]][2]
         paths[r["caminho"]] = {"post": {
             "summary": r["nome"], "description": (r["descricao"] + "\n\n" if r["descricao"] else "") + "Comandos:\n" + "\n".join(f"- `{x}`" for x in r["comandos"]),
             "operationId": r["slug"].replace("-", "_"), "tags": ["Consultas (show)"], "security": [{"token": []}],
             "requestBody": {"required": True, "content": {"application/json": {"example": exemplo, "schema": {
-                "type": "object", "required": [*([] if r["hosts"] else ["host"]), *r["variaveis"].keys()], "properties": props}}}},
+                "type": "object", "required": [*([] if fixos else ["host"]), *r["variaveis"].keys()], "properties": props}}}},
             "responses": {"200": {"description": "Saída de cada comando", "content": {"application/json": {"schema": {
                 "type": "object", "properties": {"ok": {"type": "boolean"}, "api": {"type": "string"}, "host": {"type": "string"},
                                                  "equipamento": {"type": "string"},
@@ -3279,7 +3494,9 @@ async def apis_listar(req):
               "credencial_origem": "API_SSH_USUARIO" if os.environ.get("API_SSH_USUARIO") and os.environ.get("API_SSH_SENHA") else ("SSH_USUARIO" if u and p else ""),
               "fabricantes": {k: v[0] for k, v in API_FAB.items()},
               "tipos": {k: {"label": v[0], "exemplo": v[2]} for k, v in API_TIPOS_VAR.items()},
-              "pipes": sorted(API_PIPES_OK), "admin": pode(req, "admin")})
+              "pipes": sorted(API_PIPES_OK), "admin": pode(req, "admin"),
+              "aruba": {"auto": ARUBA_AUTO, "conductor": os.environ.get("ARUBA_MC_HOST", ""),
+                        "credencial_ok": bool(os.environ.get("ARUBA_USERNAME") and os.environ.get("ARUBA_PASSWORD")) or bool(u and p)}})
 
 
 async def apis_criar(req):

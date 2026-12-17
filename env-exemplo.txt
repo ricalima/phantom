@@ -19,6 +19,12 @@ API_SSH_USUARIO=
 API_SSH_SENHA=
 API_SSH_ENABLE=
 
+# APIs da Aruba (Wi-Fi): conta SSH do Mobility Conductor e o Conductor padrao
+# (usado quando a API Aruba nao tem IP cadastrado e a chamada nao manda "host").
+ARUBA_USERNAME=
+ARUBA_PASSWORD=
+ARUBA_MC_HOST=
+
 
 # Backup automático diário (hora local, 0-23) e quantos guardar em /data/backups
 PHANTOM_BACKUP_HORA=3
