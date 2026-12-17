@@ -2086,7 +2086,11 @@ function f5DesenharMontar() {
     if (FM.m.id) toast('Mudança passa a ser no ' + novo.nome);
     f5DesenharMontar(); f5LerListas();
   };
-  if ($('#fmapaga')) $('#fmapaga').onclick = () => pedirSenha(`Apagar o rascunho "${m.nome}"?`, async () => { const r = await api(`/api/f5/mudancas/${m.id}`, {method: 'DELETE'}); if (!r.ok) return r.erro; toast('Rascunho apagado'); location.hash = '#/f5'; });
+  if ($('#fmapaga')) $('#fmapaga').onclick = () => {  // rascunho não mexe no F5: só confirma, sem senha
+    dialogo(`<div><div class="aviso">APAGAR RASCUNHO</div><h3 style="margin:4px 0 0">${esc(m.nome)}</h3><div class="sub" style="margin-top:4px">O rascunho e os itens dele somem do Phantom. Nada muda no F5.</div></div>
+      <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn" id="fmapok" style="background:var(--down);border-color:var(--down);color:#fff">Apagar</button></div>`);
+    $('#fmapok').onclick = async () => { const r = await api(`/api/f5/mudancas/${m.id}`, {method: 'DELETE'}); if (!r.ok) return toast(r.erro, true); fechar(); toast('Rascunho apagado'); location.hash = '#/f5'; };
+  };
   $('#fmrev').onclick = () => { location.hash = `#/f5/m/${m.id}/revisar`; };
   if ($('#fmadd')) $('#fmadd').onclick = () => { FM.ed = {idx: null, item: F5_NOVO[$('#fmtipo').value]()}; f5DesenharMontar(); };
   document.querySelectorAll('[data-fe]').forEach(b => b.onclick = () => { const i = +b.dataset.fe; FM.ed = {idx: i, item: structuredClone(FM.m.itens[i])}; f5PrepEdicao(FM.ed.item); f5DesenharMontar(); });
