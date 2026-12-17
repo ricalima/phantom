@@ -165,6 +165,9 @@ def iniciar_banco():
         c.execute("""CREATE TABLE IF NOT EXISTS f5_mudancas(
           id INTEGER PRIMARY KEY, device_id INTEGER, nome TEXT, itens TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'rascunho',
           criado TEXT, criado_por TEXT, aplicado TEXT, aplicado_por TEXT, resultado TEXT)""")
+        if "sincronizado" not in [r[1] for r in c.execute("PRAGMA table_info(f5_mudancas)")]:  # quando o sync levou a mudança ao par
+            c.execute("ALTER TABLE f5_mudancas ADD COLUMN sincronizado TEXT")
+            c.execute("ALTER TABLE f5_mudancas ADD COLUMN sincronizado_por TEXT")
         c.execute("""CREATE TABLE IF NOT EXISTS api_tokens(
           id INTEGER PRIMARY KEY, nome TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, prefixo TEXT, criado TEXT, criado_por TEXT,
           ultimo_uso TEXT, ultimo_ip TEXT, usos INTEGER DEFAULT 0, ativo INTEGER NOT NULL DEFAULT 1)""")
@@ -1485,7 +1488,7 @@ TABELAS_BACKUP = {  # tabela -> colunas (ordem fixa = formato estável)
     "api_rotas": ["id", "slug", "nome", "descricao", "fabricante", "comandos", "variaveis", "ativo", "chamadas", "ultima_chamada", "criado", "alterado", "hosts", "host_livre", "opcoes"],
     "api_tokens": ["id", "nome", "token_hash", "prefixo", "criado", "criado_por", "ultimo_uso", "ultimo_ip", "usos", "ativo"],
     "f5_devices": ["id", "nome", "host", "site", "obs", "criado"],
-    "f5_mudancas": ["id", "device_id", "nome", "itens", "status", "criado", "criado_por", "aplicado", "aplicado_por", "resultado"],
+    "f5_mudancas": ["id", "device_id", "nome", "itens", "status", "criado", "criado_por", "aplicado", "aplicado_por", "resultado", "sincronizado", "sincronizado_por"],
     "config": ["chave", "valor"],
     "usuarios": ["id", "usuario", "nome", "senha_hash", "perfil", "ativo", "criado", "ultimo_login", "origem"],
     "historico": ["id", "quando", "usuario", "circuito_id", "circuito", "grupo", "acao", "motivo", "resultado", "simulado",
@@ -4805,6 +4808,13 @@ async def f5_aplicar(req):
     return j({**res, "grupos": info.get("grupos", []), "failover": info["failover"]}, 200 if ok else 502)
 
 
+def _f5_marcar_sync(dev_id, usuario):
+    """O config-sync leva tudo o que estava pendente: marca todas as mudanças aplicadas desse BIG-IP ainda sem sync."""
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("UPDATE f5_mudancas SET sincronizado=?, sincronizado_por=? WHERE device_id=? AND status='aplicada' AND sincronizado IS NULL",
+                  (agora(), usuario, dev_id))
+
+
 async def f5_sync(req):
     if (e := exigir_operador(req)):
         return erro(e, 403)
@@ -4825,6 +4835,7 @@ async def f5_sync(req):
         return erro("O equipamento não está ACTIVE. Sync não realizado.")
     if st.get("sync") != "Changes Pending":
         _f5_status[dev["id"]] = st
+        _f5_marcar_sync(dev["id"], req.state.usuario["usuario"])  # nada pendente: o que foi aplicado já está no par
         return j({"ok": True, "nada": True, "msg": f"Não há mudanças pendentes ({st.get('sync')})."})
     if grupo not in st.get("grupos", []):
         return erro("Escolha um device group válido.")
@@ -4834,6 +4845,7 @@ async def f5_sync(req):
         auditar(req, "f5", "sync F5 falhou", dev["nome"], {"grupo": grupo, "erro": str(ex)}, resultado="falhou")
         return erro(f"Sync falhou: {ex}", 502)
     auditar(req, "f5", "sincronizou F5", dev["nome"], {"grupo": grupo, "usuario_f5": usuario_f5})
+    _f5_marcar_sync(dev["id"], req.state.usuario["usuario"])
     try:
         _f5_status[dev["id"]] = await run_in_threadpool(f5_ler_status, dev["host"], tok)
     except F5Erro:

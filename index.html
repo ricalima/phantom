@@ -2279,18 +2279,30 @@ async function f5DesenharResultado(m, dev, res) {
     <section class="card" style="flex:999 1 560px;min-width:0">${f5PassosHtml(res || {})}</section>
     <aside class="card" style="flex:1 1 380px;min-width:0;display:flex;flex-direction:column;gap:12px">
       <div class="topo"><h2>Sync do cluster</h2><span id="sysit"></span></div>
-      <div class="sub">Roda <span style="font-family:var(--mono)">config-sync to-group</span> no ${esc(dev?.nome || '')}: só a partir do ACTIVE e só com mudança pendente. Pode deixar para depois — o card do equipamento mostra o botão Sincronizar.</div>
-      <button class="btn pri" id="rvsync">Sincronizar…</button>
+      <div class="sub">Roda <span style="font-family:var(--mono)">config-sync to-group</span> no ${esc(dev?.nome || '')} só a partir do ACTIVE e só com mudança pendente.</div>
+      <div id="rvsyncbox">${f5BotaoSync(m)}</div>
       <div class="topo" style="margin-top:6px"><h2>tmsh aplicado</h2><button class="btn peq" id="rvcp2">Copiar</button></div>
       <div class="out" style="max-height:260px;white-space:pre-wrap">${esc(res?.tmsh || '')}</div></aside></div>`;
   $('#rvcp2').onclick = () => copiar(res?.tmsh || '', 'tmsh copiado');
-  $('#rvsync').onclick = async () => {
+  const feito = () => { m.sincronizado = new Date().toLocaleString('sv-SE').slice(0, 19); m.sincronizado_por = EU.usuario; $('#rvsyncbox').innerHTML = f5BotaoSync(m); };
+  if ($('#rvsync')) $('#rvsync').onclick = async () => {
+    const b = $('#rvsync'); b.disabled = true; b.textContent = 'Lendo o status…';
     const st = await f5api(`/api/f5/devices/${dev.id}/status`, {method: 'POST', body: '{}'}, dev);
+    b.disabled = false; b.textContent = 'Sincronizar…';
     if (!st.ok) return toast(st.erro, true);
     dev.status = st.status; $('#sysit').innerHTML = f5Sync(st.status.sync);
-    if (st.status.sync !== 'Changes Pending') return toast(`Nada pendente: ${st.status.sync}`);
-    f5SyncDialog(dev, st.status.grupos, r => { $('#sysit').innerHTML = f5Sync(r.status?.sync); });
+    if (st.status.sync !== 'Changes Pending') {  // já está no par: registra e trava o botão
+      const r = await f5api(`/api/f5/devices/${dev.id}/sync`, {method: 'POST', body: '{}'}, dev);
+      if (r.ok) { toast(`Nada pendente: ${st.status.sync}`); feito(); } else toast(r.erro, true);
+      return;
+    }
+    f5SyncDialog(dev, st.status.grupos, r => { $('#sysit').innerHTML = f5Sync(r.status?.sync); feito(); });
   };
+}
+function f5BotaoSync(m) {  // o Sync de uma mudança é uma vez só: depois fica cinza com quem e quando
+  return m.sincronizado
+    ? `<button class="btn" disabled style="width:100%;opacity:.55;cursor:not-allowed">✓ Sincronizado</button><div class="sub" style="margin-top:6px;text-align:center">${esc(m.sincronizado.slice(0, 16).replace('T', ' '))}${m.sincronizado_por ? ' por ' + esc(m.sincronizado_por) : ''}</div>`
+    : `<button class="btn pri" id="rvsync" style="width:100%">Sincronizar…</button>`;
 }
 
 // ---------- Planilha
