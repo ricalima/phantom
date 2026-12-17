@@ -50,6 +50,29 @@ h2{margin:0;font-size:16px;font-weight:600}
 @media (max-width:640px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .kpi .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
 .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:16px}
+.f5sec{font-size:12px;letter-spacing:.08em;color:var(--muted);font-weight:700;margin:22px 0 10px}
+.f5sec:first-child{margin-top:4px}
+.f5cl{display:flex;flex-direction:column;gap:14px;border:1px solid #2f5d4a;background:linear-gradient(180deg,#14201b 0,var(--card) 90px);margin-bottom:16px}
+.f5cl.pend{border-color:#6b5320;background:linear-gradient(180deg,#221c10 0,var(--card) 90px)}
+.f5cl .ico{width:42px;height:42px;border-radius:12px;background:var(--deep);display:grid;place-items:center;color:#7ee2a8;flex:none}
+.f5cl.pend .ico{color:#f0c674}
+.f5par{display:grid;grid-template-columns:1fr 54px 1fr;align-items:stretch}
+.f5par.n{display:flex;flex-wrap:wrap;gap:12px}.f5par.n>.f5mb{flex:1 1 300px}
+.f5mb{background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-width:0;transition:opacity .15s}
+.f5mb.ac{border-left:3px solid #3fb984}.f5mb.sb{border-left:3px solid #f0c674;opacity:.85}
+.f5mb.fantasma{border-style:dashed;justify-content:center;color:var(--muted);opacity:.8}
+.f5mb.fora{opacity:.35}
+.f5lig{display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);position:relative}
+.f5lig:before{content:"";position:absolute;left:0;right:0;top:50%;border-top:2px dashed #2f5d4a}
+.f5cl.pend .f5lig:before{border-color:#6b5320}
+.f5lig span{position:relative;background:var(--card);border:1px solid var(--line);border-radius:50%;width:30px;height:30px;display:grid;place-items:center;font-size:15px;color:#7ee2a8}
+.f5cl.pend .f5lig span{color:#f0c674}
+.f5lig small{position:relative;margin-top:4px;font-size:10px;background:var(--card);padding:0 3px}
+.f5m2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.f5met{background:#11161d;border-radius:9px;padding:7px 10px}.f5met b{font-size:16px}
+.f5trk{height:4px;border-radius:3px;background:#222a33;margin-top:5px;overflow:hidden}.f5trk i{display:block;height:100%}
+.f5pend{background:#2a2112;border:1px solid #6b5320;color:#f0c674;border-radius:10px;padding:8px 12px;font-size:13px}
+@media (max-width:760px){.f5par{grid-template-columns:1fr;gap:0}.f5lig{height:40px}.f5lig:before{left:50%;right:auto;top:0;bottom:0;border-top:0;border-left:2px dashed #2f5d4a}.f5cl.pend .f5lig:before{border-color:#6b5320}.f5lig span{flex:none}.f5lig small{position:absolute;left:calc(50% + 22px);margin:0}}
 .grupo{display:flex;flex-direction:column;gap:12px}
 .ghead{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
 .modo{font-size:11px;font-weight:600;letter-spacing:.04em;padding:4px 8px;border-radius:999px;background:#1c2633;color:#9cc3ff;white-space:nowrap}
@@ -1844,8 +1867,8 @@ async function viewF5() {
       <div class="bcampo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input id="f5busca" type="search" placeholder="Buscar BIG-IP: nome, IP, site, observação…" aria-label="Buscar BIG-IPs" value="${esc(BUSCA_F5)}" autocapitalize="off" autocorrect="off" spellcheck="false">
         <button id="f5limpa" class="bx" aria-label="Limpar busca" hidden>✕</button></div>
-      <div class="pills bfil" style="align-items:center"><button class="btn peq" id="f5tudo" style="min-height:38px">↻ Atualizar tudo</button>${[['todos', 'Todos'], ['active', 'Active'], ['standby', 'Standby'], ['standalone', 'Standalone']].map(([k, n]) => `<button class="pill" data-f5f="${k}">${n}</button>`).join('')}<span class="sub" id="f5cont" style="align-self:center"></span></div></div>
-    <div class="grade" id="f5grade">${d.devices.map(f5Card).join('')}</div><div id="f5nada"></div>` : `<div class="card vazio">Nenhum BIG-IP cadastrado.${d.admin ? ' Clique em <b>+ Cadastrar BIG-IP</b>.' : ''}</div>`}</div>`;
+      <div class="pills bfil" style="align-items:center"><button class="btn peq" id="f5tudo" style="min-height:38px">↻ Atualizar tudo</button>${[['todos', 'Todos'], ['clusters', 'Clusters'], ['active', 'Active'], ['standby', 'Standby'], ['standalone', 'Standalone']].map(([k, n]) => `<button class="pill" data-f5f="${k}">${n}</button>`).join('')}<span class="sub" id="f5cont" style="align-self:center"></span></div></div>
+    <div id="f5grade">${f5Layout()}</div><div id="f5nada"></div>` : `<div class="card vazio">Nenhum BIG-IP cadastrado.${d.admin ? ' Clique em <b>+ Cadastrar BIG-IP</b>.' : ''}</div>`}</div>`;
   $('#f5ult').onclick = f5UltimasMudancas;
   if (d.admin) $('#f5add').onclick = () => f5CadDev(null);
   f5LigarCards();
@@ -1862,17 +1885,24 @@ async function viewF5() {
 let BUSCA_F5 = '', FILTRO_F5 = 'todos';
 // Standalone = ACTIVE sem par (sem outro device no cluster); Active = ACTIVE de um par; Standby = STANDBY
 function f5Papel(dv) { const s = dv.status || {}; return s.failover === 'STANDBY' ? 'standby' : s.failover === 'ACTIVE' ? (s.ha_par?.length ? 'active' : 'standalone') : ''; }
-function f5Filtrar() {  // esconde os cards que não batem (não redesenha: mantém o status já lido)
-  const termos = norm(BUSCA_F5).split(/\s+/).filter(Boolean);
+function f5Filtrar() {  // esconde o que não bate (não redesenha: mantém o status já lido)
+  const termos = norm(BUSCA_F5).split(/\s+/).filter(Boolean), filtrando = termos.length || FILTRO_F5 !== 'todos';
+  const bate = dv => termos.every(t => norm([dv.nome, dv.host, dv.site, dv.obs, dv.status?.versao, dv.status?.failover, dv.status?.nome, f5Papel(dv), ...(dv.status?.grupos || [])].filter(Boolean).join(' ')).includes(t));
   let vis = 0;
-  F5.devices.forEach(dv => {
-    const el = $('#f5c' + dv.id); if (!el) return;
-    const alvo = norm([dv.nome, dv.host, dv.site, dv.obs, dv.status?.versao, dv.status?.failover, f5Papel(dv)].filter(Boolean).join(' '));
-    const ok = termos.every(t => alvo.includes(t)) && (FILTRO_F5 === 'todos' || f5Papel(dv) === FILTRO_F5); el.hidden = !ok; if (ok) vis++;
+  document.querySelectorAll('[data-f5un]').forEach(un => {
+    const ids = un.dataset.f5un.split('-').map(Number), cluster = un.classList.contains('f5cl');
+    let algum = false;
+    ids.forEach(id => { const dv = f5Dev(id); if (!dv) return;
+      const ok = bate(dv) && (FILTRO_F5 === 'todos' || (FILTRO_F5 === 'clusters' ? cluster : f5Papel(dv) === FILTRO_F5));
+      if (ok) { algum = true; vis++; }
+      if (cluster) $('#f5c' + id)?.classList.toggle('fora', filtrando && !ok); });
+    un.hidden = !algum;
   });
-  document.querySelectorAll('[data-f5f]').forEach(b => { const on = b.dataset.f5f === FILTRO_F5; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on);
-    const n = b.dataset.f5f === 'todos' ? F5.devices.length : F5.devices.filter(dv => f5Papel(dv) === b.dataset.f5f).length; b.textContent = `${{todos: 'Todos', active: 'Active', standby: 'Standby', standalone: 'Standalone'}[b.dataset.f5f]} (${n})`; });
-  const filtrando = termos.length || FILTRO_F5 !== 'todos';
+  document.querySelectorAll('[data-f5sec]').forEach(s => { s.hidden = ![...document.querySelectorAll(`[data-f5em="${s.dataset.f5sec}"]`)].some(u => !u.hidden); });
+  const nClus = document.querySelectorAll('.f5cl[data-f5un]').length;
+  document.querySelectorAll('[data-f5f]').forEach(b => { const k = b.dataset.f5f, on = k === FILTRO_F5; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on);
+    const n = k === 'todos' ? F5.devices.length : k === 'clusters' ? nClus : F5.devices.filter(dv => f5Papel(dv) === k).length;
+    b.textContent = `${{todos: 'Todos', clusters: 'Clusters', active: 'Active', standby: 'Standby', standalone: 'Standalone'}[k]} (${n})`; });
   $('#f5cont').textContent = filtrando ? `${vis} de ${F5.devices.length}` : `${F5.devices.length} BIG-IP${F5.devices.length === 1 ? '' : 's'}`;
   $('#f5limpa').hidden = !BUSCA_F5;
   $('#f5nada').innerHTML = filtrando && !vis ? `<div class="card vazio">Nenhum BIG-IP ${termos.length ? `com "${esc(BUSCA_F5)}"` : ''}${FILTRO_F5 !== 'todos' ? ` no filtro ${esc(FILTRO_F5)}` : ''}. <button class="btn peq" id="f5limpa2">Limpar filtros</button></div>` : '';
@@ -1890,6 +1920,76 @@ async function f5AtualizarTudo() {  // relê status (ACTIVE/STANDBY, sync, CPU, 
 }
 function f5LimparTudo() { FILTRO_F5 = 'todos'; f5LimparBusca(); }
 function f5LimparBusca() { BUSCA_F5 = ''; $('#f5busca').value = ''; f5Filtrar(); $('#f5busca').focus(); }
+// Junta os pares HA: o nome que o BIG-IP informa (status.nome) casa com o ha_par do outro
+function f5Agrupar() {
+  const porNome = {}, visto = new Set(), clusters = [], soltos = [];
+  F5.devices.forEach(dv => { const n = dv.status?.nome; if (n && !dv.status.erro) porNome[n.toLowerCase()] = dv; });
+  F5.devices.forEach(dv => {
+    if (visto.has(dv.id)) return;
+    const s = dv.status || {};
+    if (s.erro || !s.ha_par?.length) { visto.add(dv.id); soltos.push(dv); return; }
+    const membros = [], fila = [dv], faltam = new Set();
+    while (fila.length) {
+      const x = fila.shift(); if (visto.has(x.id)) continue; visto.add(x.id); membros.push(x);
+      (x.status?.ha_par || []).forEach(n => { const p = porNome[String(n).toLowerCase()]; if (p) { if (!visto.has(p.id) && p.status?.ha_par?.length) fila.push(p); } else faltam.add(n); });
+    }
+    const ordem = m => ({ACTIVE: 0, STANDBY: 1}[m.status?.failover] ?? 2);
+    membros.sort((a, b) => ordem(a) - ordem(b) || a.nome.localeCompare(b.nome));
+    clusters.push({membros, faltam: [...faltam].filter(n => !membros.some(m => (m.status?.nome || '').toLowerCase() === String(n).toLowerCase()))});
+  });
+  return {clusters, soltos};
+}
+function f5NomeCluster(c) {
+  const at = c.membros.find(m => m.status?.failover === 'ACTIVE') || c.membros[0];
+  const dg = (at.status?.grupos || [])[0];
+  const nomes = c.membros.map(m => m.nome);
+  let p = nomes[0] || '';
+  nomes.slice(1).forEach(n => { while (p && !n.startsWith(p)) p = p.slice(0, -1); });
+  if (nomes.some(n => n.length > p.length && !/[-_. ]/.test(n[p.length]))) p = p.slice(0, Math.max(...['-', '_', '.', ' '].map(c => p.lastIndexOf(c)), 0));
+  p = p.replace(/[-_. ]+$/, '');
+  return {nome: nomes.length > 1 && p.length >= 3 ? p : nomes.join(' + '), dg};
+}
+function f5Layout() {
+  const {clusters, soltos} = f5Agrupar();
+  const sa = soltos.filter(dv => f5Papel(dv) === 'standalone'), outros = soltos.filter(dv => f5Papel(dv) !== 'standalone');
+  const sec = (k, t, n, corpo) => n ? `<div data-f5sec="${k}"><div class="f5sec">${t} · ${n}</div>${corpo}</div>` : '';
+  const solto = (dv, k) => f5Card(dv).replace('<div class="card"', `<div class="card" data-f5un="${dv.id}" data-f5em="${k}"`);
+  return sec('cl', 'CLUSTERS HA', clusters.length, clusters.map(f5ClusterCard).join(''))
+    + sec('sa', 'STANDALONE', sa.length, `<div class="grade">${sa.map(dv => solto(dv, 'sa')).join('')}</div>`)
+    + sec('ou', clusters.length || sa.length ? 'SEM STATUS' : 'BIG-IPs', outros.length, `<div class="grade">${outros.map(dv => solto(dv, 'ou')).join('')}</div>`);
+}
+function f5Barra(rot, v) {
+  const c = v == null ? '#3d444d' : v >= 85 ? '#f47067' : v >= 70 ? '#f0c674' : '#3fb984';
+  return `<div class="f5met"><div class="sub">${rot}</div><b>${v ?? '—'}${v != null ? '%' : ''}</b><div class="f5trk"><i style="width:${v ?? 0}%;background:${c}"></i></div></div>`;
+}
+function f5Membro(dv) {
+  const s = dv.status || {}, conectado = F5.conectados.includes(dv.id), papel = s.failover;
+  return `<div class="f5mb ${papel === 'ACTIVE' ? 'ac' : papel === 'STANDBY' ? 'sb' : ''}" id="f5c${dv.id}">
+    <div class="lrow"><div style="min-width:0"><b style="font-size:15px">${esc(dv.nome)}</b><div class="sub" style="font-family:var(--mono)">${esc(dv.host)}${s.versao ? ' · v' + esc(s.versao) : ''}</div></div>
+      <div style="display:flex;gap:6px;align-items:center">${papel ? f5Failover(papel) : ''}${F5.admin ? `<button class="edit" data-f5ed="${dv.id}" aria-label="Editar ${esc(dv.nome)}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>` : ''}</div></div>
+    <div class="f5m2">${f5Barra('CPU', s.cpu)}${f5Barra('Memória', s.mem)}</div>
+    <div class="sub">Lido ${esc(s.lido || '')}${dv.site ? ' · ' + esc(dv.site) : ''}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${conectado || F5.conta_leitura ? `<button class="btn peq" data-f5st="${dv.id}">Atualizar</button>` : `<button class="btn peq" data-f5in="${dv.id}">Entrar no F5</button>`}
+      ${papel && papel !== 'ACTIVE' ? '<span class="sub">Sem mudanças por aqui (só no ACTIVE)</span>' : ''}</div></div>`;
+}
+function f5ClusterCard(c) {
+  const at = c.membros.find(m => m.status?.failover === 'ACTIVE'), ref = (at || c.membros[0]).status || {};
+  const {nome, dg} = f5NomeCluster(c), pend = ref.sync === 'Changes Pending';
+  const sites = [...new Set(c.membros.map(m => m.site).filter(Boolean))];
+  const slots = [...c.membros.map(f5Membro), ...c.faltam.map(n => `<div class="f5mb fantasma"><b style="font-size:15px">${esc(n)}</b><div class="sub">Par informado pelo F5, mas sem status lido no Phantom (não cadastrado ou ainda não lido).</div></div>`)];
+  const ids = c.membros.map(m => m.id).join('-'), total = c.membros.length + c.faltam.length;
+  return `<section class="card f5cl${pend ? ' pend' : ''}" data-f5un="${ids}" data-f5em="cl">
+    <div class="lrow"><div style="display:flex;gap:12px;align-items:center;min-width:0">
+      <div class="ico" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="8" height="16" rx="2"/><rect x="14" y="4" width="8" height="16" rx="2"/><path d="M10 9h4M10 15h4"/></svg></div>
+      <div style="min-width:0"><b style="font-size:18px">${esc(nome)}</b><div class="sub">Cluster HA${sites.length ? ' · ' + sites.map(esc).join(', ') : ''}${dg ? ` · device-group <span style="font-family:var(--mono)">${esc(dg)}</span>` : ''}</div></div></div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${f5Sync(ref.sync)}${chipNeutro(total + ' membros')}</div></div>
+    ${(ref.modulos || []).length ? `<div class="chips">${ref.modulos.map(chipNeutro).join('')}<span class="sub" style="margin-left:4px">módulos do cluster</span></div>` : ''}
+    <div class="f5par${slots.length === 2 ? '' : ' n'}">${slots.length === 2 ? `${slots[0]}<div class="f5lig" aria-hidden="true"><span>⇄</span><small>${pend ? 'pendente' : 'sync'}</small></div>${slots[1]}` : slots.join('')}</div>
+    ${pend ? '<div class="f5pend">Há mudanças no ACTIVE que ainda não foram para o STANDBY.</div>' : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${pend && at && F5.operador ? `<button class="btn peq" data-f5sy="${at.id}">Sincronizar</button>` : ''}<button class="btn peq" data-f5cl="${ids}">↻ Atualizar cluster</button>${at && F5.operador ? `<a class="btn peq pri" href="#/f5/nova?d=${at.id}">Nova mudança</a>` : ''}
+      ${!at ? '<span class="sub" style="align-self:center">Nenhum ACTIVE lido neste cluster.</span>' : ''}</div></section>`;
+}
+function f5Desenhar() { const g = $('#f5grade'); if (!g) return; g.innerHTML = f5Layout(); f5LigarCards(); if ($('#f5busca')) f5Filtrar(); }
 function f5Card(dv) {
   const s = dv.status || {};
   const conectado = F5.conectados.includes(dv.id);
@@ -1912,13 +2012,18 @@ function f5LigarCards() {
   document.querySelectorAll('[data-f5in]').forEach(b => b.onclick = () => f5Login(f5Dev(b.dataset.f5in), async () => { await f5Carregar(); f5Atualizar(+b.dataset.f5in); }));
   document.querySelectorAll('[data-f5sy]').forEach(b => b.onclick = () => f5SyncDialog(f5Dev(b.dataset.f5sy)));
   document.querySelectorAll('[data-f5ed]').forEach(b => b.onclick = () => f5CadDev(f5Dev(b.dataset.f5ed)));
+  document.querySelectorAll('[data-f5cl]').forEach(b => b.onclick = async () => {
+    const ids = b.dataset.f5cl.split('-').map(Number).filter(id => F5.conta_leitura || F5.conectados.includes(id));
+    if (!ids.length) return toast('Entre no F5 em um dos membros para ler o status.', true);
+    b.disabled = true; b.textContent = 'Atualizando…'; await Promise.all(ids.map(id => f5Atualizar(id, true))); toast('Cluster atualizado');
+  });
 }
 async function f5Atualizar(id, silencioso) {
-  const dv = f5Dev(id), el = $('#f5c' + id); if (!dv || !el) return;
+  const dv = f5Dev(id); if (!dv || !$('#f5grade')) return;
   const r = await f5api(`/api/f5/devices/${id}/status`, {method: 'POST', body: '{}'}, dv);
   if (r.ok) dv.status = r.status; else { dv.status = {erro: r.erro, lido: ''}; if (!silencioso) toast(r.erro, true); }
   const ag = await api('/api/f5'); if (ag.ok) F5.conectados = ag.conectados;
-  const c = $('#f5c' + id); if (c) { c.outerHTML = f5Card(dv); f5LigarCards(); if ($('#f5busca')) f5Filtrar(); }
+  f5Desenhar();
 }
 function f5CadDev(dv) {
   dialogo(`<div><div class="aviso">${dv ? 'EDITAR' : 'CADASTRAR'} BIG-IP</div><h3 style="margin:4px 0 0">${dv ? esc(dv.nome) : 'Novo BIG-IP'}</h3></div>
