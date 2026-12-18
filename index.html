@@ -55,6 +55,13 @@ h2{margin:0;font-size:16px;font-weight:600}
 .mfacod{font:600 26px/1 var(--mono);letter-spacing:.35em;text-align:center;padding:14px 10px!important}
 .mfachave{font:600 14px/1.5 var(--mono);background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:10px 12px;text-align:center;word-break:break-all;user-select:all}
 .mfapasso{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--ink2)}.mfapasso b.n{flex:none;width:22px;height:22px;border-radius:50%;background:#1f6feb;color:#fff;display:grid;place-items:center;font-size:12px}
+.tlin{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;border-top:1px dashed var(--line);padding-top:9px;margin-top:2px;font-size:13px;min-width:0}.tlin .tsp{flex:1}
+.tst{font-weight:700;white-space:nowrap}.tst.ok{color:#3fb984}.tst.fa{color:#f47067}.tst.ex{color:#8b949e}.tst.at{color:#f0c674}.tst.nt{color:var(--muted);font-weight:500}
+.ttx{order:9;flex:1 0 100%;min-width:0;font-size:12.5px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:none;border:0;padding:0;text-align:left;font:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.ttx:disabled{cursor:default;text-decoration:none}.thr{color:var(--muted);font-size:12px;white-space:nowrap}
+.topc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}@media (max-width:760px){.topc{grid-template-columns:1fr 1fr}}
+.topc button{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--deep);color:var(--ink);text-align:left;cursor:pointer;display:flex;gap:10px;align-items:flex-start;font:inherit}
+.topc button.sel{border-color:#1f6feb;background:#111a2a}.topc .rd{width:16px;height:16px;border-radius:50%;border:2px solid var(--line2);flex:none;margin-top:2px}.topc button.sel .rd{border:5px solid #1f6feb}
 .f5sec{font-size:12px;letter-spacing:.08em;color:var(--muted);font-weight:700;margin:22px 0 10px}
 .f5sec:first-child{margin-top:4px}
 .f5cl{display:flex;flex-direction:column;gap:14px;border:1px solid #2f5d4a;background:linear-gradient(180deg,#14201b 0,var(--card) 90px);margin-bottom:16px}
@@ -565,6 +572,77 @@ function svg(o, w, label = 'Fantasma do Phantom') {
 }
 
 // ---------------------------------------------------------------- painel
+// ---------- teste do link (botão Testar + último resultado)
+function haQuanto(q) {
+  if (!q) return '';
+  const s = Math.max(0, (Date.now() - new Date(q.replace(' ', 'T')).getTime()) / 1000);
+  return s < 60 ? 'agora' : s < 3600 ? `há ${Math.floor(s / 60)} min` : s < 86400 ? `há ${Math.floor(s / 3600)} h` : q.slice(8, 10) + '/' + q.slice(5, 7) + ' ' + q.slice(11, 16);
+}
+function testeEstado(c) {  // [classe, rótulo, texto]
+  if (c.teste_ok == null) return ['nt', '○ Não testado', ''];
+  const semTeste = ['sem conexão', 'comando recusado'].includes(c.teste_txt);  // não chegou a ler o link: é falha, mesmo desligado
+  if (!c.ligado && !semTeste) return c.teste_ok ? ['at', '● Link Status UP', 'respondeu up, mas está desligado no Phantom'] : ['ex', '● Link Status DOWN', 'desligado pelo Phantom: esperado'];
+  return c.teste_ok ? ['ok', '● Link Status UP', c.teste_txt || ''] : ['fa', '● Link Status DOWN', c.teste_txt || ''];
+}
+function testeLinha(c) {
+  if (!c.teste_tipo) return '';
+  const [cl, rot, txt] = testeEstado(c);
+  return `<div class="tlin"><span class="tst ${cl}">${rot}</span><span class="tsp"></span>
+    <button class="ttx" data-tv="${c.id}" ${c.teste_ok == null ? 'disabled' : ''} title="${esc(txt)}" ${txt ? '' : 'hidden'}>${esc(txt)}</button>
+    <span class="thr">${esc(haQuanto(c.teste_quando))}</span>
+    ${podeOperar() ? `<button class="btn peq" data-tt="${c.id}" style="padding:4px 10px;min-height:0;flex:none">↻ Testar</button>` : ''}</div>`;
+}
+function testeResultadoHtml(c, d) {
+  const r = d.resultado;
+  if (!r) return '<div class="sub">Ainda não testado.</div>';
+  const des = c && !c.ligado && !['sem conexão', 'comando recusado'].includes(r.resumo);
+  const cl = r.ok ? (des ? 'at' : 'ok') : (des ? 'ex' : 'fa');
+  const rot = r.ok ? (des ? '● Link Status UP (atenção: está desligado no Phantom)' : '● Link Status UP') : (des ? '● Link Status DOWN (esperado: desligado pelo Phantom)' : '● Link Status DOWN');
+  return `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="tst ${cl}" style="font-size:16px">${rot}</span><span class="sub">${esc(r.quando || '')}${r.por ? ' · por ' + esc(r.por) : ''}${r.dur_ms ? ' · ' + (r.dur_ms / 1000).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + ' s' : ''}</span></div>
+    <div><div class="sub" style="margin-bottom:4px">Regra</div><div>${esc(d.regra || '')}</div></div>
+    <div><div class="sub" style="margin-bottom:4px">Resultado</div><div style="font-family:var(--mono);font-size:13px">${esc(r.resumo || '')}</div></div>
+    ${r.motivo ? `<div class="falhou" style="font-size:13.5px">${esc(r.motivo)}</div>` : ''}
+    <div><div class="sub" style="margin-bottom:4px">Comando e saída</div><div class="out" style="max-height:44vh">${esc(r.saida || r.comando || '(sem saída)')}</div></div>`;
+}
+async function verTeste(id) {
+  const c = EST.grupos.flatMap(g => g.circuitos).find(x => x.id === id);
+  const d = await api(`/api/circuitos/${id}/teste`); if (!d.ok) return toast(d.erro, true);
+  dialogo(`<div><div class="aviso">TESTE DO LINK</div><h3 style="margin:4px 0 0">${esc(c ? c.nome : '')}</h3></div>${testeResultadoHtml(c, d)}
+    <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">${podeOperar() ? '<button class="btn" id="tv_de_novo">↻ Testar de novo</button>' : ''}<button class="btn" data-fechar>Fechar</button></div>`);
+  $('#dlg .box').style.maxWidth = '760px';
+  if ($('#tv_de_novo')) $('#tv_de_novo').onclick = () => { fechar(); testarLink(id); };
+}
+async function rodarTeste(id, corpo) {  // pede a credencial de rede só se o .env não tiver conta de serviço
+  let d = await api(`/api/circuitos/${id}/teste`, {method: 'POST', body: JSON.stringify(corpo)});
+  if (d.precisa_credencial) {
+    d = await new Promise(res => {
+      dialogo(`<div><div class="aviso">TESTE DO LINK</div><h3 style="margin:4px 0 0">Credencial de rede</h3><div class="sub" style="margin-top:4px">Só roda o comando de leitura do teste. Não muda nada no equipamento.</div></div>
+        ${camposRede()}<div id="tcerr" class="falhou" hidden></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="tc_can">Cancelar</button><button class="btn pri" id="tc_ok">Testar</button></div>`);
+      $('#tc_can').onclick = () => { fechar(); res(null); };
+      $('#tc_ok').onclick = async () => {
+        $('#tc_ok').disabled = true; $('#tc_ok').textContent = 'Testando…';
+        const x = await api(`/api/circuitos/${id}/teste`, {method: 'POST', body: JSON.stringify({...corpo, ...lerRede()})});
+        if (!x.ok && !x.resultado) { $('#tc_ok').disabled = false; $('#tc_ok').textContent = 'Testar'; $('#tcerr').textContent = x.erro; $('#tcerr').hidden = false; return; }
+        fechar(); res(x);
+      };
+    });
+  }
+  return d;
+}
+async function testarLink(id) {
+  const b = document.querySelector(`[data-tt="${id}"]`); if (b) { b.disabled = true; b.textContent = 'Testando…'; }
+  try {
+    const d = await rodarTeste(id, {});
+    if (!d) return;
+    if (!d.ok) return toast(d.erro, true);
+    const c = EST.grupos.flatMap(g => g.circuitos).find(x => x.id === id), r = d.resultado;
+    if (c) Object.assign(c, {teste_ok: r.ok ? 1 : 0, teste_quando: r.quando, teste_txt: r.resumo, teste_motivo: r.motivo, teste_por: r.por});
+    desenharGrade();
+    const est = c ? testeEstado(c) : null;
+    toast(`${c ? c.nome + ': ' : ''}${est ? est[1].replace('● ', '') : (r.ok ? 'OK' : 'Falhou')}${!r.ok && c && c.ligado && r.motivo ? ' · ' + r.motivo : ''}`, !r.ok && c && c.ligado);
+  } finally { const b2 = document.querySelector(`[data-tt="${id}"]`); if (b2) { b2.disabled = false; b2.textContent = '↻ Testar'; } }
+}
 function grupoHtml(g, circs) {
   return `
     <section class="card grupo">
@@ -580,6 +658,7 @@ function grupoHtml(g, circs) {
               <button class="sw ${c.ligado ? 'on' : ''}" data-c="${c.id}" ${podeOperar() ? '' : 'disabled style="opacity:.5;cursor:not-allowed"'} aria-label="${c.ligado ? 'Desligar' : 'Religar'} ${esc(c.nome)}"><span></span></button></div></div>
           <div class="chips"><span class="chip role" style="background:${cor(c)}">${papelTxt(c, g)}</span>${c.tipo ? `<span class="chip" style="color:#c4b5fd;border-color:#4c3b8f">${esc(c.tipo)}</span>` : ''}${c.site ? `<span class="chip" style="font-weight:700;color:var(--ink)">${esc(c.site)}</span>` : ''}<span class="chip">${esc(c.fabricante_label)}</span>
             <span class="chip m">${esc(c.equipamento || c.host)} ${esc(c.interface)}</span>${c.designacao ? `<span class="chip m">${esc(c.designacao)}</span>` : ''}</div>
+          ${testeLinha(c)}
         </div>`).join('') : (g.circuitos.length ? '' : '<div class="sub">Grupo sem circuitos ainda.</div>')}
       <div style="display:flex;gap:8px;flex-wrap:wrap" ${podeOperar() ? '' : 'hidden'}><a class="btn peq" href="#/links/novo?grupo=${g.id}">+ circuito neste grupo</a>${g.circuitos.length ? '' : `<button class="btn peq" data-delg="${g.id}">Apagar grupo</button>`}</div>
     </section>`;
@@ -657,6 +736,8 @@ function desenharGrade() {
   const gr = $('#grade'); if (!gr) return;
   gr.innerHTML = gradeHtml();
   gr.querySelectorAll('[data-c]').forEach(b => b.onclick = () => podeOperar() && abrirComutar(+b.dataset.c));
+  gr.querySelectorAll('[data-tt]').forEach(b => b.onclick = () => testarLink(+b.dataset.tt));
+  gr.querySelectorAll('[data-tv]').forEach(b => b.onclick = () => verTeste(+b.dataset.tv));
   gr.querySelectorAll('[data-editg]').forEach(b => b.onclick = () => editarGrupo(EST.grupos.find(x => x.id === +b.dataset.editg)));
   gr.querySelectorAll('[data-delg]').forEach(b => b.onclick = () => pedirSenha('Apagar grupo vazio', async senha => {
     const d = await api('/api/grupos/' + b.dataset.delg, {method: 'DELETE', headers: {'X-Phantom-Senha': senha}});
@@ -832,7 +913,7 @@ function abrirComutar(id) {
     else res.innerHTML = `<div class="falhou" style="margin-bottom:6px">${esc(d.erro)}</div>${d.saida ? `<div class="out">${esc(d.saida)}</div>` : ''}`;
   };
 }
-function sub(cmd, c) { return cmd.replace(/\{(interface|nome|designacao|operadora)\}/g, (_, k) => c[k] || ''); }
+function sub(cmd, c) { return cmd.replace(/\{(interface|nome|designacao|operadora|vizinho)\}/g, (_, k) => c[k] || ''); }
 
 // ---------------------------------------------------------------- formulário
 let F = null;
@@ -846,8 +927,11 @@ async function viewForm(id) {
   else {
     const fab = 'juniper', ff = CAT.fabricantes[fab];
     c = {grupo_id: +(q.get('grupo') || (EST.grupos[0] && EST.grupos[0].id) || 0), nome: '', tipo: '', site: '', operadora: '', designacao: '', velocidade: '', fabricante: fab,
-      host: '', porta: 22, equipamento: '', interface: '', papel: 'ativo', cmds_desligar: [...ff.desligar], cmds_religar: [...ff.religar]};
+      host: '', porta: 22, equipamento: '', interface: '', papel: 'ativo', cmds_desligar: [...ff.desligar], cmds_religar: [...ff.religar],
+      vizinho: '', teste_tipo: '', teste_cmd: '', teste_contem: '', teste_nao_contem: '', teste_resumo: ''};
   }
+  ['teste_contem', 'teste_nao_contem'].forEach(k => { if (Array.isArray(c[k])) c[k] = c[k].join('\n'); });
+  ['vizinho', 'teste_tipo', 'teste_cmd', 'teste_resumo'].forEach(k => { c[k] = c[k] || ''; });
   F = {id, c, aba: 'off', novoGrupo: !EST.grupos.length, customNovos: []};
   desenharForm();
 }
@@ -889,11 +973,12 @@ function desenharForm() {
       <section class="card dir">
         <div class="topo"><h2>Montador de comandos · ${esc(fab.label)}</h2>
           <div class="tabs">${[['off', 'Ao desligar'], ['on', 'Ao religar']].map(([k, n]) => `<button class="tab ${F.aba === k ? 'sel' : ''}" data-aba="${k}">${n}</button>`).join('')}</div></div>
-        <div><div class="sub" style="margin-bottom:8px">Arraste (ou toque) os blocos para a sequência. Variáveis: <span style="font-family:var(--mono);color:#9cc3ff">{interface} {nome} {designacao} {operadora}</span></div>
+        <div><div style="display:flex;gap:10px;align-items:flex-start;justify-content:space-between;margin-bottom:8px"><div class="sub">Arraste (ou toque) os blocos para a sequência. Variáveis: <span style="font-family:var(--mono);color:#9cc3ff">{interface} {nome} {designacao} {operadora} {vizinho}</span></div>
+          <button class="btn peq" id="gercmd" style="white-space:nowrap;flex:none;padding:6px 12px;min-height:0">Gerenciar comandos</button></div>
           <div class="blocos">${fab.padrao.map(b => `<button class="bloco" draggable="true" data-add="${esc(b)}">${esc(b)}</button>`).join('')}
-            ${fab.custom.map(b => b.bloqueado ? `<span class="bloco cus" title="Bloqueado por segurança (Administração › Comandos bloqueados)" style="opacity:.55;text-decoration:line-through">${esc(b.cmd)}<button class="x" data-delcat="${b.id}" aria-label="Remover do catálogo">×</button></span>` : `<span class="bloco cus" draggable="true" data-add="${esc(b.cmd)}" role="button" tabindex="0">${esc(b.cmd)}<button class="x" data-delcat="${b.id}" aria-label="Remover do catálogo">×</button></span>`).join('')}
-            ${!fab.padrao.length && !fab.custom.length ? '<span class="sub">Sem blocos padrão para este fabricante — crie os seus abaixo.</span>' : ''}</div></div>
-        <div style="display:flex;gap:8px"><input class="in m" id="cus" placeholder="Comando personalizado (vai para o catálogo deste fabricante)" aria-label="Comando personalizado" autocapitalize="off" autocorrect="off">
+            ${fab.custom.map(b => b.bloqueado ? `<span class="bloco" title="Bloqueado na Danger Zone" style="opacity:.55;text-decoration:line-through">${esc(b.cmd)}</span>` : `<button class="bloco" draggable="true" data-add="${esc(b.cmd)}">${esc(b.cmd)}</button>`).join('')}
+            ${!fab.padrao.length && !fab.custom.length ? '<span class="sub">Sem blocos padrão para este fabricante. Digite os comandos abaixo.</span>' : ''}</div></div>
+        <div style="display:flex;gap:8px"><input class="in m" id="cus" placeholder="Digite um comando personalizado (entra direto na sequência deste link)" aria-label="Comando para a sequência" autocapitalize="off" autocorrect="off">
           <button class="btn" id="addcus" style="white-space:nowrap">+ Adicionar</button></div>
         <div class="seq" id="seq"><div class="sub">Sequência executada ${F.aba === 'off' ? 'ao desligar' : 'ao religar'} o link</div>
           ${seq.map((x, i) => `<div class="linha"><span class="n">${i + 1}</span><span class="c">${esc(x)}</span>
@@ -902,11 +987,69 @@ function desenharForm() {
         <div><div class="sub" style="margin-bottom:6px">Prévia com os valores do cadastro</div><div class="prev">${esc(seq.map(x => sub(x, c)).join('\n') || '(vazio)')}</div></div>
       </section>
     </div>
+    ${testeFormHtml(c)}
     <div class="card" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
       <span class="sub">Salvo como ${esc(EU.nome || EU.usuario)}. A comutação pede a sua senha de novo.</span>
       <button class="btn ok" id="salvar" style="flex:none">${F.id ? 'Salvar alterações' : 'Salvar circuito'}</button></div>
   </div>`;
   ligarForm();
+}
+function testeCmdPadrao(c) {
+  if (c.teste_tipo === 'interface') return c.fabricante === 'juniper' ? 'show interfaces {interface} terse' : 'show interfaces {interface}';
+  if (c.teste_tipo === 'bgp') return c.fabricante === 'juniper' ? 'show bgp neighbor {vizinho}' : 'show ip bgp summary';
+  return '';
+}
+function testePrevia(c) { const cmds = (c.teste_cmd || '').split('\n').map(x => x.trim()).filter(Boolean); return (cmds.length ? cmds : [testeCmdPadrao(c)]).filter(Boolean).map(x => sub(x, c)).join('\n'); }
+function testeFormHtml(c) {
+  const t = c.teste_tipo || '', ops = [['interface', 'Interface up', 'A interface tem que estar up (status e protocolo).'], ['bgp', 'Vizinho BGP estabelecido', 'O vizinho tem que estar Established.'],
+    ['personalizado', 'Personalizado', 'Você escreve o comando e o que deve (ou não) aparecer.'], ['', 'Sem teste', 'O botão Testar não aparece no painel.']];
+  return `<section class="card" style="display:flex;flex-direction:column;gap:14px" id="tstbox">
+    <div><h2>Teste do link</h2><div class="sub" style="margin-top:4px">Roda só quando alguém clica em <b>↻ Testar</b> no painel. Só comandos de leitura (show, ping, traceroute); a Danger Zone continua valendo.</div></div>
+    <div class="topc">${ops.map(([k, n, d]) => `<button type="button" class="${t === k ? 'sel' : ''}" data-ttipo="${k}" aria-pressed="${t === k}"><span class="rd"></span><span><b>${n}</b><span class="sub" style="display:block;margin-top:3px">${d}</span></span></button>`).join('')}</div>
+    ${t ? `<div class="g2">
+      <label class="f"><span>Vizinho BGP ${t === 'bgp' ? '<span style="color:var(--down)">*</span>' : '<span class="sub">(opcional)</span>'}</span><input class="in m" data-k="vizinho" value="${esc(c.vizinho)}" placeholder="ex.: 200.1.1.2" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <span class="sub" style="font-size:12px">Vira a variável {vizinho}, que também serve nos comandos de desligar/religar.</span></label>
+      <label class="f"><span>${t === 'personalizado' ? 'Comando <span style="color:var(--down)">*</span>' : 'Comando <span class="sub">(opcional: vazio usa o padrão)</span>'}</span><textarea class="in m" data-k="teste_cmd" rows="${t === 'personalizado' ? 3 : 1}" placeholder="${esc(testeCmdPadrao(c) || 'ex.: show interfaces {interface} | include line protocol')}" autocapitalize="off" spellcheck="false" style="resize:vertical">${esc(c.teste_cmd)}</textarea>
+        <span class="sub" style="font-size:12px">${t === 'bgp' ? 'Vizinho numa VRF? Use, por exemplo: show ip bgp vpnv4 vrf NOME summary' : 'Um comando por linha. Pode usar {interface}, {vizinho}, {nome}...'}</span></label></div>
+    ${t === 'personalizado' ? `<div class="g2">
+      <label class="f"><span>Deve conter <span class="sub">(um por linha; todos precisam aparecer)</span></span><textarea class="in m" data-k="teste_contem" rows="3" placeholder="ex.: line protocol is up" spellcheck="false">${esc(c.teste_contem)}</textarea></label>
+      <label class="f"><span>Não deve conter <span class="sub">(um por linha; nenhum pode aparecer)</span></span><textarea class="in m" data-k="teste_nao_contem" rows="3" placeholder="ex.: err-disabled" spellcheck="false">${esc(c.teste_nao_contem)}</textarea></label></div>
+      <label class="f"><span>Mostrar no resumo <span class="sub">(opcional: a linha da saída que tiver este texto aparece no painel)</span></span><input class="in m" data-k="teste_resumo" value="${esc(c.teste_resumo)}" placeholder="ex.: 5 minute input rate" spellcheck="false"></label>` : ''}
+    <div><div class="sub" style="margin-bottom:6px">Comando que vai rodar</div><div class="prev" id="tprev">${esc(testePrevia(c) || '(escreva o comando)')}</div></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;align-items:center;flex-wrap:wrap">${F.id ? '' : '<span class="sub">Salve o circuito para poder testar.</span>'}<button class="btn" id="ttnow" ${F.id ? '' : 'disabled'}>Testar agora</button></div>` : ''}
+  </section>`;
+}
+function gerenciarComandos() {  // comandos do fabricante: os de fábrica (fixos) + os cadastrados aqui (removíveis), todos como blocos azuis
+  const fk = F.c.fabricante, f = CAT.fabricantes[fk];
+  const desenhar = () => {
+    const d = $('#dlg'), primeiro = d.hidden;
+    const html = `<div><div class="aviso">MONTADOR DE COMANDOS</div><h3 style="margin:4px 0 0">Comandos do Phantom · ${esc(f.label)}</h3>
+      <div class="sub" style="margin-top:4px">Os blocos que aparecem para montar a sequência de qualquer comando.</div></div>
+      <div class="blocos">${f.padrao.map(x => `<span class="bloco" style="cursor:default">${esc(x)}<button class="x" data-gnat="${esc(x)}" aria-label="Remover">×</button></span>`).join('')}
+        ${f.custom.map(x => `<span class="bloco" style="cursor:default${x.bloqueado ? ';opacity:.55;text-decoration:line-through' : ''}" ${x.bloqueado ? 'title="Bloqueado na Danger Zone"' : ''}>${esc(x.cmd)}<button class="x" data-gdel="${x.id}" aria-label="Remover">×</button></span>`).join('')}</div>
+      <div style="display:flex;gap:8px"><input class="in m" id="gcmd" placeholder="Novo comando (ex.: router bgp 65001)" aria-label="Novo comando" autocapitalize="off" autocorrect="off">
+        <button class="btn" id="gadd" style="white-space:nowrap">+ Adicionar</button></div>
+      <div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`;
+    if (primeiro) dialogo(html); else { d.querySelector('.box').innerHTML = html; d.querySelectorAll('[data-fechar]').forEach(b => b.onclick = fechar); $('#gcmd').focus(); }
+    $('#dlg .box').style.maxWidth = '760px';
+    const add = async () => {
+      const t = $('#gcmd').value.trim().replace(/\s+/g, ' '); if (!t) return;
+      if (f.padrao.some(x => x.toLowerCase() === t.toLowerCase()) || f.custom.some(x => x.cmd.toLowerCase() === t.toLowerCase())) return toast('Esse comando já está na lista.', true);
+      const r = await api('/api/catalogo', {method: 'POST', body: JSON.stringify({fabricante: fk, cmd: t})}); if (!r.ok) return toast(r.erro, true);
+      await recarregar();
+    };
+    const recarregar = async () => { const n = await api('/api/catalogo'); if (n.ok) { f.padrao = n.fabricantes[fk].padrao; f.custom = n.fabricantes[fk].custom; } desenharForm(); desenhar(); };
+    $('#dlg').querySelectorAll('[data-gnat]').forEach(b => b.onclick = async () => {
+      const r = await api('/api/catalogo/nativo', {method: 'DELETE', body: JSON.stringify({fabricante: fk, cmd: b.dataset.gnat})}); if (!r.ok) return toast(r.erro, true);
+      await recarregar();
+    });
+    $('#gadd').onclick = add; $('#gcmd').onkeydown = e => { if (e.key === 'Enter') add(); };
+    $('#dlg').querySelectorAll('[data-gdel]').forEach(b => b.onclick = async () => {
+      const r = await api('/api/catalogo/' + b.dataset.gdel, {method: 'DELETE'}); if (!r.ok) return toast(r.erro, true);
+      f.custom = f.custom.filter(x => String(x.id) !== b.dataset.gdel); desenharForm(); desenhar();
+    });
+  };
+  desenhar();
 }
 function lerCampos() {
   document.querySelectorAll('[data-k]').forEach(i => F.c[i.dataset.k] = i.value);
@@ -920,7 +1063,18 @@ function ligarForm() {
   const gsl = $('#gsites'); if (gsl) gsl.onclick = e => { e.preventDefault(); lerCampos(); gerenciarLista('sites', () => desenharForm()); };
   const gop = $('#gopers'); if (gop) gop.onclick = e => { e.preventDefault(); lerCampos(); gerenciarLista('operadoras', () => desenharForm()); };
   const gti = $('#gtipos'); if (gti) gti.onclick = e => { e.preventDefault(); lerCampos(); gerenciarLista('tipos', () => desenharForm()); };
-  v.querySelectorAll('[data-k]').forEach(i => i.oninput = () => { F.c[i.dataset.k] = i.value; $('.prev').textContent = seqAtual().map(x => sub(x, F.c)).join('\n') || '(vazio)'; });
+  v.querySelectorAll('[data-k]').forEach(i => i.oninput = () => { F.c[i.dataset.k] = i.value; $('.prev').textContent = seqAtual().map(x => sub(x, F.c)).join('\n') || '(vazio)'; if ($('#tprev')) $('#tprev').textContent = testePrevia(F.c) || '(escreva o comando)'; });
+  v.querySelectorAll('[data-ttipo]').forEach(b => b.onclick = () => { lerCampos(); F.c.teste_tipo = b.dataset.ttipo; desenharForm(); $('#tstbox').scrollIntoView({block: 'nearest'}); });
+  if ($('#ttnow')) $('#ttnow').onclick = async () => {
+    lerCampos(); const b = $('#ttnow'); b.disabled = true; b.textContent = 'Testando…';
+    try {
+      const cfg = {}; ['vizinho', 'teste_tipo', 'teste_cmd', 'teste_contem', 'teste_nao_contem', 'teste_resumo', 'interface', 'host', 'porta', 'fabricante'].forEach(k => cfg[k] = F.c[k]);
+      const d = await rodarTeste(F.id, {config: cfg});
+      if (!d) return; if (!d.ok) return toast(d.erro, true);
+      dialogo(`<div><div class="aviso">TESTAR AGORA</div><h3 style="margin:4px 0 0">${esc(F.c.nome)}</h3><div class="sub" style="margin-top:4px">Com o que está na tela (ainda não salvo). O resultado não fica gravado.</div></div>${testeResultadoHtml({ligado: true}, d)}<div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`);
+      $('#dlg .box').style.maxWidth = '760px';
+    } finally { b.disabled = false; b.textContent = 'Testar agora'; }
+  };
   v.querySelectorAll('[data-fab]').forEach(b => b.onclick = () => {
     lerCampos(); const nf = b.dataset.fab; if (nf === F.c.fabricante) return;
     const ant = CAT.fabricantes[F.c.fabricante], nov = CAT.fabricantes[nf];
@@ -945,8 +1099,9 @@ function ligarForm() {
   s.ondrop = e => { e.preventDefault(); const t = e.dataTransfer.getData('text/plain'); if (t) addCmd(t); };
   v.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { lerCampos(); seqAtual().splice(+b.dataset.rm, 1); desenharForm(); });
   v.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const i = +b.dataset.up; if (!i) return; lerCampos(); const a = seqAtual(); [a[i - 1], a[i]] = [a[i], a[i - 1]]; desenharForm(); });
-  const addCus = () => { const t = $('#cus').value.trim(); if (!t) return; F.customNovos.push({fab: F.c.fabricante, cmd: t});
-    const f = CAT.fabricantes[F.c.fabricante]; if (!f.custom.some(x => x.cmd === t) && !f.padrao.includes(t)) f.custom.push({id: null, cmd: t}); addCmd(t); };
+  const addCus = () => { const t = $('#cus').value.trim().replace(/\s+/g, ' '); if (!t) return;  // vai só para a sequência deste link, não para o catálogo
+    const p = CAT.fabricantes[F.c.fabricante].padrao.find(x => x.toLowerCase() === t.toLowerCase()); addCmd(p || t); };
+  $('#gercmd').onclick = () => { lerCampos(); gerenciarComandos(); };
   $('#addcus').onclick = addCus; $('#cus').onkeydown = e => { if (e.key === 'Enter') addCus(); };
   v.querySelectorAll('[data-delcat]').forEach(b => b.onclick = async e => {
     e.stopPropagation(); lerCampos(); const f = CAT.fabricantes[F.c.fabricante], idc = b.dataset.delcat;

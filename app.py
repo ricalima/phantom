@@ -75,7 +75,7 @@ FABRICANTES = {
         "religar": ["configure", "delete interfaces {interface} disable", 'commit comment "phantom: religa {nome}"', "exit"],
     },
 }
-VARIAVEIS = ("interface", "nome", "designacao", "operadora")
+VARIAVEIS = ("interface", "nome", "designacao", "operadora", "vizinho")
 ERROS_CLI = re.compile(r"(% ?Invalid|% ?Incomplete|% ?Ambiguous|syntax error|unknown command|error:|commit failed|"
                        r"Invalid input|not found|missing argument)", re.I)
 
@@ -123,6 +123,8 @@ def iniciar_banco():
           criado TEXT, alterado TEXT);
         CREATE TABLE IF NOT EXISTS catalogo(
           id INTEGER PRIMARY KEY, fabricante TEXT NOT NULL, cmd TEXT NOT NULL, UNIQUE(fabricante, cmd));
+        CREATE TABLE IF NOT EXISTS catalogo_oculto(
+          fabricante TEXT NOT NULL, cmd TEXT NOT NULL, UNIQUE(fabricante, cmd));
         CREATE TABLE IF NOT EXISTS historico(
           id INTEGER PRIMARY KEY, quando TEXT NOT NULL, usuario TEXT, circuito_id INTEGER, circuito TEXT,
           grupo TEXT, acao TEXT, motivo TEXT, resultado TEXT, simulado INTEGER, saida TEXT);
@@ -140,6 +142,13 @@ def iniciar_banco():
         c.execute("CREATE TABLE IF NOT EXISTS operadoras(id INTEGER PRIMARY KEY, nome TEXT NOT NULL UNIQUE COLLATE NOCASE)")
         if "tipo" not in [r[1] for r in c.execute("PRAGMA table_info(circuitos)")]:
             c.execute("ALTER TABLE circuitos ADD COLUMN tipo TEXT DEFAULT ''")  # tipo do link (Internet, L2L, DWDM…)
+        _cols = [r[1] for r in c.execute("PRAGMA table_info(circuitos)")]
+        for _col, _tipo in (("vizinho", "TEXT DEFAULT ''"), ("teste_tipo", "TEXT DEFAULT ''"), ("teste_cmd", "TEXT DEFAULT ''"),
+                            ("teste_contem", "TEXT DEFAULT '[]'"), ("teste_nao_contem", "TEXT DEFAULT '[]'"), ("teste_resumo", "TEXT DEFAULT ''"),
+                            ("teste_ok", "INTEGER"), ("teste_quando", "TEXT"), ("teste_txt", "TEXT"), ("teste_motivo", "TEXT"),
+                            ("teste_saida", "TEXT"), ("teste_por", "TEXT"), ("teste_comando", "TEXT")):
+            if _col not in _cols:  # teste do link (2026-12-18): configuração + último resultado
+                c.execute(f"ALTER TABLE circuitos ADD COLUMN {_col} {_tipo}")
         if not c.execute("SELECT 1 FROM sqlite_master WHERE name='tipos'").fetchone():
             c.execute("CREATE TABLE tipos(id INTEGER PRIMARY KEY, nome TEXT NOT NULL UNIQUE COLLATE NOCASE)")
             c.executemany("INSERT OR IGNORE INTO tipos(nome) VALUES(?)", [("Internet",), ("L2L",), ("DWDM",)])
@@ -209,6 +218,10 @@ def iniciar_banco():
         c.execute("UPDATE circuitos SET fabricante='cisco_ios' WHERE fabricante NOT IN ('cisco_ios','juniper')")
         c.execute("UPDATE OR IGNORE catalogo SET fabricante='cisco_ios' WHERE fabricante NOT IN ('cisco_ios','juniper')")
         c.execute("DELETE FROM catalogo WHERE fabricante NOT IN ('cisco_ios','juniper')")
+        # comando personalizado igual a um bloco padrão não precisa ficar no catálogo (2026-12-18)
+        for _k, _f in FABRICANTES.items():
+            for _p in _f["padrao"]:
+                c.execute("DELETE FROM catalogo WHERE fabricante=? AND lower(trim(cmd))=lower(?)", (_k, _p.strip()))
 
 
 try:
@@ -828,6 +841,11 @@ def circ_dict(r):
     d = dict(r)
     d["cmds_desligar"] = json.loads(d["cmds_desligar"] or "[]")
     d["cmds_religar"] = json.loads(d["cmds_religar"] or "[]")
+    for k in ("teste_contem", "teste_nao_contem"):
+        try:
+            d[k] = json.loads(d.get(k) or "[]")
+        except ValueError:
+            d[k] = []
     d["ligado"] = bool(d["ligado"])
     d["fabricante_label"] = FABRICANTES.get(d["fabricante"], {}).get("label", d["fabricante"])
     return d
@@ -917,6 +935,8 @@ async def estado(_):
     with closing(conectar()) as c:
         grupos = [dict(g) for g in c.execute("SELECT * FROM grupos ORDER BY ordem, id")]
         circs = [circ_dict(r) for r in c.execute("SELECT * FROM circuitos ORDER BY CASE papel WHEN 'ativo' THEN 0 ELSE 1 END, id")]
+    for x in circs:
+        x.pop("teste_saida", None)  # a saída completa vem só ao abrir o resultado
     for g in grupos:
         g["circuitos"] = [x for x in circs if x["grupo_id"] == g["id"]]
     resumo = {"total": len(circs),
@@ -931,9 +951,11 @@ async def estado(_):
 async def catalogo(_):
     with closing(conectar()) as c:
         extras = [dict(r) for r in c.execute("SELECT * FROM catalogo ORDER BY id")]
+        ocultos = {(r["fabricante"], r["cmd"].lower()) for r in c.execute("SELECT * FROM catalogo_oculto")}
     out = {}
     for k, f in FABRICANTES.items():
-        out[k] = {"label": f["label"], "exemplo_if": f["exemplo_if"], "padrao": f["padrao"],
+        out[k] = {"label": f["label"], "exemplo_if": f["exemplo_if"],
+                  "padrao": [p for p in f["padrao"] if (k, p.lower()) not in ocultos],
                   "desligar": f["desligar"], "religar": f["religar"],
                   "custom": [{"id": e["id"], "cmd": e["cmd"], "bloqueado": bool(comando_bloqueado(k, e["cmd"]))}
                              for e in extras if e["fabricante"] == k]}
@@ -950,10 +972,31 @@ async def catalogo_add(req):
     if (m := checar_comandos(fab, [cmd])):
         auditar(req, "seguranca", "tentou cadastrar comando bloqueado no catálogo", FABRICANTES[fab]["label"], {"cmd": cmd}, resultado="falhou")
         return erro(m)
+    nat = next((x for x in FABRICANTES[fab]["padrao"] if x.strip().lower() == cmd.lower()), None)
+    if nat:  # é um comando de fábrica: não duplica; se tinha sido removido, volta
+        with _db_lock, closing(conectar()) as c, c:
+            volta = c.execute("DELETE FROM catalogo_oculto WHERE fabricante=? AND lower(cmd)=lower(?)", (fab, nat)).rowcount
+        if volta:
+            auditar(req, "circuitos", "restaurou comando nativo", FABRICANTES[fab]["label"], {"cmd": nat})
+        return j({"ok": True})
     with _db_lock, closing(conectar()) as c, c:
         novo = c.execute("INSERT OR IGNORE INTO catalogo(fabricante, cmd) VALUES(?,?)", (fab, cmd)).rowcount
     if novo:
         auditar(req, "circuitos", "adicionou comando ao catálogo", FABRICANTES[fab]["label"], {"cmd": cmd})
+    return j({"ok": True})
+
+
+async def catalogo_nativo_del(req):  # esconde um comando de fábrica do Phantom (volta se for adicionado de novo)
+    d = await corpo(req)
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    fab, cmd = d.get("fabricante"), (d.get("cmd") or "").strip()
+    nat = next((x for x in FABRICANTES.get(fab, {}).get("padrao", []) if x.lower() == cmd.lower()), None)
+    if not nat:
+        return erro("Comando nativo não encontrado.")
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("INSERT OR IGNORE INTO catalogo_oculto(fabricante, cmd) VALUES(?,?)", (fab, nat))
+    auditar(req, "circuitos", "removeu comando nativo", FABRICANTES[fab]["label"], {"cmd": nat})
     return j({"ok": True})
 
 
@@ -1057,7 +1100,10 @@ def validar_circuito(d):
     if (m := checar_comandos(d["fabricante"], off + on)):
         return None, m
     s = lambda k, n=120: str(d.get(k) or "").strip()[:n]
-    return {"grupo_id": int(d["grupo_id"]), "nome": s("nome"), "tipo": s("tipo", 30), "site": s("site", 40), "operadora": s("operadora"), "designacao": s("designacao"),
+    t, m = validar_teste(d)
+    if m:
+        return None, m
+    return {**t, "grupo_id": int(d["grupo_id"]), "nome": s("nome"), "tipo": s("tipo", 30), "site": s("site", 40), "operadora": s("operadora"), "designacao": s("designacao"),
             "velocidade": s("velocidade", 40), "fabricante": d["fabricante"], "host": host, "porta": porta,
             "equipamento": s("equipamento"), "interface": s("interface", 80), "papel": d.get("papel", "ativo"),
             "cmds_desligar": json.dumps(off), "cmds_religar": json.dumps(on)}, None
@@ -1205,6 +1251,197 @@ async def testar(req):
     auditar(req, "circuitos", "testou acesso SSH", f"{r['nome']} ({r['equipamento'] or r['host']})", {"rede_usuario": _},
             resultado="ok" if ok else "falhou")
     return j({"ok": ok, "saida": saida}, 200 if ok else 502)
+
+
+# ---------------------------------------------------------------- teste do link (2026-12-18)
+# O analista escolhe no cadastro: interface up, vizinho BGP estabelecido, personalizado (comando + deve conter /
+# não deve conter) ou sem teste. Só comandos de leitura (show, ping). Roda quando alguém clica em Testar.
+TESTE_TIPOS = ("", "interface", "bgp", "personalizado")
+TESTE_PREFIXOS = ("show ", "ping ", "traceroute ")
+
+
+def validar_teste(d):
+    tipo = str(d.get("teste_tipo") or "").strip()
+    if tipo not in TESTE_TIPOS:
+        return None, "Tipo de teste inválido."
+    viz = str(d.get("vizinho") or "").strip()[:80]
+    if viz and not re.fullmatch(r"[0-9A-Fa-f:.%a-zA-Z_\-]{1,80}", viz):
+        return None, "Vizinho BGP deve ser um IP (ex.: 200.1.1.2)."
+    if tipo == "bgp" and not viz:
+        return None, "Preencha o Vizinho BGP para o teste de BGP."
+    def linhas(k, n=10, tam=200):
+        x = d.get(k) or []
+        if isinstance(x, str):
+            x = x.splitlines()
+        if not isinstance(x, list):
+            raise ValueError
+        return [str(i).strip()[:tam] for i in x if str(i).strip()][:n]
+    try:
+        cmds, contem, nao = linhas("teste_cmd", 5, 400), linhas("teste_contem"), linhas("teste_nao_contem")
+    except ValueError:
+        return None, "Campos do teste inválidos."
+    if tipo == "personalizado" and not cmds:
+        return None, "Escreva o comando do teste personalizado."
+    for cmd in cmds:
+        if not cmd.lower().startswith(TESTE_PREFIXOS) and cmd.lower() not in ("show",):
+            return None, f'O teste só aceita comandos de leitura (show, ping, traceroute): "{cmd}".'
+    if cmds and (m := checar_comandos(d.get("fabricante") or "cisco_ios", cmds)):
+        return None, m
+    return {"vizinho": viz, "teste_tipo": tipo, "teste_cmd": "\n".join(cmds), "teste_contem": json.dumps(contem, ensure_ascii=False),
+            "teste_nao_contem": json.dumps(nao, ensure_ascii=False), "teste_resumo": str(d.get("teste_resumo") or "").strip()[:200]}, None
+
+
+def teste_comandos(c):
+    """Comandos que o teste vai rodar (já com as variáveis trocadas)."""
+    tipo, fab = c.get("teste_tipo") or "", c.get("fabricante")
+    proprios = [x for x in str(c.get("teste_cmd") or "").splitlines() if x.strip()]
+    if tipo == "interface":
+        cmds = proprios or (["show interfaces {interface} terse"] if fab == "juniper" else ["show interfaces {interface}"])
+    elif tipo == "bgp":
+        cmds = proprios or (["show bgp neighbor {vizinho}"] if fab == "juniper" else ["show ip bgp summary"])
+    elif tipo == "personalizado":
+        cmds = proprios
+    else:
+        cmds = []
+    return montar(cmds, c)
+
+
+def teste_regra(c):
+    tipo = c.get("teste_tipo") or ""
+    if tipo == "interface":
+        return f"Interface {c.get('interface')} deve estar up (status e protocolo)"
+    if tipo == "bgp":
+        return f"Vizinho BGP {c.get('vizinho')} deve estar Established"
+    partes = [f'deve conter "{x}"' for x in c.get("teste_contem") or []] + [f'não deve conter "{x}"' for x in c.get("teste_nao_contem") or []]
+    return "A saída " + " e ".join(partes) if partes else "O comando deve rodar sem erro"
+
+
+def _linha_com(linhas, txt):
+    t = (txt or "").lower()
+    return next((l.strip() for l in linhas if t and t in l.lower()), None)
+
+
+def teste_avaliar(c, linhas):
+    """(ok, resumo, motivo). linhas = saída de todos os comandos, já em linhas."""
+    tipo, fab = c.get("teste_tipo") or "", c.get("fabricante")
+    if tipo == "interface":
+        itf = (c.get("interface") or "").strip()
+        if fab == "juniper":
+            for l in linhas:
+                t = l.split()
+                if len(t) >= 3 and t[0].lower() == itf.lower():
+                    ok = t[1].lower() == "up" and t[2].lower() == "up"
+                    return ok, f"{t[0]}: admin {t[1]} · link {t[2]}", None if ok else f"Esperado admin up e link up; veio admin {t[1]} e link {t[2]}."
+            return False, f"{itf}: não encontrada", f"A interface {itf} não apareceu na saída."
+        for l in linhas:
+            m = re.search(r"^\s*(\S+) is (.+?), line protocol is (\S+)", l)
+            if m:
+                ok = m.group(2).strip().lower() == "up" and m.group(3).lower().startswith("up")
+                return ok, l.strip()[:160], None if ok else f"Esperado up / up; veio {m.group(2).strip()} / {m.group(3)}."
+        return False, f"{itf}: não encontrada", f"Não achei a linha de status da interface {itf} na saída."
+    if tipo == "bgp":
+        viz = (c.get("vizinho") or "").strip()
+        if fab == "juniper":
+            m = next((re.search(r"State:\s*(\w+)", l) for l in linhas if re.search(r"State:\s*\w+", l)), None)
+            if not m:
+                return False, f"BGP {viz}: não encontrado", f"O vizinho {viz} não apareceu na saída."
+            ok = m.group(1).lower() == "established"
+            return ok, f"BGP {viz} {m.group(1)}", None if ok else f"Esperado Established; veio {m.group(1)}."
+        juntas, i = [], 0
+        while i < len(linhas):  # IOS quebra a linha quando o endereço é longo: junta com a de baixo
+            l = linhas[i]
+            if l.strip() and len(l.split()) == 1 and i + 1 < len(linhas):
+                juntas.append(l.strip() + " " + linhas[i + 1].strip()); i += 2; continue
+            juntas.append(l); i += 1
+        for l in juntas:
+            t = l.split()
+            if t and t[0] == viz:
+                ult = t[-1]
+                if ult.isdigit():
+                    up = t[-2] if len(t) >= 2 else "?"
+                    return True, f"BGP {viz} Established · {ult} prefixos · up {up}", None
+                est = f"{t[-2]} {ult}" if ult.startswith("(") and len(t) >= 2 else ult
+                return False, f"BGP {viz} {est}", f"Esperado Established (número de prefixos na última coluna); veio {est}."
+        return False, f"BGP {viz}: não encontrado", f"O vizinho {viz} não apareceu no show ip bgp summary (se ele estiver numa VRF, ajuste o comando do teste)."
+    # personalizado
+    faltou = [x for x in c.get("teste_contem") or [] if not _linha_com(linhas, x)]
+    sobrou = [x for x in c.get("teste_nao_contem") or [] if _linha_com(linhas, x)]
+    ok = not faltou and not sobrou
+    resumo = (_linha_com(linhas, c.get("teste_resumo")) or (_linha_com(linhas, (c.get("teste_contem") or [""])[0]) if c.get("teste_contem") else None)
+              or next((l.strip() for l in linhas if l.strip()), "(sem saída)"))
+    motivo = None
+    if faltou:
+        motivo = "Não encontrou na saída: " + ", ".join(f'"{x}"' for x in faltou) + "."
+    if sobrou:
+        motivo = (motivo + " " if motivo else "") + "Encontrou o que não devia: " + ", ".join(f'"{x}"' for x in sobrou) + "."
+    return ok, resumo[:160], motivo
+
+
+def teste_executar(c, cred=None):
+    cmds = teste_comandos(c)
+    if not cmds:
+        return {"ok": False, "resumo": "sem teste", "motivo": "Este circuito não tem teste configurado.", "comando": "", "saida": "", "dur_ms": 0}
+    t0 = time.time()
+    res, err, prompt = api_ssh(c["fabricante"], c["host"], int(c.get("porta") or 22), cmds, cred)
+    dur = int((time.time() - t0) * 1000)
+    saida = "\n".join(f"{prompt}# {r['command']}\n" + "\n".join(r["lines"]) for r in res) if res else ""
+    if err:
+        return {"ok": False, "resumo": "sem conexão", "motivo": err, "comando": "\n".join(cmds), "saida": saida, "dur_ms": dur}
+    erro_cmd = next((r["error"] for r in res if r.get("error")), None)
+    if erro_cmd:
+        return {"ok": False, "resumo": "comando recusado", "motivo": erro_cmd, "comando": "\n".join(cmds), "saida": saida, "dur_ms": dur}
+    ok, resumo, motivo = teste_avaliar(c, [l for r in res for l in r["lines"]])
+    return {"ok": ok, "resumo": resumo, "motivo": motivo, "comando": "\n".join(cmds), "saida": saida, "dur_ms": dur}
+
+
+async def circuito_teste(req):
+    """POST: roda o teste (body pode trazer 'config' do formulário, para testar antes de salvar). GET: último resultado."""
+    with closing(conectar()) as c:
+        r = c.execute("SELECT c.*, g.nome AS grupo_nome FROM circuitos c JOIN grupos g ON g.id=c.grupo_id WHERE c.id=?",
+                      (req.path_params["id"],)).fetchone()
+    if not r:
+        return erro("Circuito não encontrado.", 404)
+    circ = circ_dict(r)
+    if req.method == "GET":
+        return j({"ok": True, "regra": teste_regra(circ), "resultado": None if circ.get("teste_ok") is None else {
+            "ok": bool(circ["teste_ok"]), "quando": circ["teste_quando"], "resumo": circ["teste_txt"], "motivo": circ["teste_motivo"],
+            "saida": circ["teste_saida"], "por": circ["teste_por"], "comando": circ["teste_comando"]}})
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    salvar_resultado = True
+    if isinstance(d.get("config"), dict):  # "Testar agora" no formulário: usa o que está na tela, sem gravar o resultado
+        cfgt = {**circ, **{k: v for k, v in d["config"].items() if k in ("vizinho", "teste_tipo", "teste_cmd", "teste_contem", "teste_nao_contem",
+                                                                         "teste_resumo", "interface", "host", "porta", "fabricante")}}
+        t, m = validar_teste(cfgt)
+        if m:
+            return erro(m)
+        if cfgt.get("fabricante") not in FABRICANTES:
+            return erro("Fabricante inválido.")
+        circ = {**cfgt, **t, "teste_contem": json.loads(t["teste_contem"]), "teste_nao_contem": json.loads(t["teste_nao_contem"])}
+        salvar_resultado = False
+    if not circ.get("teste_tipo"):
+        return erro("Este circuito não tem teste configurado. Edite o circuito e escolha o teste.")
+    cmds = teste_comandos(circ)
+    if (m := checar_comandos(circ["fabricante"], cmds)):
+        return erro(m)
+    u, p, _ = api_credenciais(circ["fabricante"])
+    cred, rede_u = None, None
+    if not (u and p):  # sem conta de serviço no .env: usa a credencial de rede do analista
+        if not d.get("rede_senha"):
+            return j({"ok": False, "precisa_credencial": True, "erro": "Informe o seu usuário e senha de rede para testar."}, 401)
+        m, cred, rede_u, _ = await credencial_rede(req, d)
+        if m:
+            return erro(m, 401)
+    res = await run_in_threadpool(teste_executar, circ, cred)
+    quem = req.state.usuario["usuario"]
+    if salvar_resultado:
+        with _db_lock, closing(conectar()) as c, c:
+            c.execute("UPDATE circuitos SET teste_ok=?, teste_quando=?, teste_txt=?, teste_motivo=?, teste_saida=?, teste_por=?, teste_comando=? WHERE id=?",
+                      (1 if res["ok"] else 0, agora(), res["resumo"], res["motivo"], (res["saida"] or "")[-20000:], quem, res["comando"], circ["id"]))
+        auditar(req, "circuitos", "testou link", f"{circ['nome']} ({circ.get('grupo_nome', '')})",
+                {"resultado": res["resumo"], "motivo": res["motivo"], "rede_usuario": rede_u}, resultado="ok" if res["ok"] else "falhou")
+    return j({"ok": True, "regra": teste_regra(circ), "resultado": {**res, "quando": agora(), "por": quem}})
 
 
 def _norm_sql(v):  # busca sem acento e sem maiúscula (igual ao norm() do navegador)
@@ -1743,8 +1980,10 @@ FORMATO_BACKUP = 1
 TABELAS_BACKUP = {  # tabela -> colunas (ordem fixa = formato estável)
     "grupos": ["id", "nome", "site", "modo", "ordem"],
     "circuitos": ["id", "grupo_id", "nome", "operadora", "designacao", "velocidade", "fabricante", "host", "porta",
-                  "equipamento", "interface", "papel", "ligado", "cmds_desligar", "cmds_religar", "criado", "alterado", "site", "tipo"],
+                  "equipamento", "interface", "papel", "ligado", "cmds_desligar", "cmds_religar", "criado", "alterado", "site", "tipo",
+                  "vizinho", "teste_tipo", "teste_cmd", "teste_contem", "teste_nao_contem", "teste_resumo"],
     "catalogo": ["id", "fabricante", "cmd"],
+    "catalogo_oculto": ["fabricante", "cmd"],
     "sites": ["id", "nome"],
     "operadoras": ["id", "nome"],
     "tipos": ["id", "nome"],
@@ -1863,6 +2102,8 @@ def restaurar(b):
             con.execute("DELETE FROM circuitos")
             con.execute("DELETE FROM grupos")
             con.execute("DELETE FROM catalogo")
+            if "catalogo_oculto" in c:
+                con.execute("DELETE FROM catalogo_oculto")
             con.execute("DELETE FROM config")
             con.execute("DELETE FROM sites")
             con.execute("DELETE FROM operadoras")
@@ -3368,10 +3609,12 @@ def api_preparar(rota, dados):
 API_FAST_CLI = os.environ.get("PHANTOM_API_FAST_CLI", "1").strip().lower() not in ("0", "nao", "não", "false", "off")
 
 
-def api_ssh(fab, host, porta, cmds):
-    """Uma sessão SSH, todos os comandos. Retorna (resultados, erro_conexao, prompt)."""
+def api_ssh(fab, host, porta, cmds, cred=None):
+    """Uma sessão SSH, todos os comandos. Retorna (resultados, erro_conexao, prompt). cred=(usuario, senha) do analista."""
     label, dtype, base = API_FAB[fab]
     u, p, e = api_credenciais(base)
+    if cred:
+        u, p = cred
     if not u or not p:
         return [], "Conta SSH de serviço não configurada: defina API_SSH_USUARIO e API_SSH_SENHA no .env.", ""
     from netmiko import ConnectHandler  # import tardio
@@ -5344,6 +5587,7 @@ routes = [
     Route("/api/estado", estado), Route("/api/dashboard", dashboard), Route("/api/catalogo", catalogo),
     Route("/api/catalogo", catalogo_add, methods=["POST"]),
     Route("/api/catalogo/{id:int}", catalogo_del, methods=["DELETE"]),
+    Route("/api/catalogo/nativo", catalogo_nativo_del, methods=["DELETE"]),
     Route("/api/auth", auth_check, methods=["POST"]),
     Route("/api/grupos", grupo_criar, methods=["POST"]),
     Route("/api/grupos/{id:int}", grupo_alterar, methods=["PUT"]),
@@ -5354,6 +5598,7 @@ routes = [
     Route("/api/circuitos/{id:int}", circuito_apagar, methods=["DELETE"]),
     Route("/api/circuitos/{id:int}/comutar", comutar, methods=["POST"]),
     Route("/api/circuitos/{id:int}/testar", testar, methods=["POST"]),
+    Route("/api/circuitos/{id:int}/teste", circuito_teste, methods=["GET", "POST"]),
     Route("/api/historico", historico),
     Route("/api/sessao", sessao), Route("/api/login", login, methods=["POST"]), Route("/api/setup", setup, methods=["POST"]),
     Route("/api/logout", logout, methods=["POST"]), Route("/api/minha-senha", minha_senha, methods=["POST"]),
