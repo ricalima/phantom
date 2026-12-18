@@ -171,6 +171,8 @@ def iniciar_banco():
         c.execute("""CREATE TABLE IF NOT EXISTS api_tokens(
           id INTEGER PRIMARY KEY, nome TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, prefixo TEXT, criado TEXT, criado_por TEXT,
           ultimo_uso TEXT, ultimo_ip TEXT, usos INTEGER DEFAULT 0, ativo INTEGER NOT NULL DEFAULT 1)""")
+        if "logs" not in [r[1] for r in c.execute("PRAGMA table_info(api_tokens)")]:  # token autorizado a ler a Logs API
+            c.execute("ALTER TABLE api_tokens ADD COLUMN logs INTEGER NOT NULL DEFAULT 0")
         cols_s = [r[1] for r in c.execute("PRAGMA table_info(sessoes)")]
         if cols_s and "origem" not in cols_s:
             c.execute("DROP TABLE sessoes")  # sessões antigas: todo mundo entra de novo
@@ -305,6 +307,8 @@ CFG_PADRAO = {
     "sftp_auth": "senha", "sftp_hostkey": "", "sftp_manter": "30", "sftp_ultimo": "{}",
     # controle de acesso por IP (whitelist)
     "acl_ativo": "0", "acl_redes": "[]",
+    # Logs API (/api/x/logs): ligada, mas só tokens autorizados leem
+    "logs_api_ativo": "1",
     # segurança: comandos bloqueados ("" = lista padrão) e inatividade das sessões (minutos, 0 = desligado)
     "cmd_bloqueios": "", "migr_tech": "", "sessao_inatividade": "30",
     # políticas de acesso (Administração › Sessões e políticas)
@@ -3177,6 +3181,8 @@ def api_validar_rota(d, id_atual=None):
         return "Dê um nome para a API.", None
     if not API_SLUG_RE.fullmatch(slug):
         return "Rota inválida: use letras minúsculas, números e hífen (ex.: show-interface), de 2 a 49 caracteres.", None
+    if slug in ("logs", "docs", "openapi-json"):
+        return f"O nome {slug} é reservado pelo Phantom. Escolha outro.", None
     if fab not in API_FAB:
         return "Tipo de equipamento inválido.", None
     cmds = d.get("comandos") or []
@@ -3719,6 +3725,11 @@ def api_openapi_doc(base=""):
                                                                   "items": {"type": "object"}}}}}}},
                           "401": {"description": "Token ausente ou inválido"}, "422": {"description": "Campos inválidos"},
                           "429": {"description": "Ocupado / muitas tentativas"}}}}
+    for k, (nome, desc, _, _, _) in LOGS_ROTAS.items():
+        paths["/api/x/logs/" + k] = {"get": {"summary": nome, "description": desc + " Mais recentes primeiro (até 5000). Só tokens liberados em Administração › Logs API.",
+                                              "operationId": "logs_" + k.replace("-", "_"), "tags": ["Logs"], "security": [{"token": []}],
+                                              "responses": {"200": {"description": "{ok, nome, quantidade, tem_mais, itens:[{tipo, id, quando, categoria, acao, usuario, ip, alvo, resultado, detalhe}]}"},
+                                                            "401": {"description": "Token ausente ou inválido"}, "403": {"description": "Token sem permissão de logs ou Logs API desligada"}}}}
     return {"openapi": "3.1.0", "info": {"title": "Phantom — APIs de consulta", "version": "1.0",
                                          "description": "Rotas customizadas no Phantom (somente comandos show). Autentique em **Authorize** com o token gerado em APIs › Tokens de acesso (cabeçalho `Authorization: Bearer phk_...`)."},
             "servers": [{"url": base}] if base else [],
@@ -3912,7 +3923,107 @@ async def apis_testar(req):
 
 
 def _tok_pub(t):
-    return {k: t[k] for k in ("id", "nome", "prefixo", "criado", "criado_por", "ultimo_uso", "ultimo_ip", "usos", "ativo")}
+    return {k: t.get(k) for k in ("id", "nome", "prefixo", "criado", "criado_por", "ultimo_uso", "ultimo_ip", "usos", "ativo", "logs")}
+
+
+# ---------------------------------------------------------------- Logs API: 6 rotas fixas de logs para ferramentas externas (IA, SIEM...)
+LOGS_API_CATEG = ["acesso", "circuitos", "usuarios", "autenticacao", "backup", "integracoes", "certificado", "seguranca", "api", "f5"]
+_VERBOS_MUDANCA = ("alterou", "criou", "apagou", "editou", "ativou", "revogou", "cadastrou", "restaurou", "adicionou", "removeu",
+                   "importou", "ligou", "desligou", "liberou", "tirou", "resetou", "confiou", "trocou")
+LOGS_ROTAS = {  # slug -> (nome, descrição, comutação?, filtro SQL da auditoria ou None = tudo, dias ou None)
+    "todos": ("Todos os logs", "Tudo o que o Phantom registrou: sistema e comutações.", True, None, None),
+    "30-dias": ("Últimos 30 dias", "Todos os logs dos últimos 30 dias.", True, None, 30),
+    "7-dias": ("Últimos 7 dias", "Todos os logs dos últimos 7 dias.", True, None, 7),
+    "seguranca": ("Segurança", "Logins, senha errada, MFA, bloqueios, Danger Zone, tokens recusados e certificado.", False,
+                  ("(categoria IN ('acesso','autenticacao','seguranca','certificado') OR acao IN "
+                   "('token inválido recusado','Logs API recusada (token sem permissão)','login no F5 recusado'))", []), None),
+    "alteracoes": ("Alterações", "O que mudou na rede: comutações dos circuitos e mudanças aplicadas e sincronizadas no F5.", True,
+                   ("(categoria='f5' AND acao IN ('aplicou mudança F5','sincronizou F5','sync F5 falhou'))", []), None),
+    "alteracoes-sistema": ("Alterações do sistema", "O que mudou no Phantom: usuários, APIs, tokens, circuitos, BIG-IPs, backup, integrações e políticas.", False,
+                           ("((" + " OR ".join("acao LIKE ?" for _ in _VERBOS_MUDANCA) + ") AND acao NOT LIKE '%mudança F5%' AND acao <> 'trocou o autenticador (MFA)')",
+                            [v + " %" for v in _VERBOS_MUDANCA]), None),
+}
+LOGS_MAX = 5000
+
+
+def logs_rota_consultar(slug, limite=None):
+    nome, _, com_comut, filtro, dias = LOGS_ROTAS[slug]
+    limite = max(1, min(int(limite or LOGS_MAX), LOGS_MAX))
+    desde = (datetime.now(FUSO) - timedelta(days=dias - 1)).strftime("%Y-%m-%d 00:00:00") if dias else None
+    itens = []
+    with closing(conectar()) as c:
+        w, a = [], []
+        if desde: w.append("quando>=?"); a.append(desde)
+        if filtro: w.append(filtro[0]); a += filtro[1]
+        for r in c.execute("SELECT * FROM auditoria" + (" WHERE " + " AND ".join(w) if w else "") + " ORDER BY id DESC LIMIT ?", a + [limite + 1]):
+            r = dict(r)
+            try:
+                det = json.loads(r.get("detalhe") or "null")
+            except ValueError:
+                det = r.get("detalhe")
+            itens.append({"tipo": "sistema", "id": r["id"], "quando": r["quando"], "categoria": r.get("categoria"), "acao": r.get("acao"),
+                          "usuario": r.get("usuario"), "origem": r.get("origem"), "ip": r.get("ip"), "alvo": r.get("alvo"),
+                          "resultado": r.get("resultado"), "detalhe": det})
+        if com_comut:
+            for r in c.execute("SELECT * FROM historico" + (" WHERE quando>=?" if desde else "") + " ORDER BY id DESC LIMIT ?", ([desde] if desde else []) + [limite + 1]):
+                r = dict(r)
+                itens.append({"tipo": "comutacao", "id": r["id"], "quando": r["quando"], "categoria": "circuitos",
+                              "acao": "desligou" if r.get("acao") == "desligar" else "religou" if r.get("acao") == "religar" else r.get("acao"),
+                              "usuario": r.get("usuario"), "usuario_rede": r.get("rede_usuario"), "circuito": r.get("circuito"),
+                              "grupo": r.get("grupo"), "motivo": r.get("motivo"), "resultado": r.get("resultado")})
+    itens.sort(key=lambda x: (x["quando"] or "", x["id"]), reverse=True)
+    mais = len(itens) > limite
+    return {"ok": True, "rota": slug, "nome": nome, "gerado": agora(), "desde": desde, "quantidade": min(len(itens), limite),
+            "tem_mais": mais, "itens": itens[:limite]}
+
+
+async def logs_api(req):
+    """GET /api/x/logs/<rota>: token com permissão de logs (ou admin logado, para o Testar da tela)."""
+    slug = req.path_params.get("rota", "")
+    if slug not in LOGS_ROTAS:
+        return j({"ok": False, "erro": "Rota de logs não existe. Use: " + ", ".join("/api/x/logs/" + k for k in LOGS_ROTAS)}, 404)
+    u = usuario_da_sessao(req.cookies.get(COOKIE))
+    if u and u.get("perfil") == "admin":
+        quem = None
+    else:
+        t, err, st = api_token_valido(req)
+        if not t:
+            return j({"ok": False, "erro": err}, st)
+        if not t.get("logs"):
+            auditar(req, "api", "Logs API recusada (token sem permissão)", t["nome"], resultado="falhou", usuario=t["nome"], origem="token", sev="aviso")
+            return j({"ok": False, "erro": "Este token não tem permissão para ler os logs. Libere em Administração › Logs API."}, 403)
+        if cfg().get("logs_api_ativo", "1") != "1":
+            return j({"ok": False, "erro": "A Logs API está desligada em Administração › Logs API."}, 403)
+        quem = t["nome"]
+    try:
+        r = logs_rota_consultar(slug, req.query_params.get("limite"))
+    except ValueError:
+        return j({"ok": False, "erro": "limite deve ser um número."}, 422)
+    if quem:  # cada leitura feita por token fica registrada
+        auditar(req, "api", "leu logs pela Logs API", f"/api/x/logs/{slug} · {r['quantidade']} registro(s)", usuario=quem, origem="token")
+    return j(r)
+
+async def logs_api_config(req):
+    if (e := so_admin(req)):
+        return erro(e, 403)
+    if req.method == "POST":
+        d = await corpo(req)
+        if (m := await checar_senha(req, d.get("senha", ""))):
+            return erro(m, 403)
+        if "ativo" in d:
+            cfg_salvar({"logs_api_ativo": "1" if d["ativo"] else "0"})
+            auditar(req, "api", ("ligou" if d["ativo"] else "desligou") + " a Logs API", "")
+        if "token_id" in d:
+            with _db_lock, closing(conectar()) as c, c:
+                t = c.execute("SELECT nome FROM api_tokens WHERE id=? AND ativo=1", (d["token_id"],)).fetchone()
+                if not t:
+                    return erro("Token não encontrado.", 404)
+                c.execute("UPDATE api_tokens SET logs=? WHERE id=?", (1 if d.get("logs") else 0, d["token_id"]))
+            auditar(req, "api", ("liberou" if d.get("logs") else "tirou") + " acesso aos logs do token", t["nome"], sev="aviso")
+    with closing(conectar()) as c:
+        ts = [_tok_pub(dict(t)) for t in c.execute("SELECT * FROM api_tokens WHERE ativo=1 ORDER BY id DESC")]
+    rotas = [{"slug": k, "caminho": "/api/x/logs/" + k, "nome": v[0], "descricao": v[1]} for k, v in LOGS_ROTAS.items()]
+    return j({"ok": True, "ativo": cfg().get("logs_api_ativo", "1") == "1", "tokens": ts, "rotas": rotas})
 
 
 async def apis_tokens(req):
@@ -5016,7 +5127,9 @@ async def f5_mudanca_criar(req):
     if fo != "ACTIVE":
         return erro(f"{dev['nome']} está {fo or 'sem status lido'}: mudanças só em BIG-IP ACTIVE. "
                     "Atualize o status em F5 › Equipamentos ou escolha o ACTIVE do par.", 409)
-    nome = str(d.get("nome") or "").strip()[:120] or "Mudança sem nome"
+    nome = str(d.get("nome") or "").strip()[:120]
+    if not nome:
+        return erro("Preencha o número da mudança / ticket (ex.: CHG0123456).")
     itens = d.get("itens") or []
     try:
         itens = [f5_validar_item(i) for i in itens]
@@ -5054,7 +5167,9 @@ async def f5_mudanca_salvar(req):
         itens = [f5_validar_item(i) for i in (d.get("itens") or [])]
     except ValueError as ex:
         return erro(str(ex))
-    nome = str(d.get("nome") or m["nome"]).strip()[:120]
+    nome = str(d.get("nome") if "nome" in d else m["nome"] or "").strip()[:120]
+    if not nome:
+        return erro("Preencha o número da mudança / ticket (ex.: CHG0123456).")
     dev_id = m["device_id"]
     if d.get("device_id") and int(d["device_id"]) != m["device_id"]:  # trocou o BIG-IP do rascunho
         dev = f5_device(d["device_id"])
@@ -5274,8 +5389,8 @@ routes = [
     Route("/api/tls", tls_status), Route("/api/tls/previa", tls_previa, methods=["POST"]),
     Route("/api/tls/aplicar", tls_aplicar, methods=["POST"]), Route("/api/tls/remover", tls_remover, methods=["POST"]),
     Route("/api/x", api_lista_externa), Route("/api/x/openapi.json", api_openapi), Route("/api/x/docs", api_docs),
-    Route("/api/x/{slug}", api_externa, methods=["POST"]),
-    Route("/api/apis", apis_listar), Route("/api/apis/chamadas", apis_chamadas), Route("/api/apis", apis_criar, methods=["POST"]),
+    Route("/api/x/logs/{rota}", logs_api), Route("/api/x/{slug}", api_externa, methods=["POST"]),
+    Route("/api/apis", apis_listar), Route("/api/apis/chamadas", apis_chamadas), Route("/api/logs-api", logs_api_config, methods=["GET", "POST"]), Route("/api/apis", apis_criar, methods=["POST"]),
     Route("/api/apis/{id:int}", apis_alterar, methods=["PUT"]), Route("/api/apis/{id:int}", apis_apagar, methods=["DELETE"]),
     Route("/api/apis/{id:int}/testar", apis_testar, methods=["POST"]), Route("/api/apis/{id:int}/ativo", apis_ativar, methods=["POST"]),
     Route("/api/apis/tokens", apis_tokens), Route("/api/apis/tokens", apis_token_criar, methods=["POST"]),

@@ -50,6 +50,7 @@ h2{margin:0;font-size:16px;font-weight:600}
 @media (max-width:640px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .kpi .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
 .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:16px}
+.in.erro,.in.erro:focus,.in.erro:focus-visible{border-color:var(--down)!important;box-shadow:0 0 0 1px var(--down)!important;outline-color:var(--down)!important}
 .qrbox{background:#fff;border-radius:14px;padding:10px;width:208px;height:208px;margin:0 auto}.qrbox svg{width:100%;height:100%;display:block}
 .mfacod{font:600 26px/1 var(--mono);letter-spacing:.35em;text-align:center;padding:14px 10px!important}
 .mfachave{font:600 14px/1.5 var(--mono);background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:10px 12px;text-align:center;word-break:break-all;user-select:all}
@@ -278,9 +279,10 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
         <div class="subm rot" id="subf5" hidden><a href="#/f5" data-r="f5-equip">Equipamentos</a><a href="#/f5/nova" data-r="f5-nova">Nova mudança</a><a href="#/f5/planilha" data-r="f5-planilha">Importar planilha</a><a href="#/f5/historico" data-r="f5-hist">Histórico</a></div>
       </div>
       <div class="off" aria-disabled="true" title="Em breve"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v10M11 6.5l-5 11M13 6.5l5 11"/></svg><span class="rot" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">ACI <span class="tag">EM BREVE</span></span></div>
+      <div class="off" aria-disabled="true" title="Em breve"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg><span class="rot" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">DNS <span class="tag">EM BREVE</span></span></div>
       <div class="grp" id="navadmin" hidden>
         <button type="button" id="btadmin" class="pai" aria-expanded="false" aria-controls="subadmin"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span class="rot" style="flex:1;text-align:left">Administração</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="subadmin" hidden><a href="#/admin/usuarios" data-r="admin-usuarios">Usuários</a><a href="#/admin/sessoes" data-r="admin-sessoes">Sessões e políticas</a><a href="#/admin/logs/comutacao" data-r="admin-logs-comutacao">Logs de comutação</a><a href="#/admin/logs/sistema" data-r="admin-logs-sistema">Logs do sistema</a><a href="#/admin/backup" data-r="admin-backup">Backup</a><a href="#/admin/syslog" data-r="admin-syslog">Syslog</a><a href="#/admin/acesso" data-r="admin-acesso">Controle de acesso</a><a href="#/admin/certificado" data-r="admin-certificado">Certificado</a><a href="#/admin/danger-zone" data-r="admin-danger" style="color:var(--down)">Danger Zone (comandos)</a></div>
+        <div class="subm rot" id="subadmin" hidden><a href="#/admin/usuarios" data-r="admin-usuarios">Usuários</a><a href="#/admin/sessoes" data-r="admin-sessoes">Sessões e políticas</a><a href="#/admin/logs/comutacao" data-r="admin-logs-comutacao">Logs de comutação</a><a href="#/admin/logs/sistema" data-r="admin-logs-sistema">Logs do sistema</a><a href="#/admin/logs-api" data-r="admin-logs-api">Logs API</a><a href="#/admin/backup" data-r="admin-backup">Backup</a><a href="#/admin/syslog" data-r="admin-syslog">Syslog</a><a href="#/admin/acesso" data-r="admin-acesso">Controle de acesso</a><a href="#/admin/certificado" data-r="admin-certificado">Certificado</a><a href="#/admin/danger-zone" data-r="admin-danger" style="color:var(--down)">Danger Zone (comandos)</a></div>
       </div>
     </nav>
     <div class="eu">
@@ -355,7 +357,7 @@ async function rota() {
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
   const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/admin') ? 'admin' : 'home';
   const sub = sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog'
-    : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
+    : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
   $('#btf5').classList.toggle('ativo', sec === 'f5');
@@ -382,7 +384,7 @@ async function rota() {
   if (sec === 'admin') {
     if (EU.perfil !== 'admin') return (location.hash = '#/');
     abrirAdmin(true);
-    return {'admin-sessoes': viewSessoes, 'admin-danger': viewDanger, 'admin-acesso': viewAcesso, 'admin-certificado': viewCert, 'admin-backup': viewBackup, 'admin-syslog': viewSyslog, 'admin-logs-sistema': viewSistema, 'admin-logs-comutacao': viewLogs}[sub]?.() ?? viewAdmin();
+    return {'admin-sessoes': viewSessoes, 'admin-danger': viewDanger, 'admin-acesso': viewAcesso, 'admin-certificado': viewCert, 'admin-backup': viewBackup, 'admin-syslog': viewSyslog, 'admin-logs-sistema': viewSistema, 'admin-logs-api': viewLogsApi, 'admin-logs-comutacao': viewLogs}[sub]?.() ?? viewAdmin();
   }
   return viewHome();
 }
@@ -2289,8 +2291,9 @@ function f5QuadroDev() {  // quadro separado: em qual BIG-IP a mudança vai ser 
         ${lista.length ? `<select class="in" id="fmdev" aria-label="BIG-IP onde a mudança vai ser criada">${lista.map(x => `<option value="${x.id}" ${atual && x.id === atual.id ? 'selected' : ''}>${esc(x.nome)} · ${esc(x.host)} · ${esc(x.status?.failover || 'sem status')}</option>`).join('')}</select>`
           : `<div class="falhou">Nenhum BIG-IP ACTIVE disponível. Entre no F5 (ou atualize o status) em <a href="#/f5">Equipamentos</a>.</div>`}
         <div class="sub" style="font-size:12px;margin-top:6px">Só BIG-IPs <b>ACTIVE</b> (o sync leva para o par). Partitions, pools e monitores vêm deste equipamento.</div></div>
-      <div style="flex:1 1 260px;min-width:0"><label for="fmnome" class="aviso" style="display:block;margin-bottom:6px;color:var(--ink2)">NÚMERO DA MUDANÇA / TICKET <span style="font-weight:400;letter-spacing:0;color:var(--muted)">(opcional)</span></label>
-        <input class="in m" id="fmnome" value="${esc(FM.m.nome)}" placeholder="ex.: CHG0123456 ou RITM0123456" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="120"></div></div></section>`;
+      <div style="flex:1 1 260px;min-width:0"><label for="fmnome" class="aviso" style="display:block;margin-bottom:6px;color:var(--ink2)">NÚMERO DA MUDANÇA / TICKET <span style="color:var(--down)" aria-hidden="true">*</span></label>
+        <input class="in m" id="fmnome" value="${esc(FM.m.nome)}" placeholder="ex.: CHG0123456 ou RITM0123456" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="120" required aria-required="true">
+        <div class="falhou" id="fmnome_err" style="font-size:12.5px;margin-top:6px" hidden>Obrigatório: preencha o número da mudança ou o ticket.</div></div></div></section>`;
 }
 
 // ---------- 3. Montar (editor de itens)
@@ -2341,7 +2344,7 @@ function f5DesenharMontar() {
           : `<div style="display:flex;gap:8px;flex-wrap:wrap"><select class="in" id="fmtipo" aria-label="Tipo do próximo item" style="flex:1;min-width:180px">${Object.entries(F5.tipos).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select><button class="btn" id="fmadd">+ Adicionar item</button></div>`}
         <div class="sub">O rascunho é salvo a cada item. Pode fechar e continuar depois.</div></aside></div>
     ${_dl('dl_mon', listas?.monitores)}${_dl('dl_pool', listas?.pools)}${_dl('dl_vs', listas?.virtuals)}${_dl('dl_al', listas?.address_lists)}</div>`;
-  $('#fmnome').oninput = () => { if (!FM.m.id) FM.m.nome = $('#fmnome').value.trim(); };  // não perde o texto se a tela redesenhar
+  $('#fmnome').oninput = () => { if (!FM.m.id) FM.m.nome = $('#fmnome').value.trim(); if ($('#fmnome').value.trim()) { $('#fmnome').classList.remove('erro'); $('#fmnome_err').hidden = true; } };  // não perde o texto se a tela redesenhar
   $('#fmnome').onchange = async () => { if (FM.m.id && await f5SalvarMud()) { toast('Número da mudança salvo'); const h = $('#view h1'); if (h) h.textContent = FM.m.nome || 'Mudança #' + FM.m.id; } };
   if ($('#fmdev')) $('#fmdev').onchange = async () => {
     const novo = f5Dev($('#fmdev').value), antes = FM.dev;
@@ -2445,6 +2448,10 @@ function f5LigarForm() {
   const cola = $('#fmcola'); if (cola) cola.onclick = () => f5ColarNodes(it);
   $('#fmcancela').onclick = () => { if (!FM.m.id) { location.hash = '#/f5/nova'; return; } FM.ed = null; f5DesenharMontar(); };
   $('#fmsalva').onclick = async () => {
+    if ($('#fmnome') && !$('#fmnome').value.trim()) {  // ticket obrigatório: avisa antes de mexer no item
+      $('#fmnome').classList.add('erro'); $('#fmnome_err').hidden = false; $('#fmnome').scrollIntoView({block: 'center'}); $('#fmnome').focus();
+      toast('Preencha o número da mudança / ticket.', true); return;
+    }
     const envio = structuredClone(it);
     if (envio.tipo === 'gtm' && envio.wideip?._sem) envio.wideip = null;
     const r = await api('/api/f5/validar', {method: 'POST', body: JSON.stringify(envio)});
@@ -2471,7 +2478,11 @@ function f5ColarNodes(it) {
   };
 }
 async function f5SalvarMud() {
-  const nome = $('#fmnome')?.value?.trim() || FM.m.nome || (FM.m.itens[0] ? F5.tipos[FM.m.itens[0].tipo] : '');
+  const campo = $('#fmnome'), nome = campo ? campo.value.trim() : (FM.m.nome || '');
+  if (!nome) {  // número da mudança / ticket é obrigatório
+    if (campo) { campo.classList.add('erro'); $('#fmnome_err').hidden = false; campo.scrollIntoView({block: 'center'}); campo.focus(); }
+    toast('Preencha o número da mudança / ticket.', true); return false;
+  }
   if (!FM.m.id) {  // 1º item: aí sim grava o rascunho, no BIG-IP escolhido
     if (!FM.m.device_id) { toast('Escolha o BIG-IP em "Onde criar".', true); return false; }
     const c = await api('/api/f5/mudancas', {method: 'POST', body: JSON.stringify({device_id: FM.m.device_id, nome, itens: []})});
@@ -2726,6 +2737,80 @@ function detalheTxt(det) {
   let o; try { o = JSON.parse(det); } catch { return det; }
   if (o && typeof o === 'object' && !Array.isArray(o)) return Object.entries(o).map(([k, v]) => Array.isArray(v) && v.length === 2 ? `${k}:\n  antes:  ${typeof v[0] === 'string' ? v[0] : JSON.stringify(v[0])}\n  depois: ${typeof v[1] === 'string' ? v[1] : JSON.stringify(v[1])}` : `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n');
   return JSON.stringify(o, null, 2);
+}
+// ---------------------------------------------------------------- Administração › Logs API (logs para ferramentas externas)
+async function viewLogsApi() {
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1100px">
+    <div class="topo"><div><div class="sub">Administração</div><h1 style="margin-top:4px">Logs API</h1>
+      <div class="sub" style="margin-top:4px">Rotas prontas para uma IA ou outra ferramenta ler os logs do Phantom.</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><a class="btn" href="/api/x/docs#/Logs" target="_blank" rel="noopener">Swagger</a><button class="btn" id="la_tks">Tokens</button><span id="la_estado"></span></div></div>
+    <div class="grade" id="la_rotas"><div class="sub">Carregando…</div></div></div>`;
+  $('#la_tks').onclick = laTokens;
+  laCarregar();
+}
+function laTestar(r) {
+  dialogo(`<div><div class="aviso">TESTE</div><h3 style="margin:4px 0 0">${esc(r.nome)}</h3><div class="sub" style="font-family:var(--mono)">GET ${esc(r.caminho)}</div></div>
+    <div class="prev" id="la_res" style="margin:0;max-height:55vh;overflow:auto;font-size:12px">Carregando…</div>
+    <div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`);
+  $('#dlg .box').style.maxWidth = '760px';
+  fetch(r.caminho + '?limite=20', {credentials: 'same-origin'}).then(x => x.json()).catch(() => ({ok: false, erro: 'falha de rede'}))
+    .then(d => { if ($('#la_res')) $('#la_res').textContent = (d.ok ? `${d.quantidade} registro(s)${d.tem_mais ? ' (mostrando 20)' : ''}\n\n` : '') + JSON.stringify(d, null, 2); });
+}
+async function laCarregar() {
+  const d = await api('/api/logs-api'); if (!$('#la_rotas')) return;
+  if (!d.ok) { $('#la_rotas').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
+  $('#la_estado').innerHTML = `<button class="btn" id="la_lig" style="display:flex;align-items:center;gap:8px"><span class="tag" style="background:${d.ativo ? '#132a22;color:#7ee2a8' : '#3a2a10;color:#f0c674'}">${d.ativo ? 'LIGADA' : 'DESLIGADA'}</span>${d.ativo ? 'Desligar' : 'Ligar'}</button>`;
+  $('#la_lig').onclick = () => pedirSenha(d.ativo ? 'Desligar a Logs API? Nenhum token consegue ler os logs enquanto estiver desligada.' : 'Ligar a Logs API?', async senha => {
+    const r = await api('/api/logs-api', {method: 'POST', body: JSON.stringify({senha, ativo: !d.ativo})}); if (!r.ok) return r.erro; toast(d.ativo ? 'Logs API desligada' : 'Logs API ligada'); laCarregar();
+  });
+  $('#la_rotas').innerHTML = d.rotas.map(r => `<div class="card" style="display:flex;flex-direction:column;gap:10px">
+      <div><b style="font-size:16px">${esc(r.nome)}</b><div class="sub" style="margin-top:4px">${esc(r.descricao)}</div></div>
+      <div style="font-family:var(--mono);font-size:12.5px;background:var(--deep);border:1px solid var(--line);border-radius:8px;padding:8px 10px;user-select:all;word-break:break-all">GET ${esc(r.caminho)}</div>
+      <div style="display:flex;gap:8px;margin-top:auto"><button class="btn peq" data-lacp="${esc(r.caminho)}">Copiar</button><button class="btn peq" data-late="${esc(r.slug)}">Testar</button></div></div>`).join('');
+  $('#la_rotas').querySelectorAll('[data-lacp]').forEach(b => b.onclick = () => copiar(baseUrl() + b.dataset.lacp, 'Endereço copiado'));
+  $('#la_rotas').querySelectorAll('[data-late]').forEach(b => b.onclick = () => laTestar(d.rotas.find(r => r.slug === b.dataset.late)));
+}
+async function laTokens() {
+  dialogo(`<div><div class="aviso">LOGS API</div><h3 style="margin:4px 0 0">Tokens</h3>
+      <div class="sub" style="margin-top:4px">Só quem está com <b>PODE LER</b> consegue usar as rotas de logs. Use no cabeçalho <span style="font-family:var(--mono)">Authorization: Bearer phk_...</span></div></div>
+    <div id="la_tok" style="max-height:55vh;overflow:auto"><div class="sub">Carregando…</div></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="btn" data-fechar>Fechar</button><button class="btn pri" id="la_novo">+ Novo token</button></div>`);
+  $('#dlg .box').style.maxWidth = '660px';
+  $('#la_novo').onclick = laNovoToken;
+  const d = await api('/api/logs-api'); if (!$('#la_tok')) return;
+  if (!d.ok) { $('#la_tok').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
+  $('#la_tok').innerHTML = d.tokens.length ? `<div style="display:flex;flex-direction:column;gap:8px">${d.tokens.map(t => `<div style="display:flex;align-items:center;gap:12px;background:var(--deep);border:1px solid ${t.logs ? '#2f5d4a' : 'var(--line)'};border-radius:10px;padding:10px 12px">
+      <div style="flex:1;min-width:0"><b>${esc(t.nome)}</b> <span style="font-family:var(--mono);font-size:12px;color:var(--muted)">${esc(t.prefixo)}…</span>
+        <div class="sub">${t.ultimo_uso ? `último uso ${esc(t.ultimo_uso)} de ${esc(t.ultimo_ip || '?')}` : 'nunca usado'}</div></div>
+      ${t.logs ? '<span class="tag" style="background:#132a22;color:#7ee2a8">PODE LER</span>' : '<span class="tag">NÃO LÊ LOGS</span>'}
+      <button class="btn peq" data-lal="${t.id}" data-v="${t.logs ? 0 : 1}" style="flex:none${t.logs ? ';color:var(--down)' : ''}">${t.logs ? 'Tirar acesso' : 'Liberar logs'}</button></div>`).join('')}</div>`
+    : '<div class="sub" style="padding:8px 0">Nenhum token ainda. Crie um em <b>+ Novo token</b>.</div>';
+  $('#la_tok').querySelectorAll('[data-lal]').forEach(b => b.onclick = () => {
+    const t = d.tokens.find(x => x.id === +b.dataset.lal), v = b.dataset.v === '1';
+    pedirSenha(v ? `Liberar o token "${t.nome}" para ler todos os logs do Phantom (logins, usuários, IPs)?` : `Tirar o acesso aos logs do token "${t.nome}"?`, async senha => {
+      const r = await api('/api/logs-api', {method: 'POST', body: JSON.stringify({senha, token_id: t.id, logs: v})}); if (!r.ok) return r.erro; toast(v ? 'Token liberado para os logs' : 'Acesso aos logs retirado'); setTimeout(laTokens, 0);
+    });
+  });
+}
+function laNovoToken() {
+  dialogo(`<div><div class="aviso">NOVO TOKEN</div><h3 style="margin:4px 0 0">Token para ler os logs</h3><div class="sub" style="margin-top:4px">Já sai liberado para ler os logs.</div></div>
+    <label class="f">Nome (quem vai usar)<input class="in" id="la_nome" placeholder="ex.: Jarvix, SIEM" maxlength="60"></label>
+    <label class="f">Confirme com a ${rotSenha()}<input class="in" type="password" id="la_sen" autocomplete="current-password"></label>
+    <div id="la_err" class="falhou" hidden></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="la_volta">Voltar</button><button class="btn pri" id="la_ok">Gerar token</button></div>`);
+  $('#la_volta').onclick = laTokens;
+  $('#la_ok').onclick = async () => {
+    const b = $('#la_ok'), nome = $('#la_nome').value.trim(), senha = $('#la_sen').value, er = m => { $('#la_err').textContent = m; $('#la_err').hidden = false; b.disabled = false; };
+    b.disabled = true;
+    const r = await api('/api/apis/tokens', {method: 'POST', body: JSON.stringify({nome, senha})}); if (!r.ok) return er(r.erro);
+    const l = await api('/api/logs-api'); const t = (l.tokens || []).find(x => x.nome === nome);
+    if (t) await api('/api/logs-api', {method: 'POST', body: JSON.stringify({senha, token_id: t.id, logs: true})});
+    dialogo(`<div><div class="aviso">GUARDE AGORA</div><h3 style="margin:4px 0 0">Token criado e liberado para os logs</h3><div class="sub" style="margin-top:4px">Ele não aparece de novo. Se perder, revogue em APIs e gere outro.</div></div>
+      <div class="prev" style="user-select:all;font-size:13px">${esc(r.token)}</div>
+      <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="la_cpt">Copiar</button><button class="btn pri" id="la_pronto">Pronto</button></div>`);
+    $('#la_cpt').onclick = () => copiar(r.token, 'Token copiado');
+    $('#la_pronto').onclick = laTokens;
+  };
 }
 async function viewSistema() {
   SIS.pagina = 1;
