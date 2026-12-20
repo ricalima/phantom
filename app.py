@@ -123,6 +123,13 @@ def iniciar_banco():
           criado TEXT, alterado TEXT);
         CREATE TABLE IF NOT EXISTS catalogo(
           id INTEGER PRIMARY KEY, fabricante TEXT NOT NULL, cmd TEXT NOT NULL, UNIQUE(fabricante, cmd));
+        CREATE TABLE IF NOT EXISTS dns_servidores(
+          id INTEGER PRIMARY KEY, nome TEXT NOT NULL UNIQUE COLLATE NOCASE, host TEXT NOT NULL, criado TEXT);
+        CREATE TABLE IF NOT EXISTS dns_stats_hora(
+          servidor INTEGER NOT NULL, hora TEXT NOT NULL, metrica TEXT NOT NULL, valor INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY(servidor, hora, metrica));
+        CREATE TABLE IF NOT EXISTS dns_stats_ultimo(
+          servidor INTEGER PRIMARY KEY, quando TEXT, dados TEXT);
         CREATE TABLE IF NOT EXISTS catalogo_oculto(
           fabricante TEXT NOT NULL, cmd TEXT NOT NULL, UNIQUE(fabricante, cmd));
         CREATE TABLE IF NOT EXISTS historico(
@@ -1471,6 +1478,17 @@ def _log_pagina(req, tabela, where_filtro, args_filtro, colunas_busca):
     return {"ok": True, "itens": rows, "total": total, "filtrados": filtrados, "pagina": pagina, "paginas": paginas, "por": por}
 
 
+def _filtro_datas(req, coluna):
+    """?de=AAAA-MM-DD&ate=AAAA-MM-DD (dias inteiros, inclusive) -> (condições, argumentos)."""
+    w, a = [], []
+    q = req.query_params
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", q.get("de") or ""):
+        w.append(f"{coluna} >= ?"); a.append(q["de"])
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", q.get("ate") or ""):
+        w.append(f"{coluna} < ?"); a.append((datetime.strptime(q["ate"], "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d"))
+    return w, a
+
+
 async def historico(req):
     """Logs do Painel de Links. ?pagina=N (100 por página, com ?filtro= e ?busca=) ou o modo antigo ?limite=N&antes=<id>."""
     if "pagina" in req.query_params:
@@ -1480,8 +1498,14 @@ async def historico(req):
             wf = ["resultado<>'ok'"]
         elif f in ("desligar", "religar"):
             wf, af = ["acao=?"], [f]
-        return j(_log_pagina(req, "historico", wf, af, ["quando", "usuario", "rede_usuario", "circuito", "grupo", "motivo",
-                                                          "CASE acao WHEN 'desligar' THEN 'desligou' ELSE 'religou' END", "resultado"]))
+        wf, af = wf + _filtro_datas(req, "quando")[0], af + _filtro_datas(req, "quando")[1]
+        if req.query_params.get("grupo"):
+            wf.append("grupo=?"); af.append(req.query_params["grupo"])
+        r = _log_pagina(req, "historico", wf, af, ["quando", "usuario", "rede_usuario", "circuito", "grupo", "motivo",
+                                                   "CASE acao WHEN 'desligar' THEN 'desligou' ELSE 'religou' END", "resultado"])
+        with closing(conectar()) as c:
+            r["grupos"] = [x[0] for x in c.execute("SELECT DISTINCT grupo FROM historico WHERE grupo IS NOT NULL AND grupo<>'' ORDER BY grupo COLLATE NOCASE")]
+        return j(r)
     try:
         lim = max(1, min(int(req.query_params.get("limite", 30)), 500))
         antes = int(req.query_params.get("antes") or 0)
@@ -1984,6 +2008,7 @@ TABELAS_BACKUP = {  # tabela -> colunas (ordem fixa = formato estável)
                   "vizinho", "teste_tipo", "teste_cmd", "teste_contem", "teste_nao_contem", "teste_resumo"],
     "catalogo": ["id", "fabricante", "cmd"],
     "catalogo_oculto": ["fabricante", "cmd"],
+    "dns_servidores": ["id", "nome", "host", "criado"],
     "sites": ["id", "nome"],
     "operadoras": ["id", "nome"],
     "tipos": ["id", "nome"],
@@ -2104,6 +2129,8 @@ def restaurar(b):
             con.execute("DELETE FROM catalogo")
             if "catalogo_oculto" in c:
                 con.execute("DELETE FROM catalogo_oculto")
+            if "dns_servidores" in c:
+                con.execute("DELETE FROM dns_servidores")
             con.execute("DELETE FROM config")
             con.execute("DELETE FROM sites")
             con.execute("DELETE FROM operadoras")
@@ -2255,7 +2282,7 @@ async def backup_restaurar(req):
 
 # ---------------------------------------------------------------- telas de integração e log do sistema
 CATEG_ROTULO = {"acesso": "Acesso", "circuitos": "Circuitos", "usuarios": "Usuários", "autenticacao": "Autenticação", "backup": "Backup",
-                "integracoes": "Integrações", "certificado": "Certificado", "seguranca": "Segurança", "api": "APIs", "f5": "F5"}
+                "integracoes": "Integrações", "certificado": "Certificado", "seguranca": "Segurança", "api": "APIs", "f5": "F5", "dns": "DNS"}
 
 
 async def auditoria_lista(req):
@@ -5231,6 +5258,28 @@ def _f5_mud(r):
     return d
 
 
+async def f5_historico(req):
+    """Histórico paginado de mudanças do F5: ?pagina=&de=&ate=&situacao=aplicada|falhou|rascunho&device=&busca="""
+    q = req.query_params
+    tab = ("(SELECT m.*, d.nome AS device_nome, COALESCE(NULLIF(m.aplicado,''), m.criado) AS quando FROM f5_mudancas m "
+           "LEFT JOIN f5_devices d ON d.id=m.device_id) AS fm")
+    w, a = _filtro_datas(req, "quando")
+    sit = q.get("situacao") or ""
+    if sit == "aplicada":
+        w.append("status='aplicada'")
+    elif sit == "falhou":
+        w.append("status<>'aplicada' AND resultado LIKE '%\"ok\": false%'")
+    elif sit == "rascunho":
+        w.append("status<>'aplicada' AND (resultado IS NULL OR resultado='' OR resultado NOT LIKE '%\"ok\": false%')")
+    if (q.get("device") or "").isdigit():
+        w.append("device_id=?"); a.append(int(q["device"]))
+    r = _log_pagina(req, tab, w, a, ["nome", "device_nome", "criado_por", "aplicado_por", "itens"])
+    r["itens"] = [_f5_mud(x) for x in r["itens"]]
+    with closing(conectar()) as c:
+        r["devices"] = [dict(x) for x in c.execute("SELECT id, nome FROM f5_devices ORDER BY nome COLLATE NOCASE")]
+    return j(r)
+
+
 async def f5_lista_devices(req):
     with closing(conectar()) as c:
         devs = [_f5_pub(dict(r)) for r in c.execute("SELECT * FROM f5_devices ORDER BY nome COLLATE NOCASE")]
@@ -5581,6 +5630,809 @@ def parametros_servidor():
     return p
 
 
+# ---------------------------------------------------------------- Módulo DNS (registros A e CNAME no DNS do Windows)
+# Lógica trazida da antiga api-tech-dns-domain (FastAPI + PowerShell), agora dentro do Phantom e sem fila de aprovação:
+# o Phantom roda os comandos do módulo DnsServer do PowerShell direto no servidor DNS (Windows Server).
+#   · Phantom no Windows (iniciar.py): powershell.exe local + Invoke-Command -ComputerName <servidor> (igual ao código antigo).
+#   · Phantom no Linux/Docker: WinRM direto no servidor (pacote pywinrm), sem precisar de PowerShell local.
+# Melhorias sobre o código antigo: alterar não apaga antes de garantir o novo (A: cria o novo e depois tira o antigo;
+# CNAME: se falhar, volta o antigo); criar vários IPs desfaz o que já criou se um falhar; a senha não vai na linha de
+# comando; nome que já é CNAME não recebe registro A; zonas automáticas do Windows ficam fora da lista.
+# Servidores DNS: cadastrados na própria tela (só admin). Conta de serviço no .env:
+#   DNS_USUARIO=DOMINIO\conta   DNS_SENHA=...   (também aceita DNS_USER / DNS_PASSWORD do projeto antigo)
+#   PHANTOM_DNS_MODO=powershell|winrm   (padrão: powershell no Windows, winrm no Linux)
+#   PHANTOM_DNS_WINRM_HTTPS=1 (porta 5986) · PHANTOM_DNS_WINRM_TRANSPORTE=ntlm|kerberos|credssp (padrão ntlm)
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+
+DNS_TIMEOUT = 90
+DNS_NOME_RE = re.compile(r"(@|\*|[A-Za-z0-9_*][A-Za-z0-9_\-]{0,62})(\.[A-Za-z0-9_][A-Za-z0-9_\-]{0,62})*")
+DNS_FQDN_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_\-]{0,62}(\.[A-Za-z0-9_][A-Za-z0-9_\-]{0,62})+\.?")
+DNS_ZONA_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_\-]{0,62}(\.[A-Za-z0-9_][A-Za-z0-9_\-]{0,62})*")
+DNS_SRV_NOME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.\-]{0,99}")
+DNS_HOST_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.\-]{0,252}")
+DNS_ZONAS_AUTO = {"trustanchors", "0.in-addr.arpa", "127.in-addr.arpa", "255.in-addr.arpa"}
+
+
+class DnsErro(Exception):
+    def __init__(self, msg, status=502):
+        super().__init__(msg)
+        self.status = status
+
+
+def dns_conta():
+    u = (os.environ.get("DNS_USUARIO") or os.environ.get("DNS_USER") or "").strip()
+    p = os.environ.get("DNS_SENHA") or os.environ.get("DNS_PASSWORD") or ""
+    return (u, p) if u and p else (None, None)
+
+
+def dns_modo():
+    m = os.environ.get("PHANTOM_DNS_MODO", "").strip().lower()
+    if m in ("powershell", "winrm"):
+        return m
+    return "powershell" if os.name == "nt" and shutil.which("powershell.exe") else "winrm"
+
+
+def dns_q(v):  # aspas simples do PowerShell (como o _ps_quote do código antigo)
+    return "'" + str(v).replace("'", "''") + "'"
+
+
+def dns_script_remoto(corpo_ps):
+    """Roda no servidor DNS. Sucesso: última linha = JSON. Erro: {"__erro": msg} (não depende do código de saída)."""
+    return ("$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n"
+            "try {\n    Import-Module DnsServer -ErrorAction Stop\n"
+            + "\n".join("    " + l for l in corpo_ps.strip().splitlines()) +
+            "\n} catch {\n    [pscustomobject]@{ __erro = $_.Exception.Message } | ConvertTo-Json -Compress\n}\n")
+
+
+def dns_saida(txt):
+    linhas = [l.strip() for l in (txt or "").splitlines() if l.strip()]
+    for l in reversed(linhas):
+        if l[:1] in "[{":
+            try:
+                d = json.loads(l)
+            except ValueError:
+                continue
+            if isinstance(d, dict) and "__erro" in d:
+                m = str(d["__erro"])
+                for x, y in ((" ja ", " já "), ("nao ", "não "), (" e um CNAME", " é um CNAME"), ("Nao ", "Não "), ("(o destino", "(o destino")):
+                    m = m.replace(x, y)
+                raise DnsErro(dns_traduz(m))
+            return d
+    raise DnsErro("O servidor DNS não devolveu resposta válida. " + (" ".join(linhas)[-300:] if linhas else ""))
+
+
+def dns_traduz(m):
+    t = m.lower()
+    if "invalidcredentials" in t or "credentials were rejected" in t:
+        return ("O servidor DNS recusou o usuário ou a senha (DNS_USUARIO / DNS_SENHA). Use o formato SERVIDOR\\usuario para conta local "
+                "ou DOMINIO\\usuario se o servidor estiver no domínio (controlador de domínio não tem conta local).")
+    if "access is denied" in t or "acesso negado" in t or "401" in t and "winrm" in t:
+        return "Acesso negado no servidor DNS: confira a conta de serviço (DNS_USUARIO / DNS_SENHA) e se ela é DnsAdmins. " + m[:200]
+    if "was not loaded" in t or "no valid module file" in t:
+        return "O módulo DnsServer não existe nesse servidor (ele precisa ter a função DNS Server). " + m[:200]
+    if "failed to get the zone information" in t or "zone does not exist" in t or "zone was not found" in t:
+        return "Zona não encontrada no servidor DNS. " + m[:200]
+    if "winrm" in t or "wsman" in t or "cannot connect" in t or "trustedhosts" in t:
+        return "Não consegui falar com o servidor DNS pelo WinRM (porta 5985). Confira se o WinRM está ligado (Enable-PSRemoting) e o firewall. " + m[:200]
+    return m[:600]
+
+
+def dns_rodar(host, corpo_ps):
+    """Executa no servidor DNS e devolve o JSON. Nunca põe a senha na linha de comando."""
+    remoto = dns_script_remoto(corpo_ps)
+    u, p = dns_conta()
+    if dns_modo() == "powershell":
+        local = ("$ErrorActionPreference = 'Stop'\n[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n"
+                 "try {\n  $p = @{ ComputerName = " + dns_q(host) + "; ErrorAction = 'Stop'; ScriptBlock = [scriptblock]::Create($env:PHANTOM_DNS_SCRIPT) }\n"
+                 "  if ($env:PHANTOM_DNS_U) { $p.Credential = New-Object System.Management.Automation.PSCredential($env:PHANTOM_DNS_U, "
+                 "(ConvertTo-SecureString $env:PHANTOM_DNS_P -AsPlainText -Force)) }\n"
+                 "  Invoke-Command @p\n} catch {\n  [pscustomobject]@{ __erro = $_.Exception.Message } | ConvertTo-Json -Compress\n}\n")
+        env = {**os.environ, "PHANTOM_DNS_SCRIPT": remoto, "PHANTOM_DNS_U": u or "", "PHANTOM_DNS_P": p or ""}
+        enc = base64.b64encode(local.encode("utf-16-le")).decode()
+        try:
+            r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", enc], capture_output=True,
+                               text=True, encoding="utf-8", errors="replace", timeout=DNS_TIMEOUT, env=env)
+        except FileNotFoundError:
+            raise DnsErro("powershell.exe não encontrado. Use PHANTOM_DNS_MODO=winrm no .env.")
+        except subprocess.TimeoutExpired:
+            raise DnsErro(f"O servidor DNS {host} não respondeu em {DNS_TIMEOUT} s.")
+        return dns_saida(r.stdout + ("\n" + r.stderr if not r.stdout.strip() else ""))
+    if not u:
+        raise DnsErro("Falta a conta de serviço do DNS: preencha DNS_USUARIO e DNS_SENHA no .env e reinicie o Phantom.", 503)
+    try:
+        import winrm  # pywinrm
+    except ImportError:
+        raise DnsErro("Falta o pacote pywinrm (refaça a imagem do Phantom com o requirements.txt novo).", 503)
+    https = os.environ.get("PHANTOM_DNS_WINRM_HTTPS", "0").strip().lower() in ("1", "sim", "true", "on")
+    url = f"{'https' if https else 'http'}://{host}:{5986 if https else 5985}/wsman"
+    try:
+        s = winrm.Session(url, auth=(u, p), transport=os.environ.get("PHANTOM_DNS_WINRM_TRANSPORTE", "ntlm").strip() or "ntlm",
+                          server_cert_validation="ignore" if os.environ.get("PHANTOM_DNS_TLS_VERIFICAR", "1") in ("0", "false") else "validate",
+                          read_timeout_sec=DNS_TIMEOUT + 10, operation_timeout_sec=DNS_TIMEOUT)
+        r = s.run_ps(remoto)
+    except Exception as ex:
+        raise DnsErro(dns_traduz(f"WinRM: {type(ex).__name__}: {ex}"))
+    return dns_saida(r.std_out.decode("utf-8", "replace") + "\n" + r.std_err.decode("utf-8", "replace"))
+
+
+# ---------- scripts (corpo que roda dentro do servidor DNS)
+def ps_zonas():
+    return ("$z = @(Get-DnsServerZone | Select-Object @{N='zone_name';E={$_.ZoneName}}, @{N='zone_type';E={[string]$_.ZoneType}},\n"
+            "  @{N='is_reverse_lookup';E={[bool]$_.IsReverseLookupZone}}, @{N='is_ds_integrated';E={[bool]$_.IsDsIntegrated}},\n"
+            "  @{N='is_auto';E={[bool]$_.IsAutoCreated}})\nConvertTo-Json -InputObject $z -Depth 4 -Compress")
+
+
+def ps_registros(zona, limite=0):
+    # limite > 0: para no N-ésimo registro (Select-Object -First interrompe a leitura da zona), para a tela abrir rápido
+    corte = f" | Select-Object -First {int(limite)}" if limite else ""
+    return ("$r = @(Get-DnsServerResourceRecord -ZoneName " + dns_q(zona) + corte + " | Select-Object @{N='name';E={$_.HostName}},\n"
+            "  @{N='type';E={[string]$_.RecordType}}, @{N='ttl';E={$_.TimeToLive.ToString()}}, @{N='value';E={ $d = $_.RecordData\n"
+            "    switch ([string]$_.RecordType) {\n"
+            "      'A' { $d.IPv4Address.IPAddressToString } 'AAAA' { $d.IPv6Address.IPAddressToString }\n"
+            "      'CNAME' { $d.HostNameAlias } 'NS' { $d.NameServer } 'PTR' { $d.PtrDomainName }\n"
+            "      'MX' { \"$($d.Preference) $($d.MailExchange)\" } 'SRV' { \"$($d.Priority) $($d.Weight) $($d.Port) $($d.DomainName)\" }\n"
+            "      'TXT' { ($d.DescriptiveText -join ' ') } 'SOA' { \"$($d.PrimaryServer) $($d.ResponsiblePerson) $($d.SerialNumber)\" }\n"
+            "      default { [string]$d } } }})\nConvertTo-Json -InputObject $r -Depth 4 -Compress")
+
+
+def _ps_existentes(zona, nome):
+    return f"$z = {dns_q(zona)}; $n = {dns_q(nome)}\n$ex = @(Get-DnsServerResourceRecord -ZoneName $z -Name $n -ErrorAction SilentlyContinue)\n"
+
+
+def ps_criar_a(zona, nome, ips):
+    lista = ", ".join(dns_q(x) for x in ips)
+    return (_ps_existentes(zona, nome) +
+            "if (@($ex | Where-Object { $_.RecordType -eq 'CNAME' }).Count) { throw \"O nome ja e um CNAME. Remova o CNAME antes de criar um registro A.\" }\n"
+            f"$ips = @({lista})\n"
+            "foreach ($ip in $ips) { if (@($ex | Where-Object { $_.RecordType -eq 'A' -and $_.RecordData.IPv4Address.IPAddressToString -eq $ip }).Count) { throw \"O nome ja aponta para $ip.\" } }\n"
+            "$feitos = @()\n"
+            "try { foreach ($ip in $ips) { Add-DnsServerResourceRecordA -ZoneName $z -Name $n -IPv4Address $ip -ErrorAction Stop | Out-Null; $feitos += $ip } }\n"
+            "catch { $e = $_.Exception.Message\n"
+            "  foreach ($ip in $feitos) { Get-DnsServerResourceRecord -ZoneName $z -Name $n -RRType A -ErrorAction SilentlyContinue | "
+            "Where-Object { $_.RecordData.IPv4Address.IPAddressToString -eq $ip } | Remove-DnsServerResourceRecord -ZoneName $z -Force -ErrorAction SilentlyContinue }\n"
+            "  throw \"Nada foi criado (desfeito): $e\" }\n"
+            "[pscustomobject]@{ ok = $true; criados = $feitos.Count } | ConvertTo-Json -Compress")
+
+
+def ps_criar_cname(zona, nome, alvo):
+    return (_ps_existentes(zona, nome) +
+            "if ($ex.Count) { $t = ($ex | Select-Object -ExpandProperty RecordType -Unique) -join ', '; throw \"O nome ja tem registros ($t). Um CNAME nao pode dividir o nome com outro registro.\" }\n"
+            f"Add-DnsServerResourceRecordCName -ZoneName $z -Name $n -HostNameAlias {dns_q(alvo)} -ErrorAction Stop | Out-Null\n"
+            "[pscustomobject]@{ ok = $true } | ConvertTo-Json -Compress")
+
+
+def _ps_filtro(tipo, valor):
+    if tipo == "A":
+        return f"$_.RecordType -eq 'A' -and $_.RecordData.IPv4Address.IPAddressToString -eq {dns_q(valor)}"
+    return f"$_.RecordType -eq 'CNAME' -and $_.RecordData.HostNameAlias.TrimEnd('.') -eq {dns_q(valor.rstrip('.'))}"
+
+
+def ps_remover(zona, nome, tipo, valor):
+    return (_ps_existentes(zona, nome) +
+            f"$alvo = @($ex | Where-Object {{ {_ps_filtro(tipo, valor)} }})\n"
+            "if (-not $alvo.Count) { throw 'Registro nao encontrado (pode ja ter sido alterado ou removido).' }\n"
+            "$alvo | Remove-DnsServerResourceRecord -ZoneName $z -Force -ErrorAction Stop\n"
+            "[pscustomobject]@{ ok = $true; removidos = $alvo.Count } | ConvertTo-Json -Compress")
+
+
+def ps_alterar(zona, nome, tipo, atual, novo):
+    base = (_ps_existentes(zona, nome) + f"$velho = @($ex | Where-Object {{ {_ps_filtro(tipo, atual)} }})\n"
+            "if (-not $velho.Count) { throw 'Registro nao encontrado (pode ja ter sido alterado ou removido).' }\n")
+    if tipo == "A":  # cria o novo primeiro: se falhar, o antigo continua lá
+        return (base + f"if (@($ex | Where-Object {{ {_ps_filtro('A', novo)} }}).Count) {{ throw 'O nome ja aponta para o novo IP.' }}\n"
+                f"Add-DnsServerResourceRecordA -ZoneName $z -Name $n -IPv4Address {dns_q(novo)} -ErrorAction Stop | Out-Null\n"
+                "$velho | Remove-DnsServerResourceRecord -ZoneName $z -Force -ErrorAction Stop\n"
+                "[pscustomobject]@{ ok = $true } | ConvertTo-Json -Compress")
+    return (base + "$antigo = $velho[0].RecordData.HostNameAlias\n"  # CNAME não convive com outro: tira, cria; se falhar, volta o antigo
+            "$velho | Remove-DnsServerResourceRecord -ZoneName $z -Force -ErrorAction Stop\n"
+            f"try {{ Add-DnsServerResourceRecordCName -ZoneName $z -Name $n -HostNameAlias {dns_q(novo)} -ErrorAction Stop | Out-Null }}\n"
+            "catch { $e = $_.Exception.Message; Add-DnsServerResourceRecordCName -ZoneName $z -Name $n -HostNameAlias $antigo -ErrorAction SilentlyContinue | Out-Null\n"
+            "  throw \"Nao alterado (o destino antigo foi mantido): $e\" }\n"
+            "[pscustomobject]@{ ok = $true } | ConvertTo-Json -Compress")
+
+
+def ps_painel():  # lê todas as zonas uma vez e já devolve os números prontos (pouco dado pela rede)
+    return r"""$res = @()
+$zs = @(Get-DnsServerZone | Where-Object { -not $_.IsAutoCreated -and $_.ZoneName -ne 'TrustAnchors' })
+foreach ($z in $zs) {
+  $sw = [System.Diagnostics.Stopwatch]::StartNew()
+  $r = @(Get-DnsServerResourceRecord -ZoneName $z.ZoneName -ErrorAction SilentlyContinue)
+  $ms = [int]$sw.ElapsedMilliseconds
+  $tipos = @{}; $todos = @{}; $aPorNome = @{}; $faixas = @{}; $ipNomes = @{}; $cn = New-Object System.Collections.ArrayList
+  foreach ($x in $r) {
+    $t = [string]$x.RecordType; $tipos[$t] = 1 + [int]$tipos[$t]
+    $h = ([string]$x.HostName).ToLower(); $todos[$h] = 1
+    if ($t -eq 'A') {
+      $ip = $x.RecordData.IPv4Address.IPAddressToString
+      $aPorNome[$h] = 1 + [int]$aPorNome[$h]; $ipNomes[$ip] = 1 + [int]$ipNomes[$ip]
+      $f = $ip.Substring(0, $ip.LastIndexOf('.')) + '.0/24'; $faixas[$f] = 1 + [int]$faixas[$f]
+    } elseif ($t -eq 'CNAME') { [void]$cn.Add(@($h, [string]$x.RecordData.HostNameAlias)) }
+  }
+  $zl = $z.ZoneName.ToLower(); $orf = New-Object System.Collections.ArrayList
+  foreach ($c in $cn) {
+    $alvo = $c[1].TrimEnd('.').ToLower()
+    if ($alvo.EndsWith('.' + $zl)) { $rel = $alvo.Substring(0, $alvo.Length - $zl.Length - 1); if (-not $todos.ContainsKey($rel)) { [void]$orf.Add($c[0] + ' -> ' + $c[1]) } }
+  }
+  $res += [pscustomobject]@{ zona = $z.ZoneName; reversa = [bool]$z.IsReverseLookupZone; ad = [bool]$z.IsDsIntegrated; ms = $ms; total = $r.Count
+    tipos = $tipos; orfaos = $orf.Count; orfaos_ex = @($orf | Select-Object -First 8)
+    multi_a = @($aPorNome.Values | Where-Object { $_ -gt 1 }).Count; ip_compart = @($ipNomes.Values | Where-Object { $_ -gt 1 }).Count
+    faixas = @($faixas.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 500 | ForEach-Object { [pscustomobject]@{ f = $_.Key; n = $_.Value } }) }
+}
+ConvertTo-Json -InputObject @($res) -Depth 5 -Compress"""
+
+
+DNS_PAINEL_CACHE = {}  # id do servidor -> {"quando", "ms", "zonas"}
+
+
+async def dns_painel(req):
+    q = req.query_params
+    dias = 30 if q.get("dias") == "30" else 7
+    try:
+        srv = dns_servidor(q.get("server"))
+    except ValueError as ex:
+        return erro(str(ex))
+    c = DNS_PAINEL_CACHE.get(srv["id"])
+    erro_srv = None
+    if q.get("atualizar") == "1" or not c or time.time() - c["t"] > 300:
+        t0 = time.time()
+        try:
+            zs = dns_lista_lst(await run_in_threadpool(dns_rodar, srv["host"], ps_painel()))
+            c = DNS_PAINEL_CACHE[srv["id"]] = {"t": time.time(), "quando": agora(), "ms": int((time.time() - t0) * 1000), "zonas": zs}
+        except DnsErro as ex:
+            erro_srv = str(ex)
+    zs = (c or {}).get("zonas", [])
+    tipos, faixas = {}, {}
+    for z in zs:
+        for k, v in (z.get("tipos") or {}).items():
+            tipos[k] = tipos.get(k, 0) + int(v or 0)
+        for f in z.get("faixas") or []:
+            faixas[f["f"]] = faixas.get(f["f"], 0) + int(f["n"])
+    # alterações feitas pelo Phantom (auditoria) neste servidor
+    hoje = datetime.now().date()
+    rot = [(hoje - timedelta(days=i)).isoformat() for i in range(dias - 1, -1, -1)]
+    with closing(conectar()) as cx:
+        rs = [dict(r) for r in cx.execute("SELECT quando, usuario, acao, alvo, detalhe, resultado FROM auditoria WHERE categoria='dns' "
+                                          "AND acao LIKE '% registro DNS' AND quando >= ? ORDER BY id DESC", (rot[0],))]
+    serie = {k: [0] * dias for k in ("criou", "alterou", "removeu")}
+    quem, zonas_alt, falhas, ult = {}, {}, 0, []
+    for r in rs:
+        try:
+            d = json.loads(r["detalhe"] or "{}")
+        except ValueError:
+            d = {}
+        if d.get("servidor") and d["servidor"] != srv["nome"]:
+            continue
+        if r["resultado"] != "ok":
+            falhas += 1
+        else:
+            k = r["acao"].split(" ")[0]
+            if k in serie and r["quando"][:10] in rot:
+                serie[k][rot.index(r["quando"][:10])] += 1
+            quem[r["usuario"]] = quem.get(r["usuario"], 0) + 1
+            if d.get("zona"):
+                zonas_alt[d["zona"]] = zonas_alt.get(d["zona"], 0) + 1
+        if len(ult) < 8:
+            ult.append({"quando": r["quando"], "usuario": r["usuario"], "acao": r["acao"], "alvo": r["alvo"], "ok": r["resultado"] == "ok",
+                        "tipo": d.get("tipo", ""), "antes": d.get("antes", ""), "depois": d.get("depois", ""), "ticket": d.get("ticket", "")})
+    top = lambda dd, n=8: [{"nome": k, "n": v} for k, v in sorted(dd.items(), key=lambda x: -x[1])[:n]]
+    return j({"ok": True, "servidor": srv, "dias": dias, "rotulos": rot, "erro_servidor": erro_srv,
+              "lido": (c or {}).get("quando"), "leitura_ms": (c or {}).get("ms"), "zonas": zs, "tipos": tipos,
+              "faixas": top(faixas, 3000), "faixas_total": len(faixas), "serie": serie, "falhas": falhas, "top_quem": top(quem, 500),
+              "top_zonas": top(zonas_alt, 500), "ultimas": ult})
+
+
+# ---------- Statistics: contadores do DNS do Windows (Get-DnsServerStatistics), sem debug/log analítico
+# A cada PHANTOM_DNS_STATS_MIN minutos (padrão 5; 0 desliga) o Phantom lê os contadores do servidor e de cada zona.
+# Os contadores do Windows são acumulados desde que o serviço DNS subiu: guardo a última leitura e somo a DIFERENÇA
+# num cubo por hora (dns_stats_hora). Se o contador diminuiu (serviço reiniciou), a leitura nova inteira é a diferença.
+DNS_STATS_MIN = int(os.environ.get("PHANTOM_DNS_STATS_MIN", "5") or 0)
+DNS_STATS_DIAS = 90
+
+
+def ps_stats():
+    return r"""function Plano($v) { $h = @{}
+  if ($v -eq $null) { return $h }
+  $props = if ($v -is [Microsoft.Management.Infrastructure.CimInstance]) { $v.CimInstanceProperties } else { $v.PSObject.Properties }
+  foreach ($p in $props) { $x = $p.Value
+    if ($x -is [datetime]) { $h[$p.Name] = $x.ToString('s') } elseif ($x -is [ValueType]) { $h[$p.Name] = [string]$x } }
+  return $h }
+$st = Get-DnsServerStatistics
+$srv = @{}
+foreach ($n in 'TimeStatistics','QueryStatistics','Query2Statistics','ErrorStatistics','RecursionStatistics','CacheStatistics','UpdateStatistics','WinsStatistics','DnssecStatistics') {
+  try { $srv[$n] = Plano $st.$n } catch {} }
+$zonas = @()
+foreach ($z in @(Get-DnsServerZone | Where-Object { -not $_.IsAutoCreated -and $_.ZoneName -ne 'TrustAnchors' })) {
+  try { $zs = Get-DnsServerStatistics -ZoneName $z.ZoneName -ErrorAction Stop
+    $zonas += [pscustomobject]@{ zona = $z.ZoneName; reversa = [bool]$z.IsReverseLookupZone; consultas = @($zs.ZoneQueryStatistics | ForEach-Object { Plano $_ }) }
+  } catch { $zonas += [pscustomobject]@{ zona = $z.ZoneName; reversa = [bool]$z.IsReverseLookupZone; erro = $_.Exception.Message } } }
+ConvertTo-Json -InputObject ([pscustomobject]@{ servidor = $srv; zonas = $zonas }) -Depth 6 -Compress"""
+
+
+def _num(v):
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return None
+
+
+def dns_stats_metricas(d):
+    """Leitura crua do Windows -> {metrica: contador acumulado}. Nomes tolerantes (a classe CIM varia por versão)."""
+    S = {k.lower(): {kk.lower(): vv for kk, vv in (v or {}).items()} for k, v in (d.get("servidor") or {}).items()}
+    m = {}
+    def pega(sec, *nomes):
+        for n in nomes:
+            v = _num(S.get(sec, {}).get(n.lower()))
+            if v is not None:
+                return v
+        return None
+    q, q2, e = "querystatistics", "query2statistics", "errorstatistics"
+    for chave, val in (("total", pega(q2, "TotalQueries", "TotalQueried", "Total") or pega(q, "TotalQueries") or ((pega(q, "UdpQueries") or 0) + (pega(q, "TcpQueries") or 0))), ("udp", pega(q, "UdpQueries")),
+                       ("tcp", pega(q, "TcpQueries")), ("respostas", pega(q, "UdpResponses")),
+                       ("recursao", pega("recursionstatistics", "QueriesRecursed", "Sends")),
+                       ("erro:nxdomain", pega(e, "NxDomain", "NameError")), ("erro:servfail", pega(e, "ServFail", "ServerFailure")),
+                       ("erro:recusada", pega(e, "Refused")), ("erro:formato", pega(e, "FormError"))):
+        if val is not None:
+            m[chave] = val
+    for k, v in S.get(q2, {}).items():  # TypeA, TypeAaaa, TypeMx...
+        if k.startswith("type") and _num(v) is not None:
+            m["tipo:" + k[4:].upper()] = _num(v)
+    for z in d.get("zonas") or []:
+        if z.get("erro"):
+            continue
+        rec = fal = nx = 0
+        for c in z.get("consultas") or []:
+            c = {k.lower(): v for k, v in c.items()}
+            rec += _num(c.get("queriesreceived")) or 0
+            fal += _num(c.get("queriesfailure")) or 0
+            nx += _num(c.get("queriesnameerror")) or 0
+        m[f"zona:{z['zona']}:recebidas"], m[f"zona:{z['zona']}:falhas"], m[f"zona:{z['zona']}:nxdomain"] = rec, fal, nx
+    return m
+
+
+def dns_stats_coletar(srv):
+    d = dns_rodar(srv["host"], ps_stats())
+    if not isinstance(d, dict):
+        raise DnsErro("Resposta inesperada das estatísticas.")
+    atual = dns_stats_metricas(d)
+    inicio = ((d.get("servidor") or {}).get("TimeStatistics") or {}).get("ServerStartTime", "")
+    agora_dt = datetime.now(FUSO)
+    hora = agora_dt.strftime("%Y-%m-%d %H")
+    with _db_lock, closing(conectar()) as c, c:
+        r = c.execute("SELECT dados FROM dns_stats_ultimo WHERE servidor=?", (srv["id"],)).fetchone()
+        ant = json.loads(r["dados"]) if r else None
+        reiniciou = bool(ant and ant.get("_inicio") and inicio and ant["_inicio"] != inicio)
+        if ant:  # primeira leitura só marca o ponto de partida
+            for k, v in atual.items():
+                a = ant.get(k)
+                dlt = v if (a is None or reiniciou or v < a) else v - a
+                if dlt > 0:
+                    c.execute("INSERT INTO dns_stats_hora(servidor, hora, metrica, valor) VALUES(?,?,?,?) "
+                              "ON CONFLICT(servidor, hora, metrica) DO UPDATE SET valor = valor + excluded.valor", (srv["id"], hora, k, dlt))
+        c.execute("INSERT OR REPLACE INTO dns_stats_ultimo(servidor, quando, dados) VALUES(?,?,?)",
+                  (srv["id"], agora_dt.strftime("%Y-%m-%d %H:%M:%S"), json.dumps({**atual, "_inicio": inicio, "_cru": d.get("servidor")})))
+        c.execute("DELETE FROM dns_stats_hora WHERE hora < ?", ((agora_dt - timedelta(days=DNS_STATS_DIAS)).strftime("%Y-%m-%d %H"),))
+    return atual
+
+
+DNS_STATS_ERRO = {}  # id do servidor -> (quando, mensagem) da última falha de coleta
+
+
+def agendador_dns_stats():
+    if DNS_STATS_MIN <= 0:
+        return
+    time.sleep(45)
+    while True:
+        for srv in dns_servidores():
+            try:
+                dns_stats_coletar(srv)
+                DNS_STATS_ERRO.pop(srv["id"], None)
+            except Exception as ex:
+                DNS_STATS_ERRO[srv["id"]] = (agora(), str(ex)[:300])
+        time.sleep(DNS_STATS_MIN * 60)
+
+
+async def dns_statistics(req):
+    q = req.query_params
+    dias = {"1": 1, "7": 7, "30": 30}.get(q.get("dias"), 1)
+    try:
+        srv = dns_servidor(q.get("server"))
+    except ValueError as ex:
+        return erro(str(ex))
+    if q.get("coletar") == "1":
+        try:
+            await run_in_threadpool(dns_stats_coletar, srv)
+            DNS_STATS_ERRO.pop(srv["id"], None)
+        except DnsErro as ex:
+            DNS_STATS_ERRO[srv["id"]] = (agora(), str(ex))
+    agora_dt = datetime.now(FUSO)
+    if dias == 1:
+        ini = agora_dt - timedelta(hours=23)
+        rot = [(ini + timedelta(hours=h)).strftime("%Y-%m-%d %H") for h in range(24)]
+        chave = lambda hora: hora
+    else:
+        rot = [(agora_dt - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(dias - 1, -1, -1)]
+        chave = lambda hora: hora[:10]
+    with closing(conectar()) as c:
+        rs = c.execute("SELECT hora, metrica, valor FROM dns_stats_hora WHERE servidor=? AND hora >= ?", (srv["id"], rot[0][:13] if dias == 1 else rot[0])).fetchall()
+        u = c.execute("SELECT quando, dados FROM dns_stats_ultimo WHERE servidor=?", (srv["id"],)).fetchone()
+        prim = c.execute("SELECT MIN(hora) FROM dns_stats_hora WHERE servidor=?", (srv["id"],)).fetchone()[0]
+    pos = {k: i for i, k in enumerate(rot)}
+    serie, soma = {}, {}
+    for hora, met, val in rs:
+        k = chave(hora)
+        if k not in pos:
+            continue
+        soma[met] = soma.get(met, 0) + val
+        if met in ("total", "erro:nxdomain", "erro:servfail", "erro:recusada", "recursao"):
+            serie.setdefault(met, [0] * len(rot))[pos[k]] += val
+    tipos = sorted(([k[5:], v] for k, v in soma.items() if k.startswith("tipo:") and v), key=lambda x: -x[1])
+    zonas = {}
+    for k, v in soma.items():
+        if k.startswith("zona:"):
+            z, t = k[5:k.rindex(":")], k.rsplit(":", 1)[1]
+            zonas.setdefault(z, {"zona": z, "recebidas": 0, "falhas": 0, "nxdomain": 0})[t] = v
+    ult = json.loads(u["dados"]) if u else {}
+    desde = {k: v for k, v in ult.items() if not k.startswith("_") and not k.startswith("zona:")}
+    return j({"ok": True, "servidor": srv, "dias": dias, "rotulos": rot, "serie": serie, "soma": soma, "tipos": tipos,
+              "zonas": sorted(zonas.values(), key=lambda x: -x["recebidas"]), "intervalo_min": DNS_STATS_MIN,
+              "ultima_coleta": u["quando"] if u else None, "servico_desde": ult.get("_inicio", ""), "acumulado": desde,
+              "coletando_desde": prim, "erro": (DNS_STATS_ERRO.get(srv["id"]) or [None, None])[1]})
+
+
+# ---------- servidores (cadastro na tela)
+def dns_servidores():
+    with closing(conectar()) as c:
+        return [dict(r) for r in c.execute("SELECT id, nome, host FROM dns_servidores ORDER BY nome COLLATE NOCASE")]
+
+
+def dns_servidor(sid):
+    try:
+        sid = int(sid)
+    except (TypeError, ValueError):
+        srv = dns_servidores()
+        if not srv:
+            raise ValueError("Cadastre um servidor DNS primeiro.")
+        return srv[0]
+    s = next((x for x in dns_servidores() if x["id"] == sid), None)
+    if not s:
+        raise ValueError("Servidor DNS não encontrado.")
+    return s
+
+
+def dns_zona(z):
+    z = str(z or "").strip().rstrip(".")
+    if not DNS_ZONA_RE.fullmatch(z):
+        raise ValueError("Zona inválida.")
+    return z
+
+
+def dns_ip(ip):
+    ip = str(ip or "").strip()
+    try:
+        if ipaddress.ip_address(ip).version != 4:
+            raise ValueError
+    except ValueError:
+        raise ValueError(f"IP inválido: {ip or '(vazio)'} (use IPv4, ex.: 10.20.4.30).")
+    return ip
+
+
+def dns_lista_lst(d):
+    return d if isinstance(d, list) else [d] if isinstance(d, dict) else []
+
+
+async def dns_info(req):
+    u, _ = dns_conta()
+    modo = dns_modo()
+    return j({"ok": True, "servidores": dns_servidores(), "modo": modo, "conta": bool(u),
+              "pronto": bool(u) or modo == "powershell"})
+
+
+async def dns_servidor_criar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    nome, host = str(d.get("nome") or "").strip(), str(d.get("host") or "").strip()
+    if not DNS_SRV_NOME_RE.fullmatch(nome):
+        return erro("Nome inválido (ex.: SPLIMA01).")
+    if not DNS_HOST_RE.fullmatch(host):
+        return erro("IP ou hostname inválido (ex.: 192.168.68.66).")
+    try:
+        with _db_lock, closing(conectar()) as c, c:
+            c.execute("INSERT INTO dns_servidores(nome, host, criado) VALUES(?,?,?)", (nome, host, agora()))
+    except sqlite3.IntegrityError:
+        return erro("Já existe um servidor com esse nome.", 409)
+    auditar(req, "dns", "cadastrou servidor DNS", nome, {"host": host})
+    return j({"ok": True})
+
+
+async def dns_servidor_apagar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    sid = req.path_params["id"]
+    with _db_lock, closing(conectar()) as c, c:
+        r = c.execute("SELECT * FROM dns_servidores WHERE id=?", (sid,)).fetchone()
+        c.execute("DELETE FROM dns_servidores WHERE id=?", (sid,))
+    if r:
+        auditar(req, "dns", "removeu servidor DNS", r["nome"], {"host": r["host"]})
+    return j({"ok": True})
+
+
+async def dns_servidor_testar(req):
+    try:
+        s = dns_servidor(req.path_params["id"])
+        t0 = time.time()
+        z = dns_lista_lst(await run_in_threadpool(dns_rodar, s["host"], ps_zonas()))
+    except (ValueError, DnsErro) as ex:
+        return erro(str(ex), 502)
+    return j({"ok": True, "zonas": len(z), "ms": int((time.time() - t0) * 1000)})
+
+
+async def dns_zonas(req):
+    try:
+        s = dns_servidor(req.query_params.get("server"))
+        z = dns_lista_lst(await run_in_threadpool(dns_rodar, s["host"], ps_zonas()))
+    except ValueError as ex:
+        return erro(str(ex))
+    except DnsErro as ex:
+        return erro(str(ex), ex.status)
+    z = [x for x in z if not x.get("is_auto") and str(x.get("zone_name", "")).lower() not in DNS_ZONAS_AUTO]
+    return j({"ok": True, "server": s["id"], "zonas": z})
+
+
+DNS_REG_CACHE = {}   # (host, zona) -> (time.time(), registros): zona lida por inteiro há pouco
+DNS_REG_CACHE_S = 60
+
+
+def dns_reg_cache_limpar(host, zona):
+    DNS_REG_CACHE.pop((host.lower(), zona.lower()), None)
+
+
+async def dns_lista(req):
+    """Registros da zona. Com limite=N devolve só os N primeiros (a tela abre na hora) enquanto o
+    navegador já pede a zona inteira em paralelo. A zona inteira fica guardada 60 s; ↻ (atualizar=1) lê de novo."""
+    try:
+        s = dns_servidor(req.query_params.get("server"))
+        zona = dns_zona(req.query_params.get("zona"))
+        try:
+            limite = max(0, min(int(req.query_params.get("limite") or 0), 1000))
+        except ValueError:
+            limite = 0
+        chave = (s["host"].lower(), zona.lower())
+        c = DNS_REG_CACHE.get(chave)
+        if req.query_params.get("atualizar") == "1":
+            c = None
+        if c and time.time() - c[0] < DNS_REG_CACHE_S:
+            return j({"ok": True, "server": s["id"], "zona": zona, "registros": c[1], "completo": True, "cache": True})
+        regs = dns_lista_lst(await run_in_threadpool(dns_rodar, s["host"], ps_registros(zona, limite)))
+    except ValueError as ex:
+        return erro(str(ex))
+    except DnsErro as ex:
+        return erro(str(ex), ex.status)
+    completo = not limite or len(regs) < limite
+    if completo:
+        DNS_REG_CACHE[chave] = (time.time(), regs)
+    return j({"ok": True, "server": s["id"], "zona": zona, "registros": regs, "completo": completo})
+
+
+def gerar_xlsx_dns(servidor, zona, regs, gerado_em, usuario):
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    F, AZUL = "Arial", "1F6FEB"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Registros"
+    ws["A1"] = f"Zona {zona}"
+    ws["A1"].font = Font(name=F, size=14, bold=True, color=AZUL)
+    ws["A2"] = f"Servidor {servidor} · {len(regs)} registros · gerado em {gerado_em} por {usuario} (Phantom)"
+    ws["A2"].font = Font(name=F, size=9, color="667085")
+    cols = [("Nome", 30), ("FQDN", 44), ("Tipo", 9), ("TTL", 11), ("Valor", 52)]
+    cab = 4
+    for i, (nome, larg) in enumerate(cols, 1):
+        c = ws.cell(row=cab, column=i, value=nome)
+        c.font = Font(name=F, bold=True, color="FFFFFF", size=10)
+        c.fill = PatternFill("solid", fgColor=AZUL)
+        ws.column_dimensions[get_column_letter(i)].width = larg
+    fonte = Font(name=F, size=10)
+    for k, r in enumerate(regs, cab + 1):
+        nome = str(r.get("name") or "")
+        fqdn = zona if nome in ("@", "") else f"{nome}.{zona}"
+        for i, v in enumerate([nome, fqdn, str(r.get("type") or ""), str(r.get("ttl") or ""), str(r.get("value") or "")], 1):
+            ws.cell(row=k, column=i, value=v).font = fonte
+    ws.freeze_panes = ws.cell(row=cab + 1, column=1)
+    ws.auto_filter.ref = f"A{cab}:E{cab + max(1, len(regs))}"
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+async def dns_exportar(req):
+    """Excel com os registros que a tela já leu (o navegador manda a lista; nada é lido de novo no Windows)."""
+    try:
+        d = await req.json()
+        s = dns_servidor(d.get("server"))
+        zona = dns_zona(d.get("zona"))
+        regs = d.get("registros")
+        if not isinstance(regs, list) or len(regs) > 200000:
+            raise ValueError("Lista de registros inválida.")
+        regs = [x for x in regs if isinstance(x, dict)]
+    except ValueError as ex:
+        return erro(str(ex))
+    except Exception:
+        return erro("Pedido inválido.")
+    agora_dt = datetime.now(FUSO)
+    dados = await run_in_threadpool(gerar_xlsx_dns, s["nome"], zona, regs, agora_dt.strftime("%d/%m/%Y %H:%M"), req.state.usuario["usuario"])
+    nome = f"dns-{re.sub(r'[^A-Za-z0-9._-]', '_', zona)}-{agora_dt.strftime('%Y-%m-%d-%H%M')}.xlsx"
+    auditar(req, "dns", "exportou zona DNS (Excel)", zona, {"servidor": s["nome"], "registros": len(regs)})
+    return Response(dados, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{nome}"', "Cache-Control": "no-store"})
+
+
+# ---------- NSLookup: roda o nslookup.exe no próprio servidor DNS (igual abrir o prompt nele) e devolve o texto
+def ps_nslookup(nome):
+    # nome já validado (só letras, números, ponto, hífen, _ e :); cmd /c junta a saída de erro sem disparar erro no PowerShell
+    return ("$o = cmd.exe /c " + dns_q("nslookup " + nome + " 2>&1") + " | Out-String\n"
+            "[pscustomobject]@{ saida = $o.TrimEnd() } | ConvertTo-Json -Compress")
+
+
+async def dns_nslookup(req):
+    try:
+        d = await req.json()
+    except Exception:
+        return erro("Pedido inválido.")
+    nome = str(d.get("nome") or "").strip()
+    if not nome or len(nome) > 253 or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.:-]*", nome):
+        return erro("Informe um nome (ex.: app01.acme.com.br) ou um IP.")
+    try:
+        s = dns_servidor(d.get("server"))
+        r = await run_in_threadpool(dns_rodar, s["host"], ps_nslookup(nome))
+    except ValueError as ex:
+        return erro(str(ex))
+    except DnsErro as ex:
+        return erro(str(ex), ex.status)
+    saida = str((r or {}).get("saida") or "") if isinstance(r, dict) else ""
+    return j({"ok": True, "servidor": s["nome"], "host": s["host"], "nome": nome, "saida": saida})
+
+
+DNS_HIST_BASE = "categoria='dns' AND acao LIKE '% registro DNS'"
+
+
+def dns_hist_item(r):
+    try:
+        d = json.loads(r.get("detalhe") or "{}")
+    except ValueError:
+        d = {}
+    return {"id": r.get("id"), "quando": r["quando"], "usuario": r["usuario"], "acao": r["acao"].split(" ")[0], "alvo": r["alvo"],
+            "ok": r["resultado"] == "ok", "tipo": d.get("tipo", ""), "zona": d.get("zona", ""), "nome": d.get("nome", ""),
+            "servidor": d.get("servidor", ""), "antes": d.get("antes", ""), "depois": d.get("depois", ""), "ticket": d.get("ticket", ""),
+            "erro": d.get("erro", "")}
+
+
+async def dns_historico(req):
+    """Sem ?pagina: as 30 últimas (tela de Registros). Com ?pagina: histórico paginado com filtros
+    de, ate (AAAA-MM-DD), acao (criou|alterou|removeu|falhou), usuario, zona, tipo (A|CNAME), busca."""
+    q = req.query_params
+    if "pagina" not in q:
+        with closing(conectar()) as c:
+            rs = [dict(r) for r in c.execute(f"SELECT * FROM auditoria WHERE {DNS_HIST_BASE} ORDER BY id DESC LIMIT 30")]
+        for r in rs:
+            try:
+                r["detalhe"] = json.loads(r["detalhe"]) if r["detalhe"] else {}
+            except Exception:
+                r["detalhe"] = {}
+        return j({"ok": True, "itens": rs})
+    w, a = [DNS_HIST_BASE], []
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", q.get("de") or ""):
+        w.append("quando >= ?"); a.append(q["de"])
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", q.get("ate") or ""):
+        w.append("quando < ?"); a.append((datetime.strptime(q["ate"], "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d"))
+    ac = q.get("acao") or ""
+    if ac == "falhou":
+        w.append("resultado <> 'ok'")
+    elif ac in ("criou", "alterou", "removeu"):
+        w.append("acao = ? AND resultado = 'ok'"); a.append(f"{ac} registro DNS")
+    if q.get("usuario"):
+        w.append("usuario = ?"); a.append(q["usuario"])
+    if q.get("zona"):
+        w.append("json_extract(detalhe, '$.zona') = ?"); a.append(q["zona"])
+    if q.get("tipo") in ("A", "CNAME"):
+        w.append("json_extract(detalhe, '$.tipo') = ?"); a.append(q["tipo"])
+    r = _log_pagina(req, "auditoria", w, a, ["alvo", "usuario", "detalhe"])
+    r["itens"] = [dns_hist_item(x) for x in r["itens"]]
+    with closing(conectar()) as c:
+        r["total"] = c.execute(f"SELECT COUNT(*) FROM auditoria WHERE {DNS_HIST_BASE}").fetchone()[0]
+        r["usuarios"] = [x[0] for x in c.execute(f"SELECT DISTINCT usuario FROM auditoria WHERE {DNS_HIST_BASE} ORDER BY usuario")]
+        r["zonas"] = [x[0] for x in c.execute(f"SELECT DISTINCT json_extract(detalhe, '$.zona') z FROM auditoria WHERE {DNS_HIST_BASE} AND z IS NOT NULL ORDER BY z")]
+    return j(r)
+
+
+async def dns_calendario(req):
+    """Alterações por dia de um mês: ?mes=AAAA-MM → {"dias": {"AAAA-MM-DD": {"criou": n, "alterou": n, "removeu": n, "falhou": n}}}"""
+    mes = req.query_params.get("mes") or datetime.now().strftime("%Y-%m")
+    if not re.fullmatch(r"\d{4}-\d{2}", mes):
+        return erro("Mês inválido.")
+    dias = {}
+    with closing(conectar()) as c:
+        for dia, acao, res, n in c.execute(f"SELECT substr(quando,1,10), acao, resultado, COUNT(*) FROM auditoria WHERE {DNS_HIST_BASE} "
+                                           "AND substr(quando,1,7) = ? GROUP BY 1, 2, 3", (mes,)):
+            k = "falhou" if res != "ok" else acao.split(" ")[0]
+            dd = dias.setdefault(dia, {"criou": 0, "alterou": 0, "removeu": 0, "falhou": 0})
+            dd[k] = dd.get(k, 0) + n
+    return j({"ok": True, "mes": mes, "hoje": datetime.now().strftime("%Y-%m-%d"), "dias": dias})
+
+
+async def dns_alterar(req):
+    """acao: criar | alterar | remover · tipo: A | CNAME. Alterar e remover pedem a senha."""
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    acao, tipo = d.get("acao"), str(d.get("tipo") or "").upper()
+    if acao not in ("criar", "alterar", "remover") or tipo not in ("A", "CNAME"):
+        return erro("Operação inválida.")
+    ticket = str(d.get("ticket") or "").strip()[:60]
+    if not ticket:
+        return erro("Preencha o número da mudança / ticket (ex.: CHG0123456).")
+    try:
+        srv, zona = dns_servidor(d.get("server")), dns_zona(d.get("zona"))
+        nome = str(d.get("nome") or "").strip().rstrip(".")
+        if nome.lower().endswith("." + zona.lower()):
+            nome = nome[: -len(zona) - 1]
+        if nome.lower() == zona.lower():
+            nome = "@"
+        if not DNS_NOME_RE.fullmatch(nome):
+            raise ValueError("Nome inválido (use letras, números, hífen; ex.: app01 ou app01.lab).")
+        if tipo == "A":
+            if acao == "criar":
+                ips = list(dict.fromkeys(dns_ip(x) for x in (d.get("ips") or []) if str(x).strip()))
+                if not ips:
+                    raise ValueError("Informe ao menos um IP.")
+                script, antes, depois = ps_criar_a(zona, nome, ips), "", ", ".join(ips)
+            else:
+                atual = dns_ip(d.get("ip"))
+                if acao == "remover":
+                    script, antes, depois = ps_remover(zona, nome, "A", atual), atual, ""
+                else:
+                    novo = dns_ip(d.get("novo"))
+                    if novo == atual:
+                        raise ValueError("O novo IP é igual ao atual.")
+                    script, antes, depois = ps_alterar(zona, nome, "A", atual, novo), atual, novo
+        else:
+            alvo = str(d.get("alias") or "").strip()
+            if not DNS_FQDN_RE.fullmatch(alvo):
+                raise ValueError("Destino inválido: use o nome completo (FQDN), ex.: web01.acme.com.br.")
+            if acao == "criar":
+                if nome == "@":
+                    raise ValueError("A raiz da zona (@) não pode ser CNAME.")
+                script, antes, depois = ps_criar_cname(zona, nome, alvo), "", alvo
+            elif acao == "remover":
+                script, antes, depois = ps_remover(zona, nome, "CNAME", alvo), alvo, ""
+            else:
+                novo = str(d.get("novo") or "").strip()
+                if not DNS_FQDN_RE.fullmatch(novo):
+                    raise ValueError("Novo destino inválido: use o nome completo (FQDN).")
+                if novo.rstrip(".").lower() == alvo.rstrip(".").lower():
+                    raise ValueError("O novo destino é igual ao atual.")
+                script, antes, depois = ps_alterar(zona, nome, "CNAME", alvo, novo), alvo, novo
+    except ValueError as ex:
+        return erro(str(ex))
+    if acao != "criar":
+        if (msg := await checar_senha(req, d.get("senha", ""))):
+            return erro(msg, 401)
+    fqdn = zona if nome == "@" else f"{nome}.{zona}"
+    rot = {"criar": "criou", "alterar": "alterou", "remover": "removeu"}[acao]
+    det = {"tipo": tipo, "servidor": srv["nome"], "zona": zona, "nome": nome, "antes": antes, "depois": depois, "ticket": ticket}
+    dns_reg_cache_limpar(srv["host"], zona)
+    try:
+        await run_in_threadpool(dns_rodar, srv["host"], script)
+    except DnsErro as ex:
+        auditar(req, "dns", f"{rot} registro DNS", fqdn, {**det, "erro": str(ex)}, resultado="falhou")
+        return erro(str(ex), 409 if "ja " in str(ex).lower() or "já " in str(ex).lower() else ex.status)
+    dns_reg_cache_limpar(srv["host"], zona)
+    auditar(req, "dns", f"{rot} registro DNS", fqdn, det)
+    return j({"ok": True, "fqdn": fqdn})
+
+
 routes = [
     Route("/", index), Route("/health", health),
     Route("/manifest.webmanifest", manifest), Route("/apple-touch-icon.png", touch_icon),
@@ -5640,7 +6492,11 @@ routes = [
     Route("/api/apis/{id:int}/testar", apis_testar, methods=["POST"]), Route("/api/apis/{id:int}/ativo", apis_ativar, methods=["POST"]),
     Route("/api/apis/tokens", apis_tokens), Route("/api/apis/tokens", apis_token_criar, methods=["POST"]),
     Route("/api/apis/tokens/{id:int}/revogar", apis_token_revogar, methods=["POST"]),
-    Route("/api/f5", f5_lista_devices), Route("/api/f5/devices", f5_device_criar, methods=["POST"]),
+    Route("/api/dns", dns_info), Route("/api/dns/zonas", dns_zonas), Route("/api/dns/registros", dns_lista), Route("/api/dns/exportar", dns_exportar, methods=["POST"]), Route("/api/dns/nslookup", dns_nslookup, methods=["POST"]),
+    Route("/api/dns/historico", dns_historico), Route("/api/dns/statistics", dns_statistics), Route("/api/dns/calendario", dns_calendario), Route("/api/dns/painel", dns_painel), Route("/api/dns/registro", dns_alterar, methods=["POST"]),
+    Route("/api/dns/servidores", dns_servidor_criar, methods=["POST"]), Route("/api/dns/servidores/{id:int}", dns_servidor_apagar, methods=["DELETE"]),
+    Route("/api/dns/servidores/{id:int}/testar", dns_servidor_testar, methods=["POST"]),
+    Route("/api/f5", f5_lista_devices), Route("/api/f5/historico", f5_historico), Route("/api/f5/devices", f5_device_criar, methods=["POST"]),
     Route("/api/f5/devices/{id:int}", f5_device_alterar, methods=["PUT"]), Route("/api/f5/devices/{id:int}", f5_device_apagar, methods=["DELETE"]),
     Route("/api/f5/devices/{id:int}/login", f5_login_rota, methods=["POST"]), Route("/api/f5/devices/{id:int}/status", f5_status_rota, methods=["POST"]),
     Route("/api/f5/devices/{id:int}/listas", f5_listas_rota), Route("/api/f5/devices/{id:int}/sync", f5_sync, methods=["POST"]),
@@ -5657,6 +6513,7 @@ if _tls_erro_inicio:
     auditar(None, "certificado", "certificado HTTPS guardado não abriu — subiu em HTTP", "", {"erro": _tls_erro_inicio[:300]}, resultado="falhou", usuario="sistema", sev="erro")
 threading.Thread(target=agendador_backup, daemon=True, name="backup-diario").start()
 threading.Thread(target=trabalhador_syslog, daemon=True, name="syslog").start()
+threading.Thread(target=agendador_dns_stats, daemon=True, name="dns-stats").start()
 app = Starlette(routes=routes, middleware=[Middleware(Autenticacao)])
 
 if __name__ == "__main__":

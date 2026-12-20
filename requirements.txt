@@ -7,3 +7,5 @@ tacacs_plus==2.6
 tzdata==2026.6
 openpyxl==3.1.5
 qrcode==8.2
+# DNS do Windows por WinRM quando o Phantom roda no Linux/Docker (no Windows usa o powershell.exe)
+pywinrm==0.5.0

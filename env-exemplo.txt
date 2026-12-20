@@ -65,3 +65,15 @@ PHANTOM_F5_TLS_VERIFICAR=1
 PHANTOM_MFA_CHAVE=
 # PHANTOM_MFA=0 desliga o MFA (só para emergência). PHANTOM_MFA_EMISSOR: nome que aparece no aplicativo.
 PHANTOM_MFA_EMISSOR=Phantom
+
+# ---------------------------------------------------------------- DNS
+# O Phantom roda os comandos do DnsServer (PowerShell) direto no Windows Server do DNS.
+# Os servidores DNS são cadastrados na tela (DNS > Servidores). Aqui fica só a conta de serviço,
+# um usuário do Windows com permissão no DNS (grupo DnsAdmins), ex.: SPLIMA01\administrador ou EMPRESA\svc-dns
+DNS_USUARIO=
+DNS_SENHA=
+# Opcionais:
+# PHANTOM_DNS_MODO=winrm            (padrão: powershell quando o Phantom roda no Windows, winrm no Linux/Docker)
+# PHANTOM_DNS_WINRM_HTTPS=1         (WinRM na porta 5986 com HTTPS; padrão 5985)
+# PHANTOM_DNS_WINRM_TRANSPORTE=ntlm (ntlm, kerberos ou credssp)
+# PHANTOM_DNS_STATS_MIN=5           (Statistics: de quantos em quantos minutos lê os contadores do DNS; 0 desliga)

@@ -105,6 +105,29 @@ h2{margin:0;font-size:16px;font-weight:600}
 .hist{font-size:13px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #21262d}
 .hist .q{font-family:var(--mono);color:var(--muted)}
 .falhou{color:var(--down);font-weight:600}
+.dcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.dcal-s{text-align:center;font-size:12px;color:var(--muted);padding:2px 0}
+.dcal-d{position:relative;min-height:74px;border:1px solid var(--line);border-radius:10px;background:#0f141b;color:var(--muted);padding:6px 7px;text-align:left;display:flex;flex-direction:column;gap:4px;cursor:default}
+.dcal-d.tem{background:#141c26;border-color:var(--line2);color:var(--ink);cursor:pointer}.dcal-d.tem:hover{border-color:var(--blue);background:#17223a}
+.dcal-d.hoje{outline:2px solid var(--blue);outline-offset:-2px}.dcal-d.fut{opacity:.45}.dcal-n{font-size:13px;font-weight:700}
+.dcal-cs{display:flex;flex-wrap:wrap;gap:3px}.dcal-c{font:700 11px var(--mono);padding:1px 5px;border-radius:6px;display:inline-block}
+.dcal-c.criou{background:#1f3d2a;color:#7ee2a8}.dcal-c.alterou{background:#3d3519;color:#f2cc60}.dcal-c.removeu{background:#4b1d1d;color:#ff9b93}.dcal-c.falhou{background:#4b1d1d;color:#ff9b93;outline:1px dashed #ff9b93}
+.dcal-dot{display:none;position:absolute;right:7px;top:9px;width:7px;height:7px;border-radius:50%}
+@media(max-width:640px){.dcal{gap:3px}.dcal-d{min-height:46px;padding:4px;align-items:center}.dcal-cs{display:none}.dcal-dot{display:block;position:static}}
+.dnp-z{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;width:100%;padding:7px 8px;border:0;border-radius:8px;background:transparent;color:var(--ink);text-align:left}
+.dnp-z:hover{background:#1c2330}.dnp-zn{font:13px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dnp-z b{font-size:13px;font-variant-numeric:tabular-nums}
+.dnp-zb{grid-column:1/-1;display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--deep)}.dnp-zb span{display:block;height:8px}
+.dn-grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}.dn-grid>*{min-width:0}@media(max-width:900px){.dn-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.dn-t .ttl{display:none}.dn-t td,.dn-t th{padding:8px 6px}}
+.dn-z{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:10px 12px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--ink);font:13px var(--mono);text-align:left;margin:2px 0}
+.dn-z:hover{background:#1c2330}.dn-z.on{background:#1f2a44;border-color:var(--blue)}.dn-z.rev{color:var(--muted)}
+.dn-f{padding:5px 12px;border-radius:999px;border:1px solid var(--line2);background:transparent;color:var(--ink2);font-size:12.5px;font-weight:600}.dn-f.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.dn-t{width:100%;border-collapse:collapse}.dn-t th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;padding:8px 10px;border-bottom:1px solid var(--line2)}
+.dn-t td{padding:8px 10px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:middle}.dn-t td.v{font-family:var(--mono);overflow-wrap:anywhere}
+.dn-ty{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:#21262d;color:var(--muted)}.dn-ty.A{background:#1f3a5f;color:#9cc3ff}.dn-ty.CNAME{background:#3b2a5c;color:#d2b8ff}.dn-ty.TXT{background:#1f3d2a;color:#9be3b0}
+.dn-ac{width:34px;height:34px;border-radius:8px;border:0;background:transparent;color:var(--muted);font-size:15px}.dn-ac:hover{background:#21262d;color:var(--ink)}.dn-ac.r{color:var(--down)}
+.dn-prev{background:#010409;border:1px solid var(--line);border-radius:10px;padding:12px;font:13px/1.6 var(--mono);color:#7ee787;white-space:pre-wrap;word-break:break-all}.dn-prev .m{color:#ff9b93}
+.dn-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:9px 0;border-bottom:1px dashed var(--line);font-size:13px}.dn-h:last-child{border:0}
+.dn-op{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px}.dn-op.c{background:#1f3d2a;color:#9be3b0}.dn-op.a{background:#3d3519;color:#f2cc60}.dn-op.r{background:#4b1d1d;color:#ff9b93}.dn-op.f{background:#4b1d1d;color:#ff9b93}
 .sim{font-size:11px;font-weight:700;letter-spacing:.04em;padding:4px 8px;border-radius:999px;background:#3b2f12;color:#f2c260}
 .real{font-size:11px;font-weight:700;letter-spacing:.04em;padding:4px 8px;border-radius:999px;background:#3a1d1d;color:#ff9b94}
 label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--ink2);min-width:0}
@@ -134,6 +157,9 @@ select.in.sx-nat{display:none}
 .sx-o.sel .ck{opacity:1}
 .sx-o.dis{opacity:.4;pointer-events:none}
 .sx-o[hidden]{display:none}
+.cbz{position:relative}.cbz .in{padding-right:40px}
+.cbz-b{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:0;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center;border-radius:8px}
+.cbz-b:hover{color:#7cb7ff}.in.err{border-color:var(--err,#f85149)}
 @media (prefers-reduced-motion:reduce){.sx-pop{animation:none}.sx-ch{transition:none}}
 .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
 @media (max-width:480px){.g2{grid-template-columns:1fr}}
@@ -167,6 +193,7 @@ select.in.sx-nat{display:none}
 .aviso{font-size:12px;color:var(--stby);font-weight:600;letter-spacing:.04em}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#21262d;border:1px solid var(--line2);border-radius:10px;padding:12px 16px;z-index:30;max-width:90vw;font-size:14px}
 .toast.err{border-color:#8a3a36;color:#ffb3ae}
+.toast-ac{color:#58a6ff;font-weight:600;text-decoration:underline;cursor:pointer}
 .hero{display:flex;flex-wrap:wrap;align-items:center;gap:24px;padding:28px}
 .tool{text-decoration:none;color:var(--ink);display:flex;flex-direction:column;gap:12px}
 .tool.dash{border-style:dashed;border-color:var(--line2)}
@@ -276,7 +303,10 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
     </div>
     <nav aria-label="Menu principal">
       <a href="#/" data-r="home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span class="rot">Home</span></a>
-      <a href="#/links" data-r="links"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg><span class="rot">Painel de Links</span></a>
+      <div class="grp">
+        <button type="button" id="btlinks" class="pai" aria-expanded="false" aria-controls="sublinks"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg><span class="rot" style="flex:1;text-align:left">Painel de Links</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="subm rot" id="sublinks" hidden><a href="#/links" data-r="links-painel">Painel</a><a href="#/links/historico" data-r="links-hist">Histórico</a></div>
+      </div>
       <div class="grp">
         <button type="button" id="btapis" class="pai" aria-expanded="false" aria-controls="subapis"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 4l-3 16"/></svg><span class="rot" style="flex:1;text-align:left">APIs</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="subm rot" id="subapis" hidden><a href="#/apis" data-r="apis-lista">Lista de APIs</a><a href="#/apis/chamadas" data-r="apis-cham">Chamadas</a></div>
@@ -286,7 +316,10 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
         <div class="subm rot" id="subf5" hidden><a href="#/f5" data-r="f5-equip">Equipamentos</a><a href="#/f5/nova" data-r="f5-nova">Nova mudança</a><a href="#/f5/planilha" data-r="f5-planilha">Importar planilha</a><a href="#/f5/historico" data-r="f5-hist">Histórico</a></div>
       </div>
       <div class="off" aria-disabled="true" title="Em breve"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v10M11 6.5l-5 11M13 6.5l5 11"/></svg><span class="rot" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">ACI <span class="tag">EM BREVE</span></span></div>
-      <div class="off" aria-disabled="true" title="Em breve"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg><span class="rot" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">DNS <span class="tag">EM BREVE</span></span></div>
+      <div class="grp">
+        <button type="button" id="btdns" class="pai" aria-expanded="false" aria-controls="subdns"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg><span class="rot" style="flex:1;text-align:left">DNS</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="subm rot" id="subdns" hidden><a href="#/dns" data-r="dns-painel">Visão geral</a><a href="#/dns/registros" data-r="dns-reg">Criar Registros</a><a href="#/dns/historico" data-r="dns-hist">Histórico</a><a href="#/dns/statistics" data-r="dns-stats">Statistics</a></div>
+      </div>
       <div class="grp" id="navadmin" hidden>
         <button type="button" id="btadmin" class="pai" aria-expanded="false" aria-controls="subadmin"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span class="rot" style="flex:1;text-align:left">Administração</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="subm rot" id="subadmin" hidden><a href="#/admin/usuarios" data-r="admin-usuarios">Usuários</a><a href="#/admin/sessoes" data-r="admin-sessoes">Sessões e políticas</a><a href="#/admin/logs/comutacao" data-r="admin-logs-comutacao">Logs de comutação</a><a href="#/admin/logs/sistema" data-r="admin-logs-sistema">Logs do sistema</a><a href="#/admin/logs-api" data-r="admin-logs-api">Logs API</a><a href="#/admin/backup" data-r="admin-backup">Backup</a><a href="#/admin/syslog" data-r="admin-syslog">Syslog</a><a href="#/admin/acesso" data-r="admin-acesso">Controle de acesso</a><a href="#/admin/certificado" data-r="admin-certificado">Certificado</a><a href="#/admin/danger-zone" data-r="admin-danger" style="color:var(--down)">Danger Zone (comandos)</a></div>
@@ -332,9 +365,14 @@ async function api(url, opt = {}) {
   if (r.status === 401 && d.login) { telaEntrar(false); throw new Error('login'); }
   return d;
 }
-function toast(msg, err) {
+function toast(msg, err, acao) {  // acao opcional: {texto, fn} vira um link dentro do aviso (e o aviso fica mais tempo)
   const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false;
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 4200);
+  if (acao) {
+    const a = document.createElement('a'); a.href = '#'; a.textContent = acao.texto; a.className = 'toast-ac';
+    a.onclick = e => { e.preventDefault(); t.hidden = true; acao.fn(); };
+    t.append(' · ', a);
+  }
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, acao ? 10000 : 4200);
 }
 function cor(c) { return !c.ligado ? 'var(--down)' : c.papel === 'ativo' ? 'var(--up)' : 'var(--stby)'; }
 function papelTxt(c, g) { if (!c.ligado) return 'DESLIGADO'; if (c.papel === 'ativo') return 'ATIVO · em uso';
@@ -349,6 +387,14 @@ $('#btapis').onclick = () => {
   if (menu.classList.contains('fechado')) { location.hash = '#/apis'; return; }
   abrirSub('#btapis', '#subapis', $('#subapis').hidden);
 };
+$('#btlinks').onclick = () => {
+  if (menu.classList.contains('fechado')) { location.hash = '#/links'; return; }
+  abrirSub('#btlinks', '#sublinks', $('#sublinks').hidden);
+};
+$('#btdns').onclick = () => {
+  if (menu.classList.contains('fechado')) { location.hash = '#/dns'; return; }
+  abrirSub('#btdns', '#subdns', $('#subdns').hidden);
+};
 $('#btf5').onclick = () => {
   if (menu.classList.contains('fechado')) { location.hash = '#/f5'; return; }
   abrirSub('#btf5', '#subf5', $('#subf5').hidden);
@@ -358,18 +404,660 @@ $('#btadmin').onclick = () => {
   abrirAdmin($('#subadmin').hidden);
 };
 
+// "Ver todos": cada cartão mostra os primeiros e abre a lista inteira numa janela com busca e rolagem
+const DNS_VM = {};
+function dnsVmBotao(id, total, max) { return total > max ? `<button class="btn peq" data-vm="${id}" style="align-self:flex-start;margin-top:8px">Ver todos (${nfmt(total)})</button>` : ''; }
+function dnsLista(id, titulo, lst, cor, vazio, fmt = nfmt, max = 8, extra = '') {  // lista em barras
+  DNS_VM[id] = {titulo, lst, extra, render: l => `<div style="display:flex;flex-direction:column;gap:10px">${dashBarras(l, cor, 'Nada encontrado.', fmt)}</div>`, chave: x => x.nome};
+  return `<div style="display:flex;flex-direction:column;gap:10px">${dashBarras(lst.slice(0, max), cor, vazio, fmt)}</div>${dnsVmBotao(id, lst.length, max)}`;
+}
+function dnsVmLigar(raiz) { raiz.querySelectorAll('[data-vm]').forEach(b => b.onclick = () => dnsVerTodos(b.dataset.vm)); }
+function dnsVerTodos(id) {
+  const L = DNS_VM[id]; if (!L) return;
+  const LIM = 500;
+  dialogo(`<div><div class="aviso">DNS</div><h3 style="margin:4px 0 0">${esc(L.titulo)}</h3><div class="sub">${nfmt(L.lst.length)} no total${L.extra ? ' · ' + L.extra : ''}</div></div>
+    <input class="in" id="vm_b" placeholder="Buscar..." autocapitalize="off" autocorrect="off" spellcheck="false">
+    <div id="vm_l" style="max-height:58vh;overflow:auto;padding-right:6px"></div><div class="sub" id="vm_q" style="font-size:12px"></div>
+    <div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`);
+  $('#dlg .box').style.maxWidth = '640px';
+  const desenhar = () => {
+    const q = norm($('#vm_b').value), f = q ? L.lst.filter(x => norm(L.chave(x)).includes(q)) : L.lst;
+    $('#vm_l').innerHTML = L.render(f.slice(0, LIM));
+    $('#vm_q').textContent = f.length > LIM ? `Mostrando ${nfmt(LIM)} de ${nfmt(f.length)}. Use a busca para achar o resto.` : q ? `${nfmt(f.length)} encontrado(s)` : '';
+    if (L.ligar) L.ligar($('#vm_l'));
+  };
+  let t; $('#vm_b').oninput = () => { clearTimeout(t); t = setTimeout(desenhar, 150); };
+  desenhar(); setTimeout(() => $('#vm_b').focus(), 40);
+}
+// ---------------------------------------------------------------- DNS: visão geral (painel)
+const DNSP = {dias: 7};
+const DNS_CORES = {A: '#58a6ff', CNAME: '#bc8cff', outros: '#6e7681', criou: '#3fb950', alterou: '#d29922', removeu: '#f85149'};
+const dnsMs = ms => ms == null ? '?' : ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(ms < 10000 ? 1 : 0).replace('.', ',') + ' s';
+async function viewDnsPainel(atualizar) {
+  const adm = EU.perfil === 'admin';
+  if (!$('#dnp')) $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
+    <div class="topo"><div><div class="sub">DNS</div><h1 style="margin-top:4px">Visão geral</h1><div class="sub" id="dnp_q" style="margin-top:2px">Lendo o servidor DNS…</div></div>
+      <div class="pills bfil" style="align-items:center"><span id="dnp_srv"></span>${[[7, '7 dias'], [30, '30 dias']].map(([k, n]) => `<button class="pill" data-dnd="${k}">${n}</button>`).join('')}
+      <button class="btn peq" id="dnp_at" style="min-height:38px" title="Ler o servidor DNS de novo" aria-label="Ler o servidor DNS de novo">↻</button></div></div>
+    <div id="dnp" style="display:flex;flex-direction:column;gap:14px"><div class="card vazio">Lendo as zonas…</div></div></div>`;
+  document.querySelectorAll('[data-dnd]').forEach(b => { const on = +b.dataset.dnd === DNSP.dias; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); b.onclick = () => { DNSP.dias = +b.dataset.dnd; viewDnsPainel(); }; });
+  $('#dnp_at').onclick = () => { $('#dnp_q').textContent = 'Lendo o servidor DNS…'; viewDnsPainel(true); };
+  DNS.info = await api('/api/dns');
+  const S = DNS.info.servidores || [];
+  if (!$('#dnp')) return;
+  if (!S.length) {
+    $('#dnp_q').textContent = 'Nenhum servidor DNS cadastrado';
+    $('#dnp').innerHTML = `<section class="card" style="text-align:center;padding:48px 20px"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#58a6ff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg>
+      <h2 style="margin:14px 0 6px">Cadastre o servidor DNS</h2><div class="sub" style="margin-bottom:18px">O painel aparece quando houver um servidor cadastrado.</div>${adm ? '<button class="btn ok" id="dnp_cad">+ Cadastrar servidor</button>' : ''}</section>`;
+    if ($('#dnp_cad')) $('#dnp_cad').onclick = dnsServidores;
+    return;
+  }
+  if (!S.some(x => x.id === DNS.srv)) DNS.srv = S[0].id;
+  $('#dnp_srv').innerHTML = S.length > 1 ? `<select class="in" id="dnp_sel" style="width:auto;min-height:38px" aria-label="Servidor DNS">${S.map(x => `<option value="${x.id}" ${x.id === DNS.srv ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>` : '';
+  if ($('#dnp_sel')) $('#dnp_sel').onchange = () => { DNS.srv = +$('#dnp_sel').value; viewDnsPainel(); };
+  const d = await api(`/api/dns/painel?server=${DNS.srv}&dias=${DNSP.dias}${atualizar ? '&atualizar=1' : ''}`);
+  if (!$('#dnp')) return;
+  if (!d.ok) { $('#dnp').innerHTML = `<div class="card falhou">${esc(d.erro)}</div>`; return; }
+  dnsPainelDesenhar(d);
+}
+function dnsColunas(d) {  // alterações por dia, empilhadas: criou / alterou / removeu
+  const C = d.serie, n = d.rotulos.length, tot = d.rotulos.map((_, i) => C.criou[i] + C.alterou[i] + C.removeu[i]), max = Math.max(1, ...tot);
+  const W = Math.max(300, ($('#dnp')?.clientWidth || 900) / 2 - 60), H = 130, gap = n > 14 ? 3 : 6, bw = (W - gap * (n - 1)) / n, passo = Math.max(1, Math.ceil(n / 8));
+  const dia = r => ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(r + 'T12:00').getDay()] + ', ' + r.slice(8, 10) + '/' + r.slice(5, 7);
+  return `<svg class="dgraf" viewBox="0 0 ${W} ${H + 18}" width="100%" style="display:block;overflow:visible" role="img" aria-label="Alterações de DNS por dia: ${nfmt(tot.reduce((a, b) => a + b, 0))} no total">
+    ${[.5, 1].map(f => `<line x1="0" y1="${H - f * (H - 8)}" x2="${W}" y2="${H - f * (H - 8)}" stroke="var(--line)" stroke-dasharray="3 4"/><text x="${W}" y="${H - f * (H - 8) - 4}" text-anchor="end" font-size="11" fill="var(--muted)">${nfmt(Math.round(max * f))}</text>`).join('')}
+    <line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="var(--line2)"/>
+    ${tot.map((t, i) => { const x = i * (bw + gap); let y = H;
+      const seg = ['criou', 'alterou', 'removeu'].map(k => { const h = C[k][i] ? Math.max(2, C[k][i] / max * (H - 8)) : 0; y -= h; return h ? `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="${Math.min(2, bw / 2)}" fill="${DNS_CORES[k]}"/>` : ''; }).join('');
+      return `<g class="dcol" data-l="${dia(d.rotulos[i])}" data-v="${C.criou[i]}" data-n="criados" data-c="${DNS_CORES.criou}" data-v2="${C.alterou[i]}" data-n2="alterados" data-c2="${DNS_CORES.alterou}" data-v3="${C.removeu[i]}" data-n3="removidos" data-c3="${DNS_CORES.removeu}"><rect class="dfundo" x="${x - gap / 2}" y="0" width="${bw + gap}" height="${H}" rx="3" fill="transparent"/>${seg}</g>`; }).join('')}
+    ${d.rotulos.map((r, i) => (i % passo === 0 && n - 1 - i >= passo / 2) || i === n - 1 ? `<text x="${i * (bw + gap) + bw / 2}" y="${H + 14}" text-anchor="middle" font-size="11" fill="var(--muted)">${r.slice(8, 10)}/${r.slice(5, 7)}</text>` : '').join('')}</svg>`;
+}
+function dnsPainelDesenhar(d) {
+  const Z = d.zonas || [], fw = Z.filter(z => !z.reversa), rv = Z.filter(z => z.reversa), T = d.tipos || {};
+  const tot = Z.reduce((a, z) => a + (z.total || 0), 0), nA = T.A || 0, nC = T.CNAME || 0;
+  const alt = ['criou', 'alterou', 'removeu'].map(k => d.serie[k].reduce((a, b) => a + b, 0)), nAlt = alt[0] + alt[1] + alt[2];
+  const orf = Z.reduce((a, z) => a + (z.orfaos || 0), 0), multi = Z.reduce((a, z) => a + (z.multi_a || 0), 0), comp = Z.reduce((a, z) => a + (z.ip_compart || 0), 0);
+  const lenta = Z.reduce((m, z) => !m || z.ms > m.ms ? z : m, null), per = d.dias === 30 ? 'nos últimos 30 dias' : 'nos últimos 7 dias';
+  $('#dnp_q').innerHTML = d.erro_servidor ? `<span style="color:var(--down)">Não consegui ler ${esc(d.servidor.nome)}: ${esc(d.erro_servidor)}</span>${d.lido ? ' · mostrando a leitura de ' + dashQuando(d.lido) : ''}`
+    : `Servidor <b style="font-family:var(--mono);color:var(--ink)">${esc(d.servidor.nome)}</b> · ${esc(d.servidor.host)} · lido ${dashQuando(d.lido)} em ${dnsMs(d.leitura_ms)} · alterações ${per}`;
+  const zmax = Math.max(1, ...fw.map(z => z.total || 0));
+  const barraZona = z => { const t = z.tipos || {}, a = t.A || 0, c = t.CNAME || 0, o = (z.total || 0) - a - c, w = v => (v / zmax * 100) + '%';
+    return `<button type="button" class="dnp-z" data-zona="${esc(z.zona)}" title="Abrir ${esc(z.zona)}"><span class="dnp-zn">${esc(z.zona)}</span><b>${nfmt(z.total || 0)}</b>
+      <span class="dnp-zb"><span style="width:${w(a)};background:${DNS_CORES.A}"></span><span style="width:${w(c)};background:${DNS_CORES.CNAME}"></span><span style="width:${w(o)};background:${DNS_CORES.outros}"></span></span></button>`; };
+  const tiposL = Object.entries(T).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({nome: k, n: v}));
+  const fwOrd = fw.slice().sort((a, b) => b.total - a.total);
+  DNS_VM.zonas = {titulo: 'Registros por zona', lst: fwOrd, extra: 'clique numa zona para abrir os registros', chave: z => z.zona,
+    render: l => `<div style="display:flex;flex-direction:column;gap:4px">${l.map(barraZona).join('') || '<div class="sub">Nada encontrado.</div>'}</div>`,
+    ligar: el => el.querySelectorAll('[data-zona]').forEach(b => b.onclick = () => { fechar(); DNS.zona = b.dataset.zona; DNS.busca = ''; DNS.filtro = 'ALL'; location.hash = '#/dns/registros'; })};
+  const leg = (k, r) => `<span><span class="dot" style="background:${DNS_CORES[k]}"></span>${r}</span>`;
+  $('#dnp').innerHTML = `
+    <div class="dkpis">
+      ${dashKpi('Zonas', nfmt(fw.length), 'var(--ink)', `${nfmt(rv.length)} reversa(s)`, '#/dns/registros')}
+      ${dashKpi('Registros', nfmt(tot), 'var(--ink)', `em ${nfmt(Z.length)} zona(s)`)}
+      ${dashKpi('Registros A', nfmt(nA), DNS_CORES.A, tot ? Math.round(nA / tot * 100) + '% do total' : '')}
+      ${dashKpi('CNAMEs', nfmt(nC), DNS_CORES.CNAME, tot ? Math.round(nC / tot * 100) + '% do total' : '')}
+      ${dashKpi('Alterações', nfmt(nAlt), DNS_CORES.criou, d.falhas ? `<span style="color:var(--down)">${nfmt(d.falhas)} ${d.falhas === 1 ? 'falhou' : 'falharam'}</span>` : per)}
+      ${dashKpi('Leitura do servidor', dnsMs(d.leitura_ms), lenta && lenta.ms > 5000 ? 'var(--stby)' : 'var(--up)', lenta ? `mais lenta: ${esc(lenta.zona)}` : '')}
+    </div>
+    <div class="dgrade" style="grid-template-columns:repeat(auto-fit,minmax(min(460px,100%),1fr))">
+      <section class="card dcard"><div class="lrow"><h2>Registros por zona</h2><span class="sub" style="font-size:12px;display:flex;gap:12px">${leg('A', 'A')}${leg('CNAME', 'CNAME')}${leg('outros', 'outros')}</span></div>
+        <div style="display:flex;flex-direction:column;gap:4px">${fwOrd.slice(0, 10).map(barraZona).join('') || '<div class="sub">Nenhuma zona.</div>'}</div>${dnsVmBotao('zonas', fwOrd.length, 10)}</section>
+      <section class="card dcard"><div class="lrow"><h2>Alterações por dia</h2><span class="sub" style="font-size:12px;display:flex;gap:12px">${leg('criou', 'criou')}${leg('alterou', 'alterou')}${leg('removeu', 'removeu')}</span></div>
+        ${dnsColunas(d)}<div class="sub" style="font-size:12px">${nfmt(alt[0])} criados · ${nfmt(alt[1])} alterados · ${nfmt(alt[2])} removidos pelo Phantom ${per}</div></section>
+    </div>
+    <section class="card dcard" id="dncal"><h2>Calendário de alterações</h2><div class="sub">Carregando…</div></section>
+    <div class="dgrade">
+      <section class="card dcard"><h2>Tipos de registro</h2>${dnsLista('tipos', 'Tipos de registro', tiposL, '#7cb7ff', 'Nenhum registro.')}</section>
+      <section class="card dcard"><div class="lrow"><h2>Tempo de leitura por zona</h2><span class="sub" style="font-size:12px">o que o Phantom espera ao abrir</span></div>
+        ${dnsLista('tempo', 'Tempo de leitura por zona', Z.slice().sort((a, b) => b.ms - a.ms).map(z => ({nome: z.zona, n: z.ms})), 'var(--stby)', 'Sem leitura.', dnsMs)}</section>
+      <section class="card dcard"><h2>Faixas /24 mais usadas</h2>${dnsLista('faixas', 'Faixas /24 usadas por registros A', d.faixas, DNS_CORES.A, 'Nenhum registro A.', nfmt, 10, 'quantidade de registros A em cada /24')}</section>
+    </div>
+    <div class="dgrade">
+      <section class="card dcard"><h2>Saúde do DNS</h2>
+        ${dashLinha('CNAME apontando para nome que não existe na zona', nfmt(orf), orf ? 'aviso' : 'ok')}
+        ${dashLinha('Nomes com mais de um IP (round-robin)', nfmt(multi), 'neutro')}
+        ${dashLinha('IPs usados por mais de um nome', nfmt(comp), comp ? 'aviso' : 'ok')}
+        ${dashLinha('Zona mais lenta para ler', lenta ? `${esc(lenta.zona)} · ${dnsMs(lenta.ms)}` : '?', !lenta ? 'neutro' : lenta.ms > 10000 ? 'ruim' : lenta.ms > 5000 ? 'aviso' : 'ok')}
+        ${dashLinha('Alterações que falharam ' + per, nfmt(d.falhas), d.falhas ? 'ruim' : 'ok')}
+        ${orf ? `<details style="margin-top:8px"><summary class="sub" style="cursor:pointer">ver CNAMEs quebrados</summary><div style="font:12px/1.7 var(--mono);margin-top:6px">${Z.flatMap(z => (z.orfaos_ex || []).map(x => `${esc(x)} <span class="sub">(${esc(z.zona)})</span>`)).slice(0, 15).join('<br>')}</div></details>` : ''}</section>
+      <section class="card dcard"><h2>Quem mais altera</h2>${dnsLista('quem', 'Quem mais altera ' + per, d.top_quem, DNS_CORES.criou, 'Ninguém alterou ' + per + '.', nfmt, 6)}
+        <h2 style="font-size:14px;margin-top:6px">Zonas mais alteradas</h2>${dnsLista('zalt', 'Zonas mais alteradas ' + per, d.top_zonas, DNS_CORES.alterou, 'Nenhuma ' + per + '.', nfmt, 6)}</section>
+      <section class="card dcard"><div class="lrow"><h2>Últimas alterações</h2><a href="#/dns/historico" class="sub" style="font-size:13px">histórico →</a></div>
+        ${d.ultimas.length ? d.ultimas.map(h => { const k = !h.ok ? 'f' : h.acao.startsWith('criou') ? 'c' : h.acao.startsWith('alterou') ? 'a' : 'r';
+          return `<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px"><span class="dn-op ${k}">${!h.ok ? 'FALHOU' : h.acao.split(' ')[0].toUpperCase()}</span>
+            <span style="min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono)" title="${esc(h.alvo)}">${esc(h.alvo)}</span><span class="sub" style="white-space:nowrap">${esc(h.usuario)} · ${dashQuando(h.quando)}</span></div>`; }).join('')
+          : `<div class="sub">Nada ${per}.</div>`}</section>
+    </div>`;
+  $('#dnp').querySelectorAll('[data-zona]').forEach(b => b.onclick = () => { DNS.zona = b.dataset.zona; DNS.busca = ''; DNS.filtro = 'ALL'; location.hash = '#/dns/registros'; });
+  dnsVmLigar($('#dnp'));
+  dashDicas('#dnp');
+  dnsCalendario();
+}
+
+// ---------------------------------------------------------------- DNS: Statistics (contadores do Windows)
+const DNSS = {dias: 1};
+const DNSS_COR = {ok: '#58a6ff', nx: '#f0883e', erro: '#f85149', rec: '#bc8cff'};
+function dnsTempoRot(r, dias) { return dias === 1 ? r.slice(11, 13) + 'h' : r.slice(8, 10) + '/' + r.slice(5, 7); }
+function dnsTempoLong(r, dias) {
+  if (dias === 1) return `${r.slice(8, 10)}/${r.slice(5, 7)}, ${r.slice(11, 13)}:00 às ${String((+r.slice(11, 13) + 1) % 24).padStart(2, '0')}:00`;
+  return ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(r + 'T12:00').getDay()] + ', ' + r.slice(8, 10) + '/' + r.slice(5, 7);
+}
+function dnsBarrasTempo(series, rotulos, dias, larg) {  // colunas empilhadas genéricas: series = [{v: [], cor, nome}]
+  const n = rotulos.length, tot = rotulos.map((_, i) => series.reduce((a, s) => a + (s.v[i] || 0), 0)), max = Math.max(1, ...tot);
+  const W = Math.max(300, larg), H = 150, gap = n > 24 ? 2 : 4, bw = (W - gap * (n - 1)) / n, passo = Math.max(1, Math.ceil(n / Math.max(4, Math.floor(W / 56))));
+  return `<svg class="dgraf" viewBox="0 0 ${W} ${H + 18}" width="100%" style="display:block;overflow:visible" role="img" aria-label="${esc(series.map(s => s.nome).join(', '))} por ${dias === 1 ? 'hora' : 'dia'}">
+    ${[.5, 1].map(f => `<line x1="0" y1="${H - f * (H - 8)}" x2="${W}" y2="${H - f * (H - 8)}" stroke="var(--line)" stroke-dasharray="3 4"/><text x="${W}" y="${H - f * (H - 8) - 4}" text-anchor="end" font-size="11" fill="var(--muted)">${nfmt(Math.round(max * f))}</text>`).join('')}
+    <line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="var(--line2)"/>
+    ${rotulos.map((r, i) => { const x = i * (bw + gap); let y = H;
+      const seg = series.map(s => { const v = s.v[i] || 0, h = v ? Math.max(2, v / max * (H - 8)) : 0; y -= h; return h ? `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="${Math.min(2, bw / 2)}" fill="${s.cor}"/>` : ''; }).join('');
+      const dd = series.map((s, j) => { const sf = j ? String(j + 1) : ''; return `data-v${sf}="${s.v[i] || 0}" data-n${sf}="${esc(s.nome)}" data-c${sf}="${s.cor}"`; }).join(' ');
+      return `<g class="dcol" data-l="${dnsTempoLong(r, dias)}" ${dd}><rect class="dfundo" x="${x - gap / 2}" y="0" width="${bw + gap}" height="${H}" rx="3" fill="transparent"/>${seg}</g>`; }).join('')}
+    ${rotulos.map((r, i) => (i % passo === 0 && n - 1 - i >= passo / 2) || i === n - 1 ? `<text x="${i * (bw + gap) + bw / 2}" y="${H + 14}" text-anchor="middle" font-size="11" fill="var(--muted)">${dnsTempoRot(r, dias)}</text>` : '').join('')}</svg>`;
+}
+async function viewDnsStats(coletar) {
+  if (!$('#dns_st')) $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
+    <div class="topo"><div><div class="sub"><a href="#/dns" style="text-decoration:none">DNS</a></div><h1 style="margin-top:4px">Statistics</h1><div class="sub" id="dns_stq" style="margin-top:2px">Carregando…</div></div>
+      <div class="pills bfil" style="align-items:center"><span id="dns_sts"></span>${[[1, 'Hoje'], [7, '7 dias'], [30, '30 dias']].map(([k, n]) => `<button class="pill" data-dsd="${k}">${n}</button>`).join('')}
+      <button class="btn peq" id="dns_sta" style="min-height:38px" title="Ler os contadores agora" aria-label="Ler os contadores agora">↻</button></div></div>
+    <div id="dns_st" style="display:flex;flex-direction:column;gap:14px"><div class="card vazio">Carregando…</div></div></div>`;
+  document.querySelectorAll('[data-dsd]').forEach(b => { const on = +b.dataset.dsd === DNSS.dias; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); b.onclick = () => { DNSS.dias = +b.dataset.dsd; viewDnsStats(); }; });
+  $('#dns_sta').onclick = () => { $('#dns_stq').textContent = 'Lendo os contadores do servidor…'; viewDnsStats(true); };
+  DNS.info = await api('/api/dns');
+  const S = DNS.info.servidores || [];
+  if (!$('#dns_st')) return;
+  if (!S.length) { $('#dns_stq').textContent = 'Nenhum servidor DNS cadastrado'; $('#dns_st').innerHTML = '<div class="card vazio">Cadastre o servidor DNS em DNS › Registros › Servidores.</div>'; return; }
+  if (!S.some(x => x.id === DNS.srv)) DNS.srv = S[0].id;
+  $('#dns_sts').innerHTML = S.length > 1 ? `<select class="in" id="dns_ssel" style="width:auto;min-height:38px" aria-label="Servidor DNS">${S.map(x => `<option value="${x.id}" ${x.id === DNS.srv ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>` : '';
+  if ($('#dns_ssel')) $('#dns_ssel').onchange = () => { DNS.srv = +$('#dns_ssel').value; viewDnsStats(); };
+  const d = await api(`/api/dns/statistics?server=${DNS.srv}&dias=${DNSS.dias}${coletar ? '&coletar=1' : ''}`);
+  if (!$('#dns_st')) return;
+  if (!d.ok) { $('#dns_st').innerHTML = `<div class="card falhou">${esc(d.erro)}</div>`; return; }
+  dnsStatsDesenhar(d);
+}
+function dnsStatsDesenhar(d) {
+  const So = d.soma || {}, tot = So.total || 0, nx = So['erro:nxdomain'] || 0, sf = So['erro:servfail'] || 0, rf = So['erro:recusada'] || 0, rec = So.recursao || 0;
+  const per = {1: 'nas últimas 24 horas', 7: 'nos últimos 7 dias', 30: 'nos últimos 30 dias'}[d.dias];
+  const iniPer = new Date((d.dias === 1 ? d.rotulos[0] + ':00' : d.rotulos[0] + ' 00:00').replace(' ', 'T')).getTime(),
+    iniCol = d.coletando_desde ? new Date((d.coletando_desde + ':00').replace(' ', 'T')).getTime() : iniPer,
+    horas = Math.max(1 / 60, (Date.now() - Math.max(iniPer, iniCol)) / 3.6e6), pct = v => tot ? (v / tot * 100).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + '%' : '0%';
+  const sv = d.servidor;
+  $('#dns_stq').innerHTML = `Servidor <b style="font-family:var(--mono);color:var(--ink)">${esc(sv.nome)}</b> · contadores do Windows lidos ${d.intervalo_min ? 'a cada ' + d.intervalo_min + ' min' : '(coleta automática desligada)'}${d.ultima_coleta ? ' · última leitura ' + dashQuando(d.ultima_coleta) : ''}${d.servico_desde ? ' · serviço DNS no ar desde ' + dashQuando(d.servico_desde.replace('T', ' ')) : ''}`;
+  const aviso = d.erro ? `<div class="card" style="border-color:#6b1d1d;background:#2a1414"><b style="color:#ff9b93">Não consegui ler os contadores de ${esc(sv.nome)}</b><div class="sub" style="margin-top:2px">${esc(d.erro)}</div></div>` : '';
+  if (!tot && !Object.keys(So).length) {
+    $('#dns_st').innerHTML = aviso + `<section class="card" style="text-align:center;padding:44px 20px"><div style="font-size:40px">📈</div><h2 style="margin:10px 0 6px">Coleta em andamento</h2>
+      <div class="sub" style="max-width:520px;margin:0 auto">O Phantom lê os contadores do DNS a cada ${d.intervalo_min || 5} minutos e guarda a diferença entre uma leitura e a outra. Os primeiros números aparecem depois da segunda leitura. Use ↻ para ler agora.</div></section>`;
+    return;
+  }
+  const larg = ($('#dns_st').clientWidth || 1200) - 40;
+  const ok = (d.serie.total || []).map((v, i) => Math.max(0, v - ((d.serie['erro:nxdomain'] || [])[i] || 0)));
+  const zmax = d.zonas.length ? d.zonas[0].recebidas : 0;
+  const tabZonas = l => !l.length ? '<div class="sub">Nada encontrado.</div>' : `<div style="overflow-x:auto"><table class="dn-t"><thead><tr><th>Zona</th><th style="text-align:right">Consultas</th><th style="text-align:right">NXDOMAIN</th><th style="text-align:right">Falhas</th></tr></thead><tbody>
+    ${l.map(z => `<tr><td><div style="font-family:var(--mono);font-size:13px">${esc(z.zona)}</div><div style="height:5px;border-radius:3px;background:var(--deep);margin-top:5px"><div style="width:${Math.max(2, z.recebidas / Math.max(1, zmax) * 100)}%;height:5px;border-radius:3px;background:${DNSS_COR.ok}"></div></div></td>
+      <td style="text-align:right;font-variant-numeric:tabular-nums"><b>${nfmt(z.recebidas)}</b><div class="sub" style="font-size:11px">${pct(z.recebidas)}</div></td>
+      <td style="text-align:right;font-variant-numeric:tabular-nums;color:${z.nxdomain ? DNSS_COR.nx : 'var(--muted)'}">${nfmt(z.nxdomain)}</td><td style="text-align:right;font-variant-numeric:tabular-nums;color:${z.falhas ? DNSS_COR.erro : 'var(--muted)'}">${nfmt(z.falhas)}</td></tr>`).join('')}</tbody></table></div>`;
+  DNS_VM.stzonas = {titulo: 'Consultas por zona ' + per, lst: d.zonas, chave: z => z.zona, render: tabZonas};
+  $('#dns_st').innerHTML = aviso + `
+    <div class="dkpis">
+      ${dashKpi('Consultas', nfmt(tot), DNSS_COR.ok, per)}
+      ${dashKpi('Média por segundo', (tot / (horas * 3600)).toLocaleString('pt-BR', {maximumFractionDigits: tot / (horas * 3600) < 10 ? 1 : 0}), 'var(--ink)', (iniCol > iniPer ? 'desde o início da coleta · ' : '') + 'pico de ' + nfmt(Math.max(0, ...(d.serie.total || [0]))) + (d.dias === 1 ? ' numa hora' : ' num dia'))}
+      ${dashKpi('NXDOMAIN', pct(nx), nx / Math.max(1, tot) > .1 ? DNSS_COR.erro : DNSS_COR.nx, nfmt(nx) + ' nomes que não existem')}
+      ${dashKpi('Falhas', nfmt(sf + rf), sf + rf ? DNSS_COR.erro : 'var(--up)', `${nfmt(sf)} SERVFAIL · ${nfmt(rf)} recusadas`)}
+      ${dashKpi('Recursão', pct(rec), DNSS_COR.rec, 'encaminhadas para fora')}
+      ${dashKpi('UDP / TCP', `${pct(So.udp || 0).replace('%', '')}<span style="font-size:.5em"> / ${pct(So.tcp || 0)}</span>`, 'var(--ink)', 'protocolo das consultas')}
+    </div>
+    <section class="card dcard"><div class="lrow"><h2>Consultas por ${d.dias === 1 ? 'hora' : 'dia'}</h2><span class="sub" style="font-size:12px;display:flex;gap:12px"><span><span class="dot" style="background:${DNSS_COR.ok}"></span>respondidas</span><span><span class="dot" style="background:${DNSS_COR.nx}"></span>NXDOMAIN</span></span></div>
+      ${dnsBarrasTempo([{v: ok, cor: DNSS_COR.ok, nome: 'respondidas'}, {v: d.serie['erro:nxdomain'] || [], cor: DNSS_COR.nx, nome: 'NXDOMAIN'}], d.rotulos, d.dias, larg)}</section>
+    <div class="dgrade" style="grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))">
+      <section class="card dcard" style="min-width:0"><h2>Consultas por zona</h2>${d.zonas.length ? `${tabZonas(d.zonas.slice(0, 10))}${dnsVmBotao('stzonas', d.zonas.length, 10)}
+        <div class="sub" style="font-size:12px;margin-top:6px">Consultas que chegaram às zonas deste servidor. O que é resolvido fora (recursão) não entra aqui.</div>` : '<div class="sub">Sem números por zona (o Windows só entrega por zona a partir do Server 2012 R2).</div>'}</section>
+      <section class="card dcard"><h2>Consultas por tipo</h2>${dnsLista('sttipos', 'Consultas por tipo', d.tipos.map(([k, v]) => ({nome: k, n: v})), '#7cb7ff', 'Sem números por tipo.')}</section>
+    </div>
+
+    <div class="dgrade" style="grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))">
+      <section class="card dcard"><div class="lrow"><h2>NXDOMAIN por ${d.dias === 1 ? 'hora' : 'dia'}</h2><span class="sub" style="font-size:12px">pico pode ser aplicação procurando nome errado</span></div>
+        ${dnsBarrasTempo([{v: d.serie['erro:nxdomain'] || [], cor: DNSS_COR.nx, nome: 'NXDOMAIN'}], d.rotulos, d.dias, larg / 2 - 30)}</section>
+      <section class="card dcard"><h2>Saúde das respostas</h2>
+        ${dashLinha('Nome não existe (NXDOMAIN)', `${nfmt(nx)} · ${pct(nx)}`, nx / Math.max(1, tot) > .1 ? 'ruim' : nx / Math.max(1, tot) > .05 ? 'aviso' : 'ok')}
+        ${dashLinha('Falha no servidor (SERVFAIL)', nfmt(sf), sf / Math.max(1, tot) > .01 ? 'ruim' : sf ? 'aviso' : 'ok')}
+        ${dashLinha('Consultas recusadas', nfmt(rf), rf ? 'aviso' : 'ok')}
+        ${dashLinha('Encaminhadas para fora (recursão)', `${nfmt(rec)} · ${pct(rec)}`, 'neutro')}
+        ${dashLinha('Consultas por TCP', `${nfmt(So.tcp || 0)} · ${pct(So.tcp || 0)}`, (So.tcp || 0) / Math.max(1, tot) > .1 ? 'aviso' : 'neutro')}
+        ${dashLinha('Coletando desde', d.coletando_desde ? dashQuando(d.coletando_desde + ':00') : '?', 'neutro')}</section>
+    </div>`;
+  dnsVmLigar($('#dns_st'));
+  dashDicas('#dns_st');
+}
+
+// ---------------------------------------------------------------- DNS: histórico e calendário
+const DNH = {pagina: 1, de: '', ate: '', acao: '', usuario: '', zona: '', tipo: '', busca: ''};
+const DNS_MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const dnsAcaoTag = h => { const k = !h.ok ? 'f' : h.acao === 'criou' ? 'c' : h.acao === 'alterou' ? 'a' : 'r';
+  return `<span class="dn-op ${k}">${!h.ok ? 'FALHOU' : h.acao.toUpperCase()}</span>`; };
+const dnsValor = h => h.antes && h.depois ? `${esc(h.antes)} <span class="sub">→</span> ${esc(h.depois)}` : esc(h.depois || h.antes || '');
+function dnsHistQs(extra = {}) {
+  const p = new URLSearchParams(); Object.entries({...DNH, ...extra}).forEach(([k, v]) => { if (v !== '' && v != null) p.set(k, v); }); return p.toString();
+}
+async function viewDnsHistorico() {
+  const qs = new URLSearchParams(location.hash.split('?')[1] || '');
+  if (qs.has('de') || qs.has('ate')) { Object.assign(DNH, {de: qs.get('de') || '', ate: qs.get('ate') || '', acao: '', usuario: '', zona: '', tipo: '', busca: '', pagina: 1}); history.replaceState(null, '', '#/dns/historico'); }
+  if (!$('#dnh')) $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
+    <div class="topo"><div><div class="sub"><a href="#/dns" style="text-decoration:none">DNS</a></div><h1 style="margin-top:4px">Histórico</h1><div class="sub" id="dnh_q" style="margin-top:2px">Carregando…</div></div>
+      <div style="display:flex;gap:10px"><button class="btn" id="dnh_csv">Baixar CSV</button></div></div>
+    <div class="card" id="dnh_f" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:14px 16px"></div>
+    <section class="card" style="padding:6px 16px 14px"><div id="dnh" style="overflow-x:auto"></div><div id="dnh_pg"></div></section></div>`;
+  $('#dnh_csv').onclick = () => baixarTudo('/api/dns/historico?' + dnsHistQs({pagina: ''}), 'historico-dns.csv', ['quando', 'acao', 'ok', 'alvo', 'tipo', 'zona', 'antes', 'depois', 'ticket', 'usuario', 'servidor', 'erro']);
+  const d = await api('/api/dns/historico?' + dnsHistQs());
+  if (!$('#dnh')) return;
+  if (!d.ok) { $('#dnh').innerHTML = `<div class="falhou" style="padding:10px 0">${esc(d.erro)}</div>`; return; }
+  DNH.pagina = d.pagina;
+  const filtrando = DNH.de || DNH.ate || DNH.acao || DNH.usuario || DNH.zona || DNH.tipo || DNH.busca;
+  $('#dnh_q').textContent = filtrando ? `${nfmt(d.filtrados)} de ${nfmt(d.total)} alterações (com filtro)` : `${nfmt(d.total)} alterações de DNS feitas pelo Phantom`;
+  const sel = (id, rot, val, ops) => `<label class="f" style="flex:1 1 160px;min-width:0;margin:0">${rot}<select class="in" id="${id}"><option value="">Todos</option>${ops.map(o => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+  if (!$('#dnh_b')) {
+    $('#dnh_f').innerHTML = `
+      <label class="f" style="flex:1 1 140px;min-width:0;margin:0">De<input type="date" class="in" id="dnh_de" value="${DNH.de}"></label>
+      <label class="f" style="flex:1 1 140px;min-width:0;margin:0">Até<input type="date" class="in" id="dnh_ate" value="${DNH.ate}"></label>
+      <span id="dnh_sels" style="display:contents"></span>
+      <label class="f" style="flex:2 1 220px;min-width:0;margin:0">Buscar<input class="in" id="dnh_b" placeholder="nome, IP, ticket..." value="${esc(DNH.busca)}"></label>
+      <div class="pills" style="margin:0;flex-basis:100%">${[['', 'Todas'], ['criou', 'Criou'], ['alterou', 'Alterou'], ['removeu', 'Removeu'], ['falhou', 'Falhou']].map(([k, n]) => `<button class="pill" data-dha="${k}">${n}</button>`).join('')}
+        <button class="btn peq" id="dnh_limpa" style="margin-left:auto">Limpar filtros</button></div>`;
+    const ir = () => { DNH.pagina = 1; viewDnsHistorico(); };
+    $('#dnh_de').onchange = () => { DNH.de = $('#dnh_de').value; ir(); };
+    $('#dnh_ate').onchange = () => { DNH.ate = $('#dnh_ate').value; ir(); };
+    let t; $('#dnh_b').oninput = () => { clearTimeout(t); t = setTimeout(() => { DNH.busca = $('#dnh_b').value.trim(); ir(); }, 350); };
+    document.querySelectorAll('[data-dha]').forEach(b => b.onclick = () => { DNH.acao = b.dataset.dha; ir(); });
+    $('#dnh_limpa').onclick = () => { Object.assign(DNH, {de: '', ate: '', acao: '', usuario: '', zona: '', tipo: '', busca: '', pagina: 1}); $('#dnh_f').innerHTML = ''; viewDnsHistorico(); };
+  }
+  $('#dnh_sels').innerHTML = sel('dnh_u', 'Quem', DNH.usuario, d.usuarios) + sel('dnh_z', 'Zona', DNH.zona, d.zonas) + sel('dnh_t', 'Tipo', DNH.tipo, ['A', 'CNAME']);
+  [['dnh_u', 'usuario'], ['dnh_z', 'zona'], ['dnh_t', 'tipo']].forEach(([id, k]) => $('#' + id).onchange = () => { DNH[k] = $('#' + id).value; DNH.pagina = 1; viewDnsHistorico(); });
+  document.querySelectorAll('[data-dha]').forEach(b => { const on = b.dataset.dha === DNH.acao; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); });
+  $('#dnh').innerHTML = !d.itens.length ? `<div class="vazio">${filtrando ? 'Nada com esse filtro.' : 'Nenhuma alteração ainda.'}</div>` : `<table class="dn-t dnh-t"><thead><tr><th>Quando</th><th>Ação</th><th>Registro</th><th>Tipo</th><th>Valor</th><th>Ticket</th><th>Quem</th></tr></thead><tbody>
+    ${d.itens.map(h => `<tr${h.ok ? '' : ` title="${esc(h.erro)}"`}><td class="sub" style="white-space:nowrap;font-family:var(--mono);font-size:12px">${dashQuando(h.quando)}${h.quando.slice(0, 4) !== String(new Date().getFullYear()) ? ' · ' + h.quando.slice(0, 4) : ''}</td><td>${dnsAcaoTag(h)}</td>
+      <td style="font-family:var(--mono)">${esc(h.alvo)}${!h.ok && h.erro ? `<div class="falhou" style="font:12px var(--sans, inherit);font-weight:500">${esc(h.erro.slice(0, 140))}</div>` : ''}</td><td>${h.tipo ? `<span class="dn-ty ${esc(h.tipo)}">${esc(h.tipo)}</span>` : ''}</td>
+      <td class="v">${dnsValor(h)}</td><td style="font-family:var(--mono);font-size:12px">${esc(h.ticket)}</td><td class="sub">${esc(h.usuario)}</td></tr>`).join('')}</tbody></table>`;
+  $('#dnh_pg').innerHTML = paginador(d.pagina, d.paginas, 'dhp');
+  $('#dnh_pg').querySelectorAll('[data-dhp]').forEach(b => b.onclick = () => { DNH.pagina = +b.dataset.dhp; viewDnsHistorico(); window.scrollTo(0, 0); });
+}
+// calendário (no painel)
+async function dnsCalendario() {
+  const box = $('#dncal'); if (!box) return;
+  const mes = DNSP.mes || new Date().toLocaleDateString('sv-SE').slice(0, 7);
+  const c = await api('/api/dns/calendario?mes=' + mes);
+  if (!$('#dncal') || !c.ok) return;
+  const [y, m] = mes.split('-').map(Number), prim = new Date(y, m - 1, 1).getDay(), nd = new Date(y, m, 0).getDate();
+  const tot = Object.values(c.dias).reduce((a, x) => ({criou: a.criou + x.criou, alterou: a.alterou + x.alterou, removeu: a.removeu + x.removeu, falhou: a.falhou + x.falhou}), {criou: 0, alterou: 0, removeu: 0, falhou: 0});
+  const mov = dlt => { const dt = new Date(y, m - 1 + dlt, 1); DNSP.mes = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0'); dnsCalendario(); };
+  let cel = '';
+  for (let i = 0; i < prim; i++) cel += '<div class="dcal-v"></div>';
+  for (let dia = 1; dia <= nd; dia++) {
+    const k = `${mes}-${String(dia).padStart(2, '0')}`, x = c.dias[k], n = x ? x.criou + x.alterou + x.removeu + x.falhou : 0;
+    const chips = x ? [['criou', '+'], ['alterou', '~'], ['removeu', '−'], ['falhou', '!']].filter(([t]) => x[t]).map(([t, s]) => `<span class="dcal-c ${t}">${s}${x[t]}</span>`).join('') : '';
+    cel += `<button type="button" class="dcal-d${n ? ' tem' : ''}${k === c.hoje ? ' hoje' : ''}${k > c.hoje ? ' fut' : ''}" ${n ? `data-cd="${k}"` : 'tabindex="-1"'} aria-label="${dia} de ${DNS_MESES[m - 1]}: ${n ? n + ' alteração(ões)' : 'nenhuma alteração'}">
+      <span class="dcal-n">${dia}</span>${n ? `<span class="dcal-cs">${chips}</span><span class="dcal-dot" style="background:${x.falhou || (x.removeu && !x.criou && !x.alterou) ? DNS_CORES.removeu : x.alterou && !x.criou ? DNS_CORES.alterou : DNS_CORES.criou}"></span>` : ''}</button>`;
+  }
+  box.innerHTML = `<div class="lrow" style="flex-wrap:wrap;gap:8px"><h2>Calendário de alterações</h2>
+      <div style="display:flex;align-items:center;gap:6px"><button class="btn peq" id="dcal_a" aria-label="Mês anterior">‹</button><b style="min-width:150px;text-align:center;text-transform:capitalize">${DNS_MESES[m - 1]} ${y}</b><button class="btn peq" id="dcal_p" aria-label="Próximo mês" ${mes >= c.hoje.slice(0, 7) ? 'disabled' : ''}>›</button></div></div>
+    <div class="sub" style="font-size:12px;display:flex;flex-wrap:wrap;gap:12px"><span><span class="dcal-c criou">+</span> criou ${nfmt(tot.criou)}</span><span><span class="dcal-c alterou">~</span> alterou ${nfmt(tot.alterou)}</span><span><span class="dcal-c removeu">−</span> removeu ${nfmt(tot.removeu)}</span><span><span class="dcal-c falhou">!</span> falhou ${nfmt(tot.falhou)}</span><span style="margin-left:auto">clique num dia para ver os registros</span></div>
+    <div class="dcal">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'].map(s => `<div class="dcal-s">${s}</div>`).join('')}${cel}</div>`;
+  $('#dcal_a').onclick = () => mov(-1); $('#dcal_p').onclick = () => mov(1);
+  box.querySelectorAll('[data-cd]').forEach(b => b.onclick = () => dnsDia(b.dataset.cd));
+}
+async function dnsDia(dia) {  // janela com o que foi feito num dia
+  const r = await api(`/api/dns/historico?pagina=1&por=500&de=${dia}&ate=${dia}`);
+  if (!r.ok) return toast(r.erro, true);
+  const [y, m, d] = dia.split('-').map(Number), wd = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][new Date(y, m - 1, d).getDay()];
+  const it = r.itens.slice().sort((a, b) => a.quando.localeCompare(b.quando));
+  const cont = k => it.filter(h => k === 'falhou' ? !h.ok : h.ok && h.acao === k).length;
+  dialogo(`<div><div class="aviso">DNS · ALTERAÇÕES DO DIA</div><h3 style="margin:4px 0 0">${wd}, ${d} de ${DNS_MESES[m - 1]} de ${y}</h3>
+      <div class="sub">${[['criou', 'criados'], ['alterou', 'alterados'], ['removeu', 'removidos'], ['falhou', 'falharam']].map(([k, n]) => cont(k) ? `${cont(k)} ${n}` : '').filter(Boolean).join(' · ')}</div></div>
+    <div style="max-height:60vh;overflow:auto;margin:0 -4px;padding:0 4px">${it.map(h => `<div class="dn-h" style="align-items:flex-start"><span class="sub" style="font-family:var(--mono);font-size:12px;padding-top:2px">${h.quando.slice(11, 16)}</span>${dnsAcaoTag(h)}
+      <div style="flex:1;min-width:0"><div style="font-family:var(--mono);overflow-wrap:anywhere">${esc(h.alvo)} ${h.tipo ? `<span class="dn-ty ${esc(h.tipo)}">${esc(h.tipo)}</span>` : ''}</div>
+        <div class="sub" style="font-size:12.5px;overflow-wrap:anywhere">${dnsValor(h)}${h.ticket ? ` · <span style="font-family:var(--mono)">${esc(h.ticket)}</span>` : ''} · ${esc(h.usuario)}</div>
+        ${!h.ok && h.erro ? `<div class="falhou" style="font-size:12px;font-weight:500">${esc(h.erro.slice(0, 160))}</div>` : ''}</div></div>`).join('')}</div>
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><a class="btn" href="#/dns/historico?de=${dia}&ate=${dia}" id="dd_h">Abrir no histórico</a><button class="btn" data-fechar>Fechar</button></div>`);
+  $('#dlg .box').style.maxWidth = '680px';
+  $('#dd_h').onclick = () => fechar();
+}
+
+// ---------------------------------------------------------------- DNS: registros (A e CNAME no DNS do Windows)
+const DNS = {srv: '', zona: '', zonas: [], regs: [], filtro: 'ALL', busca: '', bz: '', info: null};
+const dnsFqdn = (n, z) => (!n || n === '@') ? z : (n.toLowerCase().endsWith('.' + z.toLowerCase()) ? n : n + '.' + z);
+const dnsHa = q => { const t = Date.parse(q.replace(' ', 'T')); if (!t) return q; const m = Math.round((Date.now() - t) / 60000);
+  return m < 1 ? 'agora' : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} d`; };
+async function viewDns() {
+  const v = $('#view'), adm = EU.perfil === 'admin';
+  v.innerHTML = '<div class="wrap"><div class="card vazio">Carregando DNS…</div></div>';
+  DNS.info = await api('/api/dns');
+  const I = DNS.info, S = I.servidores || [];
+  if (!S.some(x => x.id === DNS.srv)) DNS.srv = S[0]?.id || 0;
+  const srv = S.find(x => x.id === DNS.srv);
+  v.innerHTML = `<div class="wrap">
+    <div class="topo"><div><div class="sub"><a href="#/dns" style="text-decoration:none">DNS</a></div><h1 style="margin-top:4px">Registros DNS</h1>
+      <div class="sub">${srv ? `Servidor <b style="font-family:var(--mono);color:var(--ink)">${esc(srv.nome)}</b> · ${esc(srv.host)}` : 'Nenhum servidor cadastrado'}</div></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">${S.length > 1 ? `<select class="in" id="dnsrv" style="width:auto;min-width:190px" aria-label="Servidor DNS">${S.map(x => `<option value="${x.id}" ${x.id === DNS.srv ? 'selected' : ''}>${esc(x.nome)} · ${esc(x.host)}</option>`).join('')}</select>` : ''}
+      ${srv ? '<button class="btn" id="dnnsl" title="Consultar um nome no DNS sem abrir o prompt">NSLookup</button>' : ''}${adm ? '<button class="btn" id="dnsrvs">Servidores</button>' : ''}${srv ? '<button class="btn ok" id="dnnovo">+ Novo registro</button>' : ''}</div></div>
+    ${!I.pronto ? `<div class="card" style="border-color:#6b5317;background:#2a2311;display:flex;gap:12px;align-items:flex-start"><span style="font-size:20px">⚠</span><div><b>Falta a conta de serviço do DNS</b><div class="sub" style="margin-top:2px">${adm ? 'O Phantom precisa de um usuário do Windows com permissão no DNS (grupo DnsAdmins). Preencha <span style="font-family:var(--mono)">DNS_USUARIO</span> e <span style="font-family:var(--mono)">DNS_SENHA</span> no arquivo de configuração e reinicie o Phantom.' : 'Peça a um administrador para configurar a conta do DNS.'}</div></div></div>` : ''}
+    <section class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px"><h2 style="margin:0;font-size:16px">Últimas alterações de DNS</h2><a href="#/dns/historico" class="sub" style="font-size:13px">histórico completo →</a></div><div id="dnhist"><div class="sub">Carregando…</div></div></section>
+    ${!srv ? `<section class="card" style="text-align:center;padding:48px 20px"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#58a6ff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg>
+      <h2 style="margin:14px 0 6px">Cadastre o servidor DNS</h2><div class="sub" style="max-width:460px;margin:0 auto 18px">Informe o Windows Server com o DNS (nome e IP). Depois as zonas e os registros aparecem aqui.</div>
+      ${adm ? '<button class="btn ok" id="dncad">+ Cadastrar servidor</button>' : '<div class="sub">Peça a um administrador para cadastrar.</div>'}</section>` : `
+    <div class="dn-grid">
+      <section class="card"><h2 style="margin:0 0 10px;font-size:16px">Zonas</h2><input class="in" id="dnbz" placeholder="Buscar zona..." value="${esc(DNS.bz)}" style="margin-bottom:8px"><div id="dnzs"><div class="sub">Lendo zonas de ${esc(srv.nome)}…</div></div></section>
+      <section class="card" id="dnregs"><div class="vazio">Escolha uma zona.</div></section>
+    </div>`}
+  </div>`;
+  if ($('#dnsrv')) $('#dnsrv').onchange = () => { DNS.srv = +$('#dnsrv').value; DNS.zona = ''; viewDns(); };
+  if ($('#dnsrvs')) $('#dnsrvs').onclick = dnsServidores;
+  if ($('#dnnsl')) $('#dnnsl').onclick = () => dnsNslookup();
+  if ($('#dncad')) $('#dncad').onclick = dnsServidores;
+  if ($('#dnnovo')) $('#dnnovo').onclick = () => dnsNovo();
+  dnsHist();
+  if (!srv) return;
+  $('#dnbz').oninput = () => { DNS.bz = $('#dnbz').value; dnsZonasDesenhar(); };
+  const z = await api('/api/dns/zonas?server=' + DNS.srv);
+  if (!$('#dnzs')) return;
+  if (!z.ok) {
+    $('#dnzs').innerHTML = `<div class="falhou" style="font-weight:500;font-size:13px">${esc(z.erro)}</div><button class="btn peq" id="dnret" style="margin-top:10px">↻ Tentar de novo</button>`;
+    $('#dnregs').innerHTML = `<div class="vazio">Sem conexão com ${esc(srv.nome)} (${esc(srv.host)}).</div>`;
+    $('#dnret').onclick = viewDns; return;
+  }
+  DNS.zonas = z.zonas.sort((a, b) => (a.is_reverse_lookup - b.is_reverse_lookup) || a.zone_name.localeCompare(b.zone_name));
+  if (!DNS.zona || !DNS.zonas.some(x => x.zone_name === DNS.zona)) DNS.zona = (DNS.zonas.find(x => !x.is_reverse_lookup) || DNS.zonas[0] || {}).zone_name || '';
+  dnsZonasDesenhar();
+  if (DNS.zona) dnsAbrirZona(DNS.zona); else $('#dnregs').innerHTML = '<div class="vazio">Esse servidor não tem zonas.</div>';
+}
+function dnsServidores() {  // cadastro dos servidores DNS (só admin)
+  const desenhar = () => {
+    const S = DNS.info.servidores || [];
+    const html = `<div><div class="aviso">DNS</div><h3 style="margin:4px 0 0">Servidores DNS</h3><div class="sub">Windows Server com a função DNS. O Phantom usa a conta de serviço configurada para entrar neles.</div></div>
+      <div>${S.map(x => `<div class="dn-h"><b style="font-family:var(--mono)">${esc(x.nome)}</b><span class="sub" style="font-family:var(--mono)">${esc(x.host)}</span><span class="sub" id="dnts${x.id}"></span>
+        <span style="margin-left:auto;display:flex;gap:6px"><button class="btn peq" data-tst="${x.id}">Testar conexão</button><button class="btn peq" data-del="${x.id}" aria-label="Remover ${esc(x.nome)}" style="color:var(--down)">✕</button></span></div>`).join('') || '<div class="sub" style="padding:6px 0">Nenhum servidor ainda.</div>'}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end">
+        <label class="f">Nome<input class="in m" id="dnsn" placeholder="SPLIMA01" autocapitalize="characters"></label>
+        <label class="f">IP ou hostname<input class="in m" id="dnsh" placeholder="192.168.68.66" autocapitalize="off"></label>
+        <button class="btn ok" id="dnsadd">+ Adicionar</button></div>
+      <div id="dnserr" class="falhou" hidden></div>
+      <div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`;
+    const d = $('#dlg'); if (d.hidden) dialogo(html); else { d.querySelector('.box').innerHTML = html; d.querySelectorAll('[data-fechar]').forEach(b => b.onclick = fechar); }
+    $('#dlg .box').style.maxWidth = '640px';
+    const recarregar = async () => { DNS.info = await api('/api/dns'); desenhar(); viewDnsDepois = true; };
+    $('#dnsadd').onclick = async () => {
+      const r = await api('/api/dns/servidores', {method: 'POST', body: JSON.stringify({nome: $('#dnsn').value.trim(), host: $('#dnsh').value.trim()})});
+      if (!r.ok) { $('#dnserr').textContent = r.erro; $('#dnserr').hidden = false; return; }
+      await recarregar();
+    };
+    $('#dnsh').onkeydown = e => { if (e.key === 'Enter') $('#dnsadd').click(); };
+    $('#dlg').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { await api('/api/dns/servidores/' + b.dataset.del, {method: 'DELETE'}); await recarregar(); });
+    $('#dlg').querySelectorAll('[data-tst]').forEach(b => b.onclick = async () => {
+      const el = $('#dnts' + b.dataset.tst); b.disabled = true; el.textContent = 'testando…'; el.style.color = '';
+      const r = await api(`/api/dns/servidores/${b.dataset.tst}/testar`, {method: 'POST', body: '{}'}); b.disabled = false;
+      el.textContent = r.ok ? `● conectado · ${r.zonas} zonas · ${r.ms} ms` : '● ' + r.erro; el.style.color = r.ok ? 'var(--up)' : 'var(--down)';
+    });
+  };
+  viewDnsDepois = false; desenhar();
+  const obs = new MutationObserver(() => { if ($('#dlg').hidden) { obs.disconnect(); if (viewDnsDepois) viewDns(); } });
+  obs.observe($('#dlg'), {attributes: true, attributeFilter: ['hidden']});
+}
+let viewDnsDepois = false;
+function dnsZonasDesenhar() {
+  const q = norm(DNS.bz), l = DNS.zonas.filter(x => !q || norm(x.zone_name).includes(q));
+  $('#dnzs').innerHTML = l.map(x => `<button class="dn-z ${x.zone_name === DNS.zona ? 'on' : ''} ${x.is_reverse_lookup ? 'rev' : ''}" data-z="${esc(x.zone_name)}"><span style="overflow:hidden;text-overflow:ellipsis">${esc(x.zone_name)}</span>
+    <span class="tag">${x.is_reverse_lookup ? 'Reversa' : x.is_ds_integrated ? 'AD' : esc(x.zone_type || '')}</span></button>`).join('') || '<div class="sub">Nenhuma zona.</div>';
+  $('#dnzs').querySelectorAll('[data-z]').forEach(b => b.onclick = () => { DNS.zona = b.dataset.z; DNS.busca = ''; DNS.filtro = 'ALL'; dnsZonasDesenhar(); dnsAbrirZona(DNS.zona); });
+}
+const DNS_PRIMEIROS = 50;
+async function dnsAbrirZona(z, forcar = false) {
+  // Abre rápido: pede os 50 primeiros e, ao mesmo tempo, a zona inteira. A tela aparece com os 50
+  // e quando o resto chega fica pronto para o "Exibir todos".
+  const box = $('#dnregs'), tk = DNS.abrirTk = (DNS.abrirTk || 0) + 1;
+  box.innerHTML = `<div class="vazio">Lendo ${esc(z)}…</div>`;
+  Object.assign(DNS, {regs: [], completo: false, verTodos: false, erroResto: ''});
+  const base = `/api/dns/registros?server=${DNS.srv}&zona=${encodeURIComponent(z)}`;
+  const vivo = () => DNS.zona === z && DNS.abrirTk === tk;
+  let desenhado = false;
+  const pTudo = DNS.pTudo = api(base + (forcar ? '&atualizar=1' : ''));
+  const p50 = api(`${base}&limite=${DNS_PRIMEIROS}${forcar ? '&atualizar=1' : ''}`);
+  p50.then(r => {
+    if (!vivo() || desenhado) return;
+    if (!r.ok) { if (!DNS.erroResto) box.innerHTML = `<div class="falhou">${esc(r.erro)}</div>`; return; }
+    DNS.regs = r.registros; DNS.completo = !!r.completo; desenhado = true; dnsZonaMontar(z);
+  });
+  const r = await pTudo;
+  if (!vivo()) return;
+  if (!r.ok) {
+    if (!desenhado) { box.innerHTML = `<div class="falhou">${esc(r.erro)}</div>`; return; }
+    DNS.erroResto = r.erro; dnsTabela(); return;
+  }
+  DNS.regs = r.registros; DNS.completo = true;
+  if (!desenhado) { desenhado = true; dnsZonaMontar(z); } else dnsTabela();
+}
+function dnsZonaMontar(z) {
+  const box = $('#dnregs');
+  box.innerHTML = `<div class="lrow" style="flex-wrap:wrap;margin-bottom:10px"><div><div style="font:700 16px var(--mono)">${esc(z)}</div><div class="sub" id="dncont"></div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${['ALL', 'A', 'CNAME', 'TXT'].map(t => `<button class="dn-f ${DNS.filtro === t ? 'on' : ''}" data-f="${t}">${t === 'ALL' ? 'Todos' : t}</button>`).join('')}
+    <button class="dn-f" id="dnrel" title="Ler de novo">↻</button><button class="dn-f" id="dnexp" title="Baixar todos os registros da zona em Excel">⤓ Export</button></div></div>
+    <input class="in" id="dnbr" placeholder="Buscar por nome ou valor..." value="${esc(DNS.busca)}" style="margin-bottom:6px"><div id="dntab" style="overflow-x:auto"></div><div id="dnmais"></div>`;
+  box.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { DNS.filtro = b.dataset.f; box.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === b)); dnsTabela(); });
+  $('#dnrel').onclick = () => dnsAbrirZona(z, true);
+  $('#dnexp').onclick = () => dnsExportar(z);
+  $('#dnbr').oninput = () => { DNS.busca = $('#dnbr').value; dnsTabela(); };
+  dnsTabela();
+}
+function dnsTabela() {
+  if (!$('#dntab')) return;
+  // a busca também acha pelo nome completo (teste-phantom.acme.com.br), não só pelo nome curto
+  const q = norm(DNS.busca.trim().replace(/\.$/, '')), zn = DNS.zona || '';
+  const todos = DNS.regs.filter(r => (DNS.filtro === 'ALL' || r.type === DNS.filtro) && (!q || norm(r.name + ' ' + (r.name === '@' ? zn : r.name + '.' + zn) + ' ' + r.value).includes(q)));
+  const l = DNS.verTodos ? todos : todos.slice(0, DNS_PRIMEIROS);
+  const ed = EU.perfil !== 'leitura';
+  $('#dncont').innerHTML = DNS.completo ? `${nfmt(DNS.regs.length)} registros` : `${nfmt(DNS.regs.length)} primeiros registros · <span style="color:var(--stby)">lendo o restante da zona…</span>`;
+  $('#dntab').innerHTML = !l.length ? `<div class="vazio">${DNS.completo ? 'Nenhum registro encontrado.' : 'Nada nos primeiros registros. Procurando no restante da zona…'}</div>` : `<table class="dn-t"><thead><tr><th>Nome</th><th>Tipo</th><th class="ttl">TTL</th><th>Valor</th><th style="text-align:right">Ações</th></tr></thead><tbody>
+    ${l.map(r => { const i = DNS.regs.indexOf(r), mx = ['A', 'CNAME'].includes(r.type);
+      return `<tr><td style="font-family:var(--mono)">${esc(r.name)}</td><td><span class="dn-ty ${esc(r.type)}">${esc(r.type)}</span></td><td class="sub ttl">${esc(r.ttl || '')}</td><td class="v">${esc(r.value)}</td>
+      <td style="text-align:right;white-space:nowrap">${mx && ed ? `<button class="dn-ac" data-ed="${i}" title="Alterar" aria-label="Alterar ${esc(r.name)}">✎</button><button class="dn-ac r" data-rm="${i}" title="Remover" aria-label="Remover ${esc(r.name)}">✕</button>` : `<span class="sub">${mx ? '' : 'só consulta'}</span>`}</td></tr>`; }).join('')}</tbody></table>`;
+  $('#dntab').querySelectorAll('[data-ed]').forEach(b => b.onclick = () => dnsMudar(DNS.regs[+b.dataset.ed], 'alterar'));
+  $('#dntab').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => dnsMudar(DNS.regs[+b.dataset.rm], 'remover'));
+  // rodapé: Exibir todos / carregando / erro ao ler o resto
+  const m = $('#dnmais'); let h = '';
+  if (DNS.erroResto) h = `<div class="falhou" style="margin-top:10px">Mostrando só os primeiros. Não consegui ler o restante: ${esc(DNS.erroResto)} <button class="btn peq" id="dnmtent">Tentar de novo</button></div>`;
+  else if (!DNS.completo && DNS.verTodos) h = `<div class="vazio" style="padding:14px">Carregando o restante da zona…</div>`;
+  else if (!DNS.completo && todos.length >= DNS_PRIMEIROS) h = `<button class="btn" id="dnmver" style="width:100%;margin-top:10px">Exibir todos</button>`;
+  else if (!DNS.verTodos && todos.length > DNS_PRIMEIROS) h = `<button class="btn" id="dnmver" style="width:100%;margin-top:10px">Exibir todos (${nfmt(todos.length)})</button>`;
+  m.innerHTML = h;
+  if ($('#dnmver')) $('#dnmver').onclick = () => { DNS.verTodos = true; dnsTabela(); };
+  if ($('#dnmtent')) $('#dnmtent').onclick = () => dnsAbrirZona(DNS.zona, true);
+}
+async function dnsExportar(z) {
+  const b = $('#dnexp'); if (!b || b.disabled) return;
+  b.disabled = true; const txt = b.textContent;
+  try {
+    if (!DNS.completo) { b.textContent = 'Lendo a zona…'; await DNS.pTudo; }
+    if (DNS.zona !== z) return;
+    if (!DNS.completo) return toast('Não consegui ler a zona inteira. Tente o ↻ e exporte de novo.', true);
+    b.textContent = 'Gerando…';
+    const r = await fetch('/api/dns/exportar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({server: DNS.srv, zona: z, registros: DNS.regs})});
+    if (!r.ok) { let m = 'Falha ao gerar o Excel.'; try { m = (await r.json()).erro || m; } catch (e) {} return toast(m, true); }
+    const nome = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || `dns-${z}.xlsx`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast(`${nfmt(DNS.regs.length)} registros exportados`);
+  } finally { if ($('#dnexp')) { $('#dnexp').disabled = false; $('#dnexp').textContent = txt; } }
+}
+async function dnsHist() {
+  const r = await api('/api/dns/historico'), el = $('#dnhist'); if (!el) return;
+  if (!r.ok || !r.itens.length) { el.innerHTML = '<div class="sub" style="padding:8px 0">Nenhuma alteração ainda.</div>'; return; }
+  el.innerHTML = r.itens.slice(0, 5).map(h => { const d = h.detalhe || {}, f = h.resultado !== 'ok', k = f ? 'f' : h.acao.startsWith('criou') ? 'c' : h.acao.startsWith('alterou') ? 'a' : 'r';
+    const val = d.antes && d.depois ? `${d.tipo} ${d.antes} → ${d.depois}` : `${d.tipo || ''} ${d.depois || d.antes || ''}`;
+    return `<div class="dn-h"><span class="dn-op ${k}">${f ? 'FALHOU' : h.acao.split(' ')[0].toUpperCase()}</span><span style="font-family:var(--mono)">${esc(h.alvo)}</span><span class="sub">${esc(val)}</span>
+      <span class="sub" style="font-family:var(--mono)">${esc(d.ticket || '')}</span><span class="sub" style="margin-left:auto">${esc(h.usuario)} · ${esc(dnsHa(h.quando))}</span></div>`; }).join('');
+}
+function dnsNovo() {
+  if (EU.perfil === 'leitura') return toast('Seu perfil é só de leitura.', true);
+  const st = {tipo: 'A', ips: [''], zona: DNS.zona, nome: '', alias: '', ticket: ''};
+  const ler = () => { st.zona = $('#dnz').value; st.nome = $('#dnn').value.trim(); st.ticket = $('#dnt').value.trim();
+    if (st.tipo === 'A') st.ips = [...document.querySelectorAll('.dnip')].map(i => i.value.trim()); else st.alias = $('#dna').value.trim(); };
+  const prev = () => { const f = dnsFqdn(st.nome || '?', st.zona || '?') + '.';
+    return st.tipo === 'A' ? (st.ips.filter(Boolean).map(ip => `${f}  A  ${ip}`).join('\n') || `${f}  A  ?`) : `${f}  CNAME  ${st.alias || '?'}`; };
+  const desenhar = () => {
+    const html = `<div><div class="aviso">NOVO REGISTRO DNS</div><h3 style="margin:4px 0 0">Criar registro</h3><div class="sub">Servidor <b style="font-family:var(--mono)">${esc((DNS.info.servidores.find(x => x.id === DNS.srv) || {}).nome || '')}</b></div></div>
+      <div class="topc" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${[['A', 'Registro A', 'Nome → um ou mais IPs'], ['CNAME', 'CNAME', 'Apelido → outro nome (FQDN)']].map(([k, t, d]) =>
+        `<button type="button" class="${st.tipo === k ? 'sel' : ''}" data-tp="${k}" style="display:flex;gap:10px;text-align:left"><span class="rd"></span><span><b>${t}</b><br><span class="sub">${d}</span></span></button>`).join('')}</div>
+      <div style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--ink2);min-width:0"><span>Zona <span class="falhou">*</span></span><div class="cbz"><input class="in m" id="dnzq" value="${esc(st.zona)}" placeholder="Digite para procurar a zona" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-label="Zona" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button type="button" class="cbz-b" tabindex="-1" aria-label="Mostrar todas as zonas"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div><input type="hidden" id="dnz" value="${esc(st.zona)}"></div>
+      <label class="f"><span>Nome <span class="falhou">*</span></span><input class="in m" id="dnn" value="${esc(st.nome)}" placeholder="app01" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+      ${st.tipo === 'A' ? `<div style="display:flex;flex-direction:column;font-size:13px;color:var(--ink2)"><span>Endereços IP <span class="falhou">*</span></span>${st.ips.map((ip, i) => `<div style="display:flex;gap:8px;margin-top:6px"><input class="in m dnip" value="${esc(ip)}" placeholder="10.20.4.30" inputmode="decimal">${st.ips.length > 1 ? `<button class="btn" data-rip="${i}" aria-label="Tirar IP">✕</button>` : ''}</div>`).join('')}
+        <button class="btn peq" id="dnaip" style="margin-top:8px;align-self:flex-start">+ Adicionar IP</button></div>`
+      : `<label class="f"><span>Destino (FQDN) <span class="falhou">*</span></span><input class="in m" id="dna" value="${esc(st.alias)}" placeholder="web01.acme.com.br" autocapitalize="off" autocorrect="off" spellcheck="false"></label>`}
+      <label class="f"><span>Número da mudança / ticket <span class="falhou">*</span></span><input class="in m" id="dnt" value="${esc(st.ticket)}" placeholder="CHG0123456"></label>
+      <div><div class="sub" style="margin-bottom:6px">Vai ser criado</div><div class="dn-prev" id="dnpv">${esc(prev())}</div></div>
+      <div id="dnerr" class="falhou" hidden></div>
+      <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn ok" id="dnok">Criar registro</button></div>`;
+    const d = $('#dlg'); if (d.hidden) dialogo(html); else { d.querySelector('.box').innerHTML = html; d.querySelectorAll('[data-fechar]').forEach(b => b.onclick = fechar); }
+    $('#dlg .box').style.maxWidth = '620px';
+    comboZona($('#dnzq'), $('#dnz'), DNS.zonas.filter(x => !x.is_reverse_lookup).map(x => x.zone_name));
+    $('#dlg').querySelectorAll('[data-tp]').forEach(b => b.onclick = () => { ler(); st.tipo = b.dataset.tp; desenhar(); });
+    $('#dlg').querySelectorAll('[data-rip]').forEach(b => b.onclick = () => { ler(); st.ips.splice(+b.dataset.rip, 1); desenhar(); });
+    if ($('#dnaip')) $('#dnaip').onclick = () => { ler(); st.ips.push(''); desenhar(); document.querySelectorAll('.dnip')[st.ips.length - 1].focus(); };
+    $('#dlg').querySelectorAll('input,select').forEach(i => i.addEventListener('input', () => { ler(); $('#dnpv').textContent = prev(); $('#dnerr').hidden = true; }));
+    $('#dnok').onclick = async () => {
+      ler(); const e = $('#dnerr');
+      if (!st.zona) { e.textContent = 'Escolha uma zona da lista (digite e clique na zona).'; e.hidden = false; $('#dnzq').focus(); return; }
+      if (!st.ticket) { e.textContent = 'Preencha o número da mudança / ticket (ex.: CHG0123456).'; e.hidden = false; $('#dnt').focus(); return; }
+      $('#dnok').disabled = true; $('#dnok').textContent = 'Criando…';
+      const r = await api('/api/dns/registro', {method: 'POST', body: JSON.stringify({acao: 'criar', tipo: st.tipo, server: DNS.srv, zona: st.zona, nome: st.nome, ips: st.ips, alias: st.alias, ticket: st.ticket})});
+      $('#dnok').disabled = false; $('#dnok').textContent = 'Criar registro';
+      if (!r.ok) { e.textContent = r.erro; e.hidden = false; return; }
+      fechar(); toast(`${r.fqdn} criado`, false, {texto: 'clique para testar', fn: () => dnsNslookup(r.fqdn)}); DNS.nslUltimo = r.fqdn; DNS.zona = st.zona; dnsZonasDesenhar(); dnsAbrirZona(st.zona); dnsHist();
+    };
+  };
+  desenhar(); setTimeout(() => $('#dnn')?.focus(), 40);
+}
+// Campo de zona que aceita digitar: mostra a lista filtrada enquanto digita (autocompletar) e a seta abre todas.
+// O valor válido fica no input escondido; texto que não é uma zona da lista deixa o valor vazio.
+function comboZona(inp, oculto, zonas) {
+  let pop = null, foco = 0, vis = [];
+  const marcar = t => { const i = norm(t), m = s => { const k = norm(s).indexOf(i); return !i || k < 0 ? esc(s) : esc(s.slice(0, k)) + '<b style="color:#cfe2ff">' + esc(s.slice(k, k + i.length)) + '</b>' + esc(s.slice(k + i.length)); }; return m; };
+  const valer = v => { if (oculto.value !== v) { oculto.value = v; oculto.dispatchEvent(new Event('input', {bubbles: true})); } };
+  const exata = () => zonas.find(z => z.toLowerCase() === inp.value.trim().toLowerCase().replace(/\.$/, ''));
+  const fecharPop = () => { if (pop) { pop.remove(); pop = null; inp.setAttribute('aria-expanded', 'false'); removeEventListener('scroll', posic, true); } };
+  function posic() {
+    if (!pop) return;
+    const r = inp.parentNode.getBoundingClientRect(), baixo = innerHeight - r.bottom - 12, cima = baixo < 200 && r.top > baixo;
+    pop.style.width = r.width + 'px'; pop.style.left = r.left + scrollX + 'px';
+    pop.querySelector('.sx-l').style.maxHeight = Math.max(140, Math.min(300, (cima ? r.top : baixo) - 14)) + 'px';
+    pop.style.top = (cima ? r.top - pop.offsetHeight - 6 : r.bottom + 6) + scrollY + 'px';
+  }
+  function abrir(todas) {
+    const t = todas ? '' : inp.value.trim(), q = norm(t);
+    vis = zonas.filter(z => !q || norm(z).includes(q)).sort((a, b) => (!norm(a).startsWith(q)) - (!norm(b).startsWith(q)) || a.localeCompare(b));
+    if (!pop) { pop = document.createElement('div'); pop.className = 'sx-pop'; pop.style.zIndex = 120; document.body.appendChild(pop); addEventListener('scroll', posic, true);
+      pop.addEventListener('pointerdown', e => e.preventDefault()); }
+    const m = marcar(t), MAX = 200;
+    foco = Math.max(0, vis.indexOf(oculto.value));
+    pop.innerHTML = `<div class="sx-l" role="listbox">${vis.slice(0, MAX).map((z, i) => `<div class="sx-o${z === oculto.value ? ' sel' : ''}" role="option" data-i="${i}"><span>${m(z)}</span><svg class="ck" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>`).join('')
+      || '<div class="sub" style="padding:10px 12px">Nenhuma zona com esse nome.</div>'}${vis.length > MAX ? `<div class="sub" style="padding:6px 12px;font-size:12px">+ ${nfmt(vis.length - MAX)} zonas. Continue digitando.</div>` : ''}</div>`;
+    pop.querySelectorAll('.sx-o').forEach(o => { o.onclick = () => escolher(vis[+o.dataset.i]); o.onpointermove = () => focar(+o.dataset.i); });
+    inp.setAttribute('aria-expanded', 'true'); posic(); focar(foco);
+  }
+  const focar = i => { if (!pop) return; const os = pop.querySelectorAll('.sx-o'); if (!os.length) return; foco = Math.max(0, Math.min(os.length - 1, i)); os.forEach((o, k) => o.classList.toggle('foco', k === foco)); os[foco].scrollIntoView({block: 'nearest'}); };
+  const escolher = z => { if (!z) return; inp.value = z; valer(z); fecharPop(); inp.classList.remove('err'); };
+  inp.addEventListener('focus', () => { inp.select(); abrir(true); });
+  inp.addEventListener('click', () => { if (!pop) abrir(!!exata()); });
+  inp.addEventListener('input', () => { const z = exata(); valer(z || ''); abrir(false); });
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!pop) abrir(false); else focar(foco + (e.key === 'ArrowDown' ? 1 : -1)); }
+    else if (e.key === 'Enter' && pop) { e.preventDefault(); escolher(vis[foco]); }
+    else if (e.key === 'Escape' && pop) { e.preventDefault(); e.stopPropagation(); fecharPop(); }
+    else if (e.key === 'Tab' && pop && inp.value.trim() && !exata() && vis.length) escolher(vis[foco]);
+  });
+  inp.addEventListener('blur', () => { setTimeout(() => { fecharPop(); const z = exata(); if (z) { inp.value = z; valer(z); } else if (inp.value.trim()) inp.classList.add('err'); }, 120); });
+  inp.parentNode.querySelector('.cbz-b').onclick = () => { if (pop) fecharPop(); else { inp.focus(); } };
+  // o diálogo some (fechar/redesenhar) com a lista aberta: tira a lista junto
+  new MutationObserver(() => { if (!document.body.contains(inp)) fecharPop(); }).observe($('#dlg'), {childList: true, subtree: true, attributes: true, attributeFilter: ['hidden']});
+}
+// NSLookup: roda o nslookup no próprio servidor DNS (igual abrir o prompt nele) e mostra a saída como ela vem
+function dnsNslookup(nomeIni) {
+  const S = DNS.info.servidores || [], atual = S.find(x => x.id === DNS.srv) || S[0] || {};
+  const ini = nomeIni || DNS.nslUltimo || '';
+  dialogo(`<div><div class="aviso">DNS</div><h3 style="margin:4px 0 0">NSLookup</h3><div class="sub">Roda o nslookup no servidor DNS, como no prompt dele. Digite o nome completo, com a zona. Exemplo: <b style="font-family:var(--mono);color:var(--ink)">phantom.acme.com.br</b></div></div>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) ${S.length > 1 ? 'minmax(0,220px) ' : ''}auto;gap:10px;align-items:end">
+      <label class="f">Nome ou IP<input class="in m" id="nsn" value="${esc(ini)}" placeholder="phantom.acme.com.br ou 10.10.10.10" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+      ${S.length > 1 ? `<label class="f">Servidor<select class="in" id="nss">${S.map(x => `<option value="${x.id}" ${x.id === atual.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>` : ''}
+      <button class="btn pri" id="nsok" style="height:44px">Consultar</button></div>
+    <div id="nsr"></div>
+    <div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`);
+  $('#dlg .box').style.maxWidth = '720px';
+  async function consultar() {
+    const nome = $('#nsn').value.trim(), server = $('#nss') ? +$('#nss').value : atual.id;
+    if (!nome) return $('#nsn').focus();
+    const b = $('#nsok'); b.disabled = true; b.textContent = 'Consultando…';
+    $('#nsr').innerHTML = '<div class="vazio" style="padding:18px">Rodando nslookup no servidor…</div>';
+    const r = await api('/api/dns/nslookup', {method: 'POST', body: JSON.stringify({nome, server})});
+    if (!$('#nsr')) return;
+    b.disabled = false; b.textContent = 'Consultar';
+    if (!r.ok) { $('#nsr').innerHTML = `<div class="falhou">${esc(r.erro)}</div>`; return; }
+    const txt = `${r.servidor}> nslookup ${r.nome}\n${r.saida || '(sem saída)'}`;
+    $('#nsr').innerHTML = `<div style="position:relative"><pre class="dn-prev" id="nstx" style="white-space:pre-wrap;margin:0;max-height:52vh;overflow:auto">${esc(txt)}</pre><button class="btn peq" id="nscp" style="position:absolute;top:6px;right:6px">Copiar</button></div>`;
+    $('#nscp').onclick = async () => { try { await navigator.clipboard.writeText($('#nstx').textContent); toast('Copiado'); } catch (e) { toast('Não consegui copiar', true); } };
+  }
+  $('#nsok').onclick = consultar;
+  $('#nsn').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); consultar(); } };
+  setTimeout(() => { $('#nsn').focus(); $('#nsn').select(); }, 40);
+  if (ini) consultar();
+}
+function dnsMudar(reg, acao0) {
+  let acao = acao0;
+  const fq = dnsFqdn(reg.name, DNS.zona), A = reg.type === 'A', atual = String(reg.value || '');
+  const desenhar = () => {
+    const html = `<div><div class="aviso">${acao === 'alterar' ? 'ALTERAR' : 'REMOVER'} REGISTRO</div><h3 style="margin:4px 0 0;font-family:var(--mono);word-break:break-all">${esc(fq)}</h3><div class="sub">${esc(reg.type)} · servidor ${esc((DNS.info.servidores.find(x => x.id === DNS.srv) || {}).nome || '')}</div></div>
+      <div style="display:flex;gap:6px"><button class="dn-f ${acao === 'alterar' ? 'on' : ''}" data-ac="alterar">Alterar ${A ? 'IP' : 'destino'}</button><button class="dn-f ${acao === 'remover' ? 'on' : ''}" data-ac="remover">Remover</button></div>
+      ${acao === 'alterar' ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="f">${A ? 'IP' : 'Destino'} atual<input class="in m" value="${esc(atual)}" disabled></label>
+        <label class="f"><span>Novo ${A ? 'IP' : 'destino'} <span class="falhou">*</span></span><input class="in m" id="dmn" placeholder="${A ? '10.10.10.50' : 'web02.acme.com.br'}" autocapitalize="off" autocorrect="off" spellcheck="false"></label></div>` : ''}
+      <label class="f"><span>Número da mudança / ticket <span class="falhou">*</span></span><input class="in m" id="dmt" placeholder="CHG0123456"></label>
+      <div class="dn-prev" id="dmpv"></div>
+      <label class="f">Confirme com a ${rotSenha()}<input class="in" type="password" id="dms" autocomplete="current-password"></label>
+      <div id="dmerr" class="falhou" hidden></div>
+      <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn ${acao === 'remover' ? 'bad' : 'pri'}" id="dmok">${acao === 'remover' ? 'Remover registro' : 'Confirmar alteração'}</button></div>`;
+    const d = $('#dlg'); if (d.hidden) dialogo(html); else { d.querySelector('.box').innerHTML = html; d.querySelectorAll('[data-fechar]').forEach(b => b.onclick = fechar); }
+    $('#dlg .box').style.maxWidth = '560px';
+    const pv = () => { const n = $('#dmn')?.value.trim() || '?';
+      $('#dmpv').innerHTML = `<span class="m">- ${esc(reg.name)}  ${esc(reg.type)}  ${esc(atual)}</span>` + (acao === 'alterar' ? `\n+ ${esc(reg.name)}  ${esc(reg.type)}  ${esc(n)}` : ''); };
+    pv(); if ($('#dmn')) $('#dmn').oninput = pv;
+    $('#dlg').querySelectorAll('input').forEach(i => i.addEventListener('input', () => { $('#dmerr').hidden = true; }));
+    $('#dlg').querySelectorAll('[data-ac]').forEach(b => b.onclick = () => { acao = b.dataset.ac; desenhar(); });
+    const go = async () => {
+      const e = $('#dmerr'), t = $('#dmt').value.trim(), n = $('#dmn')?.value.trim();
+      if (acao === 'alterar' && !n) { e.textContent = `Preencha o novo ${A ? 'IP' : 'destino'}.`; e.hidden = false; return; }
+      if (!t) { e.textContent = 'Preencha o número da mudança / ticket (ex.: CHG0123456).'; e.hidden = false; $('#dmt').focus(); return; }
+      $('#dmok').disabled = true;
+      const corpo = {acao, tipo: reg.type, server: DNS.srv, zona: DNS.zona, nome: reg.name, ticket: t, senha: $('#dms').value};
+      if (A) Object.assign(corpo, {ip: atual, novo: n}); else Object.assign(corpo, {alias: atual, novo: n});
+      const r = await api('/api/dns/registro', {method: 'POST', body: JSON.stringify(corpo)});
+      $('#dmok').disabled = false;
+      if (!r.ok) { e.textContent = r.erro; e.hidden = false; return; }
+      fechar(); toast(`${r.fqdn} ${acao === 'remover' ? 'removido' : 'alterado'}`, false, {texto: 'clique para testar', fn: () => dnsNslookup(r.fqdn)}); DNS.nslUltimo = r.fqdn; dnsAbrirZona(DNS.zona); dnsHist();
+    };
+    $('#dmok').onclick = go; $('#dms').onkeydown = ev => { if (ev.key === 'Enter') go(); };
+    setTimeout(() => ($('#dmn') || $('#dmt')).focus(), 40);
+  };
+  desenhar();
+}
+
 // ---------------------------------------------------------------- rotas
 async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
-  const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/admin') ? 'admin' : 'home';
-  const sub = sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog'
+  const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/admin') ? 'admin' : 'home';
+  const sub = sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
   $('#btf5').classList.toggle('ativo', sec === 'f5');
   $('#btapis').classList.toggle('ativo', sec === 'apis');
+  $('#btdns').classList.toggle('ativo', sec === 'dns');
+  $('#btlinks').classList.toggle('ativo', sec === 'links');
+  if (sec === 'links') abrirSub('#btlinks', '#sublinks', true);
   if (sec === 'apis') abrirSub('#btapis', '#subapis', true);
+  if (sec === 'dns') abrirSub('#btdns', '#subdns', true);
   if (sec === 'f5') {
     abrirSub('#btf5', '#subf5', true);
     const hp = h.split('?')[0];
@@ -381,8 +1069,10 @@ async function rota() {
     const mm = hp.match(/^\/f5\/m\/(\d+)$/); if (mm) return viewF5Mudanca(+mm[1]);
     return viewF5();
   }
+  if (sec === 'dns') return h.startsWith('/dns/registros') ? viewDns() : h.startsWith('/dns/historico') ? viewDnsHistorico() : h.startsWith('/dns/statistics') ? viewDnsStats() : viewDnsPainel();
   if (h.split('?')[0] === '/links/novo') return viewForm(null);
   const m = h.match(/^\/links\/editar\/(\d+)$/); if (m) return viewForm(+m[1]);
+  if (h.startsWith('/links/historico')) return viewLogs('links');
   if (sec === 'links') return viewLinks();
   if (h === '/apis/nova') return viewApiForm(null);
   const ma = h.match(/^\/apis\/editar\/(\d+)$/); if (ma) return viewApiForm(+ma[1]);
@@ -539,7 +1229,8 @@ function dashDicas(raiz = '#dash') {  // dica estilizada ao passar o mouse (ou t
       sair(); g.classList.add('on'); g.closest('svg').classList.add('foco');
       const v = +g.dataset.v;
       tt.innerHTML = `<div class="dtt-l">${g.dataset.l}</div><div class="dtt-v"><span class="dtt-p" style="background:${g.dataset.c}"></span><b>${nfmt(v)}</b> ${g.dataset.n}</div>`
-        + (g.dataset.n2 ? `<div class="dtt-v"><span class="dtt-p" style="background:${g.dataset.c2}"></span><b>${nfmt(+g.dataset.v2)}</b> ${g.dataset.n2}</div>` : '');
+        + (g.dataset.n2 ? `<div class="dtt-v"><span class="dtt-p" style="background:${g.dataset.c2}"></span><b>${nfmt(+g.dataset.v2)}</b> ${g.dataset.n2}</div>` : '')
+        + (g.dataset.n3 ? `<div class="dtt-v"><span class="dtt-p" style="background:${g.dataset.c3}"></span><b>${nfmt(+g.dataset.v3)}</b> ${g.dataset.n3}</div>` : '');
       tt.classList.add('on');
       const r = g.getBoundingClientRect(), w = tt.offsetWidth, h = tt.offsetHeight;
       let x = r.left + r.width / 2 - w / 2, y = r.top - h - 10;
@@ -781,12 +1472,18 @@ async function baixarTudo(url, nome, cols) {  // CSV com TODOS os registros do f
   const csv = '\ufeff' + cols.join(';') + '\n' + itens.map(e => cols.map(c => q(e[c])).join(';')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'})); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
 }
-let LOGS = {itens: [], total: 0, filtrados: 0, pagina: 1, paginas: 1, busca: '', filtro: 'todos'}, LOGS_T = null;
-async function viewLogs() {
+let LOGS = {itens: [], total: 0, filtrados: 0, pagina: 1, paginas: 1, busca: '', filtro: 'todos', de: '', ate: '', grupo: '', grupos: []}, LOGS_T = null;
+async function viewLogs(modo) {
   LOGS.pagina = 1;
+  const links = modo === 'links';
   $('#view').innerHTML = `<div class="wrap">
-    <div class="topo"><div><div class="sub">Administração</div><h1 style="margin-top:4px">Logs de comutação</h1><div class="sub" style="margin-top:2px">Todas as comutações: quem fez, com qual usuário de rede, motivo e a saída do equipamento</div></div>
+    <div class="topo"><div><div class="sub">${links ? '<a href="#/links" style="text-decoration:none">Painel de Links</a>' : 'Administração'}</div><h1 style="margin-top:4px">${links ? 'Histórico' : 'Logs de comutação'}</h1><div class="sub" style="margin-top:2px">Todas as comutações: quem fez, com qual usuário de rede, motivo e a saída do equipamento</div></div>
       <button class="btn" id="lcsv">Baixar CSV</button></div>
+    <div class="card" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:14px 16px">
+      <label class="f" style="flex:1 1 150px;min-width:0;margin:0">De<input type="date" class="in" id="lde" value="${LOGS.de}"></label>
+      <label class="f" style="flex:1 1 150px;min-width:0;margin:0">Até<input type="date" class="in" id="late" value="${LOGS.ate}"></label>
+      <label class="f" style="flex:2 1 200px;min-width:0;margin:0">Grupo<select class="in" id="lgrupo"><option value="">Todos os grupos</option></select></label>
+      <button class="btn peq" id="llimpa">Limpar filtros</button></div>
     <div class="busca">
       <div class="bcampo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input id="lbusca" type="search" placeholder="Buscar por circuito, grupo, usuário, motivo, chamado…" aria-label="Buscar nos logs" value="${esc(LOGS.busca)}" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
@@ -799,19 +1496,27 @@ async function viewLogs() {
   $('#lbusca').oninput = e => { LOGS.busca = e.target.value; clearTimeout(LOGS_T); LOGS_T = setTimeout(() => { LOGS.pagina = 1; carregarLogs(); }, 300); };
   document.querySelectorAll('[data-lf]').forEach(b => b.onclick = () => { LOGS.filtro = b.dataset.lf; LOGS.pagina = 1; carregarLogs(); });
   $('#lcsv').onclick = baixarCsv;
+  $('#lde').onchange = () => { LOGS.de = $('#lde').value; LOGS.pagina = 1; carregarLogs(); };
+  $('#late').onchange = () => { LOGS.ate = $('#late').value; LOGS.pagina = 1; carregarLogs(); };
+  $('#lgrupo').onchange = () => { LOGS.grupo = $('#lgrupo').value; LOGS.pagina = 1; carregarLogs(); };
+  $('#llimpa').onclick = () => { Object.assign(LOGS, {de: '', ate: '', grupo: '', busca: '', filtro: 'todos', pagina: 1}); viewLogs(modo); };
   carregarLogs();
 }
-const logsUrl = () => `/api/historico?filtro=${encodeURIComponent(LOGS.filtro)}&busca=${encodeURIComponent(LOGS.busca)}`;
+const logsUrl = () => `/api/historico?filtro=${encodeURIComponent(LOGS.filtro)}&busca=${encodeURIComponent(LOGS.busca)}&de=${LOGS.de}&ate=${LOGS.ate}&grupo=${encodeURIComponent(LOGS.grupo)}`;
 async function carregarLogs() {
   const d = await api(`${logsUrl()}&pagina=${LOGS.pagina}&por=100`);
   if (!$('#llista')) return;
   if (!d.ok) { $('#llista').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
-  Object.assign(LOGS, {itens: d.itens, total: d.total, filtrados: d.filtrados, pagina: d.pagina, paginas: d.paginas});
+  Object.assign(LOGS, {itens: d.itens, total: d.total, filtrados: d.filtrados, pagina: d.pagina, paginas: d.paginas, grupos: d.grupos || []});
+  const sg = $('#lgrupo');
+  if (sg && sg.options.length - 1 !== LOGS.grupos.length) {
+    sg.innerHTML = '<option value="">Todos os grupos</option>' + LOGS.grupos.map(g => `<option ${g === LOGS.grupo ? 'selected' : ''}>${esc(g)}</option>`).join('');
+  }
   desenharLogs();
 }
 function desenharLogs() {
   document.querySelectorAll('[data-lf]').forEach(b => b.classList.toggle('sel', b.dataset.lf === LOGS.filtro));
-  const l = $('#llista'), filtrando = LOGS.busca.trim() || LOGS.filtro !== 'todos';
+  const l = $('#llista'), filtrando = LOGS.busca.trim() || LOGS.filtro !== 'todos' || LOGS.de || LOGS.ate || LOGS.grupo;
   l.innerHTML = LOGS.itens.length ? LOGS.itens.map(histLinha).join('') : `<div class="vazio">${LOGS.total ? 'Nenhum log com esse filtro.' : 'Nenhuma comutação registrada ainda.'}</div>`;
   ligarSaidas(l, LOGS.itens);
   const ini = (LOGS.pagina - 1) * 100 + 1;
@@ -859,7 +1564,7 @@ async function abrirUltimosLogs() {
   dialogo(`<div class="topo" style="align-items:flex-start"><div><div class="aviso">PAINEL DE LINKS</div><h3 style="margin:4px 0 0">Últimos logs</h3>
       <div class="sub" style="margin-top:4px">As 5 comutações mais recentes. Clique em <b>saída</b> para ver o que o equipamento respondeu.</div></div></div>
     <div id="ul_lista"><div class="sub">Carregando…</div></div>
-    <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="btn" data-fechar>Fechar</button>${EU.perfil === 'admin' ? '<a class="btn pri" href="#/admin/logs/comutacao" id="ul_todos">Ver todos os logs</a>' : ''}</div>`);
+    <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="btn" data-fechar>Fechar</button><a class="btn pri" href="#/links/historico" id="ul_todos">Ver histórico completo</a></div>`);
   $('#dlg .box').style.maxWidth = '900px';
   if ($('#ul_todos')) $('#ul_todos').addEventListener('click', fechar);
   const hist = await api('/api/historico?limite=5'); const el = $('#ul_lista'); if (!el) return;
@@ -2384,15 +3089,46 @@ function f5UltimasMudancas() {
 function f5TabelaMud(lst) {
   if (!lst.length) return '<div class="sub">Nenhuma mudança ainda.</div>';
   return `<div class="tw"><table class="u"><thead><tr><th>#</th><th>Mudança</th><th>Equipamento</th><th>Quem</th><th>Itens</th><th>Situação</th><th></th></tr></thead><tbody>
-    ${lst.map(m => `<tr><td style="font-family:var(--mono)">${m.id}</td><td><b>${esc(m.nome)}</b><div class="sub">${esc(m.criado || '')}</div></td><td>${esc(m.device_nome || '—')}</td>
+    ${lst.map(m => `<tr><td style="font-family:var(--mono)">${m.id}</td><td><b>${esc(m.nome)}</b><div class="sub">${m.status === 'aplicada' && m.aplicado ? 'aplicada ' + esc(m.aplicado) : 'criada ' + esc(m.criado || '')}</div></td><td>${esc(m.device_nome || '—')}</td>
       <td>${esc(m.aplicado_por || m.criado_por || '')}</td><td>${m.itens.length}</td>
       <td>${m.status === 'aplicada' ? chipOk('APLICADA') : m.resultado && !m.resultado.ok ? chipEr('FALHOU · nada aplicado') : chipNeutro('rascunho')}</td>
       <td><a class="btn peq" href="#/f5/m/${m.id}${m.status === 'aplicada' ? '/revisar' : ''}">${m.status === 'aplicada' ? 'Ver' : 'Abrir'}</a></td></tr>`).join('')}</tbody></table></div>`;
 }
+const F5H = {pagina: 1, de: '', ate: '', situacao: '', device: '', busca: ''};
+const f5HistQs = (extra = {}) => { const p = new URLSearchParams(); Object.entries({...F5H, ...extra}).forEach(([k, v]) => { if (v !== '' && v != null) p.set(k, v); }); return p.toString(); };
 async function viewF5Historico() {
-  const d = await f5Carregar();
-  $('#view').innerHTML = `<div class="wrap"><div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a></div><h1 style="margin-top:4px">Histórico de mudanças</h1></div></div>
-    <section class="card">${f5TabelaMud(d.mudancas || [])}</section></div>`;
+  if (!$('#f5h')) {
+    $('#view').innerHTML = `<div class="wrap"><div class="topo"><div><div class="sub"><a href="#/f5" style="text-decoration:none">F5</a></div><h1 style="margin-top:4px">Histórico de mudanças</h1><div class="sub" id="f5h_q" style="margin-top:2px">Carregando…</div></div>
+        <button class="btn" id="f5h_csv">Baixar CSV</button></div>
+      <div class="card" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:14px 16px">
+        <label class="f" style="flex:1 1 140px;min-width:0;margin:0">De<input type="date" class="in" id="f5h_de" value="${F5H.de}"></label>
+        <label class="f" style="flex:1 1 140px;min-width:0;margin:0">Até<input type="date" class="in" id="f5h_ate" value="${F5H.ate}"></label>
+        <label class="f" style="flex:1 1 180px;min-width:0;margin:0">Equipamento<select class="in" id="f5h_dev"><option value="">Todos os BIG-IPs</option></select></label>
+        <label class="f" style="flex:2 1 220px;min-width:0;margin:0">Buscar<input class="in" id="f5h_b" placeholder="ticket, nome, quem, objeto..." value="${esc(F5H.busca)}"></label>
+        <div class="pills" style="margin:0;flex-basis:100%">${[['', 'Todas'], ['aplicada', 'Aplicadas'], ['falhou', 'Falharam'], ['rascunho', 'Rascunhos']].map(([k, n]) => `<button class="pill" data-f5s="${k}">${n}</button>`).join('')}
+          <button class="btn peq" id="f5h_limpa" style="margin-left:auto">Limpar filtros</button></div></div>
+      <section class="card"><div id="f5h"></div><div id="f5h_pg"></div></section></div>`;
+    const ir = () => { F5H.pagina = 1; viewF5Historico(); };
+    $('#f5h_de').onchange = () => { F5H.de = $('#f5h_de').value; ir(); };
+    $('#f5h_ate').onchange = () => { F5H.ate = $('#f5h_ate').value; ir(); };
+    $('#f5h_dev').onchange = () => { F5H.device = $('#f5h_dev').value; ir(); };
+    let t; $('#f5h_b').oninput = () => { clearTimeout(t); t = setTimeout(() => { F5H.busca = $('#f5h_b').value.trim(); ir(); }, 350); };
+    document.querySelectorAll('[data-f5s]').forEach(b => b.onclick = () => { F5H.situacao = b.dataset.f5s; ir(); });
+    $('#f5h_limpa').onclick = () => { Object.assign(F5H, {pagina: 1, de: '', ate: '', situacao: '', device: '', busca: ''}); $('#view').innerHTML = ''; viewF5Historico(); };
+    $('#f5h_csv').onclick = () => baixarTudo('/api/f5/historico?' + f5HistQs({pagina: ''}), 'historico-f5.csv', ['id', 'quando', 'nome', 'device_nome', 'status', 'criado', 'criado_por', 'aplicado', 'aplicado_por']);
+  }
+  const d = await api('/api/f5/historico?' + f5HistQs());
+  if (!$('#f5h')) return;
+  if (!d.ok) { $('#f5h').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
+  F5H.pagina = d.pagina;
+  const sd = $('#f5h_dev');
+  if (sd.options.length - 1 !== d.devices.length) sd.innerHTML = '<option value="">Todos os BIG-IPs</option>' + d.devices.map(x => `<option value="${x.id}" ${String(x.id) === F5H.device ? 'selected' : ''}>${esc(x.nome)}</option>`).join('');
+  document.querySelectorAll('[data-f5s]').forEach(b => { const on = b.dataset.f5s === F5H.situacao; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); });
+  const filtrando = F5H.de || F5H.ate || F5H.situacao || F5H.device || F5H.busca;
+  $('#f5h_q').textContent = filtrando ? `${nfmt(d.filtrados)} de ${nfmt(d.total)} mudanças (com filtro)` : `${nfmt(d.total)} mudanças no F5`;
+  $('#f5h').innerHTML = d.itens.length ? f5TabelaMud(d.itens) : `<div class="vazio">${filtrando ? 'Nenhuma mudança com esse filtro.' : 'Nenhuma mudança ainda.'}</div>`;
+  $('#f5h_pg').innerHTML = paginador(d.pagina, d.paginas, 'f5p');
+  $('#f5h_pg').querySelectorAll('[data-f5p]').forEach(b => b.onclick = () => { F5H.pagina = +b.dataset.f5p; viewF5Historico(); window.scrollTo(0, 0); });
 }
 
 // ---------- 2. Nova mudança
