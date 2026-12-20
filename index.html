@@ -767,25 +767,29 @@ async function viewDns() {
   if (DNS.zona) dnsAbrirZona(DNS.zona); else $('#dnregs').innerHTML = '<div class="vazio">Esse servidor não tem zonas.</div>';
 }
 function dnsServidores() {  // cadastro dos servidores DNS (só admin)
+  let ed = null;  // servidor em edição
   const desenhar = () => {
     const S = DNS.info.servidores || [];
     const html = `<div><div class="aviso">DNS</div><h3 style="margin:4px 0 0">Servidores DNS</h3><div class="sub">Windows Server com a função DNS. O Phantom usa a conta de serviço configurada para entrar neles.</div></div>
       <div>${S.map(x => `<div class="dn-h"><b style="font-family:var(--mono)">${esc(x.nome)}</b><span class="sub" style="font-family:var(--mono)">${esc(x.host)}</span><span class="sub" id="dnts${x.id}"></span>
-        <span style="margin-left:auto;display:flex;gap:6px"><button class="btn peq" data-tst="${x.id}">Testar conexão</button><button class="btn peq" data-del="${x.id}" aria-label="Remover ${esc(x.nome)}" style="color:var(--down)">✕</button></span></div>`).join('') || '<div class="sub" style="padding:6px 0">Nenhum servidor ainda.</div>'}</div>
+        <span style="margin-left:auto;display:flex;gap:6px"><button class="btn peq" data-tst="${x.id}">Testar conexão</button><button class="btn peq" data-edt="${x.id}" title="Editar nome ou IP" aria-label="Editar ${esc(x.nome)}">✎</button><button class="btn peq" data-del="${x.id}" aria-label="Remover ${esc(x.nome)}" style="color:var(--down)">✕</button></span></div>`).join('') || '<div class="sub" style="padding:6px 0">Nenhum servidor ainda.</div>'}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end">
-        <label class="f">Nome<input class="in m" id="dnsn" placeholder="SPLIMA01" autocapitalize="characters"></label>
-        <label class="f">IP ou hostname<input class="in m" id="dnsh" placeholder="192.168.68.66" autocapitalize="off"></label>
-        <button class="btn ok" id="dnsadd">+ Adicionar</button></div>
+        <label class="f">Nome (como aparece no Phantom)<input class="in m" id="dnsn" placeholder="ACME01" autocapitalize="characters" value="${esc(ed ? ed.nome : '')}"></label>
+        <label class="f">IP ou hostname<input class="in m" id="dnsh" placeholder="192.168.68.72" autocapitalize="off" value="${esc(ed ? ed.host : '')}"></label>
+        <div style="display:flex;gap:6px">${ed ? '<button class="btn" id="dnscan">Cancelar</button><button class="btn ok" id="dnsadd">Salvar</button>' : '<button class="btn ok" id="dnsadd">+ Adicionar</button>'}</div></div>
       <div id="dnserr" class="falhou" hidden></div>
       <div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`;
     const d = $('#dlg'); if (d.hidden) dialogo(html); else { d.querySelector('.box').innerHTML = html; d.querySelectorAll('[data-fechar]').forEach(b => b.onclick = fechar); }
     $('#dlg .box').style.maxWidth = '640px';
     const recarregar = async () => { DNS.info = await api('/api/dns'); desenhar(); viewDnsDepois = true; };
     $('#dnsadd').onclick = async () => {
-      const r = await api('/api/dns/servidores', {method: 'POST', body: JSON.stringify({nome: $('#dnsn').value.trim(), host: $('#dnsh').value.trim()})});
+      const corpo = JSON.stringify({nome: $('#dnsn').value.trim(), host: $('#dnsh').value.trim()});
+      const r = ed ? await api('/api/dns/servidores/' + ed.id, {method: 'PUT', body: corpo}) : await api('/api/dns/servidores', {method: 'POST', body: corpo});
       if (!r.ok) { $('#dnserr').textContent = r.erro; $('#dnserr').hidden = false; return; }
-      await recarregar();
+      ed = null; await recarregar();
     };
+    if ($('#dnscan')) $('#dnscan').onclick = () => { ed = null; desenhar(); };
+    $('#dlg').querySelectorAll('[data-edt]').forEach(b => b.onclick = () => { ed = S.find(x => x.id === +b.dataset.edt); desenhar(); $('#dnsn').focus(); $('#dnsn').select(); });
     $('#dnsh').onkeydown = e => { if (e.key === 'Enter') $('#dnsadd').click(); };
     $('#dlg').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { await api('/api/dns/servidores/' + b.dataset.del, {method: 'DELETE'}); await recarregar(); });
     $('#dlg').querySelectorAll('[data-tst]').forEach(b => b.onclick = async () => {

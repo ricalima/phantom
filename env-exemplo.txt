@@ -69,7 +69,7 @@ PHANTOM_MFA_EMISSOR=Phantom
 # ---------------------------------------------------------------- DNS
 # O Phantom roda os comandos do DnsServer (PowerShell) direto no Windows Server do DNS.
 # Os servidores DNS são cadastrados na tela (DNS > Servidores). Aqui fica só a conta de serviço,
-# um usuário do Windows com permissão no DNS (grupo DnsAdmins), ex.: SPLIMA01\administrador ou EMPRESA\svc-dns
+# um usuário do Windows com permissão no DNS (grupo DnsAdmins), ex.: ACME01\administrador ou EMPRESA\svc-dns
 DNS_USUARIO=
 DNS_SENHA=
 # Opcionais:

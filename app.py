@@ -6134,7 +6134,7 @@ async def dns_servidor_criar(req):
     d = await corpo(req)
     nome, host = str(d.get("nome") or "").strip(), str(d.get("host") or "").strip()
     if not DNS_SRV_NOME_RE.fullmatch(nome):
-        return erro("Nome inválido (ex.: SPLIMA01).")
+        return erro("Nome inválido (ex.: ACME01).")
     if not DNS_HOST_RE.fullmatch(host):
         return erro("IP ou hostname inválido (ex.: 192.168.68.66).")
     try:
@@ -6143,6 +6143,30 @@ async def dns_servidor_criar(req):
     except sqlite3.IntegrityError:
         return erro("Já existe um servidor com esse nome.", 409)
     auditar(req, "dns", "cadastrou servidor DNS", nome, {"host": host})
+    return j({"ok": True})
+
+
+async def dns_servidor_editar(req):
+    """Troca o nome (como aparece no Phantom) e/ou o IP do servidor. O histórico e a Statistics seguem pelo id."""
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    sid = req.path_params["id"]
+    d = await corpo(req)
+    nome, host = str(d.get("nome") or "").strip(), str(d.get("host") or "").strip()
+    if not DNS_SRV_NOME_RE.fullmatch(nome):
+        return erro("Nome inválido (ex.: ACME01).")
+    if not DNS_HOST_RE.fullmatch(host):
+        return erro("IP ou hostname inválido (ex.: 192.168.68.66).")
+    try:
+        with _db_lock, closing(conectar()) as c, c:
+            r = c.execute("SELECT * FROM dns_servidores WHERE id=?", (sid,)).fetchone()
+            if not r:
+                return erro("Servidor não encontrado.", 404)
+            c.execute("UPDATE dns_servidores SET nome=?, host=? WHERE id=?", (nome, host, sid))
+    except sqlite3.IntegrityError:
+        return erro("Já existe um servidor com esse nome.", 409)
+    DNS_PAINEL_CACHE.pop(sid, None)
+    auditar(req, "dns", "editou servidor DNS", nome, {"antes": f"{r['nome']} ({r['host']})", "depois": f"{nome} ({host})"})
     return j({"ok": True})
 
 
@@ -6495,6 +6519,7 @@ routes = [
     Route("/api/dns", dns_info), Route("/api/dns/zonas", dns_zonas), Route("/api/dns/registros", dns_lista), Route("/api/dns/exportar", dns_exportar, methods=["POST"]), Route("/api/dns/nslookup", dns_nslookup, methods=["POST"]),
     Route("/api/dns/historico", dns_historico), Route("/api/dns/statistics", dns_statistics), Route("/api/dns/calendario", dns_calendario), Route("/api/dns/painel", dns_painel), Route("/api/dns/registro", dns_alterar, methods=["POST"]),
     Route("/api/dns/servidores", dns_servidor_criar, methods=["POST"]), Route("/api/dns/servidores/{id:int}", dns_servidor_apagar, methods=["DELETE"]),
+    Route("/api/dns/servidores/{id:int}", dns_servidor_editar, methods=["PUT"]),
     Route("/api/dns/servidores/{id:int}/testar", dns_servidor_testar, methods=["POST"]),
     Route("/api/f5", f5_lista_devices), Route("/api/f5/historico", f5_historico), Route("/api/f5/devices", f5_device_criar, methods=["POST"]),
     Route("/api/f5/devices/{id:int}", f5_device_alterar, methods=["PUT"]), Route("/api/f5/devices/{id:int}", f5_device_apagar, methods=["DELETE"]),
