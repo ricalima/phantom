@@ -209,6 +209,17 @@ select.in.sx-nat{display:none}
 .dkpi{display:flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--ink);min-width:0}
 a.dkpi:hover{border-color:var(--line2)}
 .dkpi .v{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15}
+.atv-ks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:6px}
+@media (max-width:700px){.atv-ks{grid-template-columns:repeat(2,minmax(0,1fr))}.atv-ks .atv-k:first-child{grid-column:span 2}}
+.atv-k{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:var(--deep);border:1px solid transparent;border-radius:10px;padding:8px 12px;cursor:pointer;color:var(--ink);text-align:left}
+.atv-k b{font-size:20px}.atv-k .sub{font-size:12px}.atv-k:hover{border-color:var(--line2)}.atv-k.on{border-color:#58a6ff;background:#152238}
+.atv-dia{font-size:12px;color:var(--muted);margin:12px 0 2px;font-weight:600}
+.atv-ev{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;padding:9px 6px;border-top:1px solid var(--line);color:var(--ink);text-decoration:none;border-radius:6px}
+.atv-ev:hover{background:rgba(88,166,255,.06)}.atv-ev.f{background:rgba(244,112,103,.08);border-top-color:transparent}.atv-ev.f .atv-l1{color:#ffb3ae}
+.atv-h{font:12px var(--mono);color:var(--muted);padding-top:2px}
+.atv-l1{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.atv-l1 b{font-family:var(--mono);font-weight:600;font-size:13px}
+.atv-l2{display:block;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.atv-tag{font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;margin-right:6px}
 .dgrade{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px}
 .dcard{display:flex;flex-direction:column;gap:10px;min-width:0}
 .dmini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
@@ -1137,10 +1148,11 @@ async function viewHome(semF5) {
   if (entrando) {
     $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
     <div class="topo"><div style="display:flex;align-items:center;gap:14px"><button type="button" class="fant" id="dash_fant" aria-label="Phantom — atualizar o dashboard">${fantSvg(44)}</button><div><h1>Dashboard</h1><div class="sub" id="dash_quando" style="margin-top:2px">Carregando…</div></div></div>
-      <div class="pills bfil" style="align-items:center">${[[1, 'Hoje'], [7, '7 dias'], [30, '30 dias']].map(([k, n]) => `<button class="pill" data-dd="${k}">${n}</button>`).join('')}<button class="btn peq" id="dash_at" style="min-height:38px" aria-label="Atualizar o dashboard">↻</button></div></div>
+      <div class="pills bfil" style="align-items:center"><button class="btn peq" id="dash_atv" style="min-height:38px">O que aconteceu no ambiente</button>${[[1, 'Hoje'], [7, '7 dias'], [30, '30 dias']].map(([k, n]) => `<button class="pill" data-dd="${k}">${n}</button>`).join('')}<button class="btn peq" id="dash_at" style="min-height:38px" aria-label="Atualizar o dashboard">↻</button></div></div>
     <div id="dash" style="display:flex;flex-direction:column;gap:14px"></div></div>`;
     document.querySelectorAll('[data-dd]').forEach(b => b.onclick = () => { DASH_DIAS = +b.dataset.dd; viewHome(); });
     $('#dash_at').onclick = () => viewHome();
+    $('#dash_atv').onclick = () => atvJanela();
     $('#dash_fant').onclick = () => viewHome();
   }
   document.querySelectorAll('[data-dd]').forEach(b => { const on = +b.dataset.dd === DASH_DIAS; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); });
@@ -1151,6 +1163,54 @@ async function viewHome(semF5) {
   DASH_T = setInterval(() => { if (!$('#dash') || document.hidden) return; viewHome(); }, 60000);
   // F5: lê o status ao abrir a Home e depois a cada 5 minutos (o resto do dashboard é a cada minuto)
   if (!semF5 && d.f5.devices && (entrando || Date.now() - DASH_F5 > 300000)) dashF5Ler();
+}
+// ---------------------------------------------------------------- Home: o que aconteceu no ambiente (janela)
+// Botão no topo do Dashboard. Janela com a linha do tempo de comutações de link, mudanças aplicadas no F5 e registros DNS.
+const ATV_MOD = {link: {nome: 'Link', cor: '#3fb984', fundo: '#14301f', rota: '#/links/historico'},
+  f5: {nome: 'F5', cor: '#f0a35e', fundo: '#3a2410', rota: '#/f5/historico'}, dns: {nome: 'DNS', cor: '#b392f0', fundo: '#2a1f45', rota: '#/dns/historico'}};
+function atvFiltrar(l, f) { return l.filter(x => f === 'all' || (f === 'falha' ? !x.ok : x.modulo === f)); }
+function atvDia(q) {
+  const hoje = new Date(), ont = new Date(hoje); ont.setDate(hoje.getDate() - 1);
+  const iso = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  return q.slice(0, 10) === iso(hoje) ? 'Hoje' : q.slice(0, 10) === iso(ont) ? 'Ontem' : `${q.slice(8, 10)}/${q.slice(5, 7)}`;
+}
+function atvLinhas(l) {
+  let dia = '', h = '';
+  for (const x of l) {
+    const dd = atvDia(x.quando), M = ATV_MOD[x.modulo];
+    if (dd !== dia) { dia = dd; h += `<div class="atv-dia">${dd}</div>`; }
+    const info = [x.contexto, x.detalhe, x.usuario, x.ticket].filter(Boolean).map(esc).join(' · ');
+    h += `<a class="atv-ev${x.ok ? '' : ' f'}" href="${M.rota}"><span class="atv-h">${x.quando.slice(11, 16)}</span><span style="min-width:0">
+      <span class="atv-l1"><span class="atv-tag" style="background:${M.fundo};color:${M.cor}">${M.nome}</span>${esc(x.acao)} <b>${esc(x.alvo)}</b></span>
+      <span class="atv-l2">${info}</span></span></a>`;
+  }
+  return h;
+}
+async function atvJanela() {
+  const per = {1: 'hoje', 7: 'nos últimos 7 dias', 30: 'nos últimos 30 dias'}[DASH_DIAS] || '';
+  let f = 'all', d = null;
+  dialogo(`<div><div class="aviso">AMBIENTE</div><h3 style="margin:4px 0 0">O que aconteceu no ambiente</h3><div class="sub">Mudanças ${per}. Clique numa linha para abrir o histórico do módulo.</div></div>
+    <div id="atvj_k" class="atv-ks"></div>
+    <input class="in" id="atvj_b" placeholder="Buscar por nome, usuário ou ticket..." autocapitalize="off" spellcheck="false">
+    <div id="atvj_l" style="max-height:56vh;overflow:auto;padding-right:6px"><div class="vazio" style="padding:18px">Carregando…</div></div>
+    <div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`);
+  $('#dlg .box').style.maxWidth = '860px';
+  const desenhar = () => {
+    if (!d || !$('#atvj_l')) return;
+    const C = d.contadores, q = norm($('#atvj_b').value);
+    const kpi = (k, rot, n, cor) => `<button class="atv-k${f === k ? ' on' : ''}" data-jf="${k}" aria-pressed="${f === k}"><span class="sub">${rot}</span><b style="color:${cor}">${nfmt(n)}</b></button>`;
+    $('#atvj_k').innerHTML = kpi('all', 'Tudo', d.itens.length, 'var(--ink)') + kpi('link', 'Comutações', C.link, ATV_MOD.link.cor) + kpi('f5', 'Mudanças F5', C.f5, ATV_MOD.f5.cor)
+      + kpi('dns', 'Registros DNS', C.dns, ATV_MOD.dns.cor) + kpi('falha', 'Falhas', C.falhas, C.falhas ? 'var(--down)' : 'var(--muted)');
+    $('#atvj_k').querySelectorAll('[data-jf]').forEach(b => b.onclick = () => { f = f === b.dataset.jf && f !== 'all' ? 'all' : b.dataset.jf; desenhar(); });
+    const l = atvFiltrar(d.itens, f).filter(x => !q || norm([x.alvo, x.contexto, x.detalhe, x.usuario, x.ticket, x.acao].join(' ')).includes(q));
+    $('#atvj_l').innerHTML = l.length ? atvLinhas(l) : `<div class="sub" style="padding:14px 0">${d.itens.length ? 'Nada encontrado.' : 'Nenhuma mudança ' + per + '.'}</div>`;
+    $('#atvj_l').querySelectorAll('a').forEach(a => a.addEventListener('click', () => fechar()));
+  };
+  $('#atvj_b').oninput = desenhar;
+  d = await api('/api/atividade?dias=' + DASH_DIAS);
+  if (!$('#atvj_l')) return;
+  if (!d.ok) { $('#atvj_l').innerHTML = `<div class="falhou">${esc(d.erro || 'Não consegui ler a atividade.')}</div>`; return; }
+  desenhar();
 }
 function dashDesenhar(d) {
   const L = d.links, C = d.comutacoes, A = d.apis, F = d.f5, U = d.acesso, S = d.seguranca, H = d.saude;

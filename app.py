@@ -4485,6 +4485,61 @@ def _dash_dados(dias, adm):
     return out
 
 
+def _atividade(dias, limite=300):
+    """Linha do tempo do que mudou no ambiente: comutações de link, mudanças aplicadas no F5 e registros DNS."""
+    agora_dt = datetime.now(FUSO)
+    ini = agora_dt.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=dias - 1)
+    ini_s = ini.strftime("%Y-%m-%d %H:%M:%S")
+    itens = []
+    with closing(conectar()) as c:
+        for r in c.execute("SELECT id, quando, usuario, circuito, grupo, acao, motivo, resultado FROM historico "
+                           "WHERE quando >= ? AND COALESCE(simulado, 0) = 0 ORDER BY quando DESC LIMIT ?", (ini_s, limite)):
+            ok = r["resultado"] == "ok"
+            verbo = {"desligar": "desligou", "religar": "religou"}.get(r["acao"], r["acao"] or "")
+            if not ok:
+                verbo = f"falhou ao {r['acao']}" if r["acao"] in ("desligar", "religar") else "falhou"
+            itens.append({"quando": r["quando"], "modulo": "link", "acao": verbo, "alvo": r["circuito"] or "",
+                          "contexto": r["grupo"] or "", "detalhe": "", "ticket": r["motivo"] or "", "usuario": r["usuario"] or "", "ok": ok})
+        for r in c.execute("SELECT quando, usuario, categoria, acao, alvo, detalhe, resultado FROM auditoria WHERE quando >= ? AND ("
+                           "(categoria='f5' AND (acao='aplicou mudança F5' OR acao LIKE 'mudança F5 falhou%')) OR "
+                           "(categoria='dns' AND acao LIKE '% registro DNS')) ORDER BY quando DESC LIMIT ?", (ini_s, limite * 2)):
+            try:
+                d = json.loads(r["detalhe"] or "{}")
+            except ValueError:
+                d = {}
+            ok = r["resultado"] == "ok"
+            if r["categoria"] == "f5":
+                objs = d.get("objetos") or []
+                det = ", ".join(str(x) for x in objs[:3]) + (f" e mais {len(objs) - 3}" if len(objs) > 3 else "")
+                itens.append({"quando": r["quando"], "modulo": "f5", "acao": "aplicou mudança" if ok else "mudança falhou (nada aplicado)",
+                              "alvo": r["alvo"] or "", "contexto": d.get("device", ""), "detalhe": det, "ticket": "",
+                              "usuario": r["usuario"] or "", "ok": ok})
+            else:
+                verbo = (r["acao"] or "").split(" ")[0]
+                antes, depois, tipo = d.get("antes", ""), d.get("depois", ""), d.get("tipo", "")
+                det = f"{tipo} {antes} → {depois}" if antes and depois else f"{tipo} {depois or antes}".strip()
+                if not ok:
+                    verbo = {"criou": "falhou ao criar", "alterou": "falhou ao alterar", "removeu": "falhou ao remover"}.get(verbo, "falhou")
+                itens.append({"quando": r["quando"], "modulo": "dns", "acao": verbo, "alvo": r["alvo"] or "", "contexto": d.get("zona", ""),
+                              "detalhe": det, "ticket": d.get("ticket", ""), "usuario": r["usuario"] or "", "ok": ok})
+    itens.sort(key=lambda x: x["quando"], reverse=True)
+    itens = itens[:limite]
+    cont = {"link": 0, "f5": 0, "dns": 0, "falhas": 0}
+    for x in itens:
+        cont[x["modulo"]] += 1
+        cont["falhas"] += 0 if x["ok"] else 1
+    return {"ok": True, "dias": dias, "itens": itens, "contadores": cont, "gerado": agora_dt.strftime("%Y-%m-%d %H:%M:%S")}
+
+
+async def atividade(req):
+    try:
+        dias = int(req.query_params.get("dias") or 1)
+    except ValueError:
+        dias = 1
+    dias = dias if dias in (1, 7, 30) else 1
+    return j(await run_in_threadpool(_atividade, dias))
+
+
 async def dashboard(req):
     try:
         dias = int(req.query_params.get("dias") or 7)
@@ -6460,7 +6515,7 @@ async def dns_alterar(req):
 routes = [
     Route("/", index), Route("/health", health),
     Route("/manifest.webmanifest", manifest), Route("/apple-touch-icon.png", touch_icon),
-    Route("/api/estado", estado), Route("/api/dashboard", dashboard), Route("/api/catalogo", catalogo),
+    Route("/api/estado", estado), Route("/api/dashboard", dashboard), Route("/api/atividade", atividade), Route("/api/catalogo", catalogo),
     Route("/api/catalogo", catalogo_add, methods=["POST"]),
     Route("/api/catalogo/{id:int}", catalogo_del, methods=["DELETE"]),
     Route("/api/catalogo/nativo", catalogo_nativo_del, methods=["DELETE"]),
