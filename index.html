@@ -338,7 +338,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       </div>
       <div class="grp">
         <button type="button" id="btapis" class="pai" aria-expanded="false" aria-controls="subapis"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 4l-3 16"/></svg><span class="rot" style="flex:1;text-align:left">APIs</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="subapis" hidden><a href="#/apis" data-r="apis-lista">Lista de APIs</a><a href="#/apis/chamadas" data-r="apis-cham">Chamadas</a></div>
+        <div class="subm rot" id="subapis" hidden><a href="#/apis" data-r="apis-lista">HUB de APIs</a><a href="#/apis/chamadas" data-r="apis-cham">Chamadas</a></div>
       </div>
       <div class="grp">
         <button type="button" id="btf5" class="pai" aria-expanded="false" aria-controls="subf5"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><span class="rot" style="flex:1;text-align:left">F5</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -2720,7 +2720,7 @@ function copiar(txt, msg) {
 }
 function transcricaoApi(e) {  // tudo num bloco só, como no terminal: "EQUIP# comando" + saída
   const p = (e.equipamento || e.host || '') + '#';
-  return (e.results || []).map(x => `${p} ${x.command}` + (x.error ? `\n!! ${x.error}` : '') + (x.lines.length ? '\n' + x.lines.join('\n') : '')).join('\n\n');
+  return (e.results || []).map(x => `${p} ${x.command}` + (x.error ? `\n!! ${x.error}` : '') + (x.items ? `\n(${x.total} objeto(s))\n` + JSON.stringify(x.items, null, 2) : x.lines.length ? '\n' + x.lines.join('\n') : '')).join('\n\n');
 }
 function textoResultadoApi(d) {
   if (d.equipamentos) return d.equipamentos.map(e => `===== ${e.host}${e.equipamento ? ' (' + e.equipamento + ')' : ''} =====\n` + (e.results && e.results.length ? transcricaoApi(e) : '!! ' + (e.erro || 'falhou'))).join('\n\n');
@@ -2892,7 +2892,7 @@ async function viewApis() {
   if (!d.ok) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">${esc(d.erro)}</div></div>`; return; }
   const adm = d.admin;
   $('#view').innerHTML = `<div class="wrap">
-    <div class="topo"><div><h1>APIs</h1><div class="sub" style="margin-top:2px">Rotas de consulta (somente <b>show</b>) que outros sistemas chamam com token. Rodam nos IPs cadastrados na API ou nos que a chamada mandar (um ou vários).</div></div>
+    <div class="topo"><div><h1>HUB de APIs</h1><div class="sub" style="margin-top:2px">Rotas de consulta que outros sistemas chamam com token: comandos <b>show</b> nos equipamentos (Cisco, Juniper, Aruba) e consultas na API do <b>ACI</b> (o Phantom faz o login no APIC). Rodam nos IPs cadastrados na API ou nos que a chamada mandar.</div></div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><a class="btn" href="/api/x/docs" target="_blank" rel="noopener">Swagger</a><a class="btn" href="/api/x/openapi.json" target="_blank" rel="noopener">openapi.json</a>${adm ? '<button class="btn" id="bt_tokens">Tokens</button><a class="btn pri" href="#/apis/nova">+ Nova API</a>' : ''}</div></div>
     ${!d.credencial_ok ? `<div class="card" style="border-color:#6b4e1a;color:#f0c674">⚠ Falta a conta SSH de serviço: defina <b style="font-family:var(--mono)">API_SSH_USUARIO</b> e <b style="font-family:var(--mono)">API_SSH_SENHA</b> no .env (ou SSH_USUARIO/SSH_SENHA) e reinicie. Sem ela as chamadas falham.</div>` : ''}
     ${d.rotas.length ? `<div class="busca">
@@ -3021,17 +3021,17 @@ async function viewApiForm(id) {
         <label class="f">Rota<div style="display:flex;align-items:center;gap:6px"><span class="sub" style="font-family:var(--mono);white-space:nowrap">/api/x/</span><input class="in m" id="fa_slug" value="${esc(FA.slug)}" placeholder="validacao-pix" autocapitalize="off" autocorrect="off" spellcheck="false"></div></label>
         <label class="f">Descrição<input class="in" id="fa_desc" value="${esc(FA.descricao)}" placeholder="O que essa consulta mostra" maxlength="300"></label>
         <label class="f">Tipo de equipamento<select class="in" id="fa_fab">${Object.entries(d.fabricantes).map(([k, v]) => `<option value="${k}" ${k === FA.fabricante ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
-        <div id="fa_aruba"></div>
-        <label class="f">Equipamentos (IPs) — um ou vários<textarea class="in m" id="fa_hosts" rows="3" spellcheck="false" autocapitalize="off" autocorrect="off" style="resize:vertical;line-height:1.5" placeholder="192.168.0.1&#10;192.168.0.2">${esc(FA.hosts)}</textarea></label>
-        <div class="sub" style="margin-top:-8px">Um por linha (ou separados por vírgula). Porta diferente de 22: <span style="font-family:var(--mono)">IP:porta</span> (ex.: 192.168.68.250:2211). Sem "host" na chamada, a API roda em todos eles. Deixe vazio para a chamada sempre informar o IP.</div>
+        <div id="fa_aruba"></div><div id="fa_aci"></div>
+        <label class="f"><span id="fa_hosts_rot">Equipamentos (IPs), um ou vários</span><textarea class="in m" id="fa_hosts" rows="3" spellcheck="false" autocapitalize="off" autocorrect="off" style="resize:vertical;line-height:1.5" placeholder="192.168.0.1&#10;192.168.0.2">${esc(FA.hosts)}</textarea></label>
+        <div class="sub" id="fa_hosts_sub" style="margin-top:-8px">Um por linha (ou separados por vírgula). Porta diferente de 22: <span style="font-family:var(--mono)">IP:porta</span> (ex.: 192.168.68.250:2211). Sem "host" na chamada, a API roda em todos eles. Deixe vazio para a chamada sempre informar o IP.</div>
         <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="fa_livre" ${FA.host_livre ? 'checked' : ''} style="width:20px;height:20px;flex:none"> A chamada pode mandar outro IP (qualquer equipamento)</label>
         <label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:44px"><input type="checkbox" id="fa_ativo" ${FA.ativo ? 'checked' : ''} style="width:20px;height:20px;flex:none"> API ativa (aceita chamadas)</label>
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px"><button class="btn ok" id="fa_salvar">${r ? 'Salvar' : 'Criar API'}</button><a class="btn" href="#/apis">Cancelar</a>${r ? '<button class="btn" id="fa_apagar" style="color:var(--down);margin-left:auto">Apagar</button>' : ''}</div>
         <div id="fa_err" class="falhou" hidden></div>
       </section>
       <section class="card dir">
-        <h2>Comandos</h2>
-        <div class="sub">Um por linha, executados nessa ordem numa única sessão SSH. Só <b>show</b>. Use <span style="font-family:var(--mono)">{nome}</span> para um valor que vem na chamada — ex.: <span style="font-family:var(--mono)">show ip route {destino} vrf {vrf}</span>. O equipamento vem dos IPs cadastrados ao lado ou do campo <span style="font-family:var(--mono)">host</span>/<span style="font-family:var(--mono)">hosts</span> da chamada.</div>
+        <h2 id="fa_cmd_tit">Comandos</h2>
+        <div class="sub" id="fa_cmd_sub">Um por linha, executados nessa ordem numa única sessão SSH. Só <b>show</b>. Use <span style="font-family:var(--mono)">{nome}</span> para um valor que vem na chamada — ex.: <span style="font-family:var(--mono)">show ip route {destino} vrf {vrf}</span>. O equipamento vem dos IPs cadastrados ao lado ou do campo <span style="font-family:var(--mono)">host</span>/<span style="font-family:var(--mono)">hosts</span> da chamada.</div>
         <textarea class="in m" id="fa_cmds" rows="10" spellcheck="false" autocapitalize="off" autocorrect="off" style="resize:vertical;line-height:1.5" placeholder="show clock&#10;show interface {interface}&#10;show ip bgp neighbors {vizinho} vrf {vrf} | no-more">${esc(FA.comandos)}</textarea>
         <div id="fa_avisos"></div>
         <h2 style="margin-top:6px">Variáveis da chamada</h2>
@@ -3048,6 +3048,42 @@ async function viewApiForm(id) {
       comandos: 'cd {md}\nmd\nno paging\nshow user mac {mac}\nshow ap association client-mac {mac}\nshow ap debug client-stats client-mac {mac}\nshow ap client trail-info {mac}\nshow ap debug radio-stats ap-name {ap} radio 1'},
     sessoes: {nome: 'Sessões Wi-Fi do usuário', slug: 'wifi-user-sessions', descricao: 'Sessões ativas do usuário na global-user-table (IP, MAC, AP, SSID, controller).',
       comandos: 'show global-user-table list | include {user}'},
+  };
+  const ACI = d.aci || {}, ehAci = () => FA.fabricante === 'aci';
+  const ACI_RE = /^\/api\/(node\/)?(class|mo)\/[A-Za-z0-9_.\-\/\[\]:{}]{1,200}\.json(\?[A-Za-z0-9_.,:=&()"'\-\/\[\]%| {}]{0,400})?$/;
+  const MODELOS_ACI = {
+    bgp: {nome: 'ACI: peers BGP', slug: 'aci-bgp-peers', descricao: 'Estado operacional, configuração e dados complementares (ASN) dos peers BGP do fabric.',
+      comandos: '/api/node/class/bgpPeerEntry.json\n/api/node/class/bgpPeerP.json\n/api/node/class/bgpPeer.json'},
+    faults: {nome: 'ACI: faults críticos', slug: 'aci-faults-criticos', descricao: 'Faults ativos de severidade critical no fabric.',
+      comandos: '/api/node/class/faultInst.json?query-target-filter=eq(faultInst.severity,"critical")'},
+    epg: {nome: 'ACI: EPG pelo nome', slug: 'aci-epg', descricao: 'Dados do EPG e as portas (paths) em que ele está liberado.',
+      comandos: '/api/node/class/fvAEPg.json?query-target-filter=eq(fvAEPg.name,"{epg}")&rsp-subtree=children&rsp-subtree-class=fvRsPathAtt'},
+    endpoint: {nome: 'ACI: onde está o IP', slug: 'aci-endpoint-ip', descricao: 'Localiza um endpoint pelo IP (EPG, MAC, encap e caminho).',
+      comandos: '/api/node/class/fvCEp.json?query-target-filter=eq(fvCEp.ip,"{ip}")&rsp-subtree=children&rsp-subtree-class=fvRsCEpToPathEp'},
+  };
+  const desenharAci = () => {
+    const el = $('#fa_aci');
+    $('#fa_cmd_tit').textContent = ehAci() ? 'Consultas no APIC' : 'Comandos';
+    $('#fa_hosts_rot').textContent = ehAci() ? 'APIC (IP ou nome), um ou vários' : 'Equipamentos (IPs), um ou vários';
+    desenharAci.orig = desenharAci.orig || {cmd: $('#fa_cmd_sub').innerHTML, hosts: $('#fa_hosts_sub').innerHTML};
+    if (!ehAci()) { el.innerHTML = ''; $('#fa_cmds').placeholder = 'show clock\nshow interface {interface}\nshow ip bgp neighbors {vizinho} vrf {vrf} | no-more'; $('#fa_cmd_sub').innerHTML = desenharAci.orig.cmd; $('#fa_hosts_sub').innerHTML = desenharAci.orig.hosts; return; }
+    $('#fa_cmds').placeholder = '/api/node/class/bgpPeerEntry.json\n/api/node/class/fvAEPg.json?query-target-filter=eq(fvAEPg.name,"{epg}")';
+    $('#fa_cmd_sub').innerHTML = 'Uma consulta GET por linha, rodadas nessa ordem. Cada resposta volta com <b>total</b> e <b>items</b> (os atributos de cada objeto, já sem o "imdata/attributes"). Use <span style="font-family:var(--mono)">{nome}</span> para um valor que vem na chamada.';
+    $('#fa_hosts').placeholder = '10.10.10.1 (IP do APIC)';
+    $('#fa_hosts_sub').innerHTML = 'Um por linha. Porta padrão 443; outra porta: <span style="font-family:var(--mono)">IP:porta</span>. Deixe vazio para a chamada sempre informar o APIC.';
+    el.innerHTML = `<div class="card" style="background:var(--deep);display:flex;flex-direction:column;gap:10px;padding:14px">
+      <b style="font-size:14px">ACI: o Phantom faz o login no APIC</b>
+      <div class="sub">Quem chama (Jarvix ou outra ferramenta) manda só o token do Phantom. O Phantom entra no APIC com a conta do .env, guarda o cookie <span style="font-family:var(--mono)">APIC-cookie</span> enquanto ele vale e repete o login sozinho quando vence. Só consultas GET: nada é alterado no APIC.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="sub" style="align-self:center">Modelos:</span>${Object.entries(MODELOS_ACI).map(([k, m]) => `<button class="btn peq" type="button" data-maci="${k}">${esc(m.nome.replace('ACI: ', ''))}</button>`).join('')}</div>
+      <div class="sub">Conta do APIC: <span style="font-family:var(--mono)">ACI_USUARIO</span>/<span style="font-family:var(--mono)">ACI_SENHA</span> no .env${ACI.credencial_ok ? ' ✓' : ' <span style="color:var(--down)">não configurada</span>'}.${ACI.tls_verifica === false ? ' Certificado do APIC sem checagem (PHANTOM_ACI_TLS_VERIFICAR=0).' : ''}</div></div>`;
+    el.querySelectorAll('[data-maci]').forEach(b => b.onclick = () => {
+      const m = MODELOS_ACI[b.dataset.maci];
+      if (FA.comandos.trim() && !confirm('Trocar as consultas atuais pelas do modelo?')) return;
+      if (!FA.nome.trim()) { $('#fa_nome').value = m.nome; FA.slugManual = false; }
+      if (!FA.slugManual || !FA.slug.trim()) { $('#fa_slug').value = m.slug; }
+      if (!FA.descricao.trim()) $('#fa_desc').value = m.descricao;
+      $('#fa_cmds').value = m.comandos; ler(); desenharVars();
+    });
   };
   const desenharAruba = () => {
     const el = $('#fa_aruba');
@@ -3078,8 +3114,8 @@ async function viewApiForm(id) {
     linhas.forEach(l => { for (const m of l.matchAll(/\{([A-Za-z_][A-Za-z0-9_]{0,30})\}/g)) if (!nomes.includes(m[1])) nomes.push(m[1]); });
     if (ehAruba()) for (const a of Object.keys(ARU.auto)) { const k = nomes.indexOf(a); if (k >= 0) nomes.splice(k, 1); }
     for (const n of nomes) if (!FA.variaveis[n]) FA.variaveis[n] = {tipo: /^(mac|client_?mac|mac_?address)$/i.test(n) ? 'mac' : /^(user|usuario|login|username)$/i.test(n) ? 'usuario' : /^(ip|vizinho|neighbor|destino|peer|gw|gateway)$/i.test(n) ? 'ip' : /interface|^int|porta?_?if/i.test(n) ? 'interface' : /vrf|nome|policy/i.test(n) ? 'nome' : /vlan|id|num/i.test(n) ? 'numero' : 'texto', exemplo: '', descricao: ''};
-    const avisos = linhas.map((l, i) => !/^(show|sh)\s+\S/i.test(l) && !(ehAruba() && ARU_CTX.test(l)) ? `Linha ${i + 1}: só comandos show.` : /[;`$<>\\]/.test(l) ? `Linha ${i + 1}: caractere não permitido.` : /\{(host|porta)\}/i.test(l) ? `Linha ${i + 1}: {host} é reservado — o equipamento vem na chamada.` : '').filter(Boolean);
-    $('#fa_avisos').innerHTML = avisos.length ? avisos.map(a => `<div class="falhou" style="font-size:13px">${esc(a)}</div>`).join('') : `<div class="sub">${linhas.length} comando${linhas.length === 1 ? '' : 's'}</div>`;
+    const avisos = linhas.map((l, i) => ehAci() ? (/aaa(Login|Logout|Refresh)/i.test(l) ? `Linha ${i + 1}: o login no APIC é feito pelo Phantom.` : !ACI_RE.test(l) ? `Linha ${i + 1}: use uma consulta do APIC, ex.: /api/node/class/bgpPeerEntry.json` : /[;`$<>\\]/.test(l) ? `Linha ${i + 1}: caractere não permitido.` : /\{(host|porta)\}/i.test(l) ? `Linha ${i + 1}: {host} é reservado.` : '') : !/^(show|sh)\s+\S/i.test(l) && !(ehAruba() && ARU_CTX.test(l)) ? `Linha ${i + 1}: só comandos show.` : /[;`$<>\\]/.test(l) ? `Linha ${i + 1}: caractere não permitido.` : /\{(host|porta)\}/i.test(l) ? `Linha ${i + 1}: {host} é reservado — o equipamento vem na chamada.` : '').filter(Boolean);
+    $('#fa_avisos').innerHTML = avisos.length ? avisos.map(a => `<div class="falhou" style="font-size:13px">${esc(a)}</div>`).join('') : `<div class="sub">${linhas.length} ${ehAci() ? 'consulta' + (linhas.length === 1 ? '' : 's') : 'comando' + (linhas.length === 1 ? '' : 's')}</div>`;
     const condEnv = ehAruba() && !FA.hosts.trim() && ARU.conductor;
     $('#fa_vars').innerHTML = `<div class="sub" style="margin-bottom:8px"><span class="chip m">host</span> / <span class="chip m">hosts</span> equipamento(s) da chamada — ${condEnv ? `opcional (sem eles usa o Conductor do .env, ${esc(ARU.conductor)})` : FA.hosts.trim() ? 'opcional (sem eles usa os IPs cadastrados)' : 'obrigatório'}${nomes.length ? '' : '. Nenhuma outra variável nos comandos.'}</div>` + nomes.map(n => `<div class="g2 g3" style="margin-bottom:10px">
       <label class="f"><span><span class="chip m">${esc(n)}</span></span><select class="in" data-vt="${esc(n)}">${Object.entries(APIS.tipos).map(([k, t]) => `<option value="${k}" ${FA.variaveis[n].tipo === k ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
@@ -3102,8 +3138,8 @@ async function viewApiForm(id) {
   $('#fa_slug').oninput = () => { FA.slugManual = true; ler(); prev(ultNomes); };
   $('#fa_cmds').oninput = () => { ler(); desenharVars(); };
   $('#fa_hosts').oninput = $('#fa_livre').onchange = () => { ler(); desenharVars(); };
-  $('#fa_fab').onchange = () => { ler(); desenharAruba(); desenharVars(); };
-  desenharAruba(); desenharVars();
+  $('#fa_fab').onchange = () => { ler(); desenharAruba(); desenharAci(); desenharVars(); };
+  desenharAruba(); desenharAci(); desenharVars();
   $('#fa_salvar').onclick = async () => {
     ler(); const b = $('#fa_salvar'); b.disabled = true;
     const usadas = Object.keys(FA.variaveis).filter(n => FA.comandos.includes('{' + n + '}'));

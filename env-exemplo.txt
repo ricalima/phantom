@@ -77,3 +77,12 @@ DNS_SENHA=
 # PHANTOM_DNS_WINRM_HTTPS=1         (WinRM na porta 5986 com HTTPS; padrão 5985)
 # PHANTOM_DNS_WINRM_TRANSPORTE=ntlm (ntlm, kerberos ou credssp)
 # PHANTOM_DNS_STATS_MIN=5           (Statistics: de quantos em quantos minutos lê os contadores do DNS; 0 desliga)
+
+# ---------------------------------------------------------------- ACI (HUB de APIs)
+# Conta do APIC usada pelas APIs do tipo "Cisco ACI (APIC REST)". O Phantom faz o login (aaaLogin) e guarda o cookie;
+# quem chama a API (Jarvix etc.) manda só o token do Phantom. Basta uma conta com leitura no fabric.
+ACI_USUARIO=
+ACI_SENHA=
+# Certificado do APIC: aponte a CA em PHANTOM_ACI_CA ou, se for autoassinado, PHANTOM_ACI_TLS_VERIFICAR=0
+# PHANTOM_ACI_CA=
+PHANTOM_ACI_TLS_VERIFICAR=1

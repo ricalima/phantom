@@ -3351,7 +3351,11 @@ API_FAB = {  # chave -> (rótulo, device_type do netmiko, fabricante base p/ com
     "cisco_nxos": ("Cisco NX-OS", "cisco_nxos", "cisco_ios"),
     "juniper": ("Juniper (Junos)", "juniper_junos", "juniper"),
     "aruba": ("Aruba Wi-Fi (Mobility Conductor / MD)", "aruba_os", "aruba"),
+    "aci": ("Cisco ACI (APIC REST)", None, "aci"),
 }
+# ACI: cada "comando" é uma consulta GET na API REST do APIC (ex.: /api/node/class/bgpPeerEntry.json). O Phantom faz o
+# login (aaaLogin) com ACI_USUARIO/ACI_SENHA do .env e guarda o cookie; quem chama só manda o token do Phantom.
+ACI_PATH_RE = re.compile(r"^/api/(node/)?(class|mo)/[A-Za-z0-9_.\-/\[\]:]{1,200}\.json(\?[A-Za-z0-9_.,:=&()\"'\-/\[\]%| ]{0,400})?$")
 # Aruba: variáveis que o Phantom preenche sozinho quando a API roda "no MD do cliente" (não vêm na chamada)
 ARUBA_AUTO = {"ap": "nome do AP do cliente", "md": "nome do MD (controller)", "controller": "IP da controller",
               "ip_cliente": "IP do cliente", "usuario_wifi": "usuário da sessão", "ssid": "SSID", "role": "role"}
@@ -3384,6 +3388,16 @@ def api_cmd_problema(cmd, fab=None):
     """Mensagem se o comando não for uma consulta segura; None se ok."""
     cmd = (cmd or "").strip()
     if fab == "aruba" and ARUBA_CTX_RE.fullmatch(cmd):
+        return None
+    if fab == "aci":
+        if not cmd:
+            return "consulta vazia"
+        if API_PROIBIDO.search(cmd):
+            return "caractere não permitido (quebra de linha, ; ` $ < > \\)"
+        if re.search(r"(?i)aaa(Login|Logout|Refresh)", cmd):
+            return "login/logout do APIC é feito pelo Phantom, não entra como consulta"
+        if not ACI_PATH_RE.fullmatch(cmd):
+            return "use uma consulta GET do APIC, ex.: /api/node/class/bgpPeerEntry.json ou /api/mo/uni/tn-X.json?query-target=children"
         return None
     if not cmd:
         return "comando vazio"
@@ -3478,7 +3492,7 @@ def api_validar_rota(d, id_atual=None):
             return f"Linha {i}: variável mal escrita. Use {{nome}} com letras, números e _.", None
         if (p := api_cmd_problema(API_VAR_RE.sub("X", cmd), fab)):
             return f"Linha {i} (\"{cmd}\"): {p}.", None
-    if (b := checar_comandos(API_FAB[fab][2], [API_VAR_RE.sub("X", c) for c in cmds if not (fab == "aruba" and ARUBA_CTX_RE.fullmatch(API_VAR_RE.sub("X", c)))])):
+    if fab != "aci" and (b := checar_comandos(API_FAB[fab][2], [API_VAR_RE.sub("X", c) for c in cmds if not (fab == "aruba" and ARUBA_CTX_RE.fullmatch(API_VAR_RE.sub("X", c)))])):
         return b, None
     vin = d.get("variaveis") if isinstance(d.get("variaveis"), dict) else {}
     variaveis = {}
@@ -3607,7 +3621,7 @@ def api_preparar(rota, dados):
     if err:
         return err, None, None, None
     try:
-        porta = int(dados.get("porta") or 22)
+        porta = int(dados.get("porta") or (443 if rota["fabricante"] == "aci" else 22))
         assert 1 <= porta <= 65535
     except Exception:
         return "\"porta\" inválida.", None, None, None
@@ -3628,7 +3642,7 @@ def api_preparar(rota, dados):
     for c in cmds:  # confere de novo já com os valores (defesa em profundidade)
         if (p := api_cmd_problema(API_VAR_RE.sub("X", c) if fab == "aruba" else c, fab)):
             return f"Comando recusado (\"{c}\"): {p}.", None, None, None
-    if (b := checar_comandos(API_FAB[fab][2], [c for c in cmds if not (fab == "aruba" and ARUBA_CTX_RE.fullmatch(API_VAR_RE.sub("X", c)))])):
+    if fab != "aci" and (b := checar_comandos(API_FAB[fab][2], [c for c in cmds if not (fab == "aruba" and ARUBA_CTX_RE.fullmatch(API_VAR_RE.sub("X", c)))])):
         return b, None, None, None
     return None, hosts, porta, cmds
 
@@ -3842,12 +3856,148 @@ def aruba_rodar(host, porta, cmds, mac):
         return [], f"{tipo} no Conductor {host}: {detalhe}", "", extra
 
 
+# ---------- ACI (APIC REST): login com a conta do .env, cookie guardado e reaproveitado, consultas GET
+ACI_SESS = {}  # (host, porta) -> (cookie, expira_em)
+ACI_MAX_ITENS = 50000
+
+
+def aci_ssl_ctx():
+    if os.environ.get("PHANTOM_ACI_TLS_VERIFICAR", "1").strip().lower() in ("0", "nao", "não", "false", "off"):
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        return ctx
+    ca = os.environ.get("PHANTOM_ACI_CA", "").strip()
+    return ssl.create_default_context(cafile=ca) if ca else ssl.create_default_context()
+
+
+def aci_credenciais():
+    return (os.environ.get("ACI_USUARIO") or os.environ.get("ACI_USERNAME") or "").strip(), os.environ.get("ACI_SENHA") or os.environ.get("ACI_PASSWORD") or ""
+
+
+def _aci_http(url, metodo="GET", corpo_b=None, cookie=None, timeout=60):
+    """(status, json|None, texto_erro). Nunca levanta por HTTP 4xx/5xx."""
+    import urllib.request, urllib.error
+    h = {"Accept": "application/json"}
+    if corpo_b is not None:
+        h["Content-Type"] = "application/json"
+    if cookie:
+        h["Cookie"] = f"APIC-cookie={cookie}"
+    r = urllib.request.Request(url, data=corpo_b, headers=h, method=metodo)
+    try:
+        with urllib.request.urlopen(r, timeout=timeout, context=aci_ssl_ctx()) as resp:
+            b = resp.read()
+            return resp.status, json.loads(b or b"{}"), ""
+    except urllib.error.HTTPError as ex:
+        b = ex.read() or b""
+        try:
+            d = json.loads(b)
+        except ValueError:
+            d = None
+        msg = ""
+        try:
+            msg = d["imdata"][0]["error"]["attributes"]["text"]
+        except Exception:
+            msg = b[:200].decode("utf-8", "replace")
+        return ex.code, d, msg
+
+
+def _aci_erro_rede(ex, host):
+    s = str(ex)
+    if "CERTIFICATE_VERIFY_FAILED" in s or "certificate verify failed" in s:
+        return (f"O certificado do APIC {host} não é confiável para o Phantom. Aponte a CA em PHANTOM_ACI_CA "
+                "ou, em último caso, PHANTOM_ACI_TLS_VERIFICAR=0 no .env.")
+    if "timed out" in s:
+        return f"O APIC {host} não respondeu a tempo."
+    return f"Não consegui falar com o APIC {host}: {s}"
+
+
+def aci_login(host, porta, forcar=False):
+    """Cookie válido (do cache ou login novo). Levanta ValueError com a mensagem para o usuário."""
+    chave = (host, porta)
+    c = ACI_SESS.get(chave)
+    if c and not forcar and c[1] > time.time():
+        return c[0]
+    u, p = aci_credenciais()
+    if not u or not p:
+        raise ValueError("Falta a conta do ACI: defina ACI_USUARIO e ACI_SENHA no .env e reinicie o Phantom.")
+    corpo_b = json.dumps({"aaaUser": {"attributes": {"name": u, "pwd": p}}}).encode()
+    try:
+        st, d, msg = _aci_http(f"https://{host}:{porta}/api/aaaLogin.json", "POST", corpo_b, timeout=25)
+    except Exception as ex:
+        raise ValueError(_aci_erro_rede(ex, host))
+    if st != 200:
+        if st in (400, 401, 403):
+            raise ValueError(f"O APIC {host} recusou o usuário ou a senha do ACI_USUARIO ({msg or st}).")
+        raise ValueError(f"Login no APIC {host} falhou (HTTP {st}): {msg}")
+    try:
+        at = d["imdata"][0]["aaaLogin"]["attributes"]
+        tok = at["token"]
+        vida = int(at.get("refreshTimeoutSeconds") or 600)
+    except Exception:
+        raise ValueError(f"Resposta de login inesperada do APIC {host}.")
+    ACI_SESS[chave] = (tok, time.time() + max(60, vida - 60))
+    return tok
+
+
+def aci_simplificar(item):
+    """{"bgpPeerEntry": {"attributes": {...}, "children": [...]}} -> {"classe": "bgpPeerEntry", ...atributos, children: [...]}"""
+    if not isinstance(item, dict) or not item:
+        return item
+    k, v = next(iter(item.items()))
+    v = v if isinstance(v, dict) else {}
+    d = {"classe": k, **(v.get("attributes") or {})}
+    if v.get("children"):
+        d["children"] = [aci_simplificar(x) for x in v["children"]]
+    return d
+
+
+def aci_rodar(host, porta, cmds):
+    """Mesmo formato do SSH: (results, erro_conexao, prompt). Cada result traz total e items (atributos já achatados)."""
+    import urllib.parse
+    try:
+        cookie = aci_login(host, porta)
+    except ValueError as ex:
+        return [], str(ex), ""
+    res = []
+    for cmd in cmds:
+        t0 = time.time()
+        url = f"https://{host}:{porta}" + urllib.parse.quote(cmd, safe="/?=&,:()._-[]|%'")
+        try:
+            st, d, msg = _aci_http(url, cookie=cookie)
+            if st == 403 and "token" in (msg or "").lower():  # cookie venceu: entra de novo uma vez
+                cookie = aci_login(host, porta, forcar=True)
+                st, d, msg = _aci_http(url, cookie=cookie)
+        except ValueError as ex:
+            res.append({"command": cmd, "lines": [], "total": 0, "items": [], "error": str(ex), "duracao_ms": int((time.time() - t0) * 1000)})
+            continue
+        except Exception as ex:
+            res.append({"command": cmd, "lines": [], "total": 0, "items": [], "error": _aci_erro_rede(ex, host), "duracao_ms": int((time.time() - t0) * 1000)})
+            continue
+        if st != 200:
+            res.append({"command": cmd, "lines": [], "total": 0, "items": [], "error": f"APIC respondeu HTTP {st}: {msg}".strip(), "duracao_ms": int((time.time() - t0) * 1000)})
+            continue
+        bruto = (d or {}).get("imdata") or []
+        itens = [aci_simplificar(x) for x in bruto[:ACI_MAX_ITENS]]
+        try:
+            total = int((d or {}).get("totalCount") or len(bruto))
+        except ValueError:
+            total = len(bruto)
+        r = {"command": cmd, "lines": [], "total": total, "items": itens, "error": None, "duracao_ms": int((time.time() - t0) * 1000)}
+        if len(bruto) > ACI_MAX_ITENS:
+            r["truncado"] = True
+        res.append(r)
+    return res, None, "APIC"
+
+
 async def _api_um_host(rota, host, porta, cmds):
     extra = {}
     async with _api_sem:
         t0 = time.time()
         h_ssh, p_ssh = api_separa_porta(host, porta)
-        if rota["fabricante"] == "aruba":
+        if rota["fabricante"] == "aci":
+            res, erro_con, prompt = await run_in_threadpool(aci_rodar, h_ssh, p_ssh, cmds)
+        elif rota["fabricante"] == "aruba":
             mac = rota.get("_valores", {}).get(rota.get("opcoes", {}).get("var_mac", "mac"), "")
             res, erro_con, prompt, extra = await run_in_threadpool(aruba_rodar, h_ssh, p_ssh, cmds, mac)
             if any("global-user-table" in r["command"] for r in res):  # sessões interpretadas, como na API Tech Redes
@@ -3973,7 +4123,7 @@ def api_openapi_doc(base=""):
         props = {"host": {"type": "string", "description": dh, "examples": [fixos[0] if fixos else "192.168.0.1"]},
                  "hosts": {"type": "array", "items": {"type": "string"}, "examples": [["192.168.0.1", "192.168.0.2"]],
                            "description": "Opcional: vários equipamentos de uma vez (cada um vira um item em \"equipamentos\" na resposta). Use host OU hosts."},
-                 "porta": {"type": "integer", "default": 22}}
+                 "porta": {"type": "integer", "default": 443 if r["fabricante"] == "aci" else 22}}
         for v, m in r["variaveis"].items():
             props[v] = {"type": "string", "description": m.get("descricao") or API_TIPOS_VAR[m["tipo"]][0],
                         "examples": [m.get("exemplo") or API_TIPOS_VAR[m["tipo"]][2]]}
@@ -3981,8 +4131,8 @@ def api_openapi_doc(base=""):
         for v, m in r["variaveis"].items():
             exemplo[v] = m.get("exemplo") or API_TIPOS_VAR[m["tipo"]][2]
         paths[r["caminho"]] = {"post": {
-            "summary": r["nome"], "description": (r["descricao"] + "\n\n" if r["descricao"] else "") + "Comandos:\n" + "\n".join(f"- `{x}`" for x in r["comandos"]),
-            "operationId": r["slug"].replace("-", "_"), "tags": ["Consultas (show)"], "security": [{"token": []}],
+            "summary": r["nome"], "description": (r["descricao"] + "\n\n" if r["descricao"] else "") + ("Consultas no APIC (GET; cada result traz total e items com os atributos):\n" if r["fabricante"] == "aci" else "Comandos:\n") + "\n".join(f"- `{x}`" for x in r["comandos"]),
+            "operationId": r["slug"].replace("-", "_"), "tags": ["Consultas ACI (APIC)" if r["fabricante"] == "aci" else "Consultas (show)"], "security": [{"token": []}],
             "requestBody": {"required": True, "content": {"application/json": {"example": exemplo, "schema": {
                 "type": "object", "required": [*([] if fixos else ["host"]), *r["variaveis"].keys()], "properties": props}}}},
             "responses": {"200": {"description": "Saída de cada comando", "content": {"application/json": {"schema": {
@@ -4051,6 +4201,7 @@ async def apis_listar(req):
               "fabricantes": {k: v[0] for k, v in API_FAB.items()},
               "tipos": {k: {"label": v[0], "exemplo": v[2]} for k, v in API_TIPOS_VAR.items()},
               "pipes": sorted(API_PIPES_OK), "admin": pode(req, "admin"),
+              "aci": {"credencial_ok": all(aci_credenciais()), "tls_verifica": os.environ.get("PHANTOM_ACI_TLS_VERIFICAR", "1").strip().lower() not in ("0", "nao", "não", "false", "off")},
               "aruba": {"auto": ARUBA_AUTO, "conductor": os.environ.get("ARUBA_MC_HOST", ""),
                         "credencial_ok": bool(os.environ.get("ARUBA_USERNAME") and os.environ.get("ARUBA_PASSWORD")) or bool(u and p)}})
 
