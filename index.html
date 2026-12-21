@@ -346,7 +346,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       </div>
       <div class="grp">
         <button type="button" id="btaci" class="pai" aria-expanded="false" aria-controls="subaci"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v10M11 6.5l-5 11M13 6.5l5 11"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">ACI <span class="tag">PROTÓTIPO</span></span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="subaci" hidden><a href="#/aci" data-r="aci-vlan">Nova VLAN</a><a href="#/aci/portas" data-r="aci-portas">Liberar VLAN em portas</a><a href="#/aci/historico" data-r="aci-hist">Histórico</a><a href="#/aci/config" data-r="aci-config" id="aci_cfg_lnk">Configuração do ACI</a></div>
+        <div class="subm rot" id="subaci" hidden><a href="#/aci" data-r="aci-nova">Nova mudança</a><a href="#/aci/historico" data-r="aci-hist">Histórico</a></div>
       </div>
       <div class="grp">
         <button type="button" id="btdns" class="pai" aria-expanded="false" aria-controls="subdns"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg><span class="rot" style="flex:1;text-align:left">DNS</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -1132,8 +1132,17 @@ const ACI_HIST = [];
     {quando: d(3, '09:12'), acao: 'criou VLAN', vlan: 1420, alvo: 'vl1420-bd + vl1420-ep', modo: '', usuario: 'joao', ticket: 'CHG0951002', ok: true},
     {quando: d(6, '14:40'), acao: 'liberou portas', vlan: 1414, alvo: 'VPC-SP2-SLB-INT-01-RS, VPC-SP2-SLB-INT-02-RS', modo: 'Trunk', usuario: 'ricardo', ticket: 'CHG0949877', ok: true});
 })();
-function aciTopo(titulo, sub) {
-  return `<div class="topo"><div><div class="sub">ACI · ${esc(ACI_CFG.apic)}</div><h1 style="margin-top:4px">${titulo}</h1><div class="sub">${sub}</div></div></div>${ACI_PROTO}`;
+function viewAciNova() {  // escolhe o tipo de mudança
+  const op = [['#/aci/vlan', 'Nova VLAN', 'Cria o Bridge Domain e o EPG da VLAN, no padrão de nomes do time. Nenhuma porta é liberada.', 'vl{vlan}-bd + vl{vlan}-ep'],
+    ['#/aci/portas', 'Liberar VLAN em portas', 'Libera uma VLAN existente em portas e vPCs de qualquer leaf e pod, de uma vez.', 'trunk ou access · immediate']];
+  if (EU.perfil === 'admin') op.push(['#/aci/config', 'Configuração do ACI', 'APIC, tenant, VRF, domínio, padrão de nomes e padrões das outras telas. Preenchida uma vez.', 'só admin']);
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1100px">
+    <div class="topo"><div><div class="sub">ACI · ${esc(ACI_CFG.apic)}</div><h1 style="margin-top:4px">Nova mudança no ACI</h1><div class="sub">Escolha o que fazer.</div></div></div>${ACI_PROTO}
+    <div class="grade">${op.map(([h, t, d, x]) => `<a class="card" href="${h}" style="display:flex;flex-direction:column;gap:8px;text-decoration:none;color:inherit">
+      <b style="font-size:16px">${t}</b><span class="sub">${d}</span><span style="font-family:var(--mono);font-size:12px;color:${x === 'só admin' ? '#ff9b93' : '#7cb7ff'}">${x}</span></a>`).join('')}</div></div>`;
+}
+function aciTopo(titulo, sub, migalha = 'ACI · Nova mudança') {
+  return `<div class="topo"><div><div class="sub"><a href="#/aci" style="text-decoration:none">${migalha}</a></div><h1 style="margin-top:4px">${titulo}</h1><div class="sub">${sub}</div></div></div>${ACI_PROTO}`;
 }
 function aciProtoAviso(o) { toast(`Protótipo: ${o}. Ainda não envia nada ao APIC.`); }
 function aciNome(padrao, v) { return padrao.replace('{vlan}', v); }
@@ -1220,7 +1229,7 @@ function viewAciPortas() {
 
 function viewAciHistorico() {
   const F = {de: '', ate: '', acao: '', busca: ''};
-  $('#view').innerHTML = `<div class="wrap" style="max-width:1180px">${aciTopo('Histórico do ACI', 'VLANs criadas e portas liberadas pelo Phantom, com quem fez e o ticket.')}
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1180px">${aciTopo('Histórico do ACI', 'VLANs criadas e portas liberadas pelo Phantom, com quem fez e o ticket.', 'ACI')}
     <section class="card" style="display:flex;flex-direction:column;gap:12px">
       <div class="aci-ln" style="align-items:flex-end">
         <label class="f" style="flex:0 1 170px">De<input class="in" type="date" id="ah_de"></label>
@@ -1248,7 +1257,7 @@ function viewAciHistorico() {
 }
 
 function viewAciConfig() {
-  if (EU.perfil !== 'admin') return (location.hash = '#/aci');
+  if (EU.perfil !== 'admin') { location.replace('#/aci'); return; }
   const C = ACI_CFG;
   const campo = (rot, id, v, sub = '', w = '1 1 240px', mono = false) => `<label class="f" style="flex:${w}">${rot}<input class="in${mono ? ' m' : ''}" id="${id}" value="${esc(v)}">${sub ? `<span class="sub" style="font-size:12px">${sub}</span>` : ''}</label>`;
   $('#view').innerHTML = `<div class="wrap" style="max-width:1000px">${aciTopo('Configuração do ACI <span class="tag" style="background:#3a1616;color:#ff9b93;vertical-align:middle">SÓ ADMIN</span>', 'Preenchida uma vez. Daqui saem os valores fixos das outras telas, que o operador não precisa ver.')}
@@ -1277,7 +1286,7 @@ async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
   const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/admin') ? 'admin' : 'home';
-  const sub = sec === 'aci' ? (h.startsWith('/aci/portas') ? 'aci-portas' : h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/config') ? 'aci-config' : 'aci-vlan') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog'
+  const sub = sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
@@ -1289,7 +1298,7 @@ async function rota() {
   if (sec === 'links') abrirSub('#btlinks', '#sublinks', true);
   if (sec === 'apis') abrirSub('#btapis', '#subapis', true);
   if (sec === 'dns') abrirSub('#btdns', '#subdns', true);
-  if (sec === 'aci') { abrirSub('#btaci', '#subaci', true); return ({'aci-portas': viewAciPortas, 'aci-hist': viewAciHistorico, 'aci-config': viewAciConfig}[sub] || viewAciVlan)(); }
+  if (sec === 'aci') { abrirSub('#btaci', '#subaci', true); const ha = h.split('?')[0]; return ({'/aci/vlan': viewAciVlan, '/aci/portas': viewAciPortas, '/aci/historico': viewAciHistorico, '/aci/config': viewAciConfig}[ha] || viewAciNova)(); }
   if (sec === 'f5') {
     abrirSub('#btf5', '#subf5', true);
     const hp = h.split('?')[0];
@@ -4113,7 +4122,6 @@ async function iniciar() {
   const tac = EU.origem === 'tacacs'; $('#btsenha').hidden = false; $('#btsenha .rot').textContent = tac ? 'Meu autenticador (MFA)' : 'Trocar minha senha';
   $('#entrar').hidden = true; $('#entrar').innerHTML = ''; $('#app').hidden = false;
   $('#navadmin').hidden = EU.perfil !== 'admin';
-  $('#aci_cfg_lnk').hidden = EU.perfil !== 'admin';
   $('#eunome').textContent = EU.nome || EU.usuario; $('#euperfil').textContent = PERFIL[EU.perfil];
   $('#euav').textContent = (EU.nome || EU.usuario).trim().slice(0, 1).toUpperCase();
   avisoCert(s.tls);
