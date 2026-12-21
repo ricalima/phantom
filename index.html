@@ -2731,7 +2731,7 @@ function resultadoApiHtml(d) {
   RES_API_TXT = textoResultadoApi(d);
   const okTag = d.ok ? '<span class="tag" style="background:#132a22;color:#7ee2a8">OK</span>' : '<span class="tag" style="background:#3a1d1d;color:#ff9b94">COM ERRO</span>';
   if (!d.results && !d.equipamentos) return `<div class="falhou">${esc(d.erro || 'Falhou')}</div>`;
-  const resumo = d.equipamentos ? `${d.equipamentos.length} equipamentos` : `${esc(d.equipamento || d.host)} · ${d.results.length} comando${d.results.length === 1 ? '' : 's'}`;
+  const resumo = d.equipamentos ? `${d.equipamentos.length} equipamentos` : `${esc(d.equipamento || d.host)} · ${d.results.length} ${d.results.some(x => x.items) ? 'consulta' : 'comando'}${d.results.length === 1 ? '' : 's'}`;
   const erros = (d.equipamentos || [d]).flatMap(e => (e.results || []).filter(x => x.error).map(x => (d.equipamentos ? e.host + ': ' : '') + x.command));
   return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${okTag}<span class="sub">${resumo} · ${(d.duracao_ms / 1000).toFixed(1)} s</span>
       <button class="btn peq" data-copiar-res style="margin-left:auto">Copiar tudo</button></div>
@@ -2747,7 +2747,7 @@ function apiCard(r, adm) {
         <div style="display:flex;align-items:center;gap:4px;flex:none">${adm ? `<a class="edit" href="#/apis/editar/${r.id}" aria-label="Editar ${esc(r.nome)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></a>` : ''}
           <button class="sw ${r.ativo ? 'on' : ''}" data-ativa="${r.id}" ${adm ? '' : 'disabled style="opacity:.5;cursor:not-allowed"'} title="${r.ativo ? 'Ativa — clique para desativar' : 'Desativada — clique para ativar'}" aria-label="${r.ativo ? 'Desativar' : 'Ativar'} ${esc(r.nome)}"><span></span></button></div></div>
       <div style="display:flex;gap:8px;align-items:center;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere"><span class="tag" style="background:#132a22;color:#7ee2a8;font-family:inherit">POST</span>${esc(r.caminho)}</div>
-      <div class="chips"><span class="chip">${esc(r.fabricante_label)}</span>${r.hosts.length ? `<span class="chip m" title="${esc(r.hosts.join(', '))}">${r.hosts.length === 1 ? esc(r.hosts[0]) : r.hosts.length + ' equipamentos'}</span>` : ''}${r.hosts.length && !r.host_livre ? '<span class="chip">só esses IPs</span>' : ''}<span class="chip">${r.comandos.length} comando${r.comandos.length === 1 ? '' : 's'}</span>
+      <div class="chips"><span class="chip">${esc(r.fabricante_label)}</span>${r.hosts.length ? `<span class="chip m" title="${esc(r.hosts.join(', '))}">${r.hosts.length === 1 ? esc(r.hosts[0]) : r.hosts.length + ' equipamentos'}</span>` : ''}${r.hosts.length && !r.host_livre ? '<span class="chip">só esses IPs</span>' : ''}<span class="chip">${r.comandos.length} ${r.fabricante === 'aci' ? 'consulta' : 'comando'}${r.comandos.length === 1 ? '' : 's'}</span>
         ${['host', ...Object.keys(r.variaveis)].map(k => `<span class="chip m">${esc(k)}</span>`).join('')}${r.ativo ? '' : '<span class="chip" style="color:var(--down)">DESATIVADA</span>'}</div>
       <div class="sub">${r.chamadas ? `${r.chamadas} chamada${r.chamadas === 1 ? '' : 's'} · última ${esc(r.ultima_chamada)}` : 'Nenhuma chamada ainda'}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">${podeOperar() ? `<button class="btn peq" data-testar="${r.id}">Testar</button>` : ''}<button class="btn peq" data-exemplo="${r.id}">Como chamar</button></div>
@@ -2979,13 +2979,13 @@ function exemploApi(r) {
 }
 
 function testarApi(r) {
-  const vars = Object.entries(r.variaveis);
+  const vars = Object.entries(r.variaveis), aci = r.fabricante === 'aci';
   dialogo(`<div><div class="aviso">TESTAR API</div><h3 style="margin:4px 0 0">${esc(r.nome)}</h3>
       <div class="sub" style="font-family:var(--mono);margin-top:4px">POST ${esc(r.caminho)}</div></div>
-    <label class="f">Equipamento(s) — um ou vários, separados por vírgula (IP ou IP:porta)<input class="in m" id="ta_host" value="${esc((r.hosts || []).join(', '))}" placeholder="192.168.0.1, 192.168.0.2" autocapitalize="off" autocorrect="off"></label>
-    <div class="g2"><label class="f">porta SSH padrão<input class="in m" id="ta_porta" value="22" inputmode="numeric"></label><div></div></div>
+    <label class="f">${aci ? 'APIC, um ou vários, separados por vírgula (IP ou IP:porta)' : 'Equipamento(s), um ou vários, separados por vírgula (IP ou IP:porta)'}<input class="in m" id="ta_host" value="${esc((r.hosts || []).join(', '))}" placeholder="192.168.0.1, 192.168.0.2" autocapitalize="off" autocorrect="off"></label>
+    <div class="g2"><label class="f">${aci ? 'porta HTTPS padrão' : 'porta SSH padrão'}<input class="in m" id="ta_porta" value="${aci ? 443 : 22}" inputmode="numeric"></label><div></div></div>
     ${vars.length ? `<div class="g2">${vars.map(([k, v]) => `<label class="f">${esc(k)} <span class="sub">${esc(APIS.tipos[v.tipo]?.label || v.tipo)}</span><input class="in m" data-tv="${esc(k)}" value="${esc(v.exemplo || '')}" placeholder="${esc(APIS.tipos[v.tipo]?.exemplo || '')}" autocapitalize="off" autocorrect="off"></label>`).join('')}</div>` : ''}
-    <div class="sub">Roda com a conta SSH de serviço do .env, igual a uma chamada de outro sistema. Fica no log do sistema.</div>
+    <div class="sub">${aci ? 'Faz o login no APIC com a conta ACI_USUARIO do .env e roda as consultas GET, igual a uma chamada de outro sistema.' : 'Roda com a conta SSH de serviço do .env, igual a uma chamada de outro sistema.'} Fica no log do sistema.</div>
     <div id="ta_res" style="display:flex;flex-direction:column;gap:8px" hidden></div>
     <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button><button class="btn pri" id="ta_go">Executar</button></div>`);
   $('#dlg .box').style.maxWidth = '760px';
