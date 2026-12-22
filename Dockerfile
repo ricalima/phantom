@@ -4,7 +4,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 RUN useradd -r -u 10008 app && mkdir -p /data && chown app /data
-COPY app.py index.html exemplos.py saude.py ./
+COPY app.py index.html exemplos.py saude.py syslog_coletor.py ./
 COPY static ./static
 USER app
 EXPOSE 8797

@@ -26,6 +26,9 @@ import re
 import sqlite3
 import threading
 import time
+import atexit
+import gzip
+import sys
 import base64
 import io
 import queue
@@ -130,6 +133,10 @@ def iniciar_banco():
           PRIMARY KEY(servidor, hora, metrica));
         CREATE TABLE IF NOT EXISTS dns_stats_ultimo(
           servidor INTEGER PRIMARY KEY, quando TEXT, dados TEXT);
+        CREATE TABLE IF NOT EXISTS syslog_regras(
+          id INTEGER PRIMARY KEY, nome TEXT NOT NULL, fabricante TEXT NOT NULL DEFAULT 'Cisco', padrao TEXT NOT NULL,
+          sev TEXT NOT NULL DEFAULT 'medio', alerta INTEGER NOT NULL DEFAULT 0, ativo INTEGER NOT NULL DEFAULT 1,
+          fabrica INTEGER NOT NULL DEFAULT 0, criado TEXT, alterado TEXT);
         CREATE TABLE IF NOT EXISTS catalogo_oculto(
           fabricante TEXT NOT NULL, cmd TEXT NOT NULL, UNIQUE(fabricante, cmd));
         CREATE TABLE IF NOT EXISTS historico(
@@ -189,6 +196,8 @@ def iniciar_banco():
           ultimo_uso TEXT, ultimo_ip TEXT, usos INTEGER DEFAULT 0, ativo INTEGER NOT NULL DEFAULT 1)""")
         if "logs" not in [r[1] for r in c.execute("PRAGMA table_info(api_tokens)")]:  # token autorizado a ler a Logs API
             c.execute("ALTER TABLE api_tokens ADD COLUMN logs INTEGER NOT NULL DEFAULT 0")
+        if "syslog" not in [r[1] for r in c.execute("PRAGMA table_info(api_tokens)")]:  # token autorizado a ler a API de syslog
+            c.execute("ALTER TABLE api_tokens ADD COLUMN syslog INTEGER NOT NULL DEFAULT 0")
         cols_s = [r[1] for r in c.execute("PRAGMA table_info(sessoes)")]
         if cols_s and "origem" not in cols_s:
             c.execute("DROP TABLE sessoes")  # sessões antigas: todo mundo entra de novo
@@ -318,6 +327,8 @@ def tok_hash(tok):
 
 # ---------------------------------------------------------------- configuração e TACACS+
 CFG_PADRAO = {
+    "syslog_rx_ativo": "0", "syslog_rx_dias_bruto": "7", "syslog_rx_dias_eventos": "90", "syslog_rx_livre_gb": "10",
+    "syslog_rx_ignorar_phantom": "1",
     "tacacs_ativo": "0", "tacacs_servidores": "[]", "tacacs_timeout": "5", "tacacs_tipo": "ascii",
     # syslog
     "syslog_ativo": "0", "syslog_host": "", "syslog_porta": "514", "syslog_protocolo": "udp", "syslog_formato": "5424",
@@ -329,6 +340,8 @@ CFG_PADRAO = {
     "acl_ativo": "0", "acl_redes": "[]",
     # Logs API (/api/x/logs): ligada, mas só tokens autorizados leem
     "logs_api_ativo": "1",
+    # API de syslog (/api/x/syslog): ligada, mas só tokens autorizados leem
+    "syslog_api_ativo": "1",
     # segurança: comandos bloqueados ("" = lista padrão) e inatividade das sessões (minutos, 0 = desligado)
     "cmd_bloqueios": "", "migr_tech": "", "sessao_inatividade": "30",
     # políticas de acesso (Administração › Sessões e políticas)
@@ -2009,6 +2022,9 @@ TABELAS_BACKUP = {  # tabela -> colunas (ordem fixa = formato estável)
     "catalogo": ["id", "fabricante", "cmd"],
     "catalogo_oculto": ["fabricante", "cmd"],
     "dns_servidores": ["id", "nome", "host", "criado"],
+    "syslog_regras": ["id", "nome", "fabricante", "padrao", "sev", "alerta", "ativo", "fabrica", "criado", "alterado", "modo", "condicoes", "extrair",
+                      "horario", "categoria_id"],
+    "syslog_categorias": ["id", "nome", "cor", "ordem", "criado"],
     "sites": ["id", "nome"],
     "operadoras": ["id", "nome"],
     "tipos": ["id", "nome"],
@@ -2135,7 +2151,7 @@ def restaurar(b):
             con.execute("DELETE FROM sites")
             con.execute("DELETE FROM operadoras")
             con.execute("DELETE FROM tipos")
-            for tab in ("api_rotas", "api_tokens", "f5_devices", "f5_mudancas"):
+            for tab in ("api_rotas", "api_tokens", "f5_devices", "f5_mudancas", "syslog_regras", "syslog_categorias"):
                 if tab in c:
                     con.execute(f"DELETE FROM {tab}")
             if "historico" in c:
@@ -3463,7 +3479,7 @@ def api_validar_rota(d, id_atual=None):
         return "Dê um nome para a API.", None
     if not API_SLUG_RE.fullmatch(slug):
         return "Rota inválida: use letras minúsculas, números e hífen (ex.: show-interface), de 2 a 49 caracteres.", None
-    if slug in ("logs", "docs", "openapi-json"):
+    if slug in ("logs", "docs", "openapi-json", "syslog"):
         return f"O nome {slug} é reservado pelo Phantom. Escolha outro.", None
     if fab not in API_FAB:
         return "Tipo de equipamento inválido.", None
@@ -4150,6 +4166,44 @@ def api_openapi_doc(base=""):
                                               "operationId": "logs_" + k.replace("-", "_"), "tags": ["Logs"], "security": [{"token": []}],
                                               "responses": {"200": {"description": "{ok, nome, quantidade, tem_mais, itens:[{tipo, id, quando, categoria, acao, usuario, ip, alvo, resultado, detalhe}]}"},
                                                             "401": {"description": "Token ausente ou inválido"}, "403": {"description": "Token sem permissão de logs ou Logs API desligada"}}}}
+    sx_par = {  # parâmetros de query de cada rota de syslog
+        "eventos": ["horas", "de", "ate", "sev", "regra", "ip", "equipamento", "depois_id", "limite"],
+        "impacto": ["horas", "de", "ate", "limite"], "resumo": ["horas"], "bruto": ["dia", "de", "ate", "ip", "equipamento", "q", "limite"], "consulta": []}
+    sx_desc = {"horas": "Janela até agora, em horas (padrão 24; no resumo: 1, 6, 24 ou 168)", "de": "Início: AAAA-MM-DD HH:MM (no bruto: HH:MM)",
+               "ate": "Fim: AAAA-MM-DD HH:MM (no bruto: HH:MM, até 60 min depois de de)", "sev": "critico, alto, medio, baixo, info (vírgula para vários)",
+               "regra": "Parte do nome da regra", "ip": "IP do equipamento", "equipamento": "Nome do equipamento (em eventos: parte do nome; no bruto: hostname exato)",
+               "depois_id": "Só eventos com id maior (use o ultimo_id da resposta anterior)", "limite": "Máximo de itens (padrão 500)",
+               "dia": "AAAA-MM-DD (padrão hoje)", "q": "Texto contido na linha"}
+    for k, (nome, desc, _) in SYSLOG_API_ROTAS.items():
+        if k == "consulta":
+            paths["/api/x/syslog/consulta"] = {"post": {
+                "summary": nome, "description": desc + " Use um token de API (os mesmos do HUB de APIs).", "operationId": "syslog_consulta", "tags": ["Syslog"],
+                "security": [{"token": []}],
+                "requestBody": {"required": True, "content": {"application/json": {
+                    "example": {"de": (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M"), "ate": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                                "sev_min": "info", "limite": 100},
+                    "schema": {"type": "object", "properties": {
+                    "de": {"type": "string", "description": "Início: AAAA-MM-DD HH:MM[:SS] (padrão: 1 hora atrás)", "example": "2026-12-21 19:00"},
+                    "ate": {"type": "string", "description": "Fim: AAAA-MM-DD HH:MM[:SS] (padrão: agora). Período máximo de 7 dias", "example": "2026-12-21 20:00"},
+                    "equipamento": {"type": "string", "description": "Parte do hostname ou do nome no Phantom (ex.: rt-escritorio, loja)"},
+                    "ip": {"type": "string", "description": "IP de origem exato"},
+                    "texto": {"description": "Texto (ou lista de textos, todos obrigatórios) contido na mensagem", "oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
+                    "sev_min": {"type": "string", "description": "Severidade mínima: emerg, alert, crit, err, warn, notice, info, debug (ex.: warn traz warn, err, crit...)"},
+                    "sev": {"type": "array", "items": {"type": "string"}, "description": "Só estas severidades"},
+                    "limite": {"type": "integer", "description": "Máximo de mensagens devolvidas (padrão 1000, máx. 5000). O resumo conta todas"},
+                    "pular": {"type": "integer", "description": "Use o que vier em continuar.pular para pegar a próxima página"},
+                    "incluir_linha": {"type": "boolean", "description": "Inclui a linha crua de cada mensagem"}}}}}},
+                "responses": {"200": {"description": "{ok, de, ate, quantidade, total_no_periodo, tem_mais, continuar:{de, ate, pular}, resumo:{por_equipamento, por_severidade, codigos_mais_comuns}, eventos_que_afetaram_circuitos, mensagens:[{quando, ip, equipamento, hostname, nome_no_phantom, severidade, codigo, processo, mensagem}]}"},
+                              "401": {"description": "Token ausente ou inválido"}, "403": {"description": "API de syslog desligada"},
+                              "422": {"description": "Campo inválido"}}}}
+            continue
+        paths["/api/x/syslog/" + k] = {"get": {"summary": nome, "description": desc + " Use um token de API (os mesmos do HUB de APIs).",
+                                                "operationId": "syslog_" + k, "tags": ["Syslog"], "security": [{"token": []}],
+                                                "parameters": [{"name": p, "in": "query", "required": k == "bruto" and p in ("de", "ate"),
+                                                                "description": sx_desc[p], "schema": {"type": "string"}} for p in sx_par[k]],
+                                                "responses": {"200": {"description": "{ok, quantidade, tem_mais, ultimo_id, itens:[...]} (resumo: {ok, kpi, top_regras, top_equipamentos, serie})"},
+                                                              "401": {"description": "Token ausente ou inválido"}, "403": {"description": "API de syslog desligada"},
+                                                              "422": {"description": "Parâmetro inválido"}}}}
     return {"openapi": "3.1.0", "info": {"title": "Phantom — APIs de consulta", "version": "1.0",
                                          "description": "Rotas customizadas no Phantom (somente comandos show). Autentique em **Authorize** com o token gerado em APIs › Tokens de acesso (cabeçalho `Authorization: Bearer phk_...`)."},
             "servers": [{"url": base}] if base else [],
@@ -4160,7 +4214,13 @@ async def api_openapi(req):
     if (e := _api_quem_pode_ler(req)):
         return j({"ok": False, "erro": e[0]}, e[1])
     base = f"{req.url.scheme}://{req.headers.get('host', '')}"
-    return j(api_openapi_doc(base))
+    doc = api_openapi_doc(base)
+    if req.query_params.get("secao") == "syslog":  # só a API de syslog (para importar numa IA sem as outras rotas)
+        doc["paths"] = {k: v for k, v in doc["paths"].items() if k.startswith("/api/x/syslog/")}
+        doc["info"] = {"title": "Phantom - API de syslog", "version": doc["info"].get("version", "1.0"),
+                       "description": "Leitura do syslog recebido pelo Phantom. Autentique com um token de API (cabeçalho `Authorization: Bearer phk_...`). "
+                                      "Para perguntas do tipo 'o que aconteceu das X às Y', use POST /api/x/syslog/consulta."}
+    return j(doc)
 
 
 API_DOCS_HTML = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -4344,7 +4404,7 @@ async def apis_testar(req):
 
 
 def _tok_pub(t):
-    return {k: t.get(k) for k in ("id", "nome", "prefixo", "criado", "criado_por", "ultimo_uso", "ultimo_ip", "usos", "ativo", "logs")}
+    return {k: t.get(k) for k in ("id", "nome", "prefixo", "criado", "criado_por", "ultimo_uso", "ultimo_ip", "usos", "ativo", "logs", "syslog")}
 
 
 # ---------------------------------------------------------------- Logs API: 6 rotas fixas de logs para ferramentas externas (IA, SIEM...)
@@ -6663,6 +6723,1181 @@ async def dns_alterar(req):
     return j({"ok": True, "fqdn": fqdn})
 
 
+# ---------------------------------------------------------------- Syslog: coletor em processo separado + telas
+SYSLOG_DIR = DATA / "syslog"
+SYSLOG_DB = SYSLOG_DIR / "syslog.db"
+SYSLOG_PORTA = int(os.environ.get("PHANTOM_SYSLOG_PORTA") or 514)
+SYSLOG_SEVS = ("critico", "alto", "medio", "info")
+SYSLOG_FABRICA = [  # (nome, fabricante, severidade, alerta, modo, condições, extrair)
+    ("BGP Neighbor Down", "Cisco", "critico", 1, "todas", [("codigo", "igual", "%BGP-5-ADJCHANGE"), ("mensagem", "regex", r"\bDown\b")], r"neighbor (?<vizinho>\S+)"),
+    ("BGP Neighbor Up", "Cisco", "info", 0, "todas", [("codigo", "igual", "%BGP-5-ADJCHANGE"), ("mensagem", "regex", r"\bUp\b")], r"neighbor (?<vizinho>\S+)"),
+    ("Interface Down", "Cisco", "alto", 1, "todas", [("codigo", "igual", "%LINK-3-UPDOWN"), ("mensagem", "contem", "changed state to down")], r"Interface (?<interface>[^,]+), changed"),
+    ("Interface Up", "Cisco", "info", 0, "todas", [("codigo", "igual", "%LINK-3-UPDOWN"), ("mensagem", "contem", "changed state to up")], r"Interface (?<interface>[^,]+), changed"),
+    ("Line Protocol Down", "Cisco", "medio", 0, "todas", [("codigo", "igual", "%LINEPROTO-5-UPDOWN"), ("mensagem", "contem", "changed state to down")], r"Interface (?<interface>[^,]+), changed"),
+    ("Config Change", "Cisco", "info", 0, "todas", [("codigo", "igual", "%SYS-5-CONFIG_I")], r"Configured from (?<origem>.+?) by (?<usuario>\S+)"),
+    ("Authentication Failure", "Cisco", "alto", 0, "todas", [("codigo", "igual", "%SEC_LOGIN-4-LOGIN_FAILED")], r"\[user: (?<usuario>[^\]]*)\].*\[Source: (?<ip>[^\]]+)\]"),
+    ("Power Supply Failure", "Cisco", "critico", 1, "todas", [("codigo", "comeca", "%PLATFORM_ENV-1-PWR")], r"(?<fonte>Power Supply \d+)"),
+    ("Interface Down", "Juniper", "alto", 1, "todas", [("codigo", "igual", "SNMP_TRAP_LINK_DOWN")], r"ifName (?<interface>\S+)"),
+    ("Interface Up", "Juniper", "info", 0, "todas", [("codigo", "igual", "SNMP_TRAP_LINK_UP")], r"ifName (?<interface>\S+)"),
+    ("BGP Neighbor Down", "Juniper", "critico", 1, "todas", [("codigo", "comeca", "BGP_"), ("mensagem", "regex", r"Established.*(Idle|Active|Connect)")], r"peer (?<vizinho>[0-9a-fA-F.:]+)"),
+    ("Config Commit", "Juniper", "info", 0, "todas", [("codigo", "igual", "UI_COMMIT")], r"User '(?<usuario>[^']+)'"),
+    ("Authentication Failure", "Juniper", "alto", 0, "todas", [("codigo", "igual", "SSHD_LOGIN_FAILED")], r"for user '(?<usuario>[^']+)' from host '(?<ip>[^']+)'"),
+]
+
+
+def _sx_conds_json(conds):
+    return json.dumps([{"campo": c, "op": o, "valor": v} for c, o, v in conds], ensure_ascii=False)
+
+
+SYSLOG_NOMES_ANTIGOS = {  # nome antigo das regras de fábrica -> nome técnico atual
+    ("BGP vizinho caiu", "Cisco"): "BGP Neighbor Down",
+    ("BGP vizinho voltou", "Cisco"): "BGP Neighbor Up",
+    ("Interface caiu", "Cisco"): "Interface Down",
+    ("Interface voltou", "Cisco"): "Interface Up",
+    ("Interface UP", "Cisco"): "Interface Up",
+    ("Protocolo de linha caiu", "Cisco"): "Line Protocol Down",
+    ("Configuração alterada", "Cisco"): "Config Change",
+    ("Login falhou", "Cisco"): "Authentication Failure",
+    ("Fonte de energia com falha", "Cisco"): "Power Supply Failure",
+    ("Interface caiu", "Juniper"): "Interface Down",
+    ("Interface voltou", "Juniper"): "Interface Up",
+    ("BGP vizinho caiu", "Juniper"): "BGP Neighbor Down",
+    ("Commit de configuração", "Juniper"): "Config Commit",
+    ("Login falhou", "Juniper"): "Authentication Failure",
+}
+
+
+def _syslog_renomear_fabrica(c):
+    """Troca o nome das regras de fábrica que ainda estão com o nome antigo (não mexe no que o usuário já renomeou)."""
+    trocadas = []
+    for (antigo, fab), novo in SYSLOG_NOMES_ANTIGOS.items():
+        for r in c.execute("SELECT id FROM syslog_regras WHERE fabrica=1 AND nome=? AND fabricante=?", (antigo, fab)).fetchall():
+            c.execute("UPDATE syslog_regras SET nome=? WHERE id=?", (novo, r["id"]))
+            trocadas.append((novo, r["id"]))
+    if trocadas and SYSLOG_DB.exists():  # eventos já gravados passam a mostrar o nome novo
+        try:
+            with closing(sqlite3.connect(SYSLOG_DB, timeout=10)) as s, s:
+                s.executemany("UPDATE eventos SET regra=? WHERE regra_id=?", trocadas)
+        except sqlite3.Error:
+            pass
+
+
+SYSLOG_CATS_PADRAO = [  # (nome do quadro, cor, nomes das regras padrão que entram nele)
+    ("Interface Down", "#f47067", ["Interface Down"]), ("Interface Up", "#3fb984", ["Interface Up"]),
+    ("BGP Down", "#f47067", ["BGP Neighbor Down"]), ("BGP Up", "#3fb984", ["BGP Neighbor Up"]),
+    ("Power Supply", "#f0883e", ["Power Supply Failure"]), ("Authentication Failure", "#f0c674", ["Authentication Failure"]),
+    ("Config Change", "#7cb7ff", ["Config Change", "Config Commit"]),
+]
+SYSLOG_CORES = ("#f47067", "#3fb984", "#f0883e", "#f0c674", "#7cb7ff", "#b392f0", "#39c5cf", "#9aa7b4")
+
+
+def syslog_semear_categorias():
+    """Quadros do dashboard (categorias): tabela, coluna na regra e os 7 padrão, uma vez só."""
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("CREATE TABLE IF NOT EXISTS syslog_categorias(id INTEGER PRIMARY KEY, nome TEXT NOT NULL, cor TEXT NOT NULL DEFAULT '#7cb7ff', "
+                  "ordem INTEGER NOT NULL DEFAULT 0, criado TEXT)")
+        if "categoria_id" not in [r[1] for r in c.execute("PRAGMA table_info(syslog_regras)")]:
+            c.execute("ALTER TABLE syslog_regras ADD COLUMN categoria_id INTEGER")
+        if c.execute("SELECT 1 FROM config WHERE chave='syslog_categorias_semeadas'").fetchone():
+            return
+        c.execute("INSERT INTO config(chave, valor) VALUES('syslog_categorias_semeadas','1') ON CONFLICT(chave) DO NOTHING")
+        if c.execute("SELECT COUNT(*) FROM syslog_categorias").fetchone()[0]:
+            return
+        for i, (nome, cor, regras) in enumerate(SYSLOG_CATS_PADRAO):
+            cid = c.execute("INSERT INTO syslog_categorias(nome, cor, ordem, criado) VALUES(?,?,?,?)", (nome, cor, i, agora())).lastrowid
+            c.executemany("UPDATE syslog_regras SET categoria_id=? WHERE nome=? AND categoria_id IS NULL", [(cid, r) for r in regras])
+
+
+def syslog_categorias_lista():
+    with closing(conectar()) as c:
+        cats = [dict(r) for r in c.execute("SELECT id, nome, cor, ordem FROM syslog_categorias ORDER BY ordem, id")]
+        n = {r["categoria_id"]: r["n"] for r in c.execute("SELECT categoria_id, COUNT(*) AS n FROM syslog_regras WHERE categoria_id IS NOT NULL GROUP BY categoria_id")}
+    for x in cats:
+        x["regras"] = n.get(x["id"], 0)
+    return cats
+
+
+async def syslog_categorias(req):
+    if req.method == "GET":
+        return j({"ok": True, "categorias": syslog_categorias_lista(), "cores": SYSLOG_CORES})
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    lst = d.get("categorias")
+    if not isinstance(lst, list) or len(lst) > 30:
+        return erro("Lista de quadros inválida (até 30).")
+    limpas = []
+    for i, x in enumerate(lst, 1):
+        nome = str((x or {}).get("nome") or "").strip()[:40]
+        cor = str((x or {}).get("cor") or "").strip().lower()
+        if not nome:
+            return erro(f"Quadro {i}: dê um nome.")
+        if not re.fullmatch(r"#[0-9a-f]{6}", cor):
+            return erro(f"Quadro {i}: cor inválida.")
+        try:
+            cid = int(x.get("id") or 0) or None
+        except (TypeError, ValueError):
+            cid = None
+        limpas.append((cid, nome, cor))
+    if len({n.lower() for _, n, _ in limpas}) != len(limpas):
+        return erro("Há dois quadros com o mesmo nome.")
+    with _db_lock, closing(conectar()) as c, c:
+        existentes = {r["id"] for r in c.execute("SELECT id FROM syslog_categorias")}
+        manter = set()
+        for i, (cid, nome, cor) in enumerate(limpas):
+            if cid in existentes:
+                c.execute("UPDATE syslog_categorias SET nome=?, cor=?, ordem=? WHERE id=?", (nome, cor, i, cid))
+                manter.add(cid)
+            else:
+                manter.add(c.execute("INSERT INTO syslog_categorias(nome, cor, ordem, criado) VALUES(?,?,?,?)", (nome, cor, i, agora())).lastrowid)
+        fora = existentes - manter
+        for cid in fora:  # quadro removido: as regras continuam, só saem do quadro
+            c.execute("UPDATE syslog_regras SET categoria_id=NULL WHERE categoria_id=?", (cid,))
+            c.execute("DELETE FROM syslog_categorias WHERE id=?", (cid,))
+    auditar(req, "syslog", "alterou os quadros do dashboard de syslog", ", ".join(n for _, n, _ in limpas))
+    return j({"ok": True, "categorias": syslog_categorias_lista()})
+
+
+def syslog_semear():
+    with _db_lock, closing(conectar()) as c, c:
+        cols = [r[1] for r in c.execute("PRAGMA table_info(syslog_regras)")]
+        if "modo" not in cols:  # regras por condições (E/OU) + extração opcional
+            c.execute("ALTER TABLE syslog_regras ADD COLUMN modo TEXT NOT NULL DEFAULT 'todas'")
+            c.execute("ALTER TABLE syslog_regras ADD COLUMN condicoes TEXT NOT NULL DEFAULT ''")
+            c.execute("ALTER TABLE syslog_regras ADD COLUMN extrair TEXT NOT NULL DEFAULT ''")
+        if "horario" not in [r[1] for r in c.execute("PRAGMA table_info(syslog_regras)")]:  # janela de horário da regra
+            c.execute("ALTER TABLE syslog_regras ADD COLUMN horario TEXT NOT NULL DEFAULT ''")
+        semeadas = c.execute("SELECT valor FROM config WHERE chave='syslog_regras_semeadas'").fetchone()
+        tem = c.execute("SELECT COUNT(*) FROM syslog_regras").fetchone()[0]
+        if tem or semeadas:  # regras padrão entram uma vez só: se o usuário apagar, não voltam sozinhas
+            c.execute("INSERT INTO config(chave, valor) VALUES('syslog_regras_semeadas','1') ON CONFLICT(chave) DO NOTHING")
+        if not tem and not semeadas:
+            c.execute("INSERT INTO config(chave, valor) VALUES('syslog_regras_semeadas','1') ON CONFLICT(chave) DO NOTHING")
+            c.executemany("INSERT INTO syslog_regras(nome, fabricante, padrao, sev, alerta, ativo, fabrica, criado, modo, condicoes, extrair) "
+                          "VALUES(?,?,?,?,?,1,1,?,?,?,?)",
+                          [(n, f, ex, sv, a, agora(), mo, _sx_conds_json(co), ex) for n, f, sv, a, mo, co, ex in SYSLOG_FABRICA])
+            return
+        _syslog_renomear_fabrica(c)
+        fab = {(n, f): (mo, co, ex) for n, f, sv, a, mo, co, ex in SYSLOG_FABRICA}
+        for r in c.execute("SELECT id, nome, fabricante, padrao, fabrica FROM syslog_regras WHERE condicoes=''").fetchall():
+            if r["fabrica"] and (r["nome"], r["fabricante"]) in fab:  # de fábrica: troca pelo formato novo
+                mo, co, ex = fab[(r["nome"], r["fabricante"])]
+                c.execute("UPDATE syslog_regras SET modo=?, condicoes=?, extrair=?, padrao=? WHERE id=?", (mo, _sx_conds_json(co), ex, ex, r["id"]))
+            else:  # do time: o regex antigo vira uma condição "mensagem regex" e continua extraindo os mesmos campos
+                p = r["padrao"] or ""
+                c.execute("UPDATE syslog_regras SET modo='todas', condicoes=?, extrair=? WHERE id=?",
+                          (_sx_conds_json([("mensagem", "regex", p)]), p if "(?<" in p else "", r["id"]))
+
+
+def _sx_motor():
+    """Motor de regras do coletor (mesma avaliação na tela de teste e no coletor)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("syslog_coletor", BASE / "syslog_coletor.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+SX_MOTOR = _sx_motor()
+
+
+def syslog_compilar(padrao):
+    return re.compile(re.sub(r"\(\?<([A-Za-z_][A-Za-z0-9_]*)>", r"(?P<\1>", padrao))
+
+
+_syslog_proc = {"p": None, "inicio": 0.0, "quedas": 0, "erro": ""}
+
+
+def syslog_supervisor():
+    """Sobe o coletor (processo separado) quando o syslog está ligado, reinicia se cair e para quando desligam."""
+    import subprocess
+    log_arq = SYSLOG_DIR / "coletor.log"
+    while True:
+        try:
+            ligado = cfg().get("syslog_rx_ativo") == "1"
+            p = _syslog_proc["p"]
+            vivo = p is not None and p.poll() is None
+            if ligado and not vivo:
+                if p is not None:  # caiu
+                    _syslog_proc["quedas"] += 1
+                    _syslog_proc["erro"] = f"o coletor parou (código {p.returncode}); veja syslog/coletor.log"
+                    if time.time() - _syslog_proc["inicio"] < 30:
+                        time.sleep(30)  # caindo logo ao subir: espera antes de tentar de novo
+                SYSLOG_DIR.mkdir(parents=True, exist_ok=True)
+                if log_arq.exists() and log_arq.stat().st_size > 5 * 1024 * 1024:
+                    log_arq.replace(SYSLOG_DIR / "coletor.log.1")
+                f = open(log_arq, "a", encoding="utf-8")
+                _syslog_proc["p"] = subprocess.Popen([sys.executable, str(BASE / "syslog_coletor.py")], stdout=f, stderr=subprocess.STDOUT,
+                                                     env={**os.environ, "DATA_DIR": str(DATA), "PHANTOM_SYSLOG_PORTA": str(SYSLOG_PORTA)})
+                _syslog_proc["inicio"] = time.time()
+            elif not ligado and vivo:
+                p.terminate()
+                try:
+                    p.wait(10)
+                except Exception:
+                    p.kill()
+                _syslog_proc.update(p=None, erro="")
+        except Exception as ex:
+            _syslog_proc["erro"] = str(ex)
+        time.sleep(5)
+
+
+def _syslog_parar_ao_sair():
+    p = _syslog_proc["p"]
+    if p is not None and p.poll() is None:
+        p.terminate()
+
+
+atexit.register(_syslog_parar_ao_sair)
+
+
+def syslog_db():
+    if not SYSLOG_DB.exists():
+        return None
+    c = sqlite3.connect(f"file:{SYSLOG_DB}?mode=ro", uri=True, timeout=5)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def syslog_estado():
+    e = {"ligado": cfg().get("syslog_rx_ativo") == "1", "porta": SYSLOG_PORTA, "rodando": False, "erro": _syslog_proc["erro"], "quedas": _syslog_proc["quedas"]}
+    c = syslog_db()
+    if c:
+        with closing(c):
+            try:
+                d = {r["chave"]: r["valor"] for r in c.execute("SELECT * FROM estado")}
+            except sqlite3.Error:
+                d = {}
+        bat = float(d.get("batimento") or 0)
+        e.update(rodando=e["ligado"] and time.time() - bat < 15, batimento=bat, recebidas_processo=int(d.get("recebidas") or 0),
+                 regras=int(d.get("regras") or 0), aviso_disco=d.get("aviso_disco", ""))
+    try:
+        e["disco_bruto"] = sum(f.stat().st_size for f in (SYSLOG_DIR / "bruto").glob("syslog-*")) if (SYSLOG_DIR / "bruto").exists() else 0
+        e["disco_eventos"] = SYSLOG_DB.stat().st_size if SYSLOG_DB.exists() else 0
+        e["disco_livre"] = shutil.disk_usage(DATA).free
+    except OSError:
+        pass
+    return e
+
+
+def _syslog_circuitos():
+    with closing(conectar()) as c:
+        cs = [dict(r) for r in c.execute("SELECT c.id, c.nome, c.host, c.interface, c.vizinho, c.papel, c.equipamento, g.nome AS grupo "
+                                          "FROM circuitos c JOIN grupos g ON g.id = c.grupo_id")]
+    for x in cs:
+        x["ip"] = (x["host"] or "").split(":")[0].strip()
+    return cs
+
+
+def _if_norm(n):
+    """GigabitEthernet0/2 e Gi0/2 viram a mesma coisa para comparar."""
+    n = (n or "").strip().lower().replace(" ", "")
+    m = re.match(r"([a-z\-]+)([0-9/.:]+)$", n)
+    return (m.group(1)[:2] + m.group(2)) if m else n
+
+
+def syslog_impacto(ev, circuitos):
+    campos = ev.get("campos") or {}
+    for c in circuitos:
+        if c["ip"] != ev["ip"]:
+            continue
+        if campos.get("interface") and c["interface"] and _if_norm(campos["interface"]) == _if_norm(c["interface"]):
+            return c
+        if campos.get("vizinho") and c.get("vizinho") and campos["vizinho"].strip() == c["vizinho"].strip():
+            return c
+    return None
+
+
+def _syslog_dashboard(horas, de=None, ate=None):
+    agora_dt = datetime.now()
+    if de and ate:  # janela escolhida no zoom do gráfico
+        desde, fim = de, min(ate, agora_dt + timedelta(minutes=1))
+    else:
+        desde, fim = agora_dt - timedelta(hours=horas), agora_dt + timedelta(minutes=1)
+    span_h = (fim - desde).total_seconds() / 3600 if de else horas
+    passo = 1 if span_h <= 6 else 5 if span_h <= 24 else 60  # minutos por barra
+    d = {"ok": True, "horas": horas, "estado": syslog_estado(), "serie": [], "passo": passo, "kpi": {}, "top_regras": [], "top_ips": [],
+         "eventos": [], "impacto": [], "de": desde.strftime("%Y-%m-%d %H:%M") if de else "", "ate": fim.strftime("%Y-%m-%d %H:%M") if de else ""}
+    c = syslog_db()
+    if not c:
+        return d
+    circuitos = _syslog_circuitos()
+    nomes = {x["ip"]: x["equipamento"] for x in circuitos if x["equipamento"]}
+    with closing(c):
+        ini, fim_m = desde.strftime("%Y-%m-%d %H:%M"), fim.strftime("%Y-%m-%d %H:%M")
+        por_min = {r["minuto"]: r["n"] for r in c.execute("SELECT minuto, SUM(n) AS n FROM minutos WHERE minuto >= ? AND minuto < ? GROUP BY minuto", (ini, fim_m))}
+        total = sum(por_min.values())
+        pico_min, pico_n = max(por_min.items(), key=lambda x: x[1]) if por_min else ("", 0)
+        baldes = {}
+        for mi, n in por_min.items():
+            t = datetime.strptime(mi, "%Y-%m-%d %H:%M")
+            b = t - timedelta(minutes=(t.hour * 60 + t.minute) % passo)
+            baldes[b] = baldes.get(b, 0) + n
+        t = desde.replace(second=0, microsecond=0)
+        t -= timedelta(minutes=(t.hour * 60 + t.minute) % passo)
+        while t < fim:
+            d["serie"].append([t.strftime("%Y-%m-%d %H:%M"), baldes.get(t, 0)])
+            t += timedelta(minutes=passo)
+        ini_s, fim_s = desde.strftime("%Y-%m-%d %H:%M:%S"), fim.strftime("%Y-%m-%d %H:%M:00")
+        ev_n = {r["sev"]: r["n"] for r in c.execute("SELECT sev, COUNT(*) AS n FROM eventos WHERE quando >= ? AND quando < ? GROUP BY sev", (ini_s, fim_s))}
+        d["top_regras"] = [{"nome": f"{r['regra']} · {r['fabricante']}", "n": r["n"]} for r in c.execute(
+            "SELECT regra, fabricante, COUNT(*) AS n FROM eventos WHERE quando >= ? AND quando < ? GROUP BY regra_id ORDER BY n DESC LIMIT 12", (ini_s, fim_s))]
+        d["por_regra"] = {r["regra"]: r["n"] for r in c.execute(  # contagem por nome de regra na janela (quadros de categoria)
+            "SELECT regra, COUNT(*) AS n FROM eventos WHERE quando >= ? AND quando < ? GROUP BY regra", (ini_s, fim_s))}
+        d["janela"] = {"de": desde.strftime("%Y-%m-%d %H:%M"), "ate": fim.strftime("%Y-%m-%d %H:%M")}
+        por_id = {r["regra_id"]: r["n"] for r in c.execute(
+            "SELECT regra_id, COUNT(*) AS n FROM eventos WHERE quando >= ? AND quando < ? GROUP BY regra_id", (ini_s, fim_s))}
+        d["top_ips"] = [{"nome": f"{nomes.get(r['ip']) + ' · ' if nomes.get(r['ip']) else ''}{r['ip']}", "n": r["n"]} for r in c.execute(
+            "SELECT ip, SUM(n) AS n FROM minutos WHERE minuto >= ? AND minuto < ? GROUP BY ip ORDER BY n DESC LIMIT 12", (ini, fim_m))]
+        evs = []
+        for r in c.execute("SELECT * FROM eventos WHERE quando >= ? AND quando < ? ORDER BY id DESC LIMIT 300", (ini_s, fim_s)):
+            e = dict(r)
+            try:
+                e["campos"] = json.loads(e["campos"] or "{}")
+            except ValueError:
+                e["campos"] = {}
+            evs.append(e)
+    for e in evs:
+        e["equipamento"] = e["equipamento"] or nomes.get(e["ip"], "")
+        if e["sev"] in ("critico", "alto") or e["alerta"]:
+            ci = syslog_impacto(e, circuitos)
+            if ci:
+                d["impacto"].append({**e, "circuito": f"{ci['grupo']} · {ci['nome']} ({ci['papel']})", "circuito_id": ci["id"]})
+    d["impacto"] = d["impacto"][:30]
+    if "janela" in d:  # quadros do dashboard: soma dos eventos das regras de cada categoria
+        with closing(conectar()) as cm:
+            reg_cat = {r["id"]: r["categoria_id"] for r in cm.execute("SELECT id, categoria_id FROM syslog_regras WHERE categoria_id IS NOT NULL")}
+        soma = {}
+        for rid, n in por_id.items():
+            if reg_cat.get(rid):
+                soma[reg_cat[rid]] = soma.get(reg_cat[rid], 0) + n
+        d["categorias"] = [{"id": x["id"], "nome": x["nome"], "cor": x["cor"], "n": soma.get(x["id"], 0)} for x in syslog_categorias_lista()]
+    d["eventos"] = evs
+    d["kpi"] = {"total": total, "media_s": round(total / max(1, (min(fim, agora_dt) - desde).total_seconds()), 1),
+                "pico_min": pico_n, "pico_quando": pico_min, "eventos": sum(ev_n.values()), "criticos": ev_n.get("critico", 0),
+                "alertas": sum(1 for e in evs if e["alerta"])}
+    return d
+
+
+async def syslog_dashboard(req):
+    try:
+        horas = int(req.query_params.get("horas") or 6)
+    except ValueError:
+        horas = 6
+    horas = horas if horas in (1, 6, 24, 168) else 6
+    try:  # janelas curtas: minutos=5, 15 ou 30 (ou os mesmos valores das horas em minutos)
+        m = int(req.query_params.get("minutos") or 0)
+    except ValueError:
+        m = 0
+    if 1 <= m <= 44640:  # qualquer janela relativa até 31 dias (seletor de período)
+        horas = m / 60
+    de = ate = None
+    if req.query_params.get("de") and req.query_params.get("ate"):
+        try:
+            de = datetime.strptime(req.query_params["de"], "%Y-%m-%d %H:%M")
+            ate = datetime.strptime(req.query_params["ate"], "%Y-%m-%d %H:%M")
+        except ValueError:
+            return j({"ok": False, "erro": "Período inválido. Use AAAA-MM-DD HH:MM."}, 400)
+        if ate - de < timedelta(minutes=2) or ate - de > timedelta(days=31):
+            return j({"ok": False, "erro": "Escolha um período entre 2 minutos e 31 dias."}, 400)
+    return j(await run_in_threadpool(_syslog_dashboard, horas, de, ate))
+
+
+def _syslog_eventos(de, ate, limite=500, regra_id=None, regras=None, regra_ids=None):
+    c = syslog_db()
+    if not c:
+        return {"ok": True, "eventos": [], "total": 0, "mensagens": 0}
+    nomes = {x["ip"]: x["equipamento"] for x in _syslog_circuitos() if x["equipamento"]}
+    ini_s, fim_s = de.strftime("%Y-%m-%d %H:%M:00"), ate.strftime("%Y-%m-%d %H:%M:00")
+    with closing(c):
+        filtro, args = ("AND regra_id = ?", [regra_id]) if regra_id else ("", [])
+        if regras:
+            filtro, args = "AND regra IN (" + ",".join("?" * len(regras)) + ")", list(regras)
+        if regra_ids:
+            filtro, args = "AND regra_id IN (" + ",".join("?" * len(regra_ids)) + ")", list(regra_ids)
+        total = c.execute(f"SELECT COUNT(*) FROM eventos WHERE quando >= ? AND quando < ? {filtro}", [ini_s, fim_s] + args).fetchone()[0]
+        msgs = c.execute("SELECT COALESCE(SUM(n), 0) FROM minutos WHERE minuto >= ? AND minuto < ?",
+                         (de.strftime("%Y-%m-%d %H:%M"), ate.strftime("%Y-%m-%d %H:%M"))).fetchone()[0]
+        evs = []
+        ordem = "ORDER BY id DESC" if (regra_id or regras or regra_ids) else "ORDER BY quando, id"  # por regra: mais recentes primeiro
+        for r in c.execute(f"SELECT * FROM eventos WHERE quando >= ? AND quando < ? {filtro} {ordem} LIMIT ?", [ini_s, fim_s] + args + [limite]):
+            e = dict(r)
+            try:
+                e["campos"] = json.loads(e["campos"] or "{}")
+            except ValueError:
+                e["campos"] = {}
+            e["equipamento"] = e["equipamento"] or nomes.get(e["ip"], "")
+            evs.append(e)
+    return {"ok": True, "eventos": evs, "total": total, "mensagens": msgs}
+
+
+async def syslog_eventos(req):
+    try:
+        de = datetime.strptime(req.query_params.get("de") or "", "%Y-%m-%d %H:%M")
+        ate = datetime.strptime(req.query_params.get("ate") or "", "%Y-%m-%d %H:%M")
+    except ValueError:
+        return erro("Período inválido. Use AAAA-MM-DD HH:MM.")
+    try:
+        rid = int(req.query_params.get("regra_id") or 0) or None
+    except ValueError:
+        return erro("regra_id inválido.")
+    regras = [x.strip()[:80] for x in (req.query_params.get("regras") or "").split("|") if x.strip()][:20]
+    ids = None
+    if req.query_params.get("categoria_id"):
+        try:
+            cat = int(req.query_params["categoria_id"])
+        except ValueError:
+            return erro("categoria_id inválido.")
+        with closing(conectar()) as cm:
+            ids = [r["id"] for r in cm.execute("SELECT id FROM syslog_regras WHERE categoria_id=?", (cat,))]
+        if not ids:
+            return j({"ok": True, "eventos": [], "total": 0, "mensagens": 0})
+    if ate <= de or ate - de > timedelta(days=31 if (rid or regras or ids) else 1):
+        return erro("Período inválido.")
+    return j(await run_in_threadpool(_syslog_eventos, de, ate, 1000 if (rid or regras or ids) else 500, rid, regras or None, ids))
+
+
+# ---------------------------------------------------------------- API de syslog (/api/x/syslog/...): leitura por token
+SYSLOG_API_ROTAS = {  # slug -> (nome, descrição, parâmetros)
+    "consulta": ("Consulta por período (para IA)", "Vasculha os arquivos de syslog de um período (até 7 dias) e devolve TODAS as mensagens, "
+                 "não só as que bateram em regra, já separadas em equipamento, severidade, código e texto, mais um resumo do período "
+                 "e os eventos que afetaram circuitos. Aceita POST com JSON no corpo (ou GET com os mesmos campos na URL).",
+                 "de, ate, equipamento, ip, texto, sev_min, sev, limite, pular, incluir_linha"),
+    "eventos": ("Eventos", "Mensagens que bateram em alguma regra, com os campos extraídos (interface, vizinho, usuário...). "
+                "Para ler de tempos em tempos sem repetir, guarde o ultimo_id da resposta e mande em depois_id na próxima.",
+                "horas, de, ate, sev, regra, ip, equipamento, depois_id, limite"),
+    "impacto": ("Impacto nos circuitos", "Eventos críticos, altos ou com alerta que caem em circuitos do Painel de Links "
+                "(IP do equipamento + interface ou vizinho BGP cadastrados no circuito).", "horas, de, ate, limite"),
+    "resumo": ("Resumo", "Os números do dashboard: total de mensagens, média, pico, regras e equipamentos que mais aparecem e a série por minuto.",
+               "horas (1, 6, 24 ou 168)"),
+    "bruto": ("Mensagens brutas", "Linhas exatamente como chegaram, inclusive as que não bateram em regra. Lê o arquivo do dia, "
+              "por isso exige uma janela de no máximo 60 minutos.", "dia, de, ate (HH:MM), ip, equipamento, q, limite"),
+}
+SYSLOG_API_MAX = 5000
+SYSLOG_SEVS = ("critico", "alto", "medio", "baixo", "info")
+
+
+def _sx_quando(v):
+    v = (v or "").strip().replace("T", " ")
+    for f in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(v[:19], f)
+        except ValueError:
+            pass
+    raise ValueError(f"Data inválida: {v}. Use AAAA-MM-DD HH:MM.")
+
+
+def _sx_janela(q, horas_padrao=24, horas_max=24 * 31):
+    if q.get("de"):
+        de = _sx_quando(q.get("de"))
+        ate = _sx_quando(q.get("ate")) if q.get("ate") else datetime.now() + timedelta(seconds=1)
+    else:
+        try:
+            h = float(q.get("horas") or horas_padrao)
+        except ValueError:
+            raise ValueError("horas deve ser um número.")
+        h = max(1 / 60, min(h, horas_max))
+        ate = datetime.now() + timedelta(seconds=1)
+        de = ate - timedelta(hours=h)
+    if ate <= de:
+        raise ValueError("ate precisa ser depois de de.")
+    if ate - de > timedelta(hours=horas_max):
+        raise ValueError(f"Janela máxima de {horas_max // 24} dias.")
+    return de, ate
+
+
+def _sx_limite(q, padrao=500, maximo=SYSLOG_API_MAX):
+    try:
+        return max(1, min(int(q.get("limite") or padrao), maximo))
+    except ValueError:
+        raise ValueError("limite deve ser um número.")
+
+
+def _sx_evento(r, nomes, circuitos):
+    e = dict(r)
+    try:
+        e["campos"] = json.loads(e["campos"] or "{}")
+    except ValueError:
+        e["campos"] = {}
+    e["equipamento"] = e["equipamento"] or nomes.get(e["ip"], "")
+    e["alerta"] = bool(e["alerta"])
+    e["circuito"] = None
+    if e["sev"] in ("critico", "alto") or e["alerta"]:
+        ci = syslog_impacto(e, circuitos)
+        if ci:
+            e["circuito"] = {"id": ci["id"], "grupo": ci["grupo"], "nome": ci["nome"], "papel": ci["papel"]}
+    e.pop("regra_id", None)
+    return e
+
+
+def _sx_eventos(q, so_impacto=False):
+    de, ate = _sx_janela(q)
+    limite = _sx_limite(q)
+    w, a = ["quando >= ?", "quando < ?"], [de.strftime("%Y-%m-%d %H:%M:%S"), ate.strftime("%Y-%m-%d %H:%M:%S")]
+    depois = q.get("depois_id")
+    if depois:
+        try:
+            w.append("id > ?"); a.append(int(depois))
+        except ValueError:
+            raise ValueError("depois_id deve ser um número.")
+    if so_impacto:
+        w.append("(sev IN ('critico','alto') OR alerta=1)")
+    else:
+        if q.get("sev"):
+            sevs = [x.strip().lower() for x in q.get("sev").split(",") if x.strip()]
+            if any(x not in SYSLOG_SEVS for x in sevs):
+                raise ValueError("sev aceita: " + ", ".join(SYSLOG_SEVS) + " (separe por vírgula).")
+            w.append("sev IN (" + ",".join("?" * len(sevs)) + ")"); a += sevs
+        if q.get("regra"):
+            w.append("regra LIKE ?"); a.append("%" + q.get("regra").strip()[:80] + "%")
+        if q.get("ip"):
+            w.append("ip = ?"); a.append(q.get("ip").strip()[:45])
+    circuitos = _syslog_circuitos()
+    nomes = {x["ip"]: x["equipamento"] for x in circuitos if x["equipamento"]}
+    eq = (q.get("equipamento") or "").strip().lower() if not so_impacto else ""
+    if eq:  # equipamento pode vir do nome cadastrado no circuito: filtra também pelos IPs com esse nome
+        ips_eq = [ip for ip, n in nomes.items() if eq in n.lower()]
+        w.append("(LOWER(equipamento) LIKE ?" + (" OR ip IN (" + ",".join("?" * len(ips_eq)) + ")" if ips_eq else "") + ")")
+        a += ["%" + eq + "%", *ips_eq]
+    ordem = "id ASC" if depois else "id DESC"  # com depois_id: em ordem de chegada, para continuar de onde parou
+    c = syslog_db()
+    itens, mais = [], False
+    if c:
+        with closing(c):
+            busca = SYSLOG_API_MAX * 4 if so_impacto else limite + 1
+            for r in c.execute(f"SELECT * FROM eventos WHERE {' AND '.join(w)} ORDER BY {ordem} LIMIT ?", a + [busca]):
+                e = _sx_evento(r, nomes, circuitos)
+                if so_impacto and not e["circuito"]:
+                    continue
+                itens.append(e)
+                if len(itens) > limite:
+                    break
+        mais = len(itens) > limite
+        itens = itens[:limite]
+    ids = [e["id"] for e in itens]
+    return {"ok": True, "de": de.strftime("%Y-%m-%d %H:%M:%S"), "ate": ate.strftime("%Y-%m-%d %H:%M:%S"), "quantidade": len(itens),
+            "tem_mais": mais, "ultimo_id": max(ids) if ids else (int(depois) if depois else None), "itens": itens}
+
+
+def _sx_resumo(q):
+    try:
+        h = int(q.get("horas") or 24)
+    except ValueError:
+        raise ValueError("horas aceita 1, 6, 24 ou 168.")
+    if h not in (1, 6, 24, 168):
+        raise ValueError("horas aceita 1, 6, 24 ou 168.")
+    d = _syslog_dashboard(h)
+    E = d["estado"]
+    return {"ok": True, "horas": h, "gerado": agora(), "coletor": {"ligado": bool(E.get("ligado")), "rodando": bool(E.get("rodando"))},
+            "kpi": d["kpi"], "minutos_por_ponto": d["passo"], "top_regras": d["top_regras"], "top_equipamentos": d["top_ips"],
+            "impacto": len(d["impacto"]), "serie": [{"inicio": x[0], "mensagens": x[1]} for x in d["serie"]]}
+
+
+SX_SEV_ORD = {"EMERG": 0, "ALERT": 1, "CRIT": 2, "ERR": 3, "WARN": 4, "NOTICE": 5, "INFO": 6, "DEBUG": 7}
+SX_SEV_PT = {"EMERG": "emergência", "ALERT": "alerta", "CRIT": "crítico", "ERR": "erro", "WARN": "aviso", "NOTICE": "notice", "INFO": "info", "DEBUG": "debug"}
+SX_SEV_ALIAS = {"emergencia": "EMERG", "emergência": "EMERG", "alerta": "ALERT", "critico": "CRIT", "crítico": "CRIT", "critical": "CRIT",
+                "erro": "ERR", "error": "ERR", "aviso": "WARN", "warning": "WARN", "informacao": "INFO", "informação": "INFO"}
+SX_LINHA_RE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (\S+) (\S+) (\S+) (.*)$")
+SX_HOST_RES = (
+    (re.compile(r"^\d+: ([A-Za-z0-9._-]+): \*?[A-Z][a-z]{2} +\d+ [\d:.]+(?: [A-Z]{2,5})?: (.*)$"), "ios"),
+    (re.compile(r"^\d+: \*?[A-Z][a-z]{2} +\d+ [\d:.]+(?: [A-Z]{2,5})?: (.*)$"), "ios_sem_host"),
+    (re.compile(r"^[A-Z][a-z]{2} +\d+ \d\d:\d\d:\d\d (\S+) ([^\s:\[]+)(?:\[\d+\])?: (.*)$"), "3164"),
+    (re.compile(r"^\d \S+ (\S+) (\S+) \S+ \S+ (?:-|\[.*?\]) ?(.*)$"), "5424"),
+)
+SX_TAG_RES = (re.compile(r"^(%[A-Z0-9_]+-\d-[A-Z0-9_]+): ?(.*)$"), re.compile(r"^([A-Z][A-Z0-9]*_[A-Z0-9_]+): ?(.*)$"))
+
+
+def _sx_sev(v):
+    v = str(v or "").strip()
+    if not v:
+        return None
+    k = SX_SEV_ALIAS.get(v.lower(), v.upper())
+    if k not in SX_SEV_ORD:
+        raise ValueError("Severidade inválida: " + v + ". Use emerg, alert, crit, err, warn, notice, info ou debug.")
+    return k
+
+
+def _sx_parse(l):
+    """Linha crua do arquivo -> campos legíveis (mesma leitura do Log Search)."""
+    m = SX_LINHA_RE.match(l)
+    if not m:
+        return None
+    quando, ip, cad, sev, corpo = m.groups()
+    host, proc, msg = "", "", corpo
+    for rx, tipo in SX_HOST_RES:
+        x = rx.match(corpo)
+        if not x:
+            continue
+        if tipo == "ios":
+            host, msg = x.group(1), x.group(2)
+        elif tipo == "ios_sem_host":
+            msg = x.group(1)
+        else:
+            host, proc, msg = (x.group(1) if x.group(1) != "-" else ""), (x.group(2) if x.group(2) != "-" else ""), x.group(3)
+        break
+    tag = ""
+    for rx in SX_TAG_RES:
+        x = rx.match(msg)
+        if x:
+            tag, msg = x.group(1), x.group(2)
+            break
+    cad = "" if cad == "-" else cad
+    return {"quando": quando, "ip": ip, "equipamento": host or cad or ip, "hostname": host, "nome_no_phantom": cad,
+            "severidade": SX_SEV_PT.get(sev, sev.lower()), "sev": sev, "codigo": tag, "processo": proc, "mensagem": msg}
+
+
+def _sx_abrir_dia(dia):
+    base = SYSLOG_DIR / "bruto"
+    arq, gz = base / f"syslog-{dia}.log", base / f"syslog-{dia}.log.gz"
+    if arq.exists():
+        return open(arq, "rb"), True
+    if gz.exists():
+        return gzip.open(gz, "rb"), False
+    return None, False
+
+
+def _sx_posicionar(f, de_s):
+    """Arquivo do dia em ordem de chegada: busca binária pelo primeiro trecho com horário >= de (só .log sem compressão)."""
+    f.seek(0, os.SEEK_END)
+    lo, hi = 0, f.tell()
+    alvo = de_s.encode()
+    while hi - lo > 65536:
+        meio = (lo + hi) // 2
+        f.seek(meio)
+        f.readline()
+        l = f.readline()
+        if not l or l[:19] >= alvo:
+            hi = meio
+        else:
+            lo = meio
+    f.seek(lo)
+    if lo:
+        f.readline()
+
+
+def _sx_consulta(q, tempo_max=25):
+    def g(k, d=""):
+        v = q.get(k, d)
+        return v if v is not None else d
+    agora_dt = datetime.now()
+    de = _sx_quando(str(g("de"))) if g("de") else agora_dt - timedelta(hours=1)
+    ate = _sx_quando(str(g("ate"))) if g("ate") else agora_dt
+    if len(str(g("ate"))) == 16:  # "AAAA-MM-DD HH:MM" no ate inclui o minuto inteiro
+        ate = ate.replace(second=59)
+    if ate < de:
+        raise ValueError("ate precisa ser depois de de.")
+    if ate - de > timedelta(days=7):
+        raise ValueError("Período máximo de 7 dias por consulta. Divida em partes.")
+    try:
+        limite = int(g("limite") or 0)
+        limite = SYSLOG_API_MAX if limite > SYSLOG_API_MAX else (limite if limite > 0 else 1000)  # 0 ou vazio = padrão
+        pular = max(0, int(g("pular") or 0))
+    except (TypeError, ValueError):
+        raise ValueError("limite e pular devem ser números.")
+    eq = str(g("equipamento")).strip().lower()
+    ip = str(g("ip")).strip()
+    textos = g("texto")
+    textos = [str(t).strip().lower() for t in (textos if isinstance(textos, list) else [textos]) if str(t).strip()]
+    sev_min = _sx_sev(g("sev_min"))
+    sevs = g("sev")
+    sevs = {_sx_sev(x) for x in (sevs if isinstance(sevs, list) else str(sevs).split(",")) if str(x).strip()}
+    linha_tb = str(g("incluir_linha")).lower() in ("1", "true", "sim", "yes")
+    de_s, ate_s = de.strftime("%Y-%m-%d %H:%M:%S"), ate.strftime("%Y-%m-%d %H:%M:%S")
+    t0, lidas, total, itens, parcial = time.time(), 0, 0, [], ""
+    por_eq, por_sev, por_cod = {}, {}, {}
+    pulados = 0
+    dia = de.date()
+    while dia <= ate.date() and not parcial:
+        f, plano = _sx_abrir_dia(dia.strftime("%Y-%m-%d"))
+        dia += timedelta(days=1)
+        if not f:
+            continue
+        with f:
+            if plano and de_s[:10] == (dia - timedelta(days=1)).strftime("%Y-%m-%d"):
+                _sx_posicionar(f, de_s)
+            for raw in f:
+                lidas += 1
+                if lidas % 50000 == 0 and time.time() - t0 > tempo_max:
+                    parcial = f"Parei de ler depois de {tempo_max} s (período grande demais). O resumo e as mensagens valem até {itens[-1]['quando'] if itens else de_s}; peça um período menor."
+                    break
+                ts = raw[:19].decode("ascii", "replace")
+                if ts < de_s:
+                    continue
+                if ts > ate_s:
+                    break
+                l = raw.decode("utf-8", "replace").rstrip("\n")
+                if ip and l[20:20 + len(ip) + 1] != ip + " ":
+                    continue
+                if textos:
+                    ll = l.lower()
+                    if not all(t in ll for t in textos):
+                        continue
+                p = _sx_parse(l)
+                if not p:
+                    continue
+                if eq and eq not in p["equipamento"].lower() and eq not in p["nome_no_phantom"].lower():
+                    continue
+                if sev_min and SX_SEV_ORD.get(p["sev"], 6) > SX_SEV_ORD[sev_min]:
+                    continue
+                if sevs and p["sev"] not in sevs:
+                    continue
+                if pular and pulados < pular and ts == de_s:  # continuação: pula o que já veio nesse mesmo segundo
+                    pulados += 1
+                    continue
+                total += 1
+                por_eq[p["equipamento"]] = por_eq.get(p["equipamento"], 0) + 1
+                por_sev[p["severidade"]] = por_sev.get(p["severidade"], 0) + 1
+                if p["codigo"]:
+                    por_cod[p["codigo"]] = por_cod.get(p["codigo"], 0) + 1
+                if len(itens) < limite:
+                    p.pop("sev")
+                    if linha_tb:
+                        p["linha"] = l
+                    itens.append(p)
+    mais = total > len(itens)
+    cont = None
+    if mais and itens:
+        ult = itens[-1]["quando"]
+        cont = {"de": ult, "ate": ate_s, "pular": sum(1 for x in itens if x["quando"] == ult) + (pular if ult == de_s else 0)}
+    # eventos de regra que afetaram circuitos no período (contexto para a IA)
+    impacto = []
+    try:
+        imp = _sx_eventos({"de": de_s, "ate": (ate + timedelta(seconds=1)).strftime("%Y-%m-%d %H:%M:%S"), "limite": "100"}, True)
+        impacto = [{"quando": e["quando"], "equipamento": e["equipamento"] or e["ip"], "regra": e["regra"], "severidade": e["sev"],
+                    "campos": e["campos"], "circuito": e["circuito"]} for e in imp["itens"]]
+    except ValueError:
+        pass
+    top = lambda d, n: [{"nome": k, "mensagens": v} for k, v in sorted(d.items(), key=lambda x: -x[1])[:n]]
+    return {"ok": True, "de": de_s, "ate": ate_s, "filtros": {k: v for k, v in {"equipamento": eq, "ip": ip, "texto": textos, "sev_min": sev_min,
+                                                                              "sev": sorted(sevs)}.items() if v},
+            "quantidade": len(itens), "total_no_periodo": total, "tem_mais": mais, "continuar": cont, "aviso": parcial,
+            "resumo": {"por_equipamento": top(por_eq, 50), "por_severidade": top(por_sev, 8), "codigos_mais_comuns": top(por_cod, 30),
+                       "equipamentos_distintos": len(por_eq)},
+            "eventos_que_afetaram_circuitos": impacto, "linhas_lidas": lidas, "segundos": round(time.time() - t0, 2), "mensagens": itens}
+
+
+def _sx_bruto(q):
+    dia = (q.get("dia") or datetime.now().strftime("%Y-%m-%d")).strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", dia):
+        raise ValueError("dia no formato AAAA-MM-DD.")
+    de, ate = (q.get("de") or "").strip(), (q.get("ate") or "").strip()
+    if not (re.fullmatch(r"\d{2}:\d{2}", de) and re.fullmatch(r"\d{2}:\d{2}", ate)):
+        raise ValueError("Informe de e ate no formato HH:MM (janela de até 60 minutos).")
+    m = lambda x: int(x[:2]) * 60 + int(x[3:])
+    if not 0 <= m(ate) - m(de) <= 60:
+        raise ValueError("A janela entre de e ate precisa ter no máximo 60 minutos, no mesmo dia.")
+    ip = (q.get("ip") or "").strip()
+    if ip and not re.fullmatch(r"[0-9a-fA-F.:]{3,45}", ip):
+        raise ValueError("IP inválido.")
+    host = (q.get("equipamento") or "").strip()
+    if host and not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", host):
+        raise ValueError("equipamento inválido.")
+    r = _syslog_busca(dia, de, ate, ip, (q.get("q") or "").strip()[:200], limite=_sx_limite(q, 500, 2000), tempo_max=20, host=host)
+    return {"ok": True, "dia": dia, "de": de, "ate": ate, "quantidade": len(r["linhas"]), "tem_mais": bool(r.get("aviso")) and bool(r["linhas"]),
+            "aviso": r.get("aviso", ""), "linhas": r["linhas"]}
+
+
+async def syslog_api(req):
+    """GET/POST /api/x/syslog/<rota>: qualquer token de API ativo (os mesmos do HUB de APIs) ou admin logado (Testar da tela)."""
+    slug = req.path_params.get("rota", "")
+    if slug not in SYSLOG_API_ROTAS:
+        return j({"ok": False, "erro": "Rota de syslog não existe. Use: " + ", ".join("/api/x/syslog/" + k for k in SYSLOG_API_ROTAS)}, 404)
+    u = usuario_da_sessao(req.cookies.get(COOKIE))
+    if u and u.get("perfil") == "admin":
+        quem = None
+    else:
+        t, err, st = api_token_valido(req)
+        if not t:
+            return j({"ok": False, "erro": err}, st)
+        if cfg().get("syslog_api_ativo", "1") != "1":
+            return j({"ok": False, "erro": "A API de syslog está desligada em Syslog › API."}, 403)
+        quem = t["nome"]
+    q = dict(req.query_params)
+    if req.method == "POST":
+        if slug != "consulta":
+            return j({"ok": False, "erro": "Esta rota é só GET. POST só em /api/x/syslog/consulta."}, 405)
+        try:
+            b = await req.json()
+        except Exception:
+            b = None
+        if not isinstance(b, dict):
+            return j({"ok": False, "erro": 'Mande um JSON no corpo, ex.: {"de": "2026-12-21 19:00", "ate": "2026-12-21 20:00"}.'}, 422)
+        q.update(b)
+    fn = {"eventos": lambda: _sx_eventos(q), "impacto": lambda: _sx_eventos(q, True), "resumo": lambda: _sx_resumo(q), "bruto": lambda: _sx_bruto(q),
+          "consulta": lambda: _sx_consulta(q)}[slug]
+    try:
+        r = await run_in_threadpool(fn)
+    except ValueError as e:
+        return j({"ok": False, "erro": str(e)}, 422)
+    if quem:  # cada leitura feita por token fica registrada
+        auditar(req, "api", "leu syslog pela API", f"/api/x/syslog/{slug}" + (f" · {r['quantidade']} registro(s)" if "quantidade" in r else ""), usuario=quem, origem="token")
+    return j(r)
+
+
+async def syslog_api_config(req):
+    if (e := so_admin(req)):
+        return erro(e, 403)
+    if req.method == "POST":
+        d = await corpo(req)
+        if (m := await checar_senha(req, d.get("senha", ""))):
+            return erro(m, 403)
+        if "ativo" in d:
+            cfg_salvar({"syslog_api_ativo": "1" if d["ativo"] else "0"})
+            auditar(req, "api", ("ligou" if d["ativo"] else "desligou") + " a API de syslog", "")
+        if "token_id" in d:
+            with _db_lock, closing(conectar()) as c, c:
+                t = c.execute("SELECT nome FROM api_tokens WHERE id=? AND ativo=1", (d["token_id"],)).fetchone()
+                if not t:
+                    return erro("Token não encontrado.", 404)
+                c.execute("UPDATE api_tokens SET syslog=? WHERE id=?", (1 if d.get("syslog") else 0, d["token_id"]))
+            auditar(req, "api", ("liberou" if d.get("syslog") else "tirou") + " acesso ao syslog do token", t["nome"], sev="aviso")
+    with closing(conectar()) as c:
+        ts = [_tok_pub(dict(t)) for t in c.execute("SELECT * FROM api_tokens WHERE ativo=1 ORDER BY id DESC")]
+    rotas = [{"slug": k, "caminho": "/api/x/syslog/" + k, "nome": v[0], "descricao": v[1], "parametros": v[2]} for k, v in SYSLOG_API_ROTAS.items()]
+    return j({"ok": True, "ativo": cfg().get("syslog_api_ativo", "1") == "1", "tokens": ts, "rotas": rotas})
+
+
+def _syslog_equipamentos():
+    """Todos os equipamentos que já mandaram syslog (hostname da mensagem + IP de origem), com o nome do circuito quando houver."""
+    c = syslog_db()
+    if not c:
+        return {"ok": True, "equipamentos": []}
+    nomes = {x["ip"]: x["equipamento"] for x in _syslog_circuitos() if x["equipamento"]}
+    with closing(c):
+        try:
+            rows = [dict(r) for r in c.execute("SELECT host, ip, ultimo, n FROM equipamentos ORDER BY ultimo DESC LIMIT 5000")]
+        except sqlite3.OperationalError:  # coletor ainda na versão antiga (sem a tabela)
+            rows = []
+    return {"ok": True, "equipamentos": [{**r, "circuito": nomes.get(r["ip"], "")} for r in rows]}
+
+
+async def syslog_equipamentos(req):
+    return j(await run_in_threadpool(_syslog_equipamentos))
+
+
+def _syslog_busca(dia, de, ate, ip, q, limite=2000, tempo_max=25, host=""):
+    base = SYSLOG_DIR / "bruto"
+    arq = base / f"syslog-{dia}.log"
+    gz = base / f"syslog-{dia}.log.gz"
+    if not arq.exists() and not gz.exists():
+        return {"ok": True, "linhas": [], "lidas": 0, "arquivo": "", "aviso": f"Não há arquivo de syslog do dia {dia[8:10]}/{dia[5:7]}."}
+    f = open(arq, "r", encoding="utf-8", errors="replace") if arq.exists() else gzip.open(gz, "rt", encoding="utf-8", errors="replace")
+    t0, lidas, achou, parou = time.time(), 0, [], ""
+    ql = q.lower()
+    hl = host.lower()
+    marcas = (f" {hl} ", f" {hl}: ") if hl else ()
+    with f:
+        for l in f:
+            lidas += 1
+            h = l[11:16]
+            if de and h < de:
+                continue
+            if ate and h > ate:
+                break  # o arquivo é em ordem de chegada
+            if ip and l[20:20 + len(ip) + 1] != ip + " ":
+                continue
+            if ql or hl:
+                ll = l.lower()
+                if ql and ql not in ll:
+                    continue
+                if hl and not any(m in ll for m in marcas):  # hostname na mensagem ou nome do circuito na linha
+                    continue
+            achou.append(l.rstrip("\n"))
+            if len(achou) >= limite:
+                parou = f"Máximo de {limite} linhas. Estreite o horário ou o texto."
+                break
+            if lidas % 50000 == 0 and time.time() - t0 > tempo_max:
+                parou = f"Parei depois de {tempo_max} s. Estreite o horário."
+                break
+    return {"ok": True, "linhas": achou, "lidas": lidas, "arquivo": (arq if arq.exists() else gz).name,
+            "segundos": round(time.time() - t0, 2), "aviso": parou}
+
+
+def _syslog_ultimas(n=200):
+    """Últimas n linhas do arquivo de hoje, lidas do fim (não varre o arquivo inteiro)."""
+    arq = SYSLOG_DIR / "bruto" / f"syslog-{datetime.now().strftime('%Y-%m-%d')}.log"
+    if not arq.exists():
+        return {"ok": True, "linhas": [], "arquivo": "", "aviso": "Nada recebido hoje ainda."}
+    with open(arq, "rb") as f:
+        f.seek(0, os.SEEK_END)
+        pos, buf = f.tell(), b""
+        while pos > 0 and buf.count(b"\n") <= n:
+            tam = min(65536, pos)
+            pos -= tam
+            f.seek(pos)
+            buf = f.read(tam) + buf
+    linhas = buf.decode("utf-8", errors="replace").splitlines()
+    if pos > 0:
+        linhas = linhas[1:]  # a primeira pode ter vindo cortada
+    return {"ok": True, "linhas": linhas[-n:], "arquivo": arq.name, "gerado": agora(), "aviso": ""}
+
+
+async def syslog_ultimas(req):
+    try:
+        n = max(10, min(int(req.query_params.get("n") or 200), 2000))
+    except ValueError:
+        n = 200
+    return j(await run_in_threadpool(_syslog_ultimas, n))
+
+
+async def syslog_busca(req):
+    q = req.query_params
+    dia = q.get("dia") or datetime.now().strftime("%Y-%m-%d")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", dia):
+        return erro("Dia inválido.")
+    de, ate = (q.get("de") or "").strip(), (q.get("ate") or "").strip()
+    for h in (de, ate):
+        if h and not re.fullmatch(r"\d{2}:\d{2}", h):
+            return erro("Horário no formato HH:MM.")
+    ip = (q.get("ip") or "").strip()
+    if ip and not re.fullmatch(r"[0-9a-fA-F.:]{3,45}", ip):
+        return erro("IP inválido.")
+    host = (q.get("host") or "").strip()
+    if host and not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", host):
+        return erro("Nome de equipamento inválido.")
+    return j(await run_in_threadpool(_syslog_busca, dia, de, ate, ip, (q.get("q") or "").strip()[:200], 2000, 25, host))
+
+
+def _syslog_regra_validar(d):
+    nome = str(d.get("nome") or "").strip()[:80]
+    fab = str(d.get("fabricante") or "Cisco")
+    sev = str(d.get("sev") or "medio")
+    modo = "qualquer" if d.get("modo") == "qualquer" else "todas"
+    extrair = str(d.get("extrair") or "").strip()
+    if not nome:
+        return None, "Dê um nome para a regra."
+    if fab not in ("Cisco", "Juniper", "Todos"):
+        return None, "Fabricante inválido."
+    if sev not in SYSLOG_SEVS:
+        return None, "Severidade inválida."
+    conds = d.get("condicoes") or []
+    if not isinstance(conds, list) or not conds:
+        return None, "Coloque pelo menos uma condição."
+    if len(conds) > 20:
+        return None, "No máximo 20 condições por regra."
+    limpas = []
+    for i, c in enumerate(conds, 1):
+        if not isinstance(c, dict):
+            return None, f"Condição {i} inválida."
+        campo, op, chave = str(c.get("campo") or ""), str(c.get("op") or ""), str(c.get("chave") or "").strip()
+        vals = c.get("valores") if isinstance(c.get("valores"), list) else [c.get("valor")]
+        vals = [str(v).strip() for v in vals if str(v if v is not None else "").strip()]
+        if campo not in SX_MOTOR.COND_CAMPOS or op not in SX_MOTOR.COND_OPS:
+            return None, f"Condição {i}: campo ou operador inválido."
+        if op == "pelo_menos" and campo != "severidade":
+            return None, f"Condição {i}: 'pelo menos' só vale para severidade."
+        if not vals:
+            return None, f"Condição {i}: preencha o valor."
+        if len(vals) > 30 or any(len(v) > 500 for v in vals):
+            return None, f"Condição {i}: até 30 valores, cada um com até 500 caracteres."
+        if campo == "campo" and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", chave):
+            return None, f"Condição {i}: escolha qual campo extraído comparar."
+        item = {"campo": campo, "op": op, "valores": vals}
+        if campo == "campo":
+            item["chave"] = chave
+        limpas.append(item)
+    if len(extrair) > 500:
+        return None, "Extração com até 500 caracteres."
+    if any(x["campo"] == "campo" for x in limpas):
+        nomes_ext = set(re.findall(r"\(\?<([A-Za-z_][A-Za-z0-9_]*)>", extrair))
+        falta = [x["chave"] for x in limpas if x["campo"] == "campo" and x["chave"] not in nomes_ext]
+        if falta:
+            return None, f"O campo extraído '{falta[0]}' não existe na extração. Use (?<{falta[0]}>...) em 'Extrair da mensagem'."
+    hor = d.get("horario") or {}
+    if not isinstance(hor, dict):
+        hor = {}
+    hor = {"modo": hor.get("modo") or "sempre", "dias": hor.get("dias") or [], "de": hor.get("de") or "", "ate": hor.get("ate") or ""}
+    try:
+        SX_MOTOR.regra_preparar({"condicoes": json.dumps(limpas), "modo": modo, "extrair": extrair, "horario": json.dumps(hor)})
+    except re.error as ex:
+        return None, f"Expressão regular inválida: {ex}"
+    except ValueError as ex:
+        return None, str(ex)
+    hor_txt = "" if hor["modo"] == "sempre" else json.dumps({"modo": hor["modo"], "dias": sorted({int(x) for x in hor["dias"] if str(x).isdigit()}), "de": hor["de"], "ate": hor["ate"]})
+    cat = d.get("categoria_id")
+    try:
+        cat = int(cat) if cat not in (None, "", 0, "0") else None
+    except (TypeError, ValueError):
+        return None, "Quadro do dashboard inválido."
+    if cat is not None:
+        with closing(conectar()) as c:
+            if not c.execute("SELECT 1 FROM syslog_categorias WHERE id=?", (cat,)).fetchone():
+                return None, "Quadro do dashboard não existe mais."
+    return {"categoria_id": cat, "nome": nome, "fabricante": fab, "sev": sev, "alerta": 1 if d.get("alerta") else 0, "modo": modo,
+            "condicoes": json.dumps(limpas, ensure_ascii=False), "extrair": extrair, "padrao": extrair, "horario": hor_txt}, None
+
+
+async def syslog_regras(req):
+    with closing(conectar()) as c:
+        rs = [dict(r) for r in c.execute("SELECT * FROM syslog_regras ORDER BY fabrica DESC, fabricante, nome")]
+    hoje = {}
+    s = syslog_db()
+    if s:
+        with closing(s):
+            try:
+                hoje = {r["regra_id"]: r["n"] for r in s.execute("SELECT regra_id, COUNT(*) AS n FROM eventos WHERE quando >= ? GROUP BY regra_id",
+                                                                (datetime.now().strftime("%Y-%m-%d"),))}
+            except sqlite3.Error:
+                pass
+    for r in rs:
+        r["hoje"] = hoje.get(r["id"], 0)
+    return j({"ok": True, "regras": rs, "admin": pode(req, "admin"), "categorias": syslog_categorias_lista()})
+
+
+async def syslog_regra_salvar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    v, e = _syslog_regra_validar(d)
+    if e:
+        return erro(e)
+    rid = d.get("id")
+    with _db_lock, closing(conectar()) as c, c:
+        if rid:
+            if not c.execute("SELECT 1 FROM syslog_regras WHERE id=?", (rid,)).fetchone():
+                return erro("Regra não encontrada.", 404)
+            c.execute("UPDATE syslog_regras SET nome=?, fabricante=?, padrao=?, sev=?, alerta=?, modo=?, condicoes=?, extrair=?, horario=?, categoria_id=?, alterado=? WHERE id=?",
+                      (v["nome"], v["fabricante"], v["padrao"], v["sev"], v["alerta"], v["modo"], v["condicoes"], v["extrair"], v["horario"], v["categoria_id"], agora(), rid))
+        else:
+            rid = c.execute("INSERT INTO syslog_regras(nome, fabricante, padrao, sev, alerta, ativo, fabrica, criado, modo, condicoes, extrair, horario, categoria_id) "
+                            "VALUES(?,?,?,?,?,1,0,?,?,?,?,?,?)",
+                            (v["nome"], v["fabricante"], v["padrao"], v["sev"], v["alerta"], agora(), v["modo"], v["condicoes"], v["extrair"], v["horario"], v["categoria_id"])).lastrowid
+    auditar(req, "syslog", "editou regra de syslog" if d.get("id") else "criou regra de syslog", v["nome"],
+            {"modo": v["modo"], "condicoes": v["condicoes"], "extrair": v["extrair"], "horario": v["horario"], "sev": v["sev"]})
+    return j({"ok": True, "id": rid})
+
+
+async def syslog_regra_ligar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    rid = req.path_params["id"]
+    d = await corpo(req)
+    with _db_lock, closing(conectar()) as c, c:
+        r = c.execute("SELECT nome FROM syslog_regras WHERE id=?", (rid,)).fetchone()
+        if not r:
+            return erro("Regra não encontrada.", 404)
+        c.execute("UPDATE syslog_regras SET ativo=?, alterado=? WHERE id=?", (1 if d.get("ativo") else 0, agora(), rid))
+    auditar(req, "syslog", "ligou regra de syslog" if d.get("ativo") else "desligou regra de syslog", r["nome"])
+    return j({"ok": True})
+
+
+async def syslog_regra_apagar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    rid = req.path_params["id"]
+    with _db_lock, closing(conectar()) as c, c:
+        r = c.execute("SELECT nome, fabrica FROM syslog_regras WHERE id=?", (rid,)).fetchone()
+        if not r:
+            return erro("Regra não encontrada.", 404)
+        c.execute("DELETE FROM syslog_regras WHERE id=?", (rid,))
+    auditar(req, "syslog", "apagou regra de syslog", r["nome"])
+    return j({"ok": True})
+
+
+SX_PRI_RE = re.compile(r"^<(\d{1,3})>")
+
+
+def _syslog_circuitos_fab():
+    with closing(conectar()) as c:
+        return [{"ip": (r["host"] or "").split(":")[0].strip(), "fabricante": r["fabricante"]} for r in c.execute("SELECT host, fabricante FROM circuitos")]
+
+
+async def syslog_regra_testar(req):
+    """Testa uma regra numa linha: crua (como o equipamento manda) ou copiada do Log Search."""
+    d = await corpo(req)
+    linha = str(d.get("linha") or "").strip()[:4000]
+    ip, nome, sev_sys, corpo_l, pm_fac = "0.0.0.0", "", 6, linha, None
+    m = SX_LINHA_RE.match(linha)
+    if m:  # linha do arquivo bruto / Log Search
+        _, ip, nome, sev_txt, corpo_l = m.groups()
+        nome = "" if nome == "-" else nome
+        sev_sys = SX_SEV_ORD.get(sev_txt, 6)
+    else:
+        pm = SX_PRI_RE.match(linha)
+        if pm:
+            sev_sys, pm_fac, corpo_l = int(pm.group(1)) & 7, int(pm.group(1)) >> 3, linha[pm.end():].lstrip()
+    fac = None
+    if pm_fac is not None:
+        fac = pm_fac
+    fab_cad = next((x["fabricante"] for x in _syslog_circuitos_fab() if x["ip"] == ip), "")
+    msg = SX_MOTOR.mensagem_campos(corpo_l, ip, nome, sev_sys, fac, fab_cad)
+    lido = {"hostname": msg["hostname"][0] or "(nenhum)", "nome": msg["nome"][0] or "(sem cadastro)", "fabricante": msg["fabricante"][0],
+            "facility": msg["facility"][0] or "(não veio)", "severidade": msg["severidade"][0], "codigo": msg["codigo"][0] or "(nenhum)"}
+    try:
+        p = SX_MOTOR.regra_preparar({"condicoes": json.dumps(d.get("condicoes") or []), "modo": d.get("modo"), "extrair": str(d.get("extrair") or ""),
+                                     "horario": json.dumps(d.get("horario") or {})})
+    except re.error as ex:
+        return j({"ok": True, "valido": False, "erro": f"expressão regular inválida: {ex}", "lido": lido})
+    except ValueError as ex:
+        return j({"ok": True, "valido": False, "erro": str(ex), "lido": lido})
+    r = SX_MOTOR.regra_detalhes(p, msg, datetime.now())
+    return j({"ok": True, "valido": True, **r, "lido": lido})
+
+
+def _syslog_regra_simular(d, n):
+    """Roda a regra nas últimas n mensagens de hoje (arquivo bruto) e diz quais bateriam."""
+    p = SX_MOTOR.regra_preparar({"condicoes": json.dumps(d.get("condicoes") or []), "modo": d.get("modo"), "extrair": str(d.get("extrair") or ""),
+                                 "horario": json.dumps(d.get("horario") or {})})
+    u = _syslog_ultimas(n)
+    fabs = {x["ip"]: x["fabricante"] for x in _syslog_circuitos_fab()}
+    bateram, lidas = [], 0
+    for l in u["linhas"]:
+        m = SX_LINHA_RE.match(l)
+        if not m:
+            continue
+        lidas += 1
+        quando, ip, nome, sev_txt, corpo_l = m.groups()
+        msg = SX_MOTOR.mensagem_campos(corpo_l, ip, "" if nome == "-" else nome, SX_SEV_ORD.get(sev_txt, 6), None, fabs.get(ip, ""))
+        ok, _ = SX_MOTOR.regra_avaliar(p, msg, datetime.strptime(quando, "%Y-%m-%d %H:%M:%S"))
+        if ok:
+            bateram.append(l)
+    prim = SX_LINHA_RE.match(u["linhas"][0]) if u["linhas"] else None
+    ult = SX_LINHA_RE.match(u["linhas"][-1]) if u["linhas"] else None
+    usa_fac = any(isinstance(c, dict) and c.get("campo") == "facility" for c in (d.get("condicoes") or []))
+    return {"ok": True, "lidas": lidas, "bateram": len(bateram), "de": prim.group(1) if prim else "", "ate": ult.group(1) if ult else "",
+            "linhas": list(reversed(bateram[-2000:])), "aviso_facility": usa_fac, "aviso": u.get("aviso", "")}
+
+
+async def syslog_regra_simular(req):
+    d = await corpo(req)
+    try:
+        n = max(100, min(int(d.get("n") or 2000), 20000))
+    except (TypeError, ValueError):
+        n = 2000
+    try:
+        return j(await run_in_threadpool(_syslog_regra_simular, d, n))
+    except re.error as ex:
+        return erro(f"Expressão regular inválida: {ex}")
+    except ValueError as ex:
+        return erro(str(ex))
+
+
+async def syslog_rx_config(req):
+    if req.method == "GET":
+        c = cfg()
+        return j({"ok": True, **{k: c[k] for k in CFG_PADRAO if k.startswith("syslog_rx_")}, "porta": SYSLOG_PORTA, "estado": syslog_estado(),
+                  "admin": pode(req, "admin")})
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    novos = {}
+    try:
+        for k, lo, hi in (("syslog_rx_dias_bruto", 1, 365), ("syslog_rx_dias_eventos", 1, 3650), ("syslog_rx_livre_gb", 1, 10000)):
+            if k in d:
+                v = int(d[k])
+                assert lo <= v <= hi
+                novos[k] = str(v)
+    except (ValueError, AssertionError):
+        return erro("Valores de retenção ou disco fora do intervalo.")
+    for k in ("syslog_rx_ativo", "syslog_rx_ignorar_phantom"):
+        if k in d:
+            novos[k] = "1" if d[k] else "0"
+    cfg_salvar(novos)
+    auditar(req, "syslog", "alterou configuração do syslog", "", novos)
+    return j({"ok": True})
+
+
+
 routes = [
     Route("/", index), Route("/health", health),
     Route("/manifest.webmanifest", manifest), Route("/apple-touch-icon.png", touch_icon),
@@ -6716,7 +7951,7 @@ routes = [
     Route("/api/tls", tls_status), Route("/api/tls/previa", tls_previa, methods=["POST"]),
     Route("/api/tls/aplicar", tls_aplicar, methods=["POST"]), Route("/api/tls/remover", tls_remover, methods=["POST"]),
     Route("/api/x", api_lista_externa), Route("/api/x/openapi.json", api_openapi), Route("/api/x/docs", api_docs),
-    Route("/api/x/logs/{rota}", logs_api), Route("/api/x/{slug}", api_externa, methods=["POST"]),
+    Route("/api/x/logs/{rota}", logs_api), Route("/api/x/syslog/{rota}", syslog_api, methods=["GET", "POST"]), Route("/api/x/{slug}", api_externa, methods=["POST"]),
     Route("/api/apis", apis_listar), Route("/api/apis/chamadas", apis_chamadas), Route("/api/logs-api", logs_api_config, methods=["GET", "POST"]), Route("/api/apis", apis_criar, methods=["POST"]),
     Route("/api/apis/{id:int}", apis_alterar, methods=["PUT"]), Route("/api/apis/{id:int}", apis_apagar, methods=["DELETE"]),
     Route("/api/apis/{id:int}/testar", apis_testar, methods=["POST"]), Route("/api/apis/{id:int}/ativo", apis_ativar, methods=["POST"]),
@@ -6735,6 +7970,10 @@ routes = [
     Route("/api/f5/mudancas", f5_mudanca_criar, methods=["POST"]), Route("/api/f5/mudancas/{id:int}", f5_mudanca_ver),
     Route("/api/f5/mudancas/{id:int}", f5_mudanca_salvar, methods=["PUT"]), Route("/api/f5/mudancas/{id:int}", f5_mudanca_apagar, methods=["DELETE"]),
     Route("/api/f5/mudancas/{id:int}/revisar", f5_revisar, methods=["POST"]), Route("/api/f5/mudancas/{id:int}/aplicar", f5_aplicar, methods=["POST"]),
+    Route("/api/syslog/dashboard", syslog_dashboard), Route("/api/syslog/eventos", syslog_eventos), Route("/api/syslog/ultimas", syslog_ultimas), Route("/api/syslog/equipamentos", syslog_equipamentos), Route("/api/syslog/api", syslog_api_config, methods=["GET", "POST"]), Route("/api/syslog/busca", syslog_busca),
+    Route("/api/syslog/regras", syslog_regras), Route("/api/syslog/regras", syslog_regra_salvar, methods=["POST"]),
+    Route("/api/syslog/regras/{id:int}/ligar", syslog_regra_ligar, methods=["POST"]), Route("/api/syslog/regras/{id:int}", syslog_regra_apagar, methods=["DELETE"]),
+    Route("/api/syslog/regras/testar", syslog_regra_testar, methods=["POST"]), Route("/api/syslog/regras/simular", syslog_regra_simular, methods=["POST"]), Route("/api/syslog/categorias", syslog_categorias, methods=["GET", "POST"]), Route("/api/syslog/coletor", syslog_rx_config, methods=["GET", "POST"]),
     Route("/api/f5/planilha/modelo", f5_planilha_modelo), Route("/api/f5/planilha", f5_planilha_ler, methods=["POST"]),
     Mount("/static", StaticFiles(directory=BASE / "static"), name="static"),
 ]
@@ -6745,6 +7984,9 @@ if _tls_erro_inicio:
 threading.Thread(target=agendador_backup, daemon=True, name="backup-diario").start()
 threading.Thread(target=trabalhador_syslog, daemon=True, name="syslog").start()
 threading.Thread(target=agendador_dns_stats, daemon=True, name="dns-stats").start()
+syslog_semear()
+syslog_semear_categorias()
+threading.Thread(target=syslog_supervisor, daemon=True, name="syslog-supervisor").start()
 app = Starlette(routes=routes, middleware=[Middleware(Autenticacao)])
 
 if __name__ == "__main__":

@@ -14,9 +14,11 @@ services:
     environment:
       TZ: America/Sao_Paulo
       PORTA: "8797"
+      PHANTOM_SYSLOG_PORTA: "5514"              # coletor de syslog dentro do container (porta alta, sem privilégio)
     ports:
       - "127.0.0.1:8797:8797"
       - "192.168.68.76:8797:8797"
+      - "192.168.68.76:514:5514/udp"           # syslog dos equipamentos (UDP 514 do servidor)
     volumes:
       - phantom_data:/data                  # banco SQLite (grupos, circuitos, catálogo, logs) + backups
       - ./sftp:/run/phantom-sftp:ro         # chave privada do SFTP do backup (arquivo "chave"), se usar chave

@@ -86,3 +86,8 @@ ACI_SENHA=
 # Certificado do APIC: aponte a CA em PHANTOM_ACI_CA ou, se for autoassinado, PHANTOM_ACI_TLS_VERIFICAR=0
 # PHANTOM_ACI_CA=
 PHANTOM_ACI_TLS_VERIFICAR=1
+
+# ---------------------------------------------------------------- Syslog (coletor)
+# Liga/desliga e retenção ficam na tela Syslog › Configuração. Aqui só a porta UDP em que o coletor escuta.
+# Padrão 514. No Docker o compose já usa 5514 dentro do container e encaminha a 514 do servidor.
+# PHANTOM_SYSLOG_PORTA=514
