@@ -3374,9 +3374,10 @@ API_FAB = {  # chave -> (rótulo, device_type do netmiko, fabricante base p/ com
     "aruba": ("Aruba Wi-Fi (Mobility Conductor / MD)", "aruba_os", "aruba"),
     "aci": ("Cisco ACI (APIC REST)", None, "aci"),
     "infinera_g30": ("Infinera", "generic", "infinera"),
-    "f5": ("F5 BIG-IP (tmsh)", "f5_tmsh", "f5"),
+    "f5": ("F5 BIG-IP (tmsh)", "generic", "f5"),
 }
-# F5: SSH no tmsh (netmiko f5_tmsh desliga o pager da sessão). Aceita "show" e "list" (list só exibe a configuração).
+# F5: SSH; se a conta cai no bash ([user@host:...] ~ #), cada comando roda como tmsh -q -c '...' | cat (sem pager);
+# se cai direto no tmsh ((tmos)#), roda no tmsh com o pager desligado. Aceita "show" e "list" (list só exibe a configuração).
 # Conta: F5_API_USUARIO/F5_API_SENHA do .env (a mesma conta de leitura do módulo F5); sem elas, a conta da API.
 # DWDM (Infinera Groove G30): netmiko sem tipo próprio para o G30, então usa "generic" e lê cada saída por tempo
 # (send_command_timing), tratando paginação "--More--". Conta: DWDM_USUARIO/DWDM_SENHA no .env (sem elas, a conta da API).
@@ -3435,6 +3436,8 @@ def api_cmd_problema(cmd, fab=None):
         return "caractere não permitido (quebra de linha, ; ` $ < > \\)"
     partes = cmd.split("|")
     if fab == "f5":
+        if "'" in cmd or '"' in cmd:
+            return "aspas não são permitidas nos comandos do F5"
         if not re.match(r"(?i)^(show|list)\s+\S", partes[0].strip()):
             return "só comandos de consulta do tmsh: precisa começar com \"show\" ou \"list\""
     elif not re.match(r"(?i)^(show|sh)\s+\S", partes[0].strip()):
@@ -3706,12 +3709,19 @@ def api_ssh(fab, host, porta, cmds, cred=None):
             if e and dtype.startswith("cisco"):
                 conn.enable()
             prompt = conn.base_prompt or ""  # já descoberto na conexão (find_prompt mandava mais um Enter)
+            f5_bash = False
             if dtype == "generic":
                 prompt = (conn.find_prompt() or "").strip()
+                if base == "f5":
+                    f5_bash = "(tmos)" not in prompt
+                    conn.send_command_timing("stty cols 512" if f5_bash else "modify cli preference pager disabled display-threshold 0",
+                                             read_timeout=15, last_read=1)
             for cmd in cmds:
                 t0 = time.time()
                 try:
-                    if dtype == "generic":
+                    if f5_bash:
+                        saida = dwdm_ler(conn, f"tmsh -q -c '{cmd}' | cat", prompt)
+                    elif dtype == "generic":
                         saida = dwdm_ler(conn, cmd, prompt)
                     else:
                         saida = conn.send_command(cmd, read_timeout=90)
