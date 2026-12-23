@@ -3374,7 +3374,10 @@ API_FAB = {  # chave -> (rótulo, device_type do netmiko, fabricante base p/ com
     "aruba": ("Aruba Wi-Fi (Mobility Conductor / MD)", "aruba_os", "aruba"),
     "aci": ("Cisco ACI (APIC REST)", None, "aci"),
     "infinera_g30": ("DWDM Infinera G30", "generic", "infinera"),
+    "f5": ("F5 BIG-IP (tmsh)", "f5_tmsh", "f5"),
 }
+# F5: SSH no tmsh (netmiko f5_tmsh desliga o pager da sessão). Aceita "show" e "list" (list só exibe a configuração).
+# Conta: F5_API_USUARIO/F5_API_SENHA do .env (a mesma conta de leitura do módulo F5); sem elas, a conta da API.
 # DWDM (Infinera Groove G30): netmiko sem tipo próprio para o G30, então usa "generic" e lê cada saída por tempo
 # (send_command_timing), tratando paginação "--More--". Conta: DWDM_USUARIO/DWDM_SENHA no .env (sem elas, a conta da API).
 DWDM_MAIS = re.compile(r"(--\s*More\s*--|<---\s*More\s*--->|Press any key|\(more\)|-- ?more ?--)\s*$", re.I)
@@ -3431,7 +3434,10 @@ def api_cmd_problema(cmd, fab=None):
     if API_PROIBIDO.search(cmd):
         return "caractere não permitido (quebra de linha, ; ` $ < > \\)"
     partes = cmd.split("|")
-    if not re.match(r"(?i)^(show|sh)\s+\S", partes[0].strip()):
+    if fab == "f5":
+        if not re.match(r"(?i)^(show|list)\s+\S", partes[0].strip()):
+            return "só comandos de consulta do tmsh: precisa começar com \"show\" ou \"list\""
+    elif not re.match(r"(?i)^(show|sh)\s+\S", partes[0].strip()):
         return "só comandos de consulta: precisa começar com \"show\""
     for p in partes[1:]:
         mod = (p.strip().split() or [""])[0].lower()
@@ -3558,6 +3564,8 @@ def api_credenciais(fab_base):
         return os.environ["ARUBA_USERNAME"], os.environ["ARUBA_PASSWORD"], ""
     if fab_base == "infinera" and os.environ.get("DWDM_USUARIO") and os.environ.get("DWDM_SENHA"):
         return os.environ["DWDM_USUARIO"], os.environ["DWDM_SENHA"], ""
+    if fab_base == "f5" and os.environ.get("F5_API_USUARIO") and os.environ.get("F5_API_SENHA"):
+        return os.environ["F5_API_USUARIO"], os.environ["F5_API_SENHA"], ""
     u = os.environ.get("API_SSH_USUARIO", "")
     p = os.environ.get("API_SSH_SENHA", "")
     e = os.environ.get("API_SSH_ENABLE", "")
@@ -4295,6 +4303,8 @@ async def apis_listar(req):
               "tipos": {k: {"label": v[0], "exemplo": v[2]} for k, v in API_TIPOS_VAR.items()},
               "pipes": sorted(API_PIPES_OK), "admin": pode(req, "admin"),
               "aci": {"credencial_ok": all(aci_credenciais()), "tls_verifica": os.environ.get("PHANTOM_ACI_TLS_VERIFICAR", "1").strip().lower() not in ("0", "nao", "não", "false", "off")},
+              "f5": {"credencial_ok": bool(os.environ.get("F5_API_USUARIO") and os.environ.get("F5_API_SENHA")) or bool(u and p),
+                     "origem": "F5_API_USUARIO" if os.environ.get("F5_API_USUARIO") and os.environ.get("F5_API_SENHA") else "API_SSH_USUARIO"},
               "dwdm": {"credencial_ok": bool(os.environ.get("DWDM_USUARIO") and os.environ.get("DWDM_SENHA")) or bool(u and p),
                        "origem": "DWDM_USUARIO" if os.environ.get("DWDM_USUARIO") and os.environ.get("DWDM_SENHA") else "API_SSH_USUARIO"},
               "aruba": {"auto": ARUBA_AUTO, "conductor": os.environ.get("ARUBA_MC_HOST", ""),
