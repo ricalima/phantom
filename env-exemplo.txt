@@ -91,3 +91,12 @@ PHANTOM_ACI_TLS_VERIFICAR=1
 # Liga/desliga e retenção ficam na tela Syslog › Configuração. Aqui só a porta UDP em que o coletor escuta.
 # Padrão 514. No Docker o compose já usa 5514 dentro do container e encaminha a 514 do servidor.
 # PHANTOM_SYSLOG_PORTA=514
+
+# ---------------------------------------------------------------- Graylog (busca de syslog externo)
+# Token de leitura de um usuário do Graylog (Reader com acesso ao stream). URL e stream ficam em Syslog › Configuração.
+# PHANTOM_GRAYLOG_TOKEN=
+
+# ---------------------------------------------------------------- DWDM (HUB de APIs, tipo "DWDM Infinera G30")
+# Conta SSH so de leitura dos equipamentos DWDM. Sem elas, o HUB usa API_SSH_USUARIO/API_SSH_SENHA.
+# DWDM_USUARIO=
+# DWDM_SENHA=

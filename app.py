@@ -35,7 +35,7 @@ import queue
 import socket
 import ssl
 from contextlib import closing
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
@@ -250,6 +250,10 @@ def agora():
     return datetime.now(FUSO).strftime("%Y-%m-%d %H:%M:%S")
 
 
+def agora_sp():  # hora de São Paulo sem fuso anexado, independente do fuso do servidor
+    return datetime.now(FUSO).replace(tzinfo=None)
+
+
 # ---------------------------------------------------------------- usuários e senhas
 ITER = 240_000
 
@@ -329,6 +333,7 @@ def tok_hash(tok):
 CFG_PADRAO = {
     "syslog_rx_ativo": "0", "syslog_rx_dias_bruto": "7", "syslog_rx_dias_eventos": "90", "syslog_rx_livre_gb": "10",
     "syslog_rx_ignorar_phantom": "1",
+    "graylog_url": "", "graylog_streams": "", "graylog_tls": "1", "graylog_importar": "0", "graylog_filtro": "",
     "tacacs_ativo": "0", "tacacs_servidores": "[]", "tacacs_timeout": "5", "tacacs_tipo": "ascii",
     # syslog
     "syslog_ativo": "0", "syslog_host": "", "syslog_porta": "514", "syslog_protocolo": "udp", "syslog_formato": "5424",
@@ -3368,7 +3373,11 @@ API_FAB = {  # chave -> (rótulo, device_type do netmiko, fabricante base p/ com
     "juniper": ("Juniper (Junos)", "juniper_junos", "juniper"),
     "aruba": ("Aruba Wi-Fi (Mobility Conductor / MD)", "aruba_os", "aruba"),
     "aci": ("Cisco ACI (APIC REST)", None, "aci"),
+    "infinera_g30": ("DWDM Infinera G30", "generic", "infinera"),
 }
+# DWDM (Infinera Groove G30): netmiko sem tipo próprio para o G30, então usa "generic" e lê cada saída por tempo
+# (send_command_timing), tratando paginação "--More--". Conta: DWDM_USUARIO/DWDM_SENHA no .env (sem elas, a conta da API).
+DWDM_MAIS = re.compile(r"(--\s*More\s*--|<---\s*More\s*--->|Press any key|\(more\)|-- ?more ?--)\s*$", re.I)
 # ACI: cada "comando" é uma consulta GET na API REST do APIC (ex.: /api/node/class/bgpPeerEntry.json). O Phantom faz o
 # login (aaaLogin) com ACI_USUARIO/ACI_SENHA do .env e guarda o cookie; quem chama só manda o token do Phantom.
 ACI_PATH_RE = re.compile(r"^/api/(node/)?(class|mo)/[A-Za-z0-9_.\-/\[\]:]{1,200}\.json(\?[A-Za-z0-9_.,:=&()\"'\-/\[\]%| ]{0,400})?$")
@@ -3547,6 +3556,8 @@ def api_validar_rota(d, id_atual=None):
 def api_credenciais(fab_base):
     if fab_base == "aruba" and os.environ.get("ARUBA_USERNAME") and os.environ.get("ARUBA_PASSWORD"):
         return os.environ["ARUBA_USERNAME"], os.environ["ARUBA_PASSWORD"], ""
+    if fab_base == "infinera" and os.environ.get("DWDM_USUARIO") and os.environ.get("DWDM_SENHA"):
+        return os.environ["DWDM_USUARIO"], os.environ["DWDM_SENHA"], ""
     u = os.environ.get("API_SSH_USUARIO", "")
     p = os.environ.get("API_SSH_SENHA", "")
     e = os.environ.get("API_SSH_ENABLE", "")
@@ -3687,10 +3698,15 @@ def api_ssh(fab, host, porta, cmds, cred=None):
             if e and dtype.startswith("cisco"):
                 conn.enable()
             prompt = conn.base_prompt or ""  # já descoberto na conexão (find_prompt mandava mais um Enter)
+            if dtype == "generic":
+                prompt = (conn.find_prompt() or "").strip()
             for cmd in cmds:
                 t0 = time.time()
                 try:
-                    saida = conn.send_command(cmd, read_timeout=90)
+                    if dtype == "generic":
+                        saida = dwdm_ler(conn, cmd, prompt)
+                    else:
+                        saida = conn.send_command(cmd, read_timeout=90)
                     err = None
                     if ERROS_CLI.search((saida or "")[:400]):
                         err = "O equipamento recusou o comando: " + next((l.strip() for l in saida.splitlines() if ERROS_CLI.search(l)), "erro")[:200]
@@ -3708,6 +3724,22 @@ def api_ssh(fab, host, porta, cmds, cred=None):
             return [], (f"{host}:{porta} não respondeu como SSH (parece telnet/console — no EVE, as portas 32xxx são console). "
                         "Confira a porta SSH do equipamento."), ""
         return [], f"{tipo} em {host}: {detalhe}", ""
+
+
+def dwdm_ler(conn, cmd, prompt):
+    """Roda um comando num CLI sem tipo próprio no netmiko: lê por tempo, passa as páginas "--More--" e tira eco e prompt."""
+    saida = conn.send_command_timing(cmd, read_timeout=90, last_read=2, strip_prompt=False, strip_command=False)
+    for _ in range(500):  # paginação: manda espaço até o fim
+        if not DWDM_MAIS.search(saida[-120:]):
+            break
+        pag = conn.send_command_timing(" ", read_timeout=30, last_read=1.5, strip_prompt=False, strip_command=False, normalize=False)
+        saida = DWDM_MAIS.sub("", saida.rstrip()).rstrip() + "\n" + pag.lstrip(" \r\n\t")
+    linhas = [re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", l).rstrip() for l in saida.splitlines()]
+    if linhas and linhas[0].strip().endswith(cmd.strip()):
+        linhas = linhas[1:]
+    while linhas and (not linhas[-1].strip() or (prompt and linhas[-1].strip() == prompt)):
+        linhas.pop()
+    return "\n".join(linhas)
 
 
 # ---------- Aruba (Mobility Conductor → MD), a partir do aruba_client.py da API Tech Redes
@@ -4180,7 +4212,7 @@ def api_openapi_doc(base=""):
                 "summary": nome, "description": desc + " Use um token de API (os mesmos do HUB de APIs).", "operationId": "syslog_consulta", "tags": ["Syslog"],
                 "security": [{"token": []}],
                 "requestBody": {"required": True, "content": {"application/json": {
-                    "example": {"de": (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M"), "ate": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                    "example": {"de": (agora_sp() - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M"), "ate": agora_sp().strftime("%Y-%m-%d %H:%M"),
                                 "sev_min": "info", "limite": 100},
                     "schema": {"type": "object", "properties": {
                     "de": {"type": "string", "description": "Início: AAAA-MM-DD HH:MM[:SS] (padrão: 1 hora atrás)", "example": "2026-12-21 19:00"},
@@ -4192,7 +4224,8 @@ def api_openapi_doc(base=""):
                     "sev": {"type": "array", "items": {"type": "string"}, "description": "Só estas severidades"},
                     "limite": {"type": "integer", "description": "Máximo de mensagens devolvidas (padrão 1000, máx. 5000). O resumo conta todas"},
                     "pular": {"type": "integer", "description": "Use o que vier em continuar.pular para pegar a próxima página"},
-                    "incluir_linha": {"type": "boolean", "description": "Inclui a linha crua de cada mensagem"}}}}}},
+                    "incluir_linha": {"type": "boolean", "description": "Inclui a linha crua de cada mensagem"},
+                    "origem": {"type": "string", "enum": ["phantom", "graylog"], "description": "phantom (padrão): syslog recebido pelo Phantom. graylog: busca no Graylog configurado em Syslog › Configuração; texto aceita a sintaxe de busca do Graylog"}}}}}},
                 "responses": {"200": {"description": "{ok, de, ate, quantidade, total_no_periodo, tem_mais, continuar:{de, ate, pular}, resumo:{por_equipamento, por_severidade, codigos_mais_comuns}, eventos_que_afetaram_circuitos, mensagens:[{quando, ip, equipamento, hostname, nome_no_phantom, severidade, codigo, processo, mensagem}]}"},
                               "401": {"description": "Token ausente ou inválido"}, "403": {"description": "API de syslog desligada"},
                               "422": {"description": "Campo inválido"}}}}
@@ -4262,6 +4295,8 @@ async def apis_listar(req):
               "tipos": {k: {"label": v[0], "exemplo": v[2]} for k, v in API_TIPOS_VAR.items()},
               "pipes": sorted(API_PIPES_OK), "admin": pode(req, "admin"),
               "aci": {"credencial_ok": all(aci_credenciais()), "tls_verifica": os.environ.get("PHANTOM_ACI_TLS_VERIFICAR", "1").strip().lower() not in ("0", "nao", "não", "false", "off")},
+              "dwdm": {"credencial_ok": bool(os.environ.get("DWDM_USUARIO") and os.environ.get("DWDM_SENHA")) or bool(u and p),
+                       "origem": "DWDM_USUARIO" if os.environ.get("DWDM_USUARIO") and os.environ.get("DWDM_SENHA") else "API_SSH_USUARIO"},
               "aruba": {"auto": ARUBA_AUTO, "conductor": os.environ.get("ARUBA_MC_HOST", ""),
                         "credencial_ok": bool(os.environ.get("ARUBA_USERNAME") and os.environ.get("ARUBA_PASSWORD")) or bool(u and p)}})
 
@@ -6155,7 +6190,7 @@ async def dns_painel(req):
         for f in z.get("faixas") or []:
             faixas[f["f"]] = faixas.get(f["f"], 0) + int(f["n"])
     # alterações feitas pelo Phantom (auditoria) neste servidor
-    hoje = datetime.now().date()
+    hoje = agora_sp().date()
     rot = [(hoje - timedelta(days=i)).isoformat() for i in range(dias - 1, -1, -1)]
     with closing(conectar()) as cx:
         rs = [dict(r) for r in cx.execute("SELECT quando, usuario, acao, alvo, detalhe, resultado FROM auditoria WHERE categoria='dns' "
@@ -6639,7 +6674,7 @@ async def dns_historico(req):
 
 async def dns_calendario(req):
     """Alterações por dia de um mês: ?mes=AAAA-MM → {"dias": {"AAAA-MM-DD": {"criou": n, "alterou": n, "removeu": n, "falhou": n}}}"""
-    mes = req.query_params.get("mes") or datetime.now().strftime("%Y-%m")
+    mes = req.query_params.get("mes") or agora_sp().strftime("%Y-%m")
     if not re.fullmatch(r"\d{4}-\d{2}", mes):
         return erro("Mês inválido.")
     dias = {}
@@ -6649,7 +6684,7 @@ async def dns_calendario(req):
             k = "falhou" if res != "ok" else acao.split(" ")[0]
             dd = dias.setdefault(dia, {"criou": 0, "alterou": 0, "removeu": 0, "falhou": 0})
             dd[k] = dd.get(k, 0) + n
-    return j({"ok": True, "mes": mes, "hoje": datetime.now().strftime("%Y-%m-%d"), "dias": dias})
+    return j({"ok": True, "mes": mes, "hoje": agora_sp().strftime("%Y-%m-%d"), "dias": dias})
 
 
 async def dns_alterar(req):
@@ -7009,7 +7044,7 @@ def syslog_impacto(ev, circuitos):
 
 
 def _syslog_dashboard(horas, de=None, ate=None):
-    agora_dt = datetime.now()
+    agora_dt = agora_sp()
     if de and ate:  # janela escolhida no zoom do gráfico
         desde, fim = de, min(ate, agora_dt + timedelta(minutes=1))
     else:
@@ -7190,14 +7225,14 @@ def _sx_quando(v):
 def _sx_janela(q, horas_padrao=24, horas_max=24 * 31):
     if q.get("de"):
         de = _sx_quando(q.get("de"))
-        ate = _sx_quando(q.get("ate")) if q.get("ate") else datetime.now() + timedelta(seconds=1)
+        ate = _sx_quando(q.get("ate")) if q.get("ate") else agora_sp() + timedelta(seconds=1)
     else:
         try:
             h = float(q.get("horas") or horas_padrao)
         except ValueError:
             raise ValueError("horas deve ser um número.")
         h = max(1 / 60, min(h, horas_max))
-        ate = datetime.now() + timedelta(seconds=1)
+        ate = agora_sp() + timedelta(seconds=1)
         de = ate - timedelta(hours=h)
     if ate <= de:
         raise ValueError("ate precisa ser depois de de.")
@@ -7379,7 +7414,7 @@ def _sx_consulta(q, tempo_max=25):
     def g(k, d=""):
         v = q.get(k, d)
         return v if v is not None else d
-    agora_dt = datetime.now()
+    agora_dt = agora_sp()
     de = _sx_quando(str(g("de"))) if g("de") else agora_dt - timedelta(hours=1)
     ate = _sx_quando(str(g("ate"))) if g("ate") else agora_dt
     if len(str(g("ate"))) == 16:  # "AAAA-MM-DD HH:MM" no ate inclui o minuto inteiro
@@ -7477,7 +7512,7 @@ def _sx_consulta(q, tempo_max=25):
 
 
 def _sx_bruto(q):
-    dia = (q.get("dia") or datetime.now().strftime("%Y-%m-%d")).strip()
+    dia = (q.get("dia") or agora_sp().strftime("%Y-%m-%d")).strip()
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", dia):
         raise ValueError("dia no formato AAAA-MM-DD.")
     de, ate = (q.get("de") or "").strip(), (q.get("ate") or "").strip()
@@ -7524,7 +7559,7 @@ async def syslog_api(req):
             return j({"ok": False, "erro": 'Mande um JSON no corpo, ex.: {"de": "2026-12-21 19:00", "ate": "2026-12-21 20:00"}.'}, 422)
         q.update(b)
     fn = {"eventos": lambda: _sx_eventos(q), "impacto": lambda: _sx_eventos(q, True), "resumo": lambda: _sx_resumo(q), "bruto": lambda: _sx_bruto(q),
-          "consulta": lambda: _sx_consulta(q)}[slug]
+          "consulta": lambda: _gl_consulta(q) if str(q.get("origem") or "").lower() == "graylog" else _sx_consulta(q)}[slug]
     try:
         r = await run_in_threadpool(fn)
     except ValueError as e:
@@ -7615,7 +7650,7 @@ def _syslog_busca(dia, de, ate, ip, q, limite=2000, tempo_max=25, host=""):
 
 def _syslog_ultimas(n=200):
     """Últimas n linhas do arquivo de hoje, lidas do fim (não varre o arquivo inteiro)."""
-    arq = SYSLOG_DIR / "bruto" / f"syslog-{datetime.now().strftime('%Y-%m-%d')}.log"
+    arq = SYSLOG_DIR / "bruto" / f"syslog-{agora_sp().strftime('%Y-%m-%d')}.log"
     if not arq.exists():
         return {"ok": True, "linhas": [], "arquivo": "", "aviso": "Nada recebido hoje ainda."}
     with open(arq, "rb") as f:
@@ -7642,7 +7677,7 @@ async def syslog_ultimas(req):
 
 async def syslog_busca(req):
     q = req.query_params
-    dia = q.get("dia") or datetime.now().strftime("%Y-%m-%d")
+    dia = q.get("dia") or agora_sp().strftime("%Y-%m-%d")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", dia):
         return erro("Dia inválido.")
     de, ate = (q.get("de") or "").strip(), (q.get("ate") or "").strip()
@@ -7736,7 +7771,7 @@ async def syslog_regras(req):
         with closing(s):
             try:
                 hoje = {r["regra_id"]: r["n"] for r in s.execute("SELECT regra_id, COUNT(*) AS n FROM eventos WHERE quando >= ? GROUP BY regra_id",
-                                                                (datetime.now().strftime("%Y-%m-%d"),))}
+                                                                (agora_sp().strftime("%Y-%m-%d"),))}
             except sqlite3.Error:
                 pass
     for r in rs:
@@ -7830,7 +7865,7 @@ async def syslog_regra_testar(req):
         return j({"ok": True, "valido": False, "erro": f"expressão regular inválida: {ex}", "lido": lido})
     except ValueError as ex:
         return j({"ok": True, "valido": False, "erro": str(ex), "lido": lido})
-    r = SX_MOTOR.regra_detalhes(p, msg, datetime.now())
+    r = SX_MOTOR.regra_detalhes(p, msg, agora_sp())
     return j({"ok": True, "valido": True, **r, "lido": lido})
 
 
@@ -7895,6 +7930,259 @@ async def syslog_rx_config(req):
     cfg_salvar(novos)
     auditar(req, "syslog", "alterou configuração do syslog", "", novos)
     return j({"ok": True})
+
+
+
+# ---------------------------------------------------------------- Graylog: busca de syslog numa ferramenta externa
+GL_CAMPOS = ["timestamp", "source", "message", "full_message", "level", "facility", "gl2_remote_ip"]
+GL_TAG = re.compile(r"(%[A-Z0-9_]+-\d-[A-Z0-9_]+)|\b([A-Z][A-Z0-9]*_[A-Z0-9_]+):")
+GL_LIMITE = 2000
+
+
+def gl_config():
+    c = cfg()
+    return {"url": (c.get("graylog_url") or "").strip().rstrip("/"), "streams": [x.strip() for x in (c.get("graylog_streams") or "").split(",") if x.strip()],
+            "tls": c.get("graylog_tls", "1") == "1", "token": (os.environ.get("PHANTOM_GRAYLOG_TOKEN") or "").strip()}
+
+
+def _gl_req(g, caminho, corpo=None, aceita="application/json", timeout=25):
+    """Chamada à API do Graylog com o token (Basic token:token). Devolve (status, texto)."""
+    if not g["url"] or not g["token"]:
+        raise ValueError("Graylog não configurado (URL em Syslog › Configuração e PHANTOM_GRAYLOG_TOKEN no .env).")
+    h = {"Accept": aceita, "X-Requested-By": "phantom", "Authorization": "Basic " + base64.b64encode(f"{g['token']}:token".encode()).decode()}
+    dados = None
+    if corpo is not None:
+        dados = json.dumps(corpo).encode()
+        h["Content-Type"] = "application/json"
+    r = urllib.request.Request(g["url"] + caminho, data=dados, headers=h, method="POST" if corpo is not None else "GET")
+    ctx = None if g["tls"] else ssl._create_unverified_context()
+    try:
+        with urllib.request.urlopen(r, timeout=timeout, context=ctx) as resp:
+            return resp.status, resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")[:500]
+    except (urllib.error.URLError, OSError) as e:
+        raise ValueError(f"Não conectei no Graylog ({g['url']}): {getattr(e, 'reason', e)}")
+
+
+def _gl_iso(dt):  # horário de São Paulo (sem fuso) -> UTC ISO para o Graylog
+    return dt.replace(tzinfo=FUSO).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def _gl_local(ts):  # timestamp do Graylog (UTC ISO) -> horário de São Paulo
+    try:
+        d = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        if d.tzinfo is None:
+            d = d.replace(tzinfo=timezone.utc)
+        return d.astimezone(FUSO).strftime("%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return str(ts)[:19].replace("T", " ")
+
+
+def _gl_mensagem(row):
+    """Linha do Graylog -> campos do Phantom e linha no mesmo formato do arquivo bruto (o Log Search mostra igual)."""
+    host = str(row.get("source") or "").strip().rstrip(":")
+    try:
+        sev = SX_MOTOR.SEV_TXT[int(row.get("level")) & 7]
+    except (TypeError, ValueError):
+        sev = "INFO"
+    ip = str(row.get("gl2_remote_ip") or "").strip() or host or "-"
+    msg = str(row.get("message") or "")
+    cheio = re.sub(r"^<\d{1,3}>", "", str(row.get("full_message") or "")).strip()
+    if cheio:
+        corpo = cheio
+    else:  # sem a mensagem original: tira o horário e o "host processo[pid]:" do começo
+        corpo = re.sub(r"^\*?[A-Z][a-z]{2} +\d+ [\d:.]+(?: [A-Z]{2,5})?: ", "", msg)
+        if host:
+            corpo = re.sub(r"^" + re.escape(host) + r":? (?:[^\s:\[]+(?:\[\d+\])?: )?", "", corpo)
+    corpo = corpo.replace("\r", " ").replace("\n", " ")
+    quando = _gl_local(row.get("timestamp"))
+    m = GL_TAG.search(corpo)
+    return {"quando": quando, "ip": ip, "hostname": host, "severidade": sev.lower(), "codigo": (m.group(1) or m.group(2)) if m else "",
+            "mensagem": corpo, "linha": f"{quando} {ip} {host or '-'} {sev} {corpo}"}
+
+
+def _gl_consulta_bruta(g, de, ate, query, limite):
+    """Busca no Graylog: tenta a API de busca (/api/search/messages); se não existir, usa o export (/api/views/search/messages, CSV)."""
+    tr = {"type": "absolute", "from": _gl_iso(de), "to": _gl_iso(ate)}
+    corpo = {"query": query or "*", "fields": GL_CAMPOS, "size": limite, "from": 0, "timerange": tr, "sort": "timestamp", "sort_order": "desc"}
+    if g["streams"]:
+        corpo["streams"] = g["streams"]
+    st, txt = _gl_req(g, "/api/search/messages", corpo)
+    if st == 200:
+        try:
+            d = json.loads(txt)
+        except ValueError:
+            raise ValueError("Resposta inesperada do Graylog (não é JSON).")
+        cols = [c.get("field") or c.get("name") for c in d.get("schema", [])]
+        return [dict(zip(cols, r)) for r in d.get("datarows", [])], "search/messages"
+    if st == 401:
+        raise ValueError("O Graylog recusou o token (HTTP 401). Confira o PHANTOM_GRAYLOG_TOKEN.")
+    if st not in (400, 403, 404, 405):  # 403 aqui pode ser só a API nova sem permissão: tenta o export antes de desistir
+        raise ValueError(f"O Graylog respondeu HTTP {st}: {txt[:200]}")
+    st1 = st
+    corpo = {"query_string": {"type": "elasticsearch", "query_string": query or "*"}, "timerange": tr, "fields_in_order": GL_CAMPOS, "limit": limite}
+    if g["streams"]:
+        corpo["streams"] = g["streams"]
+    st, txt = _gl_req(g, "/api/views/search/messages", corpo, aceita="text/csv")
+    if st in (401, 403):
+        raise ValueError(f"O Graylog negou a busca (HTTP {st1} em /api/search/messages, HTTP {st} em /api/views/search/messages). "
+                         "O token é válido, mas o usuário não pode ler o stream: compartilhe o stream com ele como Viewer.")
+    if st != 200:
+        raise ValueError(f"O Graylog respondeu HTTP {st} na busca: {txt[:200]}")
+    import csv
+    linhas = list(csv.DictReader(io.StringIO(txt)))
+    linhas.sort(key=lambda r: str(r.get("timestamp") or ""), reverse=True)
+    return linhas[:limite], "views/search/messages"
+
+
+def _gl_query(texto="", equipamento=""):
+    partes = []
+    if equipamento:
+        if not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", equipamento):
+            raise ValueError("Nome de equipamento inválido.")
+        e = equipamento.rstrip(":")
+        partes.append(f'(source:"{e}" OR source:"{e}:" OR gl2_remote_ip:"{e}")')
+    if texto:
+        partes.append(f"({texto})")
+    return " AND ".join(partes) or "*"
+
+
+def _gl_busca(dia, de, ate, host, texto, limite=GL_LIMITE):
+    g = gl_config()
+    d0 = datetime.strptime(dia, "%Y-%m-%d")
+    ini = d0.replace(hour=int(de[:2]), minute=int(de[3:5])) if de else d0
+    fim = d0.replace(hour=int(ate[:2]), minute=int(ate[3:5]), second=59) if ate else d0.replace(hour=23, minute=59, second=59)
+    if fim < ini:
+        raise ValueError("Até precisa ser depois de Das.")
+    t0 = time.time()
+    rows, via = _gl_consulta_bruta(g, ini, fim, _gl_query(texto, host), limite)
+    linhas = [_gl_mensagem(r)["linha"] for r in rows]
+    return {"ok": True, "origem": "graylog", "arquivo": "Graylog", "linhas": linhas, "segundos": round(time.time() - t0, 2), "lidas": len(linhas), "api": via,
+            "aviso": f"Mostrando as {limite} mais recentes. Estreite o horário ou a consulta." if len(linhas) >= limite else ""}
+
+
+def _gl_consulta(q):
+    """POST /api/x/syslog/consulta com origem=graylog: mesmo formato de resposta da consulta local."""
+    def g_(k, d=""):
+        v = q.get(k, d)
+        return v if v is not None else d
+    agora_dt = agora_sp()
+    de = _sx_quando(str(g_("de"))) if g_("de") else agora_dt - timedelta(hours=1)
+    ate = _sx_quando(str(g_("ate"))) if g_("ate") else agora_dt
+    if len(str(g_("ate"))) == 16:
+        ate = ate.replace(second=59)
+    if ate < de:
+        raise ValueError("ate precisa ser depois de de.")
+    if ate - de > timedelta(days=31):
+        raise ValueError("Período máximo de 31 dias por consulta no Graylog.")
+    try:
+        limite = int(g_("limite") or 0)
+        limite = SYSLOG_API_MAX if limite > SYSLOG_API_MAX else (limite if limite > 0 else 1000)
+    except (TypeError, ValueError):
+        raise ValueError("limite deve ser número.")
+    textos = g_("texto")
+    textos = [str(t).strip() for t in (textos if isinstance(textos, list) else [textos]) if str(t).strip()]
+    eq = str(g_("equipamento") or g_("ip") or "").strip()
+    t0 = time.time()
+    rows, via = _gl_consulta_bruta(gl_config(), de, ate, _gl_query(" AND ".join(f"({t})" for t in textos), eq), limite)
+    ms = [_gl_mensagem(r) for r in rows]
+    sev_min = _sx_sev(g_("sev_min")) if g_("sev_min") else None
+    if sev_min:
+        ordem = list(SX_MOTOR.SEV_TXT)
+        ms = [m for m in ms if ordem.index(m["severidade"].upper()) <= ordem.index(sev_min)]
+    linha_tb = str(g_("incluir_linha")).lower() in ("1", "true", "sim", "yes")
+    por_eq, por_sev, por_cod = {}, {}, {}
+    for m in ms:
+        por_eq[m["hostname"] or m["ip"]] = por_eq.get(m["hostname"] or m["ip"], 0) + 1
+        por_sev[m["severidade"]] = por_sev.get(m["severidade"], 0) + 1
+        if m["codigo"]:
+            por_cod[m["codigo"]] = por_cod.get(m["codigo"], 0) + 1
+    itens = [{"quando": m["quando"], "ip": m["ip"], "equipamento": m["hostname"] or m["ip"], "hostname": m["hostname"], "severidade": m["severidade"],
+              "codigo": m["codigo"], "mensagem": m["mensagem"], **({"linha": m["linha"]} if linha_tb else {})} for m in ms]
+    return {"ok": True, "origem": "graylog", "api_graylog": via, "de": de.strftime("%Y-%m-%d %H:%M:%S"), "ate": ate.strftime("%Y-%m-%d %H:%M:%S"),
+            "quantidade": len(itens), "tem_mais": len(rows) >= limite, "segundos": round(time.time() - t0, 2),
+            "resumo": {"por_equipamento": dict(sorted(por_eq.items(), key=lambda x: -x[1])), "por_severidade": por_sev,
+                       "codigos_mais_comuns": dict(sorted(por_cod.items(), key=lambda x: -x[1])[:20])},
+            "mensagens": itens}
+
+
+async def syslog_graylog(req):
+    """GET: situação da integração (todos); POST: salva URL/streams/TLS (admin). O token fica só no .env."""
+    if req.method == "GET":
+        g, c = gl_config(), cfg()
+        est = {}
+        sc = syslog_db()
+        if sc:
+            with closing(sc):
+                try:
+                    est = {r["chave"]: r["valor"] for r in sc.execute("SELECT * FROM estado WHERE chave LIKE 'gl_%'")}
+                except sqlite3.Error:
+                    est = {}
+        ult = float(est.get("gl_ultima") or 0)
+        return j({"ok": True, "ativo": bool(g["url"] and g["token"]), "url": g["url"], "streams": ",".join(g["streams"]), "tls": g["tls"],
+                  "token": bool(g["token"]), "admin": pode(req, "admin"), "importar": c.get("graylog_importar") == "1", "filtro": c.get("graylog_filtro", ""),
+                  "coletor": c.get("syslog_rx_ativo") == "1", "importadas": int(est.get("gl_importadas") or 0), "erro": est.get("gl_erro", ""),
+                  "ultima": datetime.fromtimestamp(ult, FUSO).strftime("%Y-%m-%d %H:%M:%S") if ult else ""})
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    url = str(d.get("url") or "").strip().rstrip("/")
+    if url and not re.fullmatch(r"https?://[A-Za-z0-9._:\[\]-]+(?::\d{1,5})?(/[^\s]*)?", url):
+        return erro("URL inválida. Exemplo: http://192.168.68.76:9000")
+    streams = ",".join(x.strip() for x in str(d.get("streams") or "").split(",") if x.strip())
+    if streams and not re.fullmatch(r"[0-9a-fA-F]{24}(,[0-9a-fA-F]{24})*", streams):
+        return erro("Stream: use o ID do stream (24 caracteres hexadecimais), separados por vírgula.")
+    filtro = str(d.get("filtro") or "").strip()[:500]
+    novos = {"graylog_url": url, "graylog_streams": streams, "graylog_tls": "1" if d.get("tls", True) else "0",
+             "graylog_importar": "1" if d.get("importar") else "0", "graylog_filtro": filtro}
+    cfg_salvar(novos)
+    auditar(req, "syslog", "alterou a integração com o Graylog", url, novos)
+    return j({"ok": True})
+
+
+async def syslog_graylog_testar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    g = gl_config()
+
+    def testar():
+        st, txt = _gl_req(g, "/api/system", timeout=10)
+        if st in (401, 403):
+            raise ValueError(f"O Graylog recusou o token (HTTP {st}).")
+        if st != 200:
+            raise ValueError(f"O Graylog respondeu HTTP {st}.")
+        try:
+            versao = json.loads(txt).get("version", "")
+        except ValueError:
+            versao = ""
+        agora_dt = agora_sp()
+        rows, via = _gl_consulta_bruta(g, agora_dt - timedelta(hours=1), agora_dt, "*", 1)
+        return {"ok": True, "versao": versao, "api": via, "amostra": _gl_mensagem(rows[0])["linha"] if rows else ""}
+    try:
+        return j(await run_in_threadpool(testar))
+    except ValueError as e:
+        return erro(str(e))
+
+
+async def syslog_graylog_busca(req):
+    q = req.query_params
+    dia = q.get("dia") or agora_sp().strftime("%Y-%m-%d")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", dia):
+        return erro("Dia inválido.")
+    de, ate = (q.get("de") or "").strip(), (q.get("ate") or "").strip()
+    for h in (de, ate):
+        if h and not re.fullmatch(r"\d{2}:\d{2}", h):
+            return erro("Horário no formato HH:MM.")
+    try:
+        limite = max(1, min(GL_LIMITE, int(q.get("limite") or GL_LIMITE)))
+    except ValueError:
+        limite = GL_LIMITE
+    eq = (q.get("host") or q.get("ip") or "").strip()
+    try:
+        return j(await run_in_threadpool(_gl_busca, dia, de, ate, eq, (q.get("q") or "").strip()[:500], limite))
+    except ValueError as e:
+        return erro(str(e))
 
 
 
@@ -7971,6 +8259,8 @@ routes = [
     Route("/api/f5/mudancas/{id:int}", f5_mudanca_salvar, methods=["PUT"]), Route("/api/f5/mudancas/{id:int}", f5_mudanca_apagar, methods=["DELETE"]),
     Route("/api/f5/mudancas/{id:int}/revisar", f5_revisar, methods=["POST"]), Route("/api/f5/mudancas/{id:int}/aplicar", f5_aplicar, methods=["POST"]),
     Route("/api/syslog/dashboard", syslog_dashboard), Route("/api/syslog/eventos", syslog_eventos), Route("/api/syslog/ultimas", syslog_ultimas), Route("/api/syslog/equipamentos", syslog_equipamentos), Route("/api/syslog/api", syslog_api_config, methods=["GET", "POST"]), Route("/api/syslog/busca", syslog_busca),
+    Route("/api/syslog/graylog", syslog_graylog, methods=["GET", "POST"]), Route("/api/syslog/graylog/testar", syslog_graylog_testar, methods=["POST"]),
+    Route("/api/syslog/graylog/busca", syslog_graylog_busca),
     Route("/api/syslog/regras", syslog_regras), Route("/api/syslog/regras", syslog_regra_salvar, methods=["POST"]),
     Route("/api/syslog/regras/{id:int}/ligar", syslog_regra_ligar, methods=["POST"]), Route("/api/syslog/regras/{id:int}", syslog_regra_apagar, methods=["DELETE"]),
     Route("/api/syslog/regras/testar", syslog_regra_testar, methods=["POST"]), Route("/api/syslog/regras/simular", syslog_regra_simular, methods=["POST"]), Route("/api/syslog/categorias", syslog_categorias, methods=["GET", "POST"]), Route("/api/syslog/coletor", syslog_rx_config, methods=["GET", "POST"]),

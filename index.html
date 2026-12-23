@@ -1744,6 +1744,7 @@ function sysComboEquip(inp, lst, aoEscolher) {  // lista suspensa com busca de t
   };
 }
 
+let SYS_ORIG = (() => { try { return localStorage.getItem('phantom_sys_orig') || 'phantom'; } catch { return 'phantom'; } })();
 function viewSysBusca() {
   const qs = new URLSearchParams(location.hash.split('?')[1] || ''), hoje = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   const deQ = qs.get('de') || '';
@@ -1751,6 +1752,7 @@ function viewSysBusca() {
   const deQ2 = deQ ? (() => { const [h, m] = deQ.split(':').map(Number), t = Math.max(0, h * 60 + m - 5); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; })() : '';
   $('#view').innerHTML = `<div class="wrap" style="max-width:1180px">${sysTopo('Log Search syslog', 'Tudo o que chegou, inclusive o que não bateu em nenhuma regra. Ao abrir, mostra as últimas mensagens recebidas; use os campos para procurar no arquivo de qualquer dia.')}
     <section class="card" style="display:flex;flex-direction:column;gap:12px">
+      <div class="pills" id="sb_orig" style="margin:0" hidden><button class="pill" data-org="phantom">Phantom</button><button class="pill" data-org="graylog">Graylog</button></div>
       <div class="aci-ln" style="align-items:flex-end">
         <label class="f" style="flex:0 1 170px">Dia<input class="in" type="date" id="sb_dia" value="${esc(qs.get('dia') || hoje)}"></label>
         <label class="f" style="flex:0 1 110px">Das<input class="in m" id="sb_de" value="${esc(deQ2)}" placeholder="00:00"></label>
@@ -1758,20 +1760,20 @@ function viewSysBusca() {
         <label class="f" style="flex:0 1 260px;position:relative">Equipamento<input class="in m" id="sb_eq" value="${esc(qs.get('host') || qs.get('ip') || '')}" placeholder="todos (nome ou IP)" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sb_eql"><div id="sb_eql" class="sys-cb" role="listbox" hidden></div></label>
         <label class="f" style="flex:1 1 220px">Texto<input class="in m" id="sb_q" placeholder="ex.: BGP, Gi0/2, 200.199.10.1"></label>
         <button class="btn pri" id="sb_ok" style="height:44px">Buscar</button></div>
-      <div class="sub" style="font-size:12px">Varre o arquivo do dia escolhido. Estreitar o horário deixa a busca bem mais rápida. Até 2.000 linhas por busca.</div>
+      <div class="sub" style="font-size:12px" id="sb_nota">Varre o arquivo do dia escolhido. Estreitar o horário deixa a busca bem mais rápida. Até 2.000 linhas por busca.</div>
       <div id="sb_res"></div></section></div>`;
   const buscar = async () => {
     const b = $('#sb_ok'); b.disabled = true; b.textContent = 'Buscando…'; $('#sb_res').dataset.busca = '1';
     $('#sb_res').innerHTML = '<div class="vazio" style="padding:16px">Varrendo o arquivo…</div>';
     const eqv = $('#sb_eq').value.trim(), ehIp = /^[0-9a-fA-F:.]+$/.test(eqv) && /[.:]/.test(eqv);
     const p = new URLSearchParams({dia: $('#sb_dia').value, de: $('#sb_de').value.trim(), ate: $('#sb_ate').value.trim(), ip: ehIp ? eqv : '', host: ehIp ? '' : eqv, q: $('#sb_q').value.trim()});
-    const r = await api('/api/syslog/busca?' + p);
+    const r = await api((SYS_ORIG === 'graylog' ? '/api/syslog/graylog/busca?' : '/api/syslog/busca?') + p);
     if (!$('#sb_res')) return;
     b.disabled = false; b.textContent = 'Buscar';
     if (!r.ok) { $('#sb_res').innerHTML = `<div class="falhou">${esc(r.erro)}</div>`; return; }
     if (!r.arquivo) { $('#sb_res').innerHTML = `<div class="sub">${esc(r.aviso)}</div>`; return; }
-    sysLinhasView($('#sb_res'), r.linhas, {q: $('#sb_q').value.trim(), arquivo: `syslog-busca-${$('#sb_dia').value}.txt`,
-      titulo: `${nfmt(r.linhas.length)} linha(s) · ${String(r.segundos).replace('.', ',')} s · ${nfmt(r.lidas)} linhas lidas · ${esc(r.arquivo)}${r.aviso ? ` · <span style="color:#f0c674">${esc(r.aviso)}</span>` : ''}${r.linhas.length ? '' : ' · nada encontrado nessa faixa'}`});
+    sysLinhasView($('#sb_res'), r.linhas, {q: SYS_ORIG === 'graylog' ? '' : $('#sb_q').value.trim(), arquivo: `syslog-${SYS_ORIG === 'graylog' ? 'graylog' : 'busca'}-${$('#sb_dia').value}.txt`,
+      titulo: SYS_ORIG === 'graylog' ? `${nfmt(r.linhas.length)} linha(s) · ${String(r.segundos).replace('.', ',')} s · Graylog${r.aviso ? ` · <span style="color:#f0c674">${esc(r.aviso)}</span>` : ''}${r.linhas.length ? '' : ' · nada encontrado nessa faixa'}` : `${nfmt(r.linhas.length)} linha(s) · ${String(r.segundos).replace('.', ',')} s · ${nfmt(r.lidas)} linhas lidas · ${esc(r.arquivo)}${r.aviso ? ` · <span style="color:#f0c674">${esc(r.aviso)}</span>` : ''}${r.linhas.length ? '' : ' · nada encontrado nessa faixa'}`});
   };
   $('#sb_ok').onclick = buscar;
   ['#sb_q', '#sb_de', '#sb_ate'].forEach(k => $(k).onkeydown = e => { if (e.key === 'Enter') buscar(); });
@@ -1785,7 +1787,22 @@ function viewSysBusca() {
       titulo: ls.length ? `Últimas ${nfmt(ls.length)} mensagens recebidas, a mais recente primeiro · atualizado às ${esc((r.gerado || '').slice(11, 19))}` : esc(r.aviso),
       aoMontar: () => { $('#sb_ref').onclick = ultimas; }});
   };
-  if (qs.get('dia')) buscar(); else { $('#sb_res').innerHTML = '<div class="vazio" style="padding:16px">Carregando as últimas mensagens…</div>'; ultimas(); }
+  const origem = o => {  // Phantom (arquivo local) ou Graylog (busca na API externa)
+    SYS_ORIG = o; try { localStorage.setItem('phantom_sys_orig', o); } catch {}
+    document.querySelectorAll('[data-org]').forEach(b => b.classList.toggle('sel', b.dataset.org === o));
+    $('#sb_q').placeholder = o === 'graylog' ? 'consulta do Graylog, ex.: BGP AND level:<=4' : 'ex.: BGP, Gi0/2, 200.199.10.1';
+    $('#sb_nota').textContent = o === 'graylog' ? 'Busca no Graylog pela API. O campo Texto aceita a sintaxe de busca do Graylog. Até 2.000 mensagens por busca, as mais recentes primeiro.'
+      : 'Varre o arquivo do dia escolhido. Estreitar o horário deixa a busca bem mais rápida. Até 2.000 linhas por busca.';
+  };
+  document.querySelectorAll('[data-org]').forEach(b => b.onclick = () => { if (SYS_ORIG === b.dataset.org) return; origem(b.dataset.org); delete $('#sb_res').dataset.busca;
+    if (SYS_ORIG === 'graylog') buscar(); else { $('#sb_res').innerHTML = '<div class="vazio" style="padding:16px">Carregando as últimas mensagens…</div>'; ultimas(); } });
+  api('/api/syslog/graylog').then(g => {
+    if (!$('#sb_orig')) return;
+    const ativo = g.ok && g.ativo;
+    $('#sb_orig').hidden = !ativo;
+    origem(ativo && SYS_ORIG === 'graylog' ? 'graylog' : 'phantom');
+    if (qs.get('dia') || SYS_ORIG === 'graylog') buscar(); else { $('#sb_res').innerHTML = '<div class="vazio" style="padding:16px">Carregando as últimas mensagens…</div>'; ultimas(); }
+  });
 }
 
 async function viewSysRegras() {
@@ -2044,7 +2061,7 @@ function sxaTestar(r) {
 async function viewSysConfig() {
   if (EU.perfil !== 'admin') { location.replace('#/syslog'); return; }
   $('#view').innerHTML = `<div class="wrap" style="max-width:1000px"><div id="scx"><div class="vazio">Carregando…</div></div></div>`;
-  const d = await api('/api/syslog/coletor');
+  const [d, gl] = await Promise.all([api('/api/syslog/coletor'), api('/api/syslog/graylog')]);
   if (!$('#scx')) return;
   if (!d.ok) { $('#scx').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
   const E = d.estado, sw = (id, on, txt, sub) => `<label style="display:flex;gap:12px;align-items:center;cursor:pointer"><button type="button" class="sys-sw${on ? ' on' : ''}" id="${id}" aria-pressed="${on}"><i></i></button><span>${txt}${sub ? ` <span class="sub">${sub}</span>` : ''}</span></label>`;
@@ -2063,7 +2080,33 @@ async function viewSysConfig() {
       ${sw('sc_ig', d.syslog_rx_ignorar_phantom === '1', 'Ignorar as mensagens que o próprio Phantom manda', '(evita laço com o envio de logs do Phantom)')}
       <div class="sub">O nome do equipamento vem do cadastro dos circuitos (IP do equipamento → nome). IP sem circuito aparece só pelo IP.</div>
       <div class="lrow"><span class="sub">Alertas por enquanto aparecem no dashboard (🔔). E-mail ou Teams fica para depois.</span><button class="btn pri" id="sc_ok">Salvar configuração</button></div>
-    </section>`;
+    </section>
+    ${gl.ok ? `<section class="card" style="display:flex;flex-direction:column;gap:14px;margin-top:14px">
+      <div class="aci-sec">Graylog</div>
+      <div class="aci-ln"><label class="f" style="flex:1 1 320px">URL<input class="in m" id="gl_url" value="${esc(gl.url)}" placeholder="http://192.168.68.76:9000"></label>
+        <label class="f" style="flex:1 1 320px">Streams (opcional)<input class="in m" id="gl_st" value="${esc(gl.streams)}" placeholder="ID do stream, separados por vírgula"></label></div>
+      ${sw('gl_tls', gl.tls, 'Validar certificado TLS')}
+      ${sw('gl_imp', gl.importar, '<b>Importar do Graylog para o dashboard</b>', 'as mensagens passam pelas regras e entram no dashboard como o syslog recebido')}
+      <label class="f">Filtro da importação (opcional)<input class="in m" id="gl_fl" value="${esc(gl.filtro)}" placeholder="consulta do Graylog, ex.: source:rt-* OR source:mx-*"></label>
+      ${gl.importar ? `<div class="sub">${!gl.coletor ? '<span style="color:#ff9b93">A importação roda junto com o coletor: ligue "Receber syslog" acima.</span>' : gl.erro ? `<span style="color:#ff9b93">Erro na última busca: ${esc(gl.erro)}</span>` : gl.ultima ? `Última busca às ${esc(gl.ultima.slice(11))} · ${nfmt(gl.importadas)} mensagem(ns) importada(s) desde que o coletor iniciou.` : 'Aguardando a primeira busca (a cada 30 s).'}</div>` : ''}
+      <div class="aci-ln" style="align-items:center"><span class="tag" style="background:${gl.token ? '#132a22' : '#3a1616'};color:${gl.token ? '#7ee2a8' : '#ff9b93'}">${gl.token ? 'token configurado' : 'token ausente'}</span><span class="sub">Variável PHANTOM_GRAYLOG_TOKEN no .env.</span></div>
+      <div id="gl_res"></div>
+      <div class="lrow"><span></span><span style="display:flex;gap:8px"><button class="btn" id="gl_test">Testar conexão</button><button class="btn pri" id="gl_ok">Salvar Graylog</button></span></div>
+    </section>` : ''}`;
+  if ($('#gl_ok')) {
+    $('#gl_tls').onclick = e => { e.preventDefault(); const b = $('#gl_tls'); b.classList.toggle('on'); b.setAttribute('aria-pressed', b.classList.contains('on')); };
+    $('#gl_imp').onclick = e => { e.preventDefault(); const b = $('#gl_imp'); b.classList.toggle('on'); b.setAttribute('aria-pressed', b.classList.contains('on')); };
+    const salvarGl = () => api('/api/syslog/graylog', {method: 'POST', body: JSON.stringify({url: $('#gl_url').value.trim(), streams: $('#gl_st').value.trim(), tls: $('#gl_tls').classList.contains('on'),
+      importar: $('#gl_imp').classList.contains('on'), filtro: $('#gl_fl').value.trim()})});
+    $('#gl_ok').onclick = async () => { const x = await salvarGl(); if (!x.ok) return toast(x.erro, true); toast('Integração com o Graylog salva. A importação começa em até 30 s.'); setTimeout(() => { if (location.hash.startsWith('#/syslog/config')) viewSysConfig(); }, 1200); };
+    $('#gl_test').onclick = async () => {
+      const b = $('#gl_test'); b.disabled = true; b.textContent = 'Testando…'; $('#gl_res').innerHTML = '';
+      const s1 = await salvarGl();
+      const x = s1.ok ? await api('/api/syslog/graylog/testar', {method: 'POST'}) : s1;
+      b.disabled = false; b.textContent = 'Testar conexão';
+      $('#gl_res').innerHTML = x.ok ? `<div class="sub" style="color:#7ee2a8">Conectado${x.versao ? ' ao Graylog ' + esc(x.versao) : ''} (API ${esc(x.api)}).</div>${x.amostra ? `<pre class="dn-prev" style="white-space:pre-wrap;margin:6px 0 0">${esc(x.amostra)}</pre>` : '<div class="sub">Nenhuma mensagem na última hora.</div>'}` : `<div class="falhou" style="margin:0">${esc(x.erro)}</div>`;
+    };
+  }
   ['#sc_on', '#sc_ig'].forEach(k => $(k).onclick = e => { e.preventDefault(); const b = $(k); b.classList.toggle('on'); b.setAttribute('aria-pressed', b.classList.contains('on')); });
   $('#sc_ok').onclick = async () => {
     const x = await api('/api/syslog/coletor', {method: 'POST', body: JSON.stringify({syslog_rx_ativo: $('#sc_on').classList.contains('on'), syslog_rx_ignorar_phantom: $('#sc_ig').classList.contains('on'),
@@ -3860,7 +3903,11 @@ async function viewApiForm(id) {
     $('#fa_cmd_tit').textContent = ehAci() ? 'Consultas no APIC' : 'Comandos';
     $('#fa_hosts_rot').textContent = ehAci() ? 'APIC (IP ou nome), um ou vários' : 'Equipamentos (IPs), um ou vários';
     desenharAci.orig = desenharAci.orig || {cmd: $('#fa_cmd_sub').innerHTML, hosts: $('#fa_hosts_sub').innerHTML};
-    if (!ehAci()) { el.innerHTML = ''; $('#fa_cmds').placeholder = 'show clock\nshow interface {interface}\nshow ip bgp neighbors {vizinho} vrf {vrf} | no-more'; $('#fa_cmd_sub').innerHTML = desenharAci.orig.cmd; $('#fa_hosts_sub').innerHTML = desenharAci.orig.hosts; return; }
+    if (!ehAci()) {
+      const dw = FA.fabricante === 'infinera_g30', DW = d.dwdm || {};
+      el.innerHTML = dw ? `<div class="sub">Conta SSH do DWDM: <span style="font-family:var(--mono)">DWDM_USUARIO</span>/<span style="font-family:var(--mono)">DWDM_SENHA</span> no .env${DW.origem === 'DWDM_USUARIO' ? ' ✓' : DW.credencial_ok ? ' (não definida, usa API_SSH_USUARIO)' : ' <span style="color:var(--down)">não configurada</span>'}.</div>` : '';
+      $('#fa_cmds').placeholder = dw ? 'show ops\nshow {interface} rx-optical-power\nshow {interface} tx-optical-power' : 'show clock\nshow interface {interface}\nshow ip bgp neighbors {vizinho} vrf {vrf} | no-more';
+      $('#fa_cmd_sub').innerHTML = desenharAci.orig.cmd; $('#fa_hosts_sub').innerHTML = desenharAci.orig.hosts; return; }
     $('#fa_cmds').placeholder = '/api/node/class/bgpPeerEntry.json\n/api/node/class/fvAEPg.json?query-target-filter=eq(fvAEPg.name,"{epg}")';
     $('#fa_cmd_sub').innerHTML = 'Uma consulta GET por linha, rodadas nessa ordem. Cada resposta volta com <b>total</b> e <b>items</b> (os atributos de cada objeto, já sem o "imdata/attributes"). Use <span style="font-family:var(--mono)">{nome}</span> para um valor que vem na chamada.';
     $('#fa_hosts').placeholder = '10.10.10.1 (IP do APIC)';
