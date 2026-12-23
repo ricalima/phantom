@@ -232,6 +232,8 @@ a.dkpi:hover{border-color:var(--line2)}
 .sys-tp-rap{padding:10px;display:flex;flex-direction:column;gap:6px;max-height:520px}.sys-tp-rap .in{font-size:13px;padding:8px 10px;height:auto}.sys-tp-in .btn{display:inline-flex;align-items:center;justify-content:center;width:40px}.sys-tp-rap #tp_l{overflow:auto}
 .sys-tp-it{display:block;width:100%;text-align:left;background:none;border:0;color:var(--ink);padding:7px 10px;border-radius:7px;font-size:13px;cursor:pointer}
 .sys-tp-it:hover{background:rgba(255,255,255,.06)}.sys-tp-it.sel{background:rgba(59,130,246,.18);color:#93c5fd}
+.sys-dh{display:flex;gap:6px;margin-top:4px}.sys-dhd{position:relative;flex:1 1 130px}.sys-dht{position:relative;flex:0 0 92px}.sys-dh .in{width:100%}
+.sys-dhd .in{cursor:pointer}.sys-dht .in.erro{border-color:var(--down)}.sys-calp{left:0;right:auto;top:calc(100% + 6px);width:300px;z-index:40}.sys-hl{max-height:240px;overflow:auto;top:calc(100% + 4px);width:100%;min-width:92px}
 .sys-nav{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}.sys-nav .btn{min-width:32px;padding:4px 8px;font-size:15px;line-height:1}.sys-ch{display:grid;grid-template-columns:40px minmax(0,1fr);column-gap:8px;margin-top:14px}.sys-ya{position:relative;height:140px}.sys-ya span{position:absolute;right:0;transform:translateY(-50%);font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}.sys-gl{position:absolute;left:0;right:0;border-top:1px dashed rgba(139,148,158,.18);pointer-events:none}.sys-xa{position:relative;height:20px;margin-top:4px}.sys-xl{position:absolute;transform:translateX(-50%);font-size:11.5px;color:var(--muted);white-space:nowrap}#sd_g svg{position:relative}.sys-tip{position:absolute;z-index:5;pointer-events:none;background:#0d1117;border:1px solid var(--line2);border-radius:10px;padding:8px 12px;box-shadow:0 8px 24px rgba(0,0,0,.45);white-space:nowrap;min-width:120px}.sys-tip-h{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);font-weight:600}.sys-tip-dot{width:8px;height:8px;border-radius:50%}.sys-tip-pico{margin-left:4px;font-size:10px;font-weight:700;color:#f47067;background:#3a1616;padding:1px 6px;border-radius:999px}.sys-tip-n{font-size:15px;margin-top:3px;color:var(--ink)}.sys-tip-n b{font-size:18px}.sys-tip-a{font-size:11px;color:var(--muted);margin-top:2px}.sys-cb{position:absolute;left:0;top:100%;margin-top:4px;width:max(100%,420px);max-height:340px;overflow:auto;background:var(--card);border:1px solid var(--line2);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.5);z-index:30;font-weight:400}.sys-cbi{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--line)}.sys-cbi:hover,.sys-cbi.on{background:var(--deep)}.sys-imp{border-color:#5a2a28;background:#1a1112}.sys-imp-l{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}.sys-imp-l:first-of-type{border-top:0}
 .sys-sw{width:40px;height:22px;border-radius:11px;border:0;background:#30363d;position:relative;cursor:pointer}.sys-sw i{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}.sys-sw.on{background:#2ea043}.sys-sw.on i{left:21px}
 .aci-proto{display:flex;gap:12px;align-items:center;border:1px dashed #6b5320;background:#17140c;margin-bottom:14px;padding:12px 16px}.aci-proto span{color:#f0c674}
@@ -1744,6 +1746,54 @@ function sysComboEquip(inp, lst, aoEscolher) {  // lista suspensa com busca de t
   };
 }
 
+function sysDataPor(inp, iso) { inp.dataset.iso = iso; inp.value = `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`; }
+function sysCampoData(inp, aoMudar) {  // campo de data que abre o calendário do Phantom ao clicar
+  sysDataPor(inp, inp.dataset.iso);
+  const caixa = inp.parentElement, cal = document.createElement('div');
+  cal.className = 'sys-cal sys-calp'; cal.hidden = true; caixa.appendChild(cal);
+  let mes;
+  const fechar = () => { cal.hidden = true; document.removeEventListener('mousedown', fora); };
+  const fora = e => { if (!caixa.contains(e.target)) fechar(); };
+  const desenhar = () => {
+    const sel = new Date(inp.dataset.iso + 'T00:00'), hoje = new Date(), ini = new Date(mes); ini.setDate(1 - ini.getDay());
+    const dias = Array.from({length: 42}, (_, i) => new Date(ini.getFullYear(), ini.getMonth(), ini.getDate() + i));
+    const mesmo = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    const nomeMes = SYS_MESES[mes.getMonth()];
+    cal.innerHTML = `<div class="sys-cal-h"><button class="btn peq" type="button" data-m="-1" title="Mês anterior">‹</button><b>${nomeMes[0].toUpperCase() + nomeMes.slice(1)} de ${mes.getFullYear()}</b><button class="btn peq" type="button" data-m="1" title="Próximo mês">›</button></div>
+      <div class="sys-cal-g">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<span class="sys-cal-w">${x}</span>`).join('')}
+      ${dias.map((t, i) => `<button type="button" class="sys-cal-d${t.getMonth() !== mes.getMonth() ? ' fora' : ''}${mesmo(t, hoje) ? ' hoje' : ''}${mesmo(t, sel) ? ' sel' : ''}" data-d="${i}">${t.getDate()}</button>`).join('')}</div>`;
+    cal.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mes = new Date(mes.getFullYear(), mes.getMonth() + +b.dataset.m, 1); desenhar(); });
+    cal.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const t = dias[+b.dataset.d];
+      const iso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+      sysDataPor(inp, iso); fechar(); aoMudar && aoMudar(iso); });
+  };
+  inp.onclick = () => {
+    if (!cal.hidden) return fechar();
+    const d = new Date(inp.dataset.iso + 'T00:00'); mes = new Date(d.getFullYear(), d.getMonth(), 1);
+    desenhar(); cal.hidden = false; document.addEventListener('mousedown', fora);
+  };
+  inp.onkeydown = e => { if (e.key === 'Escape') fechar(); else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } };
+}
+function sysCampoHora(inp) {  // HH:MM: põe os dois-pontos sozinho (2200 -> 22:00) e lista as horas cheias
+  const caixa = inp.parentElement, lst = document.createElement('div');
+  lst.className = 'sys-cb sys-hl'; lst.hidden = true; caixa.appendChild(lst);
+  lst.innerHTML = Array.from({length: 24}, (_, h) => `<div class="sys-cbi" data-h="${String(h).padStart(2, '0')}:00">${String(h).padStart(2, '0')}:00</div>`).join('');
+  lst.querySelectorAll('[data-h]').forEach(o => o.onmousedown = e => { e.preventDefault(); inp.value = o.dataset.h; lst.hidden = true; });
+  const formatar = () => {
+    const d = inp.value.replace(/\D/g, '').slice(0, 4);
+    inp.value = d.length > 2 ? d.slice(0, 2) + ':' + d.slice(2) : d;
+  };
+  inp.addEventListener('input', () => { formatar(); lst.hidden = true; });
+  inp.addEventListener('focus', () => { lst.hidden = false; const h = (inp.value || '').slice(0, 2); lst.querySelector(`[data-h="${h}:00"]`)?.scrollIntoView({block: 'nearest'}); });
+  inp.addEventListener('blur', () => {
+    setTimeout(() => { lst.hidden = true; }, 120);
+    const d = inp.value.replace(/\D/g, '');
+    if (d.length === 1 || d.length === 2) inp.value = d.padStart(2, '0') + ':00';  // 9 -> 09:00, 22 -> 22:00
+    else if (d.length === 3) inp.value = '0' + d[0] + ':' + d.slice(1);           // 930 -> 09:30
+    const m = inp.value.match(/^(\d{2}):(\d{2})$/);
+    inp.classList.toggle('erro', !!inp.value && !(m && +m[1] < 24 && +m[2] < 60));
+  });
+}
 let SYS_ORIG = (() => { try { return localStorage.getItem('phantom_sys_orig') || 'phantom'; } catch { return 'phantom'; } })();
 function viewSysBusca() {
   const qs = new URLSearchParams(location.hash.split('?')[1] || ''), hoje = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -1754,29 +1804,31 @@ function viewSysBusca() {
     <section class="card" style="display:flex;flex-direction:column;gap:12px">
       <div class="pills" id="sb_orig" style="margin:0" hidden><button class="pill" data-org="phantom">Phantom</button><button class="pill" data-org="graylog">Graylog</button></div>
       <div class="aci-ln" style="align-items:flex-end">
-        <label class="f" style="flex:0 1 170px">Dia<input class="in" type="date" id="sb_dia" value="${esc(qs.get('dia') || hoje)}"></label>
-        <label class="f" style="flex:0 1 110px">Das<input class="in m" id="sb_de" value="${esc(deQ2)}" placeholder="00:00"></label>
-        <label class="f" style="flex:0 1 110px">Até<input class="in m" id="sb_ate" value="${esc(ateQ)}" placeholder="23:59"></label>
+        <div class="f" style="flex:0 1 250px">De<span class="sys-dh"><span class="sys-dhd"><input class="in m" id="sb_dia" data-iso="${esc(qs.get('dia') || hoje)}" readonly></span><span class="sys-dht"><input class="in m" id="sb_de" value="${esc(deQ2)}" placeholder="00:00" inputmode="numeric" maxlength="5" autocomplete="off"></span></span></div>
+        <div class="f" style="flex:0 1 250px">Até<span class="sys-dh"><span class="sys-dhd"><input class="in m" id="sb_dia_ate" data-iso="${esc(qs.get('dia') || hoje)}" readonly></span><span class="sys-dht"><input class="in m" id="sb_ate" value="${esc(ateQ)}" placeholder="23:59" inputmode="numeric" maxlength="5" autocomplete="off"></span></span></div>
         <label class="f" style="flex:0 1 260px;position:relative">Equipamento<input class="in m" id="sb_eq" value="${esc(qs.get('host') || qs.get('ip') || '')}" placeholder="todos (nome ou IP)" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sb_eql"><div id="sb_eql" class="sys-cb" role="listbox" hidden></div></label>
         <label class="f" style="flex:1 1 220px">Texto<input class="in m" id="sb_q" placeholder="ex.: BGP, Gi0/2, 200.199.10.1"></label>
         <button class="btn pri" id="sb_ok" style="height:44px">Buscar</button></div>
-      <div class="sub" style="font-size:12px" id="sb_nota">Varre o arquivo do dia escolhido. Estreitar o horário deixa a busca bem mais rápida. Até 2.000 linhas por busca.</div>
+      <div class="sub" style="font-size:12px" id="sb_nota">Varre os arquivos do período escolhido (até 31 dias). Estreitar o horário deixa a busca bem mais rápida. Até 2.000 linhas por busca.</div>
       <div id="sb_res"></div></section></div>`;
   const buscar = async () => {
     const b = $('#sb_ok'); b.disabled = true; b.textContent = 'Buscando…'; $('#sb_res').dataset.busca = '1';
     $('#sb_res').innerHTML = '<div class="vazio" style="padding:16px">Varrendo o arquivo…</div>';
     const eqv = $('#sb_eq').value.trim(), ehIp = /^[0-9a-fA-F:.]+$/.test(eqv) && /[.:]/.test(eqv);
-    const p = new URLSearchParams({dia: $('#sb_dia').value, de: $('#sb_de').value.trim(), ate: $('#sb_ate').value.trim(), ip: ehIp ? eqv : '', host: ehIp ? '' : eqv, q: $('#sb_q').value.trim()});
+    const p = new URLSearchParams({dia: $('#sb_dia').dataset.iso, dia_ate: $('#sb_dia_ate').dataset.iso, de: $('#sb_de').value.trim(), ate: $('#sb_ate').value.trim(), ip: ehIp ? eqv : '', host: ehIp ? '' : eqv, q: $('#sb_q').value.trim()});
     const r = await api((SYS_ORIG === 'graylog' ? '/api/syslog/graylog/busca?' : '/api/syslog/busca?') + p);
     if (!$('#sb_res')) return;
     b.disabled = false; b.textContent = 'Buscar';
     if (!r.ok) { $('#sb_res').innerHTML = `<div class="falhou">${esc(r.erro)}</div>`; return; }
     if (!r.arquivo) { $('#sb_res').innerHTML = `<div class="sub">${esc(r.aviso)}</div>`; return; }
-    sysLinhasView($('#sb_res'), r.linhas, {q: SYS_ORIG === 'graylog' ? '' : $('#sb_q').value.trim(), arquivo: `syslog-${SYS_ORIG === 'graylog' ? 'graylog' : 'busca'}-${$('#sb_dia').value}.txt`,
+    sysLinhasView($('#sb_res'), r.linhas, {q: SYS_ORIG === 'graylog' ? '' : $('#sb_q').value.trim(), arquivo: `syslog-${SYS_ORIG === 'graylog' ? 'graylog' : 'busca'}-${$('#sb_dia').dataset.iso}.txt`,
       titulo: SYS_ORIG === 'graylog' ? `${nfmt(r.linhas.length)} linha(s) · ${String(r.segundos).replace('.', ',')} s · Graylog${r.aviso ? ` · <span style="color:#f0c674">${esc(r.aviso)}</span>` : ''}${r.linhas.length ? '' : ' · nada encontrado nessa faixa'}` : `${nfmt(r.linhas.length)} linha(s) · ${String(r.segundos).replace('.', ',')} s · ${nfmt(r.lidas)} linhas lidas · ${esc(r.arquivo)}${r.aviso ? ` · <span style="color:#f0c674">${esc(r.aviso)}</span>` : ''}${r.linhas.length ? '' : ' · nada encontrado nessa faixa'}`});
   };
   $('#sb_ok').onclick = buscar;
   ['#sb_q', '#sb_de', '#sb_ate'].forEach(k => $(k).onkeydown = e => { if (e.key === 'Enter') buscar(); });
+  sysCampoData($('#sb_dia'), iso => { if (iso > $('#sb_dia_ate').dataset.iso) sysDataPor($('#sb_dia_ate'), iso); });
+  sysCampoData($('#sb_dia_ate'), iso => { if (iso < $('#sb_dia').dataset.iso) sysDataPor($('#sb_dia'), iso); });
+  sysCampoHora($('#sb_de')); sysCampoHora($('#sb_ate'));
   sysComboEquip($('#sb_eq'), $('#sb_eql'), buscar);
   const ultimas = async () => {  // ao abrir sem busca: as mensagens mais recentes, da mais nova para a mais antiga
     const r = await api('/api/syslog/ultimas?n=200');
@@ -1792,7 +1844,7 @@ function viewSysBusca() {
     document.querySelectorAll('[data-org]').forEach(b => b.classList.toggle('sel', b.dataset.org === o));
     $('#sb_q').placeholder = o === 'graylog' ? 'consulta do Graylog, ex.: BGP AND level:<=4' : 'ex.: BGP, Gi0/2, 200.199.10.1';
     $('#sb_nota').textContent = o === 'graylog' ? 'Busca no Graylog pela API. O campo Texto aceita a sintaxe de busca do Graylog. Até 2.000 mensagens por busca, as mais recentes primeiro.'
-      : 'Varre o arquivo do dia escolhido. Estreitar o horário deixa a busca bem mais rápida. Até 2.000 linhas por busca.';
+      : 'Varre os arquivos do período escolhido (até 31 dias). Estreitar o horário deixa a busca bem mais rápida. Até 2.000 linhas por busca.';
   };
   document.querySelectorAll('[data-org]').forEach(b => b.onclick = () => { if (SYS_ORIG === b.dataset.org) return; origem(b.dataset.org); delete $('#sb_res').dataset.busca;
     if (SYS_ORIG === 'graylog') buscar(); else { $('#sb_res').innerHTML = '<div class="vazio" style="padding:16px">Carregando as últimas mensagens…</div>'; ultimas(); } });

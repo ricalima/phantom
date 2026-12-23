@@ -7630,17 +7630,37 @@ async def syslog_equipamentos(req):
     return j(await run_in_threadpool(_syslog_equipamentos))
 
 
-def _syslog_busca(dia, de, ate, ip, q, limite=2000, tempo_max=25, host=""):
+def _syslog_busca(dia, de, ate, ip, q, limite=2000, tempo_max=25, host="", dia_ate=""):
+    """Busca no arquivo bruto de um dia ou de uma faixa de dias (dia/de até dia_ate/ate)."""
     base = SYSLOG_DIR / "bruto"
-    arq = base / f"syslog-{dia}.log"
-    gz = base / f"syslog-{dia}.log.gz"
-    if not arq.exists() and not gz.exists():
-        return {"ok": True, "linhas": [], "lidas": 0, "arquivo": "", "aviso": f"Não há arquivo de syslog do dia {dia[8:10]}/{dia[5:7]}."}
-    f = open(arq, "r", encoding="utf-8", errors="replace") if arq.exists() else gzip.open(gz, "rt", encoding="utf-8", errors="replace")
+    d0 = datetime.strptime(dia, "%Y-%m-%d")
+    d1 = datetime.strptime(dia_ate or dia, "%Y-%m-%d")
+    dias = [(d0 + timedelta(days=i)).strftime("%Y-%m-%d") for i in range((d1 - d0).days + 1)]
+    arqs = []
+    for d in dias:
+        a, g = base / f"syslog-{d}.log", base / f"syslog-{d}.log.gz"
+        if a.exists() or g.exists():
+            arqs.append((d, a if a.exists() else g))
+    if not arqs:
+        quando = f"do dia {dia[8:10]}/{dia[5:7]}" if len(dias) == 1 else f"de {dia[8:10]}/{dia[5:7]} a {dias[-1][8:10]}/{dias[-1][5:7]}"
+        return {"ok": True, "linhas": [], "lidas": 0, "arquivo": "", "aviso": f"Não há arquivo de syslog {quando}."}
     t0, lidas, achou, parou = time.time(), 0, [], ""
     ql = q.lower()
     hl = host.lower()
     marcas = (f" {hl} ", f" {hl}: ") if hl else ()
+    for d, arq in arqs:
+        if parou:
+            break
+        lidas, parou = _syslog_busca_arq(arq, de if d == dias[0] else "", ate if d == dias[-1] else "", ip, ql, hl, marcas, achou, lidas,
+                                         limite, t0, tempo_max)
+    nomes = [a.name for _, a in arqs]
+    return {"ok": True, "linhas": achou, "lidas": lidas, "arquivo": nomes[0] if len(nomes) == 1 else f"{len(nomes)} arquivos ({nomes[0]} a {nomes[-1]})",
+            "segundos": round(time.time() - t0, 2), "aviso": parou}
+
+
+def _syslog_busca_arq(arq, de, ate, ip, ql, hl, marcas, achou, lidas, limite, t0, tempo_max):
+    parou = ""
+    f = open(arq, "r", encoding="utf-8", errors="replace") if arq.suffix == ".log" else gzip.open(arq, "rt", encoding="utf-8", errors="replace")
     with f:
         for l in f:
             lidas += 1
@@ -7664,8 +7684,7 @@ def _syslog_busca(dia, de, ate, ip, q, limite=2000, tempo_max=25, host=""):
             if lidas % 50000 == 0 and time.time() - t0 > tempo_max:
                 parou = f"Parei depois de {tempo_max} s. Estreite o horário."
                 break
-    return {"ok": True, "linhas": achou, "lidas": lidas, "arquivo": (arq if arq.exists() else gz).name,
-            "segundos": round(time.time() - t0, 2), "aviso": parou}
+    return lidas, parou
 
 
 def _syslog_ultimas(n=200):
@@ -7710,7 +7729,24 @@ async def syslog_busca(req):
     host = (q.get("host") or "").strip()
     if host and not re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", host):
         return erro("Nome de equipamento inválido.")
-    return j(await run_in_threadpool(_syslog_busca, dia, de, ate, ip, (q.get("q") or "").strip()[:200], 2000, 25, host))
+    dia_ate = (q.get("dia_ate") or "").strip() or dia
+    if (m := _syslog_faixa_dias(dia, de, dia_ate, ate)):
+        return erro(m)
+    return j(await run_in_threadpool(_syslog_busca, dia, de, ate, ip, (q.get("q") or "").strip()[:200], 2000, 25, host, dia_ate))
+
+
+def _syslog_faixa_dias(dia, de, dia_ate, ate):
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", dia_ate):
+        return "Data final inválida."
+    try:
+        d0, d1 = datetime.strptime(dia, "%Y-%m-%d"), datetime.strptime(dia_ate, "%Y-%m-%d")
+    except ValueError:
+        return "Data inválida."
+    if (d1, ate or "23:59") < (d0, de or "00:00"):
+        return "Até precisa ser depois de De."
+    if (d1 - d0).days > 30:
+        return "No máximo 31 dias por busca."
+    return ""
 
 
 def _syslog_regra_validar(d):
@@ -8068,11 +8104,12 @@ def _gl_query(texto="", equipamento=""):
     return " AND ".join(partes) or "*"
 
 
-def _gl_busca(dia, de, ate, host, texto, limite=GL_LIMITE):
+def _gl_busca(dia, de, ate, host, texto, limite=GL_LIMITE, dia_ate=""):
     g = gl_config()
     d0 = datetime.strptime(dia, "%Y-%m-%d")
+    d1 = datetime.strptime(dia_ate or dia, "%Y-%m-%d")
     ini = d0.replace(hour=int(de[:2]), minute=int(de[3:5])) if de else d0
-    fim = d0.replace(hour=int(ate[:2]), minute=int(ate[3:5]), second=59) if ate else d0.replace(hour=23, minute=59, second=59)
+    fim = d1.replace(hour=int(ate[:2]), minute=int(ate[3:5]), second=59) if ate else d1.replace(hour=23, minute=59, second=59)
     if fim < ini:
         raise ValueError("Até precisa ser depois de Das.")
     t0 = time.time()
@@ -8199,8 +8236,11 @@ async def syslog_graylog_busca(req):
     except ValueError:
         limite = GL_LIMITE
     eq = (q.get("host") or q.get("ip") or "").strip()
+    dia_ate = (q.get("dia_ate") or "").strip() or dia
+    if (m := _syslog_faixa_dias(dia, de, dia_ate, ate)):
+        return erro(m)
     try:
-        return j(await run_in_threadpool(_gl_busca, dia, de, ate, eq, (q.get("q") or "").strip()[:500], limite))
+        return j(await run_in_threadpool(_gl_busca, dia, de, ate, eq, (q.get("q") or "").strip()[:500], limite, dia_ate))
     except ValueError as e:
         return erro(str(e))
 
