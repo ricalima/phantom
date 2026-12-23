@@ -3373,7 +3373,7 @@ API_FAB = {  # chave -> (rótulo, device_type do netmiko, fabricante base p/ com
     "juniper": ("Juniper (Junos)", "juniper_junos", "juniper"),
     "aruba": ("Aruba Wi-Fi (Mobility Conductor / MD)", "aruba_os", "aruba"),
     "aci": ("Cisco ACI (APIC REST)", None, "aci"),
-    "infinera_g30": ("DWDM Infinera G30", "generic", "infinera"),
+    "infinera_g30": ("Infinera", "generic", "infinera"),
     "f5": ("F5 BIG-IP (tmsh)", "f5_tmsh", "f5"),
 }
 # F5: SSH no tmsh (netmiko f5_tmsh desliga o pager da sessão). Aceita "show" e "list" (list só exibe a configuração).
