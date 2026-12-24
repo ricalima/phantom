@@ -8723,20 +8723,133 @@ def webhook_corpo(formato, m):
     if formato == "slack":
         return {"text": texto}
     if formato == "discord":
-        return {"content": texto.replace("*", "**")[:1990]}
+        return webhook_discord(m)
     return {"origem": "phantom", "evento": m["evento"], "titulo": m["titulo"], "texto": m["texto"], "severidade": m["sev"], "quando": m["quando"], "campos": m["campos"]}
+
+
+# Discord: mensagem em card (embed) com cor pela severidade, categoria, campos em colunas e horário
+WEBHOOK_DISCORD_TIPO = {  # evento -> (categoria exibida, ícone, prefixos do título que a categoria já diz)
+    "link": ("Link Status", "", ("Link Status ",)), "syslog_alerta": ("Syslog Alert", "", ("Syslog: ",)),
+    "comutacao": ("Circuit Switchover", "🔀", ()), "login": ("Security", "🔐", ("Segurança: ",)),
+    "danger_zone": ("Danger Zone", "⛔", ("Danger Zone: ",)), "backup": ("Backup", "💾", ()),
+    "coletor": ("Syslog Collector", "📡", ("Syslog: ",)), "dns": ("DNS", "🌐", ("DNS: ",)), "f5": ("F5 BIG-IP", "⚖️", ("F5: ",)),
+    "teste": ("Webhook Test", "✅", ()),
+}
+WEBHOOK_DISCORD_COR = {"erro": 0xF47067, "aviso": 0xF0A35E, "info": 0x4C8DFF, "ok": 0x3FB984}
+WEBHOOK_SYSLOG_SEV = {"Crítico": (0xE5534B, "🚨"), "Alto": (0xF0A35E, "🟠"), "Médio": (0xE3C454, "🟡"), "Baixo": (0x4C8DFF, "🔵"), "Info": (0x768390, "⚪")}
+WEBHOOK_CAMPO_NOME = {"interface": "Interface", "vizinho": "Vizinho BGP", "fonte": "Fonte", "usuario": "Usuário", "origem": "Origem", "vlan": "VLAN",
+                      "ip": "IP", "mac": "MAC", "porta": "Porta", "processo": "Processo", "temperatura": "Temperatura", "sensor": "Sensor"}
+WEBHOOK_CAMPO_LONGO = {"Mensagem", "Comando", "Detalhe", "Motivo", "Erro", "Resultado", "Objetos"}
+WEBHOOK_CAMPO_ORDEM = ["Site", "Circuito", "Equipamento", "IP", "Interface", "Vizinho BGP", "Severidade", "Regra", "Operadora", "Designação"]
+
+
+def webhook_discord(m):
+    ev, sev, campos = m.get("evento", ""), m.get("sev", "info"), dict(m.get("campos") or {})
+    cat, icone, prefixos = WEBHOOK_DISCORD_TIPO.get(ev, ("Phantom", "🔔", ()))
+    titulo = m["titulo"]
+    for p in prefixos:
+        if titulo.startswith(p):
+            titulo = titulo[len(p):]
+    titulo = titulo[:1].upper() + titulo[1:]
+    cor = WEBHOOK_DISCORD_COR.get(sev, 0x4C8DFF)
+    descricao = m.get("texto") or ""
+    if ev == "link":
+        down = "DOWN" in m["titulo"]
+        icone, cor = ("🔴", 0xE5534B) if down else ("🟢", 0x3FB984)
+        circ = campos.get("Circuito") or ""
+        titulo = f"{'DOWN' if down else 'UP'} · {circ}" if circ else titulo
+        descricao = f"**{circ}** ({campos.get('Site', '')}) {'parou de responder' if down else 'voltou a responder'}." if circ else descricao
+    elif ev == "syslog_alerta":
+        cor, icone = WEBHOOK_SYSLOG_SEV.get(campos.get("Severidade", ""), (cor, "📟"))
+        if campos.get("Equipamento") or campos.get("IP"):
+            hora = descricao.rsplit(" às ", 1)[-1].rstrip(".") if " às " in descricao else ""
+            descricao = f"**{campos.get('Equipamento') or campos.get('IP')}**" + (f" · {hora}" if hora else "")
+    elif ev == "comutacao" and "falhou" in titulo:
+        icone = "⚠️"
+    elif ev == "coletor":
+        icone = "📡" if sev != "ok" else "✅"
+    # campos: nomes legíveis, ordem fixa para os principais, textos longos em bloco de código
+    ok_campos = []
+    for k, v in campos.items():
+        if v in ("", None, "-"):
+            continue
+        nome = WEBHOOK_CAMPO_NOME.get(str(k), str(k)[:1].upper() + str(k)[1:])
+        ok_campos.append((nome, str(v)))
+    ordem = {n: i for i, n in enumerate(WEBHOOK_CAMPO_ORDEM)}
+    if ev == "syslog_alerta":  # equipamento e regra já estão no título e na descrição
+        ok_campos = [c for c in ok_campos if c[0] not in ("Equipamento", "Regra")]
+    e_longo = lambda c: c[0] in ("Mensagem", "Comando") or (c[0] in WEBHOOK_CAMPO_LONGO and len(c[1]) > 40)
+    curtos = sorted([c for c in ok_campos if not e_longo(c)], key=lambda c: ordem.get(c[0], 99))
+    longos = [c for c in ok_campos if e_longo(c)]
+    fields = []
+    for nome, v in curtos:
+        if ev == "link" and nome == "Circuito":
+            continue
+        inline = len(v) <= 40
+        fields.append({"name": nome, "value": (f"`{v}`" if nome in ("IP", "Interface", "Vizinho BGP") else v)[:1024], "inline": inline})
+    for nome, v in longos:
+        v = v.replace("`", "ˋ")
+        fields.append({"name": nome, "value": f"```{v[:1000]}```", "inline": False})
+    try:
+        ts = datetime.fromisoformat(m["quando"]).replace(tzinfo=FUSO).isoformat()
+    except (KeyError, ValueError, TypeError):
+        ts = None
+    embed = {"author": {"name": f"Phantom · {cat}"}, "title": f"{icone} {titulo}".strip()[:256], "description": descricao[:4000],
+             "color": cor, "fields": fields[:25], "footer": {"text": f"Phantom · {m.get('quando', '')}"}}
+    if ts:
+        embed["timestamp"] = ts
+        embed["footer"] = {"text": "Phantom"}
+    return {"username": "Phantom", "embeds": [embed], "allowed_mentions": {"parse": []}}
+
+
+def webhook_exemplos(quem):
+    """Mensagens de exemplo de cada tipo (dados fictícios), usadas para ver o visual no destino."""
+    return [
+        {"evento": "link", "titulo": "Link Status DOWN: Link principal", "texto": "", "sev": "erro",
+         "campos": {"Site": "Escritório SPCT", "Circuito": "Link principal", "Operadora": "Vivo · 1 Gbps", "Designação": "SPO/IP/00123",
+                    "Equipamento": "SPCT-RTR-01 Gi0/1", "Resultado": "BGP Idle", "Origem": "monitoramento", "Motivo": "Neighbor 200.199.10.1 sem resposta há 3 testes"}},
+        {"evento": "link", "titulo": "Link Status UP: Link principal", "texto": "", "sev": "ok",
+         "campos": {"Site": "Escritório SPCT", "Circuito": "Link principal", "Operadora": "Vivo · 1 Gbps", "Designação": "SPO/IP/00123",
+                    "Equipamento": "SPCT-RTR-01 Gi0/1", "Resultado": "BGP Established", "Origem": "monitoramento"}},
+        {"evento": "syslog_alerta", "titulo": "Syslog: BGP Neighbor Down", "texto": "SP4-EDGE-01 às 18:41:52.", "sev": "erro",
+         "campos": {"Equipamento": "SP4-EDGE-01", "IP": "10.0.0.1", "Regra": "BGP Neighbor Down", "Severidade": "Crítico", "vizinho": "200.1.1.2",
+                    "Mensagem": "%BGP-5-ADJCHANGE: neighbor 200.1.1.2 Down BGP Notification sent"}},
+        {"evento": "syslog_alerta", "titulo": "Syslog: Interface Down", "texto": "mx-borda às 18:41:49.", "sev": "erro",
+         "campos": {"Equipamento": "mx-borda", "IP": "192.168.48.1", "Regra": "Interface Down", "Severidade": "Alto", "interface": "ge-0/0/1",
+                    "Mensagem": "mib2d[5110]: SNMP_TRAP_LINK_DOWN: ifIndex 557, ifAdminStatus up(1), ifOperStatus down(2), ifName ge-0/0/1"}},
+        {"evento": "comutacao", "titulo": "Comutação de circuito", "texto": f"{quem} desligou o circuito Link principal (Escritório SPCT).", "sev": "info",
+         "campos": {"Circuito": "Link principal", "Grupo": "Escritório SPCT", "Ação": "desligar", "Resultado": "ok", "Operadora": "Vivo",
+                    "Equipamento": "SPCT-RTR-01", "Interface": "Gi0/1", "Usuário": quem, "Motivo": "Manutenção programada da operadora"}},
+        {"evento": "login", "titulo": "Segurança: Usuário bloqueado", "texto": "Usuário bloqueado: joao.silva.", "sev": "aviso",
+         "campos": {"Usuário": "joao.silva", "IP de origem": "10.10.5.20", "Origem": "web", "Detalhe": "5 tentativas de senha incorretas em 2 minutos"}},
+        {"evento": "danger_zone", "titulo": "Danger Zone: comando barrado", "texto": "joao.silva tentou usar um comando bloqueado (reload do equipamento).", "sev": "aviso",
+         "campos": {"Comando": "reload in 5", "Regra": "reload do equipamento", "Fabricante": "cisco", "Usuário": "joao.silva"}},
+        {"evento": "coletor", "titulo": "Syslog: coletor parado", "texto": "O coletor de syslog do Phantom não está recebendo mensagens.", "sev": "erro",
+         "campos": {"Porta UDP": "514", "Última mensagem": "há 12 min"}},
+    ]
 
 
 def webhook_enviar(w, m):
     dados = json.dumps(webhook_corpo(w["formato"], m), ensure_ascii=False).encode()
-    r = urllib.request.Request(w["url"], data=dados, method="POST", headers={"Content-Type": "application/json", "User-Agent": "Phantom"})
-    try:
-        with urllib.request.urlopen(r, timeout=15) as resp:
-            ok, det = 200 <= resp.status < 300, f"HTTP {resp.status}"
-    except urllib.error.HTTPError as e:
-        ok, det = False, f"HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:200]}"
-    except (urllib.error.URLError, OSError) as e:
-        ok, det = False, f"sem conexão: {getattr(e, 'reason', e)}"
+    for tentativa in range(4):  # 429 (limite de envio do Discord/Slack/Teams): espera o tempo pedido e tenta de novo
+        r = urllib.request.Request(w["url"], data=dados, method="POST", headers={"Content-Type": "application/json", "User-Agent": "Phantom"})
+        try:
+            with urllib.request.urlopen(r, timeout=15) as resp:
+                ok, det = 200 <= resp.status < 300, f"HTTP {resp.status}"
+        except urllib.error.HTTPError as e:
+            corpo_ = e.read().decode("utf-8", "replace")
+            ok, det = False, f"HTTP {e.code}: {corpo_[:200]}"
+            if e.code == 429 and tentativa < 3:
+                try:
+                    espera = float(json.loads(corpo_).get("retry_after") or 0)
+                except (ValueError, AttributeError):
+                    espera = 0
+                espera = espera or float(e.headers.get("Retry-After") or 1)
+                time.sleep(min(10.0, max(0.3, espera)) + 0.1)
+                continue
+        except (urllib.error.URLError, OSError) as e:
+            ok, det = False, f"sem conexão: {getattr(e, 'reason', e)}"
+        break
     _webhook_estado[w["id"]] = {"quando": agora(), "ok": ok, "detalhe": det}
     return ok, det
 
@@ -9433,6 +9546,15 @@ async def webhooks_testar(req):
         return erro("Webhook não encontrado.")
     m = {"evento": "teste", "titulo": "Teste do Phantom", "texto": f"Mensagem de teste enviada por {req.state.usuario['usuario']}.", "sev": "ok",
          "campos": {"Webhook": w["nome"], "Formato": WEBHOOK_FORMATOS.get(w["formato"], w["formato"])}, "quando": agora()}
+    if d.get("exemplos"):  # manda um exemplo de cada tipo de mensagem (para ver o visual no destino)
+        def todos():
+            res = []
+            for x in webhook_exemplos(req.state.usuario["usuario"]):
+                res.append(webhook_enviar(w, {**x, "quando": agora()}))
+                time.sleep(1.2)  # não estourar o limite de envio do Discord/Teams
+            return all(r[0] for r in res), "; ".join(sorted({r[1] for r in res}))
+        ok, det = await run_in_threadpool(todos)
+        return j({"ok": ok, "detalhe": det, **({} if ok else {"erro": f"O webhook recusou parte das mensagens ({det})."})})
     ok, det = await run_in_threadpool(webhook_enviar, w, m)
     return j({"ok": ok, "detalhe": det, **({} if ok else {"erro": f"O webhook não aceitou a mensagem ({det})."})})
 
