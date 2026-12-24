@@ -337,6 +337,7 @@ CFG_PADRAO = {
     "graylog_url": "", "graylog_streams": "", "graylog_tls": "1", "graylog_importar": "0", "graylog_filtro": "",
     "webhook_syslog_cursor": "",
     "links_monitor_min": "0",
+    "links_chamado_modelo": "",
     "tacacs_ativo": "0", "tacacs_servidores": "[]", "tacacs_timeout": "5", "tacacs_tipo": "ascii",
     # syslog
     "syslog_ativo": "0", "syslog_host": "", "syslog_porta": "514", "syslog_protocolo": "udp", "syslog_formato": "5424",
@@ -1060,7 +1061,13 @@ def validar_grupo(d):
         return None, "Nome do grupo é obrigatório."
     if modo not in ("ativo-standby", "ativo-ativo"):
         return None, "Modo inválido."
-    return {"nome": nome, "site": (d.get("site") or "").strip()[:120], "modo": modo}, None
+    g = {"nome": nome, "site": (d.get("site") or "").strip()[:120], "modo": modo}
+    if "localidade_id" in d:
+        try:
+            g["localidade_id"] = int(d["localidade_id"]) if d["localidade_id"] not in (None, "", 0, "0") else None
+        except (TypeError, ValueError):
+            return None, "Localidade inválida."
+    return g, None
 
 
 async def grupo_criar(req):
@@ -1086,7 +1093,11 @@ async def grupo_alterar(req):
         return erro(m)
     with _db_lock, closing(conectar()) as c, c:
         antes = c.execute("SELECT * FROM grupos WHERE id=?", (req.path_params["id"],)).fetchone()
+        if g.get("localidade_id") and not c.execute("SELECT 1 FROM localidades WHERE id=?", (g["localidade_id"],)).fetchone():
+            return erro("Localidade não encontrada.")
         c.execute("UPDATE grupos SET nome=?, site=?, modo=? WHERE id=?", (g["nome"], g["site"], g["modo"], req.path_params["id"]))
+        if "localidade_id" in g:
+            c.execute("UPDATE grupos SET localidade_id=? WHERE id=?", (g["localidade_id"], req.path_params["id"]))
     if antes and (dif := diferencas(dict(antes), g)):
         auditar(req, "circuitos", "editou grupo", g["nome"], dif)
     return j({"ok": True})
@@ -2036,7 +2047,8 @@ BACKUP_MANTER = int(os.environ.get("PHANTOM_BACKUP_MANTER", "14"))   # quantos a
 FORMATO_BACKUP = 1
 TABELAS_BACKUP = {  # tabela -> colunas (ordem fixa = formato estável)
     "webhooks": ["id", "nome", "url", "formato", "eventos", "ativo", "criado"],
-    "grupos": ["id", "nome", "site", "modo", "ordem"],
+    "grupos": ["id", "nome", "site", "modo", "ordem", "localidade_id"],
+    "localidades": ["id", "codigo", "nome", "cidade", "uf", "pais", "lat", "lon", "criado"],
     "circuitos": ["id", "grupo_id", "nome", "operadora", "designacao", "velocidade", "fabricante", "host", "porta",
                   "equipamento", "interface", "papel", "ligado", "cmds_desligar", "cmds_religar", "criado", "alterado", "site", "tipo",
                   "vizinho", "teste_tipo", "teste_cmd", "teste_contem", "teste_nao_contem", "teste_resumo"],
@@ -2173,7 +2185,7 @@ def restaurar(b):
             con.execute("DELETE FROM sites")
             con.execute("DELETE FROM operadoras")
             con.execute("DELETE FROM tipos")
-            for tab in ("api_rotas", "api_tokens", "f5_devices", "f5_mudancas", "syslog_regras", "syslog_categorias", "webhooks"):
+            for tab in ("api_rotas", "api_tokens", "f5_devices", "f5_mudancas", "syslog_regras", "syslog_categorias", "webhooks", "localidades"):
                 if tab in c:
                     con.execute(f"DELETE FROM {tab}")
             if "historico" in c:
@@ -8485,16 +8497,6 @@ def _webhook_vigia_coletor():
 LINKS_HIST_DIAS = 400
 LINKS_GAP_MAX = 3 * 3600      # sem resultado por mais que isso: período não monitorado (SLA)
 _links_mon = {"ult": None, "erro": "", "rodando": False, "testados": 0, "falhas": 0, "dur_s": 0}
-LINKS_COORDS = {  # posição aproximada pelo prefixo do site (pode ser sobrescrita no grupo)
-    "SP": (-23.55, -46.63), "RJ": (-22.91, -43.17), "BH": (-19.92, -43.94), "POA": (-30.03, -51.23), "CWB": (-25.43, -49.27),
-    "REC": (-8.05, -34.88), "DF": (-15.79, -47.88), "BSB": (-15.79, -47.88), "SSA": (-12.97, -38.50), "FOR": (-3.73, -38.52),
-    "CPS": (-22.91, -47.06), "MAO": (-3.12, -60.02), "BEL": (-1.46, -48.49), "GYN": (-16.69, -49.26), "VIX": (-20.32, -40.34),
-    "FLN": (-27.59, -48.55), "NAT": (-5.79, -35.21), "JPA": (-7.12, -34.86), "MCZ": (-9.67, -35.74), "AJU": (-10.91, -37.07),
-    "THE": (-5.09, -42.80), "SLZ": (-2.53, -44.30), "CGB": (-15.60, -56.10), "CGR": (-20.47, -54.62), "PVH": (-8.76, -63.90),
-    "RBR": (-9.97, -67.81), "MCP": (0.03, -51.07), "BVB": (2.82, -60.67), "PMW": (-10.18, -48.33), "SJC": (-23.18, -45.88),
-    "SANTOS": (-23.96, -46.33), "SPCT": (-23.55, -46.63), "JULIETA": (-23.55, -46.63), "TAMBORE": (-23.50, -46.84), "COTIA": (-23.60, -46.92),
-}
-
 
 def links_tabelas():
     with _db_lock, closing(conectar()) as c, c:
@@ -8505,9 +8507,11 @@ def links_tabelas():
         c.execute("CREATE TABLE IF NOT EXISTS links_manutencao(id INTEGER PRIMARY KEY, grupo_id INTEGER, circuito_id INTEGER, "
                   "inicio REAL NOT NULL, ate REAL NOT NULL, motivo TEXT, por TEXT)")
         cols = [r[1] for r in c.execute("PRAGMA table_info(grupos)")]
-        for col in ("lat", "lon"):
+        for col, tipo in (("lat", "REAL"), ("lon", "REAL"), ("localidade_id", "INTEGER")):
             if col not in cols:
-                c.execute(f"ALTER TABLE grupos ADD COLUMN {col} REAL")
+                c.execute(f"ALTER TABLE grupos ADD COLUMN {col} {tipo}")
+        c.execute("CREATE TABLE IF NOT EXISTS localidades(id INTEGER PRIMARY KEY, codigo TEXT NOT NULL UNIQUE COLLATE NOCASE, nome TEXT, "
+                  "cidade TEXT, uf TEXT, pais TEXT, lat REAL, lon REAL, criado TEXT)")
 
 
 def links_manut_ativas(c=None):
@@ -8687,20 +8691,15 @@ async def links_dash(req):
                 ini = c.execute("SELECT MIN(epoch) FROM circuito_hist WHERE circuito_id=? AND ok=0 AND epoch > ?", (cid, ok_e)).fetchone()[0]
                 if ini:
                     desde[cid] = _fmt_e(ini)
-            grupos = [dict(r) for r in c.execute("SELECT id, nome, site, lat, lon FROM grupos")]
-        coords = {}
-        for g in grupos:
-            if g["lat"] is not None and g["lon"] is not None:
-                coords[g["id"]] = [g["lat"], g["lon"]]
-                continue
-            for k in ((g["site"] or "").upper().split("-")[0].strip(), (g["nome"] or "").upper().split()[-1] if g["nome"] else ""):
-                txt = re.sub(r"[^A-Z]", "", k)
-                if txt in LINKS_COORDS:
-                    coords[g["id"]] = list(LINKS_COORDS[txt]); break
-            else:
-                for w in re.findall(r"[A-Z]+", ((g["site"] or "") + " " + (g["nome"] or "")).upper()):
-                    if w in LINKS_COORDS:
-                        coords[g["id"]] = list(LINKS_COORDS[w]); break
+            locs = {r["id"]: dict(r) for r in c.execute("SELECT * FROM localidades")}
+            gl = {r["id"]: r["localidade_id"] for r in c.execute("SELECT id, localidade_id FROM grupos")}
+        coords, loc = {}, {}
+        for gid, lid in gl.items():
+            lo = locs.get(lid)
+            if lo:
+                loc[gid] = {k: lo[k] for k in ("codigo", "nome", "cidade", "uf", "pais")}
+                if lo["lat"] is not None and lo["lon"] is not None:
+                    coords[gid] = [lo["lat"], lo["lon"]]
         sx = {}
         sc = syslog_db()
         if sc:
@@ -8721,7 +8720,8 @@ async def links_dash(req):
                 if ci and len(sx.setdefault(ci["id"], [])) < 3:
                     sx[ci["id"]].append({"quando": e["quando"], "regra": e["regra"], "sev": e["sev"], "equipamento": e.get("equipamento") or e["ip"],
                                          "ip": e["ip"], "mensagem": (e.get("linha") or "")[:240]})
-        return {"ok": True, "manut": {"g": manut["g"], "c": manut["c"]}, "desde": desde, "h24": h24, "syslog": sx, "coords": coords,
+        return {"ok": True, "manut": {"g": manut["g"], "c": manut["c"]}, "desde": desde, "h24": h24, "syslog": sx, "coords": coords, "loc": loc,
+                "modelo": cfg().get("links_chamado_modelo") or LINKS_MODELO_PADRAO,
                 "monitor": {"min": int(cfg().get("links_monitor_min") or 0), **_links_mon}, "agora": _fmt_e(agora_e)}
     return j(await run_in_threadpool(calc))
 
@@ -8918,19 +8918,85 @@ async def links_monitor_api(req):
     return j({"ok": True, "min": mi})
 
 
-async def links_grupo_local(req):
-    if (m := exigir_operador(req)):
+LINKS_MODELO_PADRAO = "Abertura de chamado: circuito indisponível\n\nSite: {site}\nLocalidade: {localidade}\nCircuito: {circuito}\nOperadora: {operadora}\nDesignação: {designacao}\nVelocidade: {velocidade}\nTipo: {tipo}\nEquipamento / interface: {equipamento} {interface}\nIndisponível desde: {desde}\nÚltimo teste: {ultimo_teste} · {resultado}\nDetalhe: {motivo}\n\nSolicitamos verificação e previsão de normalização."
+LINKS_MODELO_CAMPOS = ["site", "site_codigo", "localidade", "cidade", "uf", "pais", "circuito", "operadora", "designacao", "velocidade", "tipo",
+                       "equipamento", "interface", "desde", "duracao", "ultimo_teste", "resultado", "motivo", "papel", "usuario", "agora"]
+
+
+def _loc_validar(d):
+    cod = str(d.get("codigo") or "").strip()
+    if not cod or len(cod) > 40:
+        return None, "Informe o código da localidade (até 40 caracteres)."
+    out = {"codigo": cod, "nome": str(d.get("nome") or "").strip()[:120], "cidade": str(d.get("cidade") or "").strip()[:120],
+           "uf": str(d.get("uf") or "").strip()[:20], "pais": str(d.get("pais") or "").strip()[:60]}
+    try:
+        lat = None if d.get("lat") in (None, "") else float(str(d["lat"]).replace(",", "."))
+        lon = None if d.get("lon") in (None, "") else float(str(d["lon"]).replace(",", "."))
+    except ValueError:
+        return None, "Latitude/longitude inválidas."
+    if (lat is None) != (lon is None) or (lat is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180)):
+        return None, "Latitude/longitude inválidas."
+    out.update(lat=lat, lon=lon)
+    return out, None
+
+
+async def objetos_localidades(req):
+    if req.method == "GET":
+        with closing(conectar()) as c:
+            uso = {r["localidade_id"]: r["n"] for r in c.execute("SELECT localidade_id, COUNT(*) AS n FROM grupos WHERE localidade_id IS NOT NULL GROUP BY localidade_id")}
+            itens = [{**dict(r), "uso": uso.get(r["id"], 0)} for r in c.execute("SELECT * FROM localidades ORDER BY codigo COLLATE NOCASE")]
+        return j({"ok": True, "itens": itens})
+    if (m := so_admin(req)):
         return erro(m, 403)
     d = await corpo(req)
+    v, m = _loc_validar(d)
+    if m:
+        return erro(m)
+    lid = d.get("id")
     try:
-        lat = None if d.get("lat") in (None, "") else float(d["lat"]); lon = None if d.get("lon") in (None, "") else float(d["lon"])
-    except (TypeError, ValueError):
-        return erro("Coordenadas inválidas.")
-    if (lat is None) != (lon is None) or (lat is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180)):
-        return erro("Coordenadas inválidas.")
+        with _db_lock, closing(conectar()) as c, c:
+            if lid:
+                if not c.execute("UPDATE localidades SET codigo=?, nome=?, cidade=?, uf=?, pais=?, lat=?, lon=? WHERE id=?",
+                                 (v["codigo"], v["nome"], v["cidade"], v["uf"], v["pais"], v["lat"], v["lon"], int(lid))).rowcount:
+                    return erro("Localidade não encontrada.", 404)
+            else:
+                lid = c.execute("INSERT INTO localidades(codigo, nome, cidade, uf, pais, lat, lon, criado) VALUES(?,?,?,?,?,?,?,?)",
+                                (v["codigo"], v["nome"], v["cidade"], v["uf"], v["pais"], v["lat"], v["lon"], agora())).lastrowid
+    except sqlite3.IntegrityError:
+        return erro(f"Já existe uma localidade com o código {v['codigo']}.")
+    auditar(req, "circuitos", "alterou localidade" if d.get("id") else "criou localidade", v["codigo"], v)
+    return j({"ok": True, "id": lid})
+
+
+async def objetos_localidade_del(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
     with _db_lock, closing(conectar()) as c, c:
-        if not c.execute("UPDATE grupos SET lat=?, lon=? WHERE id=?", (lat, lon, int(d.get("grupo_id") or 0))).rowcount:
-            return erro("Site não encontrado.", 404)
+        r = c.execute("SELECT * FROM localidades WHERE id=?", (req.path_params["id"],)).fetchone()
+        if not r:
+            return erro("Localidade não encontrada.", 404)
+        n = c.execute("SELECT COUNT(*) FROM grupos WHERE localidade_id=?", (r["id"],)).fetchone()[0]
+        if n:
+            return erro(f"Localidade em uso por {n} grupo(s). Troque a localidade desses grupos primeiro.")
+        c.execute("DELETE FROM localidades WHERE id=?", (r["id"],))
+    auditar(req, "circuitos", "removeu localidade", r["codigo"])
+    return j({"ok": True})
+
+
+async def objetos_modelo(req):
+    if req.method == "GET":
+        atual = cfg().get("links_chamado_modelo") or ""
+        return j({"ok": True, "modelo": atual or LINKS_MODELO_PADRAO, "padrao": LINKS_MODELO_PADRAO, "personalizado": bool(atual), "campos": LINKS_MODELO_CAMPOS})
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    txt = str(d.get("modelo") or "").replace("\r\n", "\n")
+    if len(txt) > 4000:
+        return erro("Modelo muito grande (até 4000 caracteres).")
+    if d.get("restaurar") or txt.strip() == LINKS_MODELO_PADRAO.strip():
+        txt = ""
+    cfg_salvar({"links_chamado_modelo": txt})
+    auditar(req, "circuitos", "alterou o modelo de texto para chamado", "padrão" if not txt else f"{len(txt)} caracteres")
     return j({"ok": True})
 
 
@@ -9089,7 +9155,9 @@ routes = [
     Route("/api/links/exportar-status", links_exportar_status), Route("/api/links/monitor", links_monitor_api, methods=["GET", "POST"]),
     Route("/api/links/manutencao", links_manutencao_api, methods=["GET", "POST"]),
     Route("/api/links/manutencao/{id:int}", links_manutencao_del, methods=["DELETE"]),
-    Route("/api/links/grupo-local", links_grupo_local, methods=["POST"]),
+    Route("/api/objetos/localidades", objetos_localidades, methods=["GET", "POST"]),
+    Route("/api/objetos/localidades/{id:int}", objetos_localidade_del, methods=["DELETE"]),
+    Route("/api/objetos/modelo-chamado", objetos_modelo, methods=["GET", "POST"]),
     Route("/api/webhooks", webhooks_api, methods=["GET", "POST"]), Route("/api/webhooks/testar", webhooks_testar, methods=["POST"]),
     Route("/api/syslog/graylog", syslog_graylog, methods=["GET", "POST"]), Route("/api/syslog/graylog/testar", syslog_graylog_testar, methods=["POST"]),
     Route("/api/syslog/graylog/busca", syslog_graylog_busca),
