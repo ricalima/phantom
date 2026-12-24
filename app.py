@@ -7174,7 +7174,339 @@ def _syslog_dashboard(horas, de=None, ate=None):
     d["kpi"] = {"total": total, "media_s": round(total / max(1, (min(fim, agora_dt) - desde).total_seconds()), 1),
                 "pico_min": pico_n, "pico_quando": pico_min, "eventos": sum(ev_n.values()), "criticos": ev_n.get("critico", 0),
                 "alertas": sum(1 for e in evs if e["alerta"])}
+    c2 = syslog_db()
+    if c2:
+        with closing(c2):
+            _sys_extras(c2, d, desde, fim, circuitos, nomes, total, ev_n)
     return d
+
+
+
+# ---------------------------------------------------------------- dashboard de syslog: análises extras (flapping, config, silenciosos...)
+SYS_FLAP_JANELA_MIN = 60   # janela deslizante para contar quedas
+SYS_FLAP_MIN_QUEDAS = 3    # a partir de quantas quedas na janela vira flapping
+SYS_SILENCIO_MIN = 60      # equipamento sem mandar nada há mais que isso = silencioso
+_RX_DOWN, _RX_UP = re.compile(r"\bdown\b", re.I), re.compile(r"\bup\b", re.I)
+
+
+def _sys_sev_grupo(sev_num):
+    return 0 if sev_num <= 2 else 1 if sev_num == 3 else 2 if sev_num == 4 else 3  # crítico, alto, médio, informativo
+
+
+def _sys_objeto(campos):
+    if campos.get("interface"):
+        return "Interface", str(campos["interface"])
+    if campos.get("vizinho"):
+        return "BGP", str(campos["vizinho"])
+    return None, None
+
+
+def _sys_ev_dict(r):
+    e = dict(r)
+    try:
+        e["campos"] = json.loads(e["campos"] or "{}")
+    except ValueError:
+        e["campos"] = {}
+    return e
+
+
+def _sys_trend(pts, desde, fim, n=12):
+    """Lista de horários -> n baldes (mini tendência)."""
+    span = max(1.0, (fim - desde).total_seconds())
+    b = [0] * n
+    for t in pts:
+        try:
+            i = int((datetime.fromisoformat(t[:19]) - desde).total_seconds() / span * n)
+        except ValueError:
+            continue
+        if 0 <= i < n:
+            b[i] += 1
+    return b
+
+
+def sys_flapping(c, desde, fim, circuitos, nomes, limite=200, com_eventos=False):
+    """Interfaces e vizinhos BGP com Down/Up repetido: conta quedas e o máximo de quedas numa janela deslizante."""
+    ini_s, fim_s = desde.strftime("%Y-%m-%d %H:%M:%S"), fim.strftime("%Y-%m-%d %H:%M:00")
+    grupos = {}
+    sql = ("SELECT id, quando, ip, equipamento, regra, fabricante, json_extract(campos, '$.interface') AS itf, json_extract(campos, '$.vizinho') AS viz"
+           + (", linha" if com_eventos else "") + " FROM eventos WHERE quando >= ? AND quando < ? AND (regra LIKE '%down%' OR regra LIKE '%up%') "
+           "AND (campos LIKE '%\"interface\"%' OR campos LIKE '%\"vizinho\"%') ORDER BY quando DESC, id DESC LIMIT 300000")
+    cache_if = {}
+    for r in reversed(c.execute(sql, (ini_s, fim_s)).fetchall()):  # as mais recentes, em ordem cronológica
+        nome = r["regra"] or ""
+        est = "down" if _RX_DOWN.search(nome) else "up" if _RX_UP.search(nome) else None
+        if not est:
+            continue
+        if r["itf"]:
+            tipo, obj = "Interface", str(r["itf"])
+            chave = cache_if.get(obj) or cache_if.setdefault(obj, _if_norm(obj))
+        elif r["viz"]:
+            tipo, obj = "BGP", str(r["viz"])
+            chave = obj
+        else:
+            continue
+        k = (r["ip"], tipo, chave)
+        g = grupos.get(k)
+        if not g:
+            g = grupos[k] = {"ip": r["ip"], "equipamento": r["equipamento"] or nomes.get(r["ip"], ""), "tipo": tipo, "objeto": obj,
+                             "fabricante": r["fabricante"], "ev": []}
+        g["ev"].append((r["quando"], est, r["id"], r["linha"] if com_eventos else ""))
+    out = []
+    jan = timedelta(minutes=SYS_FLAP_JANELA_MIN)
+    for g in grupos.values():
+        downs = [datetime.fromisoformat(q[:19]) for q, est, *_ in g["ev"] if est == "down"]
+        if not downs:
+            continue
+        mx, j0 = 0, 0
+        for j1 in range(len(downs)):
+            while downs[j1] - downs[j0] > jan:
+                j0 += 1
+            mx = max(mx, j1 - j0 + 1)
+        if mx < SYS_FLAP_MIN_QUEDAS:
+            continue
+        trocas = sum(1 for a, b in zip(g["ev"], g["ev"][1:]) if a[1] != b[1])
+        ult = g["ev"][-1]
+        ci = syslog_impacto({"ip": g["ip"], "campos": {("interface" if g["tipo"] == "Interface" else "vizinho"): g["objeto"]}}, circuitos)
+        recente = datetime.fromisoformat(ult[0][:19]) >= min(fim, agora_sp()) - jan
+        x = {"ip": g["ip"], "equipamento": g["equipamento"], "tipo": g["tipo"], "objeto": g["objeto"], "fabricante": g["fabricante"],
+             "quedas": len(downs), "subidas": sum(1 for _q, est, *_ in g["ev"] if est == "up"), "trocas": trocas, "max_janela": mx,
+             "primeiro": g["ev"][0][0], "ultimo": ult[0], "estado": ult[1], "ativo": recente,
+             "circuito": f"{ci['grupo']} · {ci['nome']}" if ci else "", "circuito_id": ci["id"] if ci else None,
+             "trend": _sys_trend([q for q, est, *_ in g["ev"] if est == "down"], desde, fim, 24)}
+        if com_eventos:
+            x["eventos"] = [{"quando": q, "estado": est, "id": i, "linha": ln} for q, est, i, ln in g["ev"][-2000:]]
+        out.append(x)
+    out.sort(key=lambda x: (not x["ativo"], -x["max_janela"], -x["quedas"], x["ultimo"]), reverse=False)
+    return out[:limite]
+
+
+def _sys_extras(c, d, desde, fim, circuitos, nomes, total, ev_n):
+    agora_dt = agora_sp()
+    span = fim - desde
+    p_de, p_ate = desde - span, desde
+    ini_m, fim_m = desde.strftime("%Y-%m-%d %H:%M"), fim.strftime("%Y-%m-%d %H:%M")
+    ini_s, fim_s = desde.strftime("%Y-%m-%d %H:%M:%S"), fim.strftime("%Y-%m-%d %H:%M:00")
+    pi_s, pf_s = p_de.strftime("%Y-%m-%d %H:%M:%S"), p_ate.strftime("%Y-%m-%d %H:%M:%S")
+    # série por severidade da mensagem (crítico, alto, médio, informativo) no mesmo passo da série principal
+    passo = d["passo"]
+    sev_b = {}
+    for r in c.execute("SELECT minuto, sev, SUM(n) AS n FROM minutos WHERE minuto >= ? AND minuto < ? GROUP BY minuto, sev", (ini_m, fim_m)):
+        t = datetime.fromisoformat(r["minuto"])
+        b = (t - timedelta(minutes=(t.hour * 60 + t.minute) % passo)).strftime("%Y-%m-%d %H:%M")
+        v = sev_b.setdefault(b, [0, 0, 0, 0])
+        v[_sys_sev_grupo(r["sev"])] += r["n"]
+    for x in d["serie"]:
+        x.append(sev_b.get(x[0], [0, 0, 0, 0]))
+    dist = [0, 0, 0, 0]
+    for v in sev_b.values():
+        for i in range(4):
+            dist[i] += v[i]
+    d["dist"] = dist
+    d["sem_regra"] = max(0, total - sum(ev_n.values()))
+    # período anterior (mesmo tamanho) para a variação dos cards
+    pm = {r["minuto"]: r["n"] for r in c.execute("SELECT minuto, SUM(n) AS n FROM minutos WHERE minuto >= ? AND minuto < ? GROUP BY minuto",
+                                                 (p_de.strftime("%Y-%m-%d %H:%M"), p_ate.strftime("%Y-%m-%d %H:%M")))}
+    pev = {r["sev"]: r["n"] for r in c.execute("SELECT sev, COUNT(*) AS n FROM eventos WHERE quando >= ? AND quando < ? GROUP BY sev", (pi_s, pf_s))}
+    d["anterior"] = {"total": sum(pm.values()), "pico_min": max(pm.values()) if pm else 0, "eventos": sum(pev.values()), "criticos": pev.get("critico", 0)}
+    # mini tendência dos cards (24 baldes)
+    nb = 24
+    tb = [0] * nb
+    secs = max(1.0, span.total_seconds())
+    for x in d["serie"]:
+        i = int((datetime.fromisoformat(x[0]) - desde).total_seconds() / secs * nb)
+        if 0 <= i < nb:
+            tb[i] += x[1]
+    evb, crb = [0] * nb, [0] * nb
+    for r in c.execute("SELECT CAST((julianday(quando) - julianday(?)) * 86400 / ? AS INTEGER) AS i, SUM(sev = 'critico') AS cr, COUNT(*) AS n "
+                       "FROM eventos WHERE quando >= ? AND quando < ? GROUP BY i", (ini_s, secs / nb, ini_s, fim_s)):
+        if r["i"] is not None and 0 <= r["i"] < nb:
+            evb[r["i"]] += r["n"]
+            crb[r["i"]] += r["cr"]
+    d["trend"] = {"total": tb, "eventos": evb, "criticos": crb}
+    ref = min(fim, agora_dt)
+    t5 = (ref - timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M")
+    n5 = c.execute("SELECT COALESCE(SUM(n),0) FROM minutos WHERE minuto >= ? AND minuto < ?", (t5, ref.strftime("%Y-%m-%d %H:%M"))).fetchone()[0]
+    d["kpi"]["taxa_atual"] = round(n5 / 300, 1)
+    # equipamentos: ativos x silenciosos (pelo IP)
+    eqs = {}
+    lim7 = (agora_dt - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+    for r in c.execute("SELECT host, ip, primeiro, ultimo, n FROM equipamentos WHERE ultimo >= ?", (lim7,)):
+        e = eqs.setdefault(r["ip"], {"ip": r["ip"], "host": r["host"], "primeiro": r["primeiro"], "ultimo": r["ultimo"], "n": 0})
+        e["n"] += r["n"]
+        if (r["ultimo"] or "") > (e["ultimo"] or ""):
+            e["ultimo"], e["host"] = r["ultimo"], r["host"] or e["host"]
+        if (r["primeiro"] or "9") < (e["primeiro"] or "9"):
+            e["primeiro"] = r["primeiro"]
+    lim_sil = (agora_dt - timedelta(minutes=SYS_SILENCIO_MIN)).strftime("%Y-%m-%d %H:%M:%S")
+    sil = []
+    for e in eqs.values():
+        if (e["ultimo"] or "") < lim_sil:
+            try:
+                dias = max(1.0, (datetime.fromisoformat(e["ultimo"][:19]) - datetime.fromisoformat(e["primeiro"][:19])).total_seconds() / 86400)
+            except (TypeError, ValueError):
+                dias = 1.0
+            ci = next((x for x in circuitos if x["ip"] == e["ip"]), None)
+            sil.append({"ip": e["ip"], "equipamento": nomes.get(e["ip"]) or e["host"] or "", "ultimo": e["ultimo"], "media_dia": round(e["n"] / dias),
+                        "circuito": f"{ci['grupo']} · {ci['nome']}" if ci else ""})
+    sil.sort(key=lambda x: x["ultimo"] or "")
+    d["ultima_msg"] = max((e["ultimo"] or "" for e in eqs.values()), default="")
+    d["equip"] = {"conhecidos": len(eqs), "ativos": len(eqs) - len(sil), "silenciosos": sil[:50], "silencio_min": SYS_SILENCIO_MIN}
+    # afeta circuitos: agrupado por equipamento + regra + interface/vizinho + circuito
+    grp = {}
+    for r in c.execute("SELECT * FROM eventos WHERE quando >= ? AND quando < ? AND (sev IN ('critico','alto') OR alerta = 1) ORDER BY quando DESC, id DESC LIMIT 20000",
+                       (ini_s, fim_s)):
+        e = _sys_ev_dict(r)
+        e["equipamento"] = e["equipamento"] or nomes.get(e["ip"], "")
+        ci = syslog_impacto(e, circuitos)
+        if not ci:
+            continue
+        tipo, obj = _sys_objeto(e["campos"])
+        k = (e["ip"], e["regra_id"], obj or "", ci["id"])
+        g = grp.get(k)
+        if not g:
+            g = grp[k] = {"ip": e["ip"], "equipamento": e["equipamento"], "regra": e["regra"], "regra_id": e["regra_id"], "fabricante": e["fabricante"],
+                          "sev": e["sev"], "alerta": bool(e["alerta"]), "campos": e["campos"], "ultimo": e["quando"], "primeiro": e["quando"], "n": 0, "pts": [],
+                          "circuito": f"{ci['grupo']} · {ci['nome']} ({ci['papel']})", "circuito_id": ci["id"], "exemplo": e}
+        g["n"] += 1
+        g["primeiro"] = e["quando"]
+        g["pts"].append(e["quando"])
+    imp = sorted(grp.values(), key=lambda g: ({"critico": 0, "alto": 1}.get(g["sev"], 2), g["ultimo"]), reverse=False)
+    imp.sort(key=lambda g: g["ultimo"], reverse=True)
+    imp.sort(key=lambda g: {"critico": 0, "alto": 1}.get(g["sev"], 2))
+    for g in imp:
+        g["trend"] = _sys_trend(g.pop("pts"), desde, fim, 12)
+    d["impacto_g"] = imp[:40]
+    d["impacto_total"] = sum(g["n"] for g in imp)
+    # marcadores no gráfico: eventos críticos e mudanças de configuração
+    marc = []
+    for r in c.execute("SELECT quando, regra, ip, equipamento, sev, campos FROM eventos WHERE quando >= ? AND quando < ? AND (sev = 'critico' OR regra LIKE '%config%' OR regra LIKE '%commit%') "
+                       "ORDER BY quando DESC LIMIT 80", (ini_s, fim_s)):
+        marc.append({"quando": r["quando"], "regra": r["regra"], "equipamento": r["equipamento"] or nomes.get(r["ip"], "") or r["ip"],
+                     "tipo": "config" if re.search("config|commit", r["regra"] or "", re.I) else "critico"})
+    d["marcadores"] = marc
+    # mudanças de configuração + o que aconteceu logo depois no mesmo equipamento
+    cfgs = []
+    for r in c.execute("SELECT * FROM eventos WHERE quando >= ? AND quando < ? AND (regra LIKE '%config%' OR regra LIKE '%commit%') "
+                       "ORDER BY quando DESC LIMIT 30", (ini_s, fim_s)):
+        e = _sys_ev_dict(r)
+        e["equipamento"] = e["equipamento"] or nomes.get(e["ip"], "")
+        t0 = datetime.fromisoformat(e["quando"][:19])
+        dep = c.execute("SELECT quando, regra, sev, campos FROM eventos WHERE ip = ? AND quando > ? AND quando <= ? AND sev IN ('critico','alto') "
+                        "ORDER BY quando LIMIT 1", (e["ip"], e["quando"], (t0 + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S"))).fetchone()
+        if dep:
+            dc = _sys_ev_dict(dep)
+            mins = max(0, round((datetime.fromisoformat(dc["quando"][:19]) - t0).total_seconds() / 60))
+            e["depois"] = {"quando": dc["quando"], "regra": dc["regra"], "sev": dc["sev"], "min": mins, "campos": dc["campos"]}
+        cfgs.append(e)
+    d["configs"] = cfgs
+    # flapping (resumo)
+    fl = sys_flapping(c, desde, fim, circuitos, nomes, limite=50)
+    d["flapping"] = fl[:8]
+    d["flapping_n"] = len(fl)
+    d["flapping_ativos"] = sum(1 for x in fl if x["ativo"])
+    d["flap_cfg"] = {"janela": SYS_FLAP_JANELA_MIN, "min": SYS_FLAP_MIN_QUEDAS}
+    # mapa de calor: equipamentos x hora nas últimas 24 h até o fim da janela
+    h_ini = (ref - timedelta(hours=23)).replace(minute=0, second=0, microsecond=0)
+    horas = [(h_ini + timedelta(hours=i)).strftime("%Y-%m-%d %H") for i in range(24)]
+    hm = {}
+    for r in c.execute("SELECT ip, substr(minuto, 1, 13) AS h, SUM(n) AS n FROM minutos WHERE minuto >= ? AND minuto < ? GROUP BY ip, h",
+                       (h_ini.strftime("%Y-%m-%d %H:%M"), (ref + timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M"))):
+        hm.setdefault(r["ip"], {})[r["h"]] = r["n"]
+    topo = sorted(hm, key=lambda ip: -sum(hm[ip].values()))[:12]
+    d["heat"] = {"horas": [h[11:13] for h in horas], "dias": [h[:10] for h in horas],
+                 "linhas": [{"ip": ip, "nome": nomes.get(ip) or next((e["host"] for e in eqs.values() if e["ip"] == ip and e["host"]), ""),
+                             "v": [hm[ip].get(h, 0) for h in horas]} for ip in topo]}
+    # top com tendência e variação
+    def tops(sql_atual, sql_ant, nome_fn, chave):
+        atual = list(c.execute(sql_atual[0], sql_atual[1]))
+        ant = {r[chave]: r["n"] for r in c.execute(sql_ant[0], sql_ant[1])}
+        return atual, ant
+    regras = []
+    at = list(c.execute("SELECT regra_id, regra, fabricante, COUNT(*) AS n FROM eventos WHERE quando >= ? AND quando < ? GROUP BY regra_id ORDER BY n DESC LIMIT 10", (ini_s, fim_s)))
+    an = {r["regra_id"]: r["n"] for r in c.execute("SELECT regra_id, COUNT(*) AS n FROM eventos WHERE quando >= ? AND quando < ? GROUP BY regra_id", (pi_s, pf_s))}
+    for r in at:
+        bk = [0] * 12
+        for x in c.execute("SELECT CAST((julianday(quando) - julianday(?)) * 86400 / ? AS INTEGER) AS i, COUNT(*) AS n FROM eventos "
+                           "WHERE regra_id IS ? AND quando >= ? AND quando < ? GROUP BY i", (ini_s, secs / 12, r["regra_id"], ini_s, fim_s)):
+            if x["i"] is not None and 0 <= x["i"] < 12:
+                bk[x["i"]] += x["n"]
+        regras.append({"nome": f"{r['regra']} · {r['fabricante']}", "n": r["n"], "ant": an.get(r["regra_id"], 0), "trend": bk})
+    ips = []
+    at = list(c.execute("SELECT ip, SUM(n) AS n FROM minutos WHERE minuto >= ? AND minuto < ? GROUP BY ip ORDER BY n DESC LIMIT 10", (ini_m, fim_m)))
+    an = {r["ip"]: r["n"] for r in c.execute("SELECT ip, SUM(n) AS n FROM minutos WHERE minuto >= ? AND minuto < ? GROUP BY ip",
+                                             (p_de.strftime("%Y-%m-%d %H:%M"), p_ate.strftime("%Y-%m-%d %H:%M")))}
+    for r in at:
+        bk = [0] * 12
+        for x in c.execute("SELECT minuto, SUM(n) AS n FROM minutos WHERE ip = ? AND minuto >= ? AND minuto < ? GROUP BY minuto", (r["ip"], ini_m, fim_m)):
+            i = int((datetime.fromisoformat(x["minuto"]) - desde).total_seconds() / secs * 12)
+            if 0 <= i < 12:
+                bk[i] += x["n"]
+        ips.append({"nome": f"{nomes.get(r['ip']) + ' · ' if nomes.get(r['ip']) else ''}{r['ip']}", "n": r["n"], "ant": an.get(r["ip"], 0), "trend": bk})
+    itfs, ian = {}, {}
+    for r in c.execute("SELECT ip, MAX(equipamento) AS equipamento, json_extract(campos, '$.interface') AS itf, "
+                       "CAST((julianday(quando) - julianday(?)) * 86400 / ? AS INTEGER) AS i, COUNT(*) AS n FROM eventos "
+                       "WHERE quando >= ? AND quando < ? AND campos LIKE '%\"interface\"%' GROUP BY ip, itf, i", (ini_s, secs / 12, ini_s, fim_s)):
+        k = (r["ip"], _if_norm(r["itf"]))
+        x = itfs.setdefault(k, {"nome": f"{r['equipamento'] or nomes.get(r['ip']) or r['ip']} · {r['itf']}", "n": 0, "trend": [0] * 12})
+        x["n"] += r["n"]
+        if r["i"] is not None and 0 <= r["i"] < 12:
+            x["trend"][r["i"]] += r["n"]
+    for r in c.execute("SELECT ip, json_extract(campos, '$.interface') AS itf, COUNT(*) AS n FROM eventos "
+                       "WHERE quando >= ? AND quando < ? AND campos LIKE '%\"interface\"%' GROUP BY ip, itf", (pi_s, pf_s)):
+        k = (r["ip"], _if_norm(r["itf"]))
+        ian[k] = ian.get(k, 0) + r["n"]
+    itl = sorted(itfs.items(), key=lambda kv: -kv[1]["n"])[:10]
+    d["tops"] = {"regras": regras, "equipamentos": ips,
+                 "interfaces": [{"nome": v["nome"], "n": v["n"], "ant": ian.get(k, 0), "trend": v["trend"]} for k, v in itl]}
+    # eventos agrupados (mesmo equipamento, regra e campos)
+    eg = []
+    for r in c.execute("SELECT ip, MAX(equipamento) AS equipamento, regra_id, regra, fabricante, sev, MAX(alerta) AS alerta, campos, COUNT(*) AS n, "
+                       "MIN(quando) AS primeiro, MAX(quando) AS ultimo, MAX(id) AS id FROM eventos WHERE quando >= ? AND quando < ? "
+                       "GROUP BY ip, regra_id, campos ORDER BY ultimo DESC LIMIT 1000", (ini_s, fim_s)):
+        e = _sys_ev_dict(r)
+        e["equipamento"] = e["equipamento"] or nomes.get(e["ip"], "")
+        e["alerta"] = bool(e["alerta"])
+        ci = syslog_impacto(e, circuitos) if (e["sev"] in ("critico", "alto") or e["alerta"]) else None
+        e["circuito"] = f"{ci['grupo']} · {ci['nome']}" if ci else ""
+        eg.append(e)
+    linhas = {}
+    ids = [e["id"] for e in eg]
+    for i in range(0, len(ids), 500):
+        lote = ids[i:i + 500]
+        linhas.update({r["id"]: r["linha"] for r in c.execute(f"SELECT id, linha FROM eventos WHERE id IN ({','.join('?' * len(lote))})", lote)})
+    for e in eg:
+        e["linha"] = linhas.get(e["id"], "")
+        e["quando"] = e["ultimo"]
+    d["eventos_g"] = eg
+    d["ev_sev"] = ev_n
+    d["origem"] = "Local + Graylog" if (cfg().get("graylog_importar") == "1" and gl_config().get("url")) else "Local"
+
+
+async def syslog_flapping(req):
+    q = req.query_params
+    try:
+        if q.get("de") and q.get("ate"):
+            de, ate = datetime.strptime(q["de"], "%Y-%m-%d %H:%M"), datetime.strptime(q["ate"], "%Y-%m-%d %H:%M")
+        else:
+            m = max(5, min(int(q.get("minutos") or 1440), 44640))
+            ate = agora_sp() + timedelta(minutes=1)
+            de = ate - timedelta(minutes=m)
+    except ValueError:
+        return erro("Período inválido. Use AAAA-MM-DD HH:MM.")
+    if ate <= de or ate - de > timedelta(days=31):
+        return erro("Escolha um período de até 31 dias.")
+
+    def rodar():
+        c = syslog_db()
+        if not c:
+            return {"ok": True, "itens": [], "de": de.strftime("%Y-%m-%d %H:%M"), "ate": ate.strftime("%Y-%m-%d %H:%M")}
+        circuitos = _syslog_circuitos()
+        nomes = {x["ip"]: x["equipamento"] for x in circuitos if x["equipamento"]}
+        with closing(c):
+            itens = sys_flapping(c, de, ate, circuitos, nomes, limite=300, com_eventos=True)
+        return {"ok": True, "itens": itens, "de": de.strftime("%Y-%m-%d %H:%M"), "ate": ate.strftime("%Y-%m-%d %H:%M"),
+                "janela": SYS_FLAP_JANELA_MIN, "min": SYS_FLAP_MIN_QUEDAS}
+    return j(await run_in_threadpool(rodar))
 
 
 async def syslog_dashboard(req):
@@ -9178,7 +9510,7 @@ routes = [
     Route("/api/f5/mudancas", f5_mudanca_criar, methods=["POST"]), Route("/api/f5/mudancas/{id:int}", f5_mudanca_ver),
     Route("/api/f5/mudancas/{id:int}", f5_mudanca_salvar, methods=["PUT"]), Route("/api/f5/mudancas/{id:int}", f5_mudanca_apagar, methods=["DELETE"]),
     Route("/api/f5/mudancas/{id:int}/revisar", f5_revisar, methods=["POST"]), Route("/api/f5/mudancas/{id:int}/aplicar", f5_aplicar, methods=["POST"]),
-    Route("/api/syslog/dashboard", syslog_dashboard), Route("/api/syslog/eventos", syslog_eventos), Route("/api/syslog/ultimas", syslog_ultimas), Route("/api/syslog/equipamentos", syslog_equipamentos), Route("/api/syslog/api", syslog_api_config, methods=["GET", "POST"]), Route("/api/syslog/busca", syslog_busca),
+    Route("/api/syslog/dashboard", syslog_dashboard), Route("/api/syslog/flapping", syslog_flapping), Route("/api/syslog/eventos", syslog_eventos), Route("/api/syslog/ultimas", syslog_ultimas), Route("/api/syslog/equipamentos", syslog_equipamentos), Route("/api/syslog/api", syslog_api_config, methods=["GET", "POST"]), Route("/api/syslog/busca", syslog_busca),
     Route("/api/links/dash", links_dash), Route("/api/links/linha", links_linha), Route("/api/links/sla", links_sla),
     Route("/api/links/exportar-status", links_exportar_status), Route("/api/links/monitor", links_monitor_api, methods=["GET", "POST"]),
     Route("/api/links/manutencao", links_manutencao_api, methods=["GET", "POST"]),
