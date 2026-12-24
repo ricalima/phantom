@@ -573,7 +573,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       </div>
       <div class="grp">
         <button type="button" id="btsys" class="pai" aria-expanded="false" aria-controls="subsys"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 10h10M4 14h16M4 18h8"/><circle cx="19" cy="18" r="2"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">Syslog</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="subsys" hidden><a href="#/syslog" data-r="sys-dash">Dashboard</a><a href="#/syslog/flapping" data-r="sys-flap">Flapping</a><a href="#/syslog/busca" data-r="sys-busca">Log Search</a><a href="#/syslog/regras" data-r="sys-regras">Regras</a><a href="#/syslog/api" data-r="sys-api" id="sys_api_lnk">API</a><a href="#/syslog/config" data-r="sys-config" id="sys_cfg_lnk">Configuração</a></div>
+        <div class="subm rot" id="subsys" hidden><a href="#/syslog" data-r="sys-dash">Dashboard</a><a href="#/syslog/flapping" data-r="sys-flap">Interface Flap</a><a href="#/syslog/busca" data-r="sys-busca">Log Search</a><a href="#/syslog/regras" data-r="sys-regras">Regras</a><a href="#/syslog/api" data-r="sys-api" id="sys_api_lnk">API</a><a href="#/syslog/config" data-r="sys-config" id="sys_cfg_lnk">Configuração</a></div>
       </div>
       <div class="off" aria-disabled="true" title="Em breve"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h4a3 3 0 0 1 3 3V14"/><path d="M14 17.5h-4a3 3 0 0 1-3-3V10"/></svg><span class="rot" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">DHCP <span class="tag">EM BREVE</span></span></div>
       <div class="grp" id="navadmin" hidden>
@@ -1822,7 +1822,7 @@ async function viewSysDash() {
       ${FL.length ? `<div class="sd-fl">${FL.slice(0, 5).map((f, i) => `<a class="sd-fli" href="#/syslog/flapping?foco=${encodeURIComponent(f.ip + '|' + f.objeto)}">
           <span style="min-width:0"><span class="sd-fln">${f.ativo ? '<span class="sd-pulse"></span>' : ''}<b class="m">${esc(f.equipamento || f.ip)}</b> <span class="m" style="color:var(--ink2)">${esc(sdIfCurto(f.objeto))}</span></span><span class="sub sd-ell" title="${esc(f.circuito)}">${f.circuito ? esc(f.circuito) : f.tipo === 'BGP' ? 'Vizinho BGP' : 'Interface'}</span></span>
           ${sdSpark(f.trend, f.ativo ? '#f0a35e' : '#8b949e', 70, 22, false)}<span class="sd-flq"><b style="color:${f.ativo ? '#f5b874' : 'var(--ink)'}">${f.quedas}</b><span class="sub">quedas</span></span></a>`).join('')}</div>
-        ${d.flapping_n > 5 ? `<div class="sub" style="font-size:12px;margin-top:6px">+${d.flapping_n - 5} em Flapping</div>` : ''}`
+        ${d.flapping_n > 5 ? `<div class="sub" style="font-size:12px;margin-top:6px">+${d.flapping_n - 5} em Interface Flap</div>` : ''}`
         : `<div class="sd-ok">Nenhuma interface ou vizinho BGP oscilando ${per}.</div>`}</section>
     <section class="card sd-card"><div class="lrow"><h2 style="margin:0">Mudanças de configuração</h2>${CF.length ? `<span class="sd-tag">${CF.length} no período</span>` : ''}</div><div class="sub">Quem alterou e o que aconteceu logo depois no mesmo equipamento</div>
       ${CF.length ? `<div class="sd-cf">${CF.slice(0, 6).map((e, i) => `<div class="sd-cfi" data-cf="${i}"><span class="sd-dot" style="background:#b072ff;margin-top:6px"></span><div style="flex:1;min-width:0"><div class="lrow"><b class="m">${esc(e.equipamento || e.ip)}</b><span class="sub m">${esc((varDias ? e.quando.slice(8, 10) + '/' + e.quando.slice(5, 7) + ' ' : '') + e.quando.slice(11, 16))}</span></div>
@@ -1989,7 +1989,7 @@ async function sdGrupoDlg(g, d) {  // todas as ocorrências de um grupo (mesmo e
 // ---------------------------------------------------------------- Syslog › Flapping
 async function viewSysFlap() {
   const foco = new URLSearchParams(location.hash.split('?')[1] || '').get('foco') || '';
-  $('#view').innerHTML = `<div class="wrap" style="max-width:1400px">${sysTopo('Flapping', 'Interfaces e vizinhos BGP que oscilam entre Down e Up num curto intervalo de tempo.',
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1400px">${sysTopo('Interface Flap', 'Interfaces e vizinhos BGP que oscilam entre Down e Up num curto intervalo de tempo.',
     `<div class="pills bfil" style="align-items:center">${sysSeletor()}<button class="btn peq" id="sf_at" title="Atualizar">↻</button></div>`)}
     <div id="sf"><div class="vazio">Carregando…</div></div></div>`;
   sysSeletorLigar();
