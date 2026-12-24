@@ -2730,7 +2730,7 @@ const LD_COR = {ok: '#3fb984', fa: '#f47067', at: '#f0c674', ex: '#8b949e', nt: 
 const LD_VELHO_H = 24;  // resultado de teste mais antigo que isso aparece esmaecido
 const LD = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem('phantom_ld') || '{}'); } catch {} return {ordem: 'cadastro', regiao: false, compacto: false, aba: 'grade', horas: 24, linha: false, ...o, filtro: '', busca: ''}; })();
 let LDX = {manut: {g: {}, c: {}}, desde: {}, h24: {}, syslog: {}, coords: {}, monitor: {}};
-const LDL = {de: null, ate: null, pilha: [], dados: null, todas: false, lista: false};
+const LDL = {de: null, ate: null, pilha: [], dados: null, todas: false, lista: LD.linha};
 let LD_ULT = null, LD_RODANDO = false, LD_REC = null, LD_SLA_MES = null;
 function ldSalvar() { try { localStorage.setItem('phantom_ld', JSON.stringify({ordem: LD.ordem, regiao: LD.regiao, compacto: LD.compacto, aba: LD.aba, horas: LD.horas, linha: LD.linha})); } catch {} }
 function ldCirc(id) { return EST.grupos.flatMap(g => g.circuitos).find(x => x.id === id); }
@@ -2740,7 +2740,12 @@ function ldEstado(c) {
   return c.teste_tipo ? testeEstado(c) : ['nt', '○ Sem teste configurado', ''];
 }
 function ldVelho(c) { return c.teste_quando && (Date.now() - new Date(c.teste_quando.replace(' ', 'T')).getTime()) > LD_VELHO_H * 3600e3; }
-function ldLetra(c) { const t = (c.tipo || '').toLowerCase(); return t.startsWith('internet') ? 'I' : t.startsWith('mpls') ? 'M' : t.startsWith('ponto') ? 'P' : t ? t[0].toUpperCase() : ''; }
+function ldLetra(c) { const t = (c.tipo || '').trim(); return t ? t[0].toUpperCase() : ''; }
+function ldLegendaTipos() {  // letras a partir dos tipos realmente cadastrados nos circuitos
+  const m = new Map();
+  EST.grupos.flatMap(g => g.circuitos).forEach(c => { const t = (c.tipo || '').trim(); if (!t) return; const l = t[0].toUpperCase(); if (!m.has(l)) m.set(l, new Set()); m.get(l).add(t); });
+  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([l, ts]) => `${l}: ${[...ts].sort((a, b) => a.localeCompare(b)).join(', ')}`).join(' · ');
+}
 function ldDm(q) { return q ? `${q.slice(8, 10)}/${q.slice(5, 7)} ${q.slice(11, 16)}` : ''; }
 function ldEpoch(e) { const d = new Date(e * 1000); return sysTs(d); }
 function ldDur(s) { s = Math.max(0, Math.round(s)); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}min` : `${m}min`; }
@@ -2920,7 +2925,7 @@ async function ldTestar(ids, bt) {
 
 /* ---------- linha do tempo das interrupções ---------- */
 function ldGrafico(el, serie, passo, aoFaixa, mini) {
-  const n = serie.length, W = 1000, H = 120, AH = mini ? 30 : 140, mx0 = Math.max(1, ...serie.map(x => x[1]));
+  const n = serie.length, W = 1000, H = 120, AH = 30, mx0 = Math.max(1, ...serie.map(x => x[1]));
   const passoY = mx0 <= 5 ? 1 : mx0 <= 10 ? 2 : mx0 <= 25 ? 5 : mx0 <= 50 ? 10 : Math.ceil(mx0 / 50) * 10;
   const mx = Math.ceil(mx0 / passoY) * passoY, ticks = []; for (let v = 0; v <= mx; v += passoY) ticks.push(v);
   const varDias = serie[0][0].slice(0, 10) !== serie[n - 1][0].slice(0, 10);
@@ -2932,8 +2937,8 @@ function ldGrafico(el, serie, passo, aoFaixa, mini) {
       out.push(`<span class="sys-xl" style="left:${(i + .4) / n * 100}%">${iv >= 1440 || (varDias && m === 0) ? x[0].slice(8, 10) + '/' + x[0].slice(5, 7) : x[0].slice(11)}</span>`); });
     return out.join('');
   })();
-  el.innerHTML = `<div class="sys-ch ${mini ? 'ld-mini' : ''}"><div class="sys-ya">${mini ? '' : ticks.map(v => `<span style="top:${(1 - v / mx) * 100}%">${v}</span>`).join('')}</div>
-      <div data-g style="position:relative;cursor:${mini ? 'pointer' : 'crosshair'};touch-action:none;user-select:none">${mini ? '<div class="sys-gl" style="top:100%"></div>' : ticks.map(v => `<div class="sys-gl" style="top:${(1 - v / mx) * 100}%"></div>`).join('')}
+  el.innerHTML = `<div class="sys-ch ld-mini"><div class="sys-ya"></div>
+      <div data-g style="position:relative;cursor:${mini ? 'pointer' : 'crosshair'};touch-action:none;user-select:none"><div class="sys-gl" style="top:100%"></div>
         <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:${AH}px;display:block"><defs><linearGradient id="ldgr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7b72"/><stop offset="1" stop-color="#c9413a"/></linearGradient></defs>${barras}</svg>
         <div data-sel style="position:absolute;top:0;bottom:0;display:none;background:rgba(255,123,114,.14);border-left:1px solid #ff7b72;border-right:1px solid #ff7b72;pointer-events:none"></div>
         <div data-tip class="sys-tip" hidden></div></div><span></span><div class="sys-xa">${rot}</div></div>`;
@@ -2950,7 +2955,7 @@ function ldGrafico(el, serie, passo, aoFaixa, mini) {
     tip.innerHTML = `<div class="sys-tip-h"><span class="sys-tip-dot" style="background:#ff7b72"></span>${varDias ? x[0].slice(8, 10) + '/' + x[0].slice(5, 7) + ' · ' : ''}${hm(x[0])} a ${hm(fimDe(i))}</div><div><b>${x[1]}</b> circuito(s) DOWN</div><div class="sub" style="font-size:11px">${mini ? 'Clique para expandir' : 'Clique para ver o intervalo'}</div>`;
     tip.hidden = false;
     const r = g.getBoundingClientRect(), w = tip.offsetWidth, cx = (i + .5) / n * r.width;
-    tip.style.left = Math.max(0, Math.min(r.width - w, cx - w / 2)) + 'px'; tip.style.top = Math.max(mini ? -60 : -8, AH * (1 - x[1] / mx) - tip.offsetHeight - 10) + 'px';
+    tip.style.left = Math.max(0, Math.min(r.width - w, cx - w / 2)) + 'px'; tip.style.top = Math.max(-60, AH * (1 - x[1] / mx) - tip.offsetHeight - 10) + 'px';
   };
   g.onpointerleave = () => { tip.hidden = true; };
   g.onpointerup = ev => {
@@ -2979,7 +2984,7 @@ async function ldLinha() {
   box.querySelectorAll('[data-ldh]').forEach(b => b.classList.toggle('on', !zoom && +b.dataset.ldh === LD.horas));
   box.querySelector('[data-ldvoltar]').hidden = !LDL.pilha.length;
   ldGrafico(box.querySelector('[data-ch]'), d.serie, d.passo, (de, ate) => {
-    if (mini) { LD.linha = true; ldSalvar(); return ldLinha(); }
+    if (mini) { LD.linha = true; LDL.lista = true; ldSalvar(); return ldLinha(); }
     LDL.pilha.push({de: LDL.de, ate: LDL.ate}); LDL.de = de; LDL.ate = ate; LDL.todas = false; LDL.lista = true; ldLinha();
   }, mini);
   if (mini) box.querySelector('[data-lst]').innerHTML = ''; else ldLinhaLista();
@@ -3169,7 +3174,7 @@ async function viewLinksDash() {
       <span class="ld-vsep"></span><button class="ld-pill" id="ld_regiao">Agrupar por região</button>
       <span class="ld-vsep"></span><button class="ld-pill" data-ldz="0">Confortável</button><button class="ld-pill" data-ldz="1">Compacto</button></div>
     <section class="ld-wrap" id="ld_grade"></section><div id="ld_mapa" hidden></div><div id="ld_sla" hidden></div>
-    <div class="sub ld-nota" data-sograde>I: Internet · M: MPLS · P: Ponto a ponto. Bolinha esmaecida: último teste com mais de ${LD_VELHO_H} h. Ponto laranja: evento de syslog recente. Azul: em manutenção.</div>`
+    <div class="sub ld-nota" data-sograde>${ldLegendaTipos() ? esc(ldLegendaTipos()) + '. ' : ''}Bolinha esmaecida: último teste com mais de ${LD_VELHO_H} h. Ponto laranja: evento de syslog recente. Azul: em manutenção.</div>`
       : '<div class="card vazio">Nenhum circuito cadastrado.</div>'}</div>`;
   ldMonitorTxt();
   if (!cs.length) return;
@@ -3190,7 +3195,7 @@ async function viewLinksDash() {
   $('#ld_regiao').onclick = () => { LD.regiao = !LD.regiao; ldSalvar(); pills(); ldRedesenhar(); };
   document.querySelectorAll('[data-ldh]').forEach(b => b.onclick = () => { LD.horas = +b.dataset.ldh; LDL.de = LDL.ate = null; LDL.pilha = []; LDL.todas = false; ldSalvar(); ldLinha(); });
   document.querySelectorAll('[data-ldmv]').forEach(b => b.onclick = () => ldLinhaMover(+b.dataset.ldmv));
-  $('#ld_linha [data-ldexp]').onclick = () => { LD.linha = !LD.linha; ldSalvar(); ldLinha(); };
+  $('#ld_linha [data-ldexp]').onclick = () => { LD.linha = !LD.linha; if (LD.linha) LDL.lista = true; ldSalvar(); ldLinha(); };
   $('#ld_linha [data-ldvoltar]').onclick = () => { const p = LDL.pilha.pop() || {}; LDL.de = p.de || null; LDL.ate = p.ate || null; ldLinha(); };
   const tudo = $('#ld_tudo'); if (tudo) tudo.onclick = () => ldTestar(EST.grupos.flatMap(g => g.circuitos).map(c => c.id), tudo);
   const ms = $('#ld_monsel'); if (ms) { ms.value = String(mi); ms.dispatchEvent(new Event('change')); ms.onchange = async e => {
