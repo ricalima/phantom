@@ -86,6 +86,134 @@ h2{margin:0;font-size:16px;font-weight:600}
 .f5pend{background:#2a2112;border:1px solid #6b5320;color:#f0c674;border-radius:10px;padding:8px 12px;font-size:13px}
 @media (max-width:760px){.f5par{grid-template-columns:1fr;gap:0}.f5lig{height:40px}.f5lig:before{left:50%;right:auto;top:0;bottom:0;border-top:0;border-left:2px dashed #2f5d4a}.f5cl.pend .f5lig:before{border-color:#6b5320}.f5lig span{flex:none}.f5lig small{position:absolute;left:calc(50% + 22px);margin:0}}
 .grupo{display:flex;flex-direction:column;gap:12px}
+/* Dashboard de links */
+.ld-kpis{display:grid;grid-template-columns:minmax(210px,1.3fr) repeat(5,minmax(120px,1fr));gap:10px}
+.ld-k{display:flex;flex-direction:column;justify-content:center;gap:2px;text-align:left;background:var(--deep);border:1px solid var(--line);border-radius:14px;padding:12px 14px;color:var(--ink);font:inherit;cursor:pointer;transition:border-color .2s,background .2s,transform .15s}
+.ld-k:hover{border-color:#3d4654;transform:translateY(-1px)}
+.ld-k.on{border-color:var(--kc);background:color-mix(in srgb,var(--kc) 10%,var(--deep))}
+.ld-k .r{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.ld-k .v{font-size:26px;font-weight:700;line-height:1.1;color:var(--kc)}
+.ld-k .x{font-size:11px;color:var(--muted)}
+.ld-kd{width:8px;height:8px;border-radius:50%;background:var(--kc)}
+.ld-disp{flex-direction:row;align-items:center;gap:14px;cursor:default}
+.ld-disp:hover{transform:none;border-color:var(--line)}
+.ld-anel{flex:none;width:58px;height:58px}
+.ld-anel circle{fill:none;stroke-width:6}
+.ld-anel .tr{stroke:color-mix(in srgb,var(--line) 90%,transparent)}
+.ld-anel .vl{stroke:#3fb984;stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dasharray .6s ease}
+.ld-barra{display:flex;align-items:center;gap:6px;background:var(--deep);border:1px solid var(--line);border-radius:14px;padding:5px;flex-wrap:wrap}
+.ld-busca{flex:1 1 260px;min-width:0;border:0!important;background:transparent!important;box-shadow:none!important;height:38px}
+.ld-pill{background:none;border:1px solid transparent;border-radius:999px;padding:7px 13px;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;transition:background .2s,color .2s,border-color .2s}
+.ld-pill:hover{color:var(--ink);background:var(--line)}
+.ld-pill.on{color:var(--ink);background:var(--sel);border-color:color-mix(in srgb,var(--sel) 60%,#fff 0%)}
+.ld-vsep{width:1px;height:24px;background:var(--line);margin:0 2px}
+.ld-acoes{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.ld-wrap{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.ld-wrap.compacto{grid-template-columns:repeat(auto-fill,minmax(102px,1fr));gap:6px}
+.ld-wrap.compacto .ld-g{aspect-ratio:5/4}
+.ld-g{position:relative;isolation:isolate;overflow:hidden;aspect-ratio:4/3;display:flex;flex-direction:column;padding:9px 10px 9px;border-radius:12px;border:1px solid color-mix(in srgb,var(--line) 85%,transparent);min-width:0;transition:border-color .2s;animation:ldin .32s cubic-bezier(.2,.7,.3,1) both;animation-delay:calc(var(--i,0) * 14ms)}
+.ld-g:hover{border-color:#3d4654}
+.ld-g:nth-child(odd){background:color-mix(in srgb,var(--ink) 5%,var(--deep))}
+.ld-g:nth-child(even){background:color-mix(in srgb,#000 14%,var(--deep))}
+@keyframes ldin{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:none}}
+.ld-gh{display:flex;align-items:center;gap:2px;min-width:0}
+.ld-gh b{font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.ld-gs{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ld-gt{font-size:10px;font-weight:600;color:#ff8f87;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ld-rf{background:none;border:0;color:var(--muted);cursor:pointer;font-size:12px;line-height:1;padding:2px;border-radius:4px;flex:none}
+.ld-rf:hover{color:var(--ink);background:var(--line)}
+.ld-rf:disabled{cursor:default;opacity:1}
+.ld-rf.gira{display:inline-block;animation:ldg 1s linear infinite}
+@keyframes ldg{to{transform:rotate(360deg)}}
+.ld-dots{flex:1;display:grid;grid-template-columns:repeat(2,15px);grid-template-rows:repeat(2,15px);gap:9px 12px;place-content:center}
+.ld-d{position:relative;width:15px;height:15px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 22%,transparent);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;color:rgba(0,0,0,.6);text-decoration:none;transition:background .5s ease,box-shadow .5s ease,opacity .5s ease}
+.ld-d:hover{box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 45%,transparent)}
+.ld-d.v{background:none;box-shadow:none;border:1px dashed color-mix(in srgb,var(--line) 80%,transparent);cursor:default}
+.ld-d.velho{opacity:.4}
+.ld-d.ld-run{opacity:.85}
+.ld-d.ld-run::after{content:'';position:absolute;inset:-6px;border-radius:50%;border:2px solid transparent;border-top-color:#58a6ff;border-right-color:color-mix(in srgb,#58a6ff 40%,transparent);animation:ldg .8s linear infinite}
+.ld-wrap.compacto .ld-g{padding:7px 8px 8px}
+.ld-wrap.compacto .ld-dots{grid-template-columns:repeat(2,12px);grid-template-rows:repeat(2,12px);gap:7px 9px}
+.ld-wrap.compacto .ld-d{width:12px;height:12px;font-size:7.5px}
+.ld-wrap.compacto .ld-gh b{font-size:11px}
+.ld-saude{position:absolute;left:0;right:0;bottom:0;height:3px;display:flex;gap:1px;opacity:.9}
+.ld-saude i{flex:1;background:var(--c);transition:background .5s ease}
+.ld-mais{position:absolute;right:7px;bottom:6px;font-size:10px;color:var(--muted)}
+#ld_tip{position:fixed;z-index:60;max-width:300px;background:var(--card,#161b22);border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:12.5px;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:none}
+#ld_tip .t{font-weight:700;margin-bottom:2px}
+#ld_tip .k{color:var(--muted)}
+@property --ld-a{syntax:'<angle>';inherits:false;initial-value:0deg}
+.ld-g.parcial,.ld-g.fora{--ld-p1:6%;--ld-p2:13%;border-color:color-mix(in srgb,var(--down) 35%,transparent);animation:ldin .32s cubic-bezier(.2,.7,.3,1) both,ldpulso 2.6s ease-in-out .4s infinite;animation-delay:calc(var(--i,0) * 14ms),.4s}
+.ld-g.fora{--ld-p1:12%;--ld-p2:24%;border-color:color-mix(in srgb,var(--down) 55%,transparent)}
+.ld-g.parcial::before,.ld-g.fora::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:2px;pointer-events:none;z-index:1;
+  background:conic-gradient(from var(--ld-a),transparent 0deg,transparent 250deg,color-mix(in srgb,var(--down) 60%,transparent) 310deg,var(--down) 350deg,transparent 360deg);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:ldvolta 3.2s linear infinite}
+.ld-g.fora::before{animation-duration:2.2s}
+@keyframes ldvolta{to{--ld-a:360deg}}
+@keyframes ldpulso{0%,100%{background:color-mix(in srgb,var(--down) var(--ld-p1),var(--deep));box-shadow:0 0 0 0 transparent}50%{background:color-mix(in srgb,var(--down) var(--ld-p2),var(--deep));box-shadow:0 0 14px -4px color-mix(in srgb,var(--down) 55%,transparent)}}
+.ld-reg{grid-column:1/-1;display:flex;align-items:baseline;gap:10px;padding:8px 4px 2px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line);margin-bottom:2px}
+.ld-reg b{color:var(--ink);font-size:12.5px;letter-spacing:.04em}
+.ld-vazio{grid-column:1/-1;padding:28px;text-align:center;color:var(--muted)}
+.ld-nota{font-size:12px}
+@media (max-width:1100px){.ld-kpis{grid-template-columns:repeat(3,1fr)}.ld-disp{grid-column:1/-1}}
+@media (max-width:600px){.ld-abas{flex-wrap:wrap}.ld-barra{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.ld-barra::-webkit-scrollbar{display:none}.ld-busca{flex:0 0 220px}.ld-disp .ld-anel{width:50px;height:50px}.ld-kpis{grid-template-columns:repeat(2,1fr)}.ld-k .v{font-size:22px}.ld-wrap{grid-template-columns:repeat(2,1fr)}.ld-wrap.compacto{grid-template-columns:repeat(3,1fr)}}
+.ld-kpis{grid-template-columns:minmax(210px,1.3fr) repeat(auto-fit,minmax(120px,1fr))!important}
+.ld-linha{display:flex;flex-direction:column;gap:10px;border-radius:14px}
+.ld-lcab{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.ld-pills{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.ld-pills>.sub{margin-right:6px;font-size:12px}
+.ld-seta{font-size:16px;line-height:1;padding:5px 11px}
+.ld-abas{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:-8px}
+.ld-seg{display:inline-flex;gap:2px;background:color-mix(in srgb,#000 22%,transparent);border-radius:999px;padding:3px}
+.ld-seg .ld-pill{padding:6px 14px}
+.ld-il{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:6px}
+.ld-ir{display:grid;grid-template-columns:10px minmax(0,1fr) auto 62px;align-items:center;gap:10px;background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:6px 11px;color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .2s}
+.ld-ir:hover{border-color:#3d4654}
+.ld-ird{width:9px;height:9px;border-radius:50%;background:#8b949e}
+.ld-ird.on{background:var(--down);box-shadow:0 0 0 3px color-mix(in srgb,var(--down) 30%,transparent);animation:ldp 1.4s ease-in-out infinite}
+.ld-irn{display:flex;flex-direction:column;min-width:0}.ld-irn b,.ld-irn .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ld-irn b{font-size:13px}.ld-irn .sub{font-size:11.5px}
+.ld-irt{font-size:12px;color:var(--muted);white-space:nowrap}
+.ld-irdur{font-size:12px;font-weight:600;text-align:right;white-space:nowrap}
+.ld-d.mn{background:repeating-linear-gradient(135deg,var(--c) 0 3px,color-mix(in srgb,var(--c) 55%,#0d1117) 3px 6px)}
+.ld-sx{position:absolute;top:-3px;right:-3px;width:7px;height:7px;border-radius:50%;background:#f0a35e;border:1.5px solid var(--deep)}
+.ld-gm{font-size:10px;font-weight:600;color:#79b8ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ld-g.mnt{border:1px dashed color-mix(in srgb,#58a6ff 60%,transparent)!important;background:color-mix(in srgb,#58a6ff 7%,var(--deep))!important}
+.ld-wrap.quieto .ld-g{animation:none}
+.ld-wrap.quieto .ld-g.parcial,.ld-wrap.quieto .ld-g.fora{animation:ldpulso 2.6s ease-in-out infinite}
+.ld-24{display:flex;gap:2px;margin-top:3px}.ld-24 i{flex:1;height:7px;border-radius:2px;min-width:3px}
+.ld-24.g i{height:16px;border-radius:3px}
+.ld-dst{display:flex;flex-direction:column;gap:3px;border-left:3px solid var(--c);padding:8px 12px;background:color-mix(in srgb,var(--c) 8%,transparent);border-radius:0 10px 10px 0;font-size:13px}
+.ld-dst b{color:var(--c)}
+.ld-dsx{display:flex;flex-direction:column;gap:4px;font-size:12.5px;background:color-mix(in srgb,#f0a35e 7%,transparent);border:1px solid color-mix(in srgb,#f0a35e 30%,transparent);border-radius:10px;padding:9px 11px}
+.ld-dg{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}.ld-dg .k{color:var(--muted)}
+.ld-dbt{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ld-dman{display:flex;flex-direction:column;gap:10px;background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:12px}
+.ld-map{position:relative;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#0d1117}
+.ld-map svg{display:block;width:100%;height:min(640px,72vh);cursor:grab}.ld-map svg:active{cursor:grabbing}
+.ld-mp{cursor:pointer}.ld-mp:hover circle:last-of-type{stroke:#fff}
+.ld-mpo{animation:ldmp 2s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes ldmp{0%{opacity:.55;transform:scale(1)}100%{opacity:0;transform:scale(2.2)}}
+.ld-mleg{position:absolute;left:12px;bottom:12px;display:flex;gap:12px;font-size:12px;color:var(--muted);background:rgba(13,17,23,.8);border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+.ld-mleg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.ld-mzoom{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:4px}
+.ld-mzoom button{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:rgba(22,27,34,.9);color:var(--ink);font-size:16px;cursor:pointer}
+.ld-mpop{position:absolute;z-index:5;width:300px;max-height:320px;overflow:auto;background:var(--card,#161b22);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.ld-mpi{display:flex;flex-direction:column;gap:4px}.ld-mpi .lrow b{font-size:13px}
+.ld-mpd{display:grid;grid-template-columns:16px 1fr;gap:4px 8px;align-items:center}.ld-mpn{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ld-slatop{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.ld-slag{display:grid;grid-template-columns:minmax(300px,1fr) minmax(0,1.8fr);gap:12px;align-items:start}
+.ld-slaop{display:flex;flex-direction:column;gap:12px;border-radius:14px}
+.ld-opr{display:grid;grid-template-columns:90px 1fr 70px;grid-template-rows:auto auto;gap:3px 10px;align-items:center}
+.ld-opr .n{font-size:13px;font-weight:600}.ld-opr .v{font-size:13px;font-weight:700;text-align:right}.ld-opr>.sub{grid-column:1/-1;font-size:11px}
+.ld-opr .b{height:8px;border-radius:99px;background:var(--line);overflow:hidden}.ld-opr .b i{display:block;height:100%;border-radius:99px}
+.ld-slat .h,.ld-slat .r{display:grid;grid-template-columns:1.2fr 1.2fr .9fr .9fr .8fr .6fr;gap:8px;padding:8px 16px;font-size:12.5px;text-align:left}
+.ld-slat .h{color:var(--muted);font-size:11.5px;border-bottom:1px solid var(--line)}
+.ld-slat .r{width:100%;background:none;border:0;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer}
+.ld-slat .r:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.ld-slat .r span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ld_tip .ld-24{width:220px}
+@media (max-width:900px){.ld-slag{grid-template-columns:1fr}.ld-ir{grid-template-columns:12px minmax(0,1fr) 60px}.ld-irt{display:none}}
+@media (prefers-reduced-motion:reduce){.ld-g,.ld-g.parcial,.ld-g.fora,.ld-g.parcial::before,.ld-g.fora::before{animation:none}}
 .ghead{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
 .modo{font-size:11px;font-weight:600;letter-spacing:.04em;padding:4px 8px;border-radius:999px;background:#1c2633;color:#9cc3ff;white-space:nowrap}
 .link{background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px}
@@ -350,7 +478,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       <a href="#/" data-r="home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span class="rot">Home</span></a>
       <div class="grp">
         <button type="button" id="btlinks" class="pai" aria-expanded="false" aria-controls="sublinks"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg><span class="rot" style="flex:1;text-align:left">Painel de Links</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="sublinks" hidden><a href="#/links" data-r="links-painel">Painel</a><a href="#/links/historico" data-r="links-hist">Histórico</a></div>
+        <div class="subm rot" id="sublinks" hidden><a href="#/links/dashboard" data-r="links-dash">Dashboard</a><a href="#/links" data-r="links-painel">Painel</a><a href="#/links/historico" data-r="links-hist">Histórico</a></div>
       </div>
       <div class="grp">
         <button type="button" id="btapis" class="pai" aria-expanded="false" aria-controls="subapis"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/><path d="M13.5 4l-3 16"/></svg><span class="rot" style="flex:1;text-align:left">APIs</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -375,7 +503,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       <div class="off" aria-disabled="true" title="Em breve"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h4a3 3 0 0 1 3 3V14"/><path d="M14 17.5h-4a3 3 0 0 1-3-3V10"/></svg><span class="rot" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">DHCP <span class="tag">EM BREVE</span></span></div>
       <div class="grp" id="navadmin" hidden>
         <button type="button" id="btadmin" class="pai" aria-expanded="false" aria-controls="subadmin"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span class="rot" style="flex:1;text-align:left">Administração</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="subadmin" hidden><a href="#/admin/usuarios" data-r="admin-usuarios">Usuários</a><a href="#/admin/sessoes" data-r="admin-sessoes">Sessões e políticas</a><a href="#/admin/logs/comutacao" data-r="admin-logs-comutacao">Logs de comutação</a><a href="#/admin/logs/sistema" data-r="admin-logs-sistema">Logs do sistema</a><a href="#/admin/logs-api" data-r="admin-logs-api">Logs API</a><a href="#/admin/backup" data-r="admin-backup">Backup</a><a href="#/admin/syslog" data-r="admin-syslog">Syslog</a><a href="#/admin/acesso" data-r="admin-acesso">Controle de acesso</a><a href="#/admin/certificado" data-r="admin-certificado">Certificado</a><a href="#/admin/danger-zone" data-r="admin-danger" style="color:var(--down)">Danger Zone (comandos)</a></div>
+        <div class="subm rot" id="subadmin" hidden><a href="#/admin/usuarios" data-r="admin-usuarios">Usuários</a><a href="#/admin/sessoes" data-r="admin-sessoes">Sessões e políticas</a><a href="#/admin/logs/comutacao" data-r="admin-logs-comutacao">Logs de comutação</a><a href="#/admin/logs/sistema" data-r="admin-logs-sistema">Logs do sistema</a><a href="#/admin/logs-api" data-r="admin-logs-api">Logs API</a><a href="#/admin/backup" data-r="admin-backup">Backup</a><a href="#/admin/syslog" data-r="admin-syslog">Syslog</a><a href="#/admin/webhooks" data-r="admin-webhooks">Webhooks</a><a href="#/admin/acesso" data-r="admin-acesso">Controle de acesso</a><a href="#/admin/certificado" data-r="admin-certificado">Certificado</a><a href="#/admin/danger-zone" data-r="admin-danger" style="color:var(--down)">Danger Zone (comandos)</a></div>
       </div>
     </nav>
     <div class="eu">
@@ -1718,12 +1846,22 @@ function sysLinhasView(alvo, linhas, o = {}) {  // o: {titulo, q, arquivo, extra
   if (o.aoMontar) o.aoMontar();
 }
 
-function sysComboEquip(inp, lst, aoEscolher) {  // lista suspensa com busca de todos os equipamentos que já mandaram syslog
-  let todos = null, vis = [], ativo = -1;
+function sysComboEquip(inp, lst, aoEscolher, fonte) {  // lista suspensa com busca dos equipamentos (fonte(): os dos logs da tela, se houver)
+  let todos = null, vis = [], ativo = -1, base = null;
   const quando = t => { if (!t) return ''; const d = (Date.now() - new Date(t.replace(' ', 'T'))) / 6e4; return d < 2 ? 'agora' : d < 60 ? `há ${Math.round(d)} min` : d < 1440 ? `há ${Math.round(d / 60)} h` : `há ${Math.round(d / 1440)} d`; };
   const fecha = () => { lst.hidden = true; inp.setAttribute('aria-expanded', 'false'); ativo = -1; };
   const escolhe = e => { inp.value = e.host || e.ip; fecha(); aoEscolher && aoEscolher(); };
   const desenha = () => {
+    const daTela = fonte && fonte();
+    if (daTela && daTela.length) {
+      const q = norm(inp.value);
+      vis = daTela.filter(e => !q || norm([e.host, e.ip].join(' ')).includes(q));
+      lst.innerHTML = `<div class="sub" style="padding:8px 12px;font-size:11.5px;border-bottom:1px solid var(--line)">${nfmt(vis.length)} de ${nfmt(daTela.length)} equipamento(s) nos logs abaixo</div>`
+        + vis.slice(0, 300).map((e, i) => `<div class="sys-cbi${i === ativo ? ' on' : ''}" role="option" data-i="${i}"><span style="min-width:0"><b class="m">${esc(e.host || e.ip)}</b>${e.host && e.ip && e.ip !== e.host ? `<span class="sub" style="font-size:11.5px"> · ${esc(e.ip)}</span>` : ''}</span><span class="sub" style="font-size:11.5px;white-space:nowrap">${nfmt(e.n)} linha(s)</span></div>`).join('')
+        + (vis.length ? '' : '<div class="sub" style="padding:10px 12px">Nenhum equipamento com esse nome nos logs abaixo.</div>');
+      lst.querySelectorAll('[data-i]').forEach(d => d.onmousedown = ev => { ev.preventDefault(); escolhe(vis[+d.dataset.i]); });
+      return;
+    }
     if (!todos) { lst.innerHTML = '<div class="sub" style="padding:10px 12px">Carregando…</div>'; return; }
     const q = norm(inp.value);
     vis = todos.filter(e => !q || norm([e.host, e.ip, e.circuito].join(' ')).includes(q));
@@ -1734,7 +1872,7 @@ function sysComboEquip(inp, lst, aoEscolher) {  // lista suspensa com busca de t
   };
   const abre = async () => {
     lst.hidden = false; inp.setAttribute('aria-expanded', 'true'); desenha();
-    if (!todos) { const r = await api('/api/syslog/equipamentos'); todos = r.ok ? r.equipamentos : []; if (!lst.hidden) desenha(); }
+    if (!todos && !(fonte && fonte() && fonte().length)) { const r = await api('/api/syslog/equipamentos'); todos = r.ok ? r.equipamentos : []; if (!lst.hidden) desenha(); }
   };
   inp.onfocus = abre; inp.onclick = () => { if (lst.hidden) abre(); };
   inp.oninput = () => { ativo = -1; if (lst.hidden) abre(); else desenha(); };
@@ -1746,6 +1884,50 @@ function sysComboEquip(inp, lst, aoEscolher) {  // lista suspensa com busca de t
   };
 }
 
+function sysBuscaGrafico(el, serie, passo, total, rotulo, aoFaixa) {  // gráfico de barras das mensagens da busca (mesmo visual do dashboard)
+  if (!serie || !serie.length) { el.innerHTML = ''; return; }
+  const n = serie.length, W = 1000, H = 120, mx0 = Math.max(1, ...serie.map(x => x[1])), med = serie.reduce((a, x) => a + x[1], 0) / n;
+  const passoY = (() => { const b = mx0 / 5, p10 = 10 ** Math.floor(Math.log10(b)), f = b / p10; return Math.max(1, (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p10); })();
+  const mx = Math.ceil(mx0 / passoY) * passoY, ticks = []; for (let v = 0; v <= mx + 1e-9; v += passoY) ticks.push(v);
+  const fmtY = v => v >= 1e6 ? (v / 1e6).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + 'M' : v >= 1000 ? (v / 1000).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + 'k' : String(v);
+  const varDias = serie[0][0].slice(0, 10) !== serie[n - 1][0].slice(0, 10);
+  const barras = serie.map((x, i) => x[1] ? `<rect x="${i * W / n}" y="${H - x[1] / mx * H}" width="${Math.max(1, W / n * .8)}" height="${x[1] / mx * H}" fill="${x[1] > med * 4 && x[1] > 20 ? '#f47067' : '#3b6ea5'}"></rect>` : '').join('');
+  const rot = (() => {
+    const alvo = n * passo / 8, iv = Math.max(passo, [1, 2, 5, 15, 30, 60, 120, 180, 360, 720, 1440].find(c => c >= alvo) || 1440), out = [];
+    serie.forEach((x, i) => { const m = +x[0].slice(11, 13) * 60 + +x[0].slice(14, 16); if (m % iv) return;
+      out.push(`<span class="sys-xl" style="left:${(i + .4) / n * 100}%">${iv >= 1440 || (varDias && m === 0) ? x[0].slice(8, 10) + '/' + x[0].slice(5, 7) + (iv >= 1440 ? '' : ' 00:00') : x[0].slice(11)}</span>`); });
+    return out.join('');
+  })();
+  el.innerHTML = `<div class="lrow" style="margin-top:4px"><span><b style="font-size:14px">Mensagens no período</b> <span class="sub">· ${nfmt(total)} mensagem(ns)${rotulo ? ' · ' + esc(rotulo) : ''}</span></span></div>
+    <div class="sys-ch"><div class="sys-ya">${ticks.map(v => `<span style="top:${(1 - v / mx) * 100}%">${fmtY(v)}</span>`).join('')}</div>
+      <div data-g style="position:relative;cursor:crosshair;touch-action:none;user-select:none">${ticks.map(v => `<div class="sys-gl" style="top:${(1 - v / mx) * 100}%"></div>`).join('')}
+        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:140px;display:block">${barras}</svg>
+        <div data-sel style="position:absolute;top:0;bottom:0;display:none;background:rgba(124,183,255,.16);border-left:1px solid #7cb7ff;border-right:1px solid #7cb7ff;pointer-events:none"></div>
+        <div data-tip class="sys-tip" hidden></div></div><span></span><div class="sys-xa">${rot}</div></div>`;
+  const g = el.querySelector('[data-g]'), sel = el.querySelector('[data-sel]'), tip = el.querySelector('[data-tip]');
+  const idx = x => { const r = g.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, Math.floor((x - r.left) / r.width * n))); };
+  const fimDe = i => { const t = new Date(serie[i][0].replace(' ', 'T')); t.setMinutes(t.getMinutes() + passo - 1); return sysTs(t); };
+  const hm = t => t.slice(11, 13) + 'h' + t.slice(14, 16);
+  let ini = null;
+  g.onpointerdown = ev => { if (ev.button) return; ini = idx(ev.clientX); g.setPointerCapture(ev.pointerId); };
+  g.onpointermove = ev => {
+    const i = idx(ev.clientX);
+    if (ini !== null) { tip.hidden = true; const a = Math.min(ini, i), b = Math.max(ini, i); sel.style.display = 'block'; sel.style.left = (a / n * 100) + '%'; sel.style.width = ((b - a + 1) / n * 100) + '%'; return; }
+    const x = serie[i]; if (!x[1]) { tip.hidden = true; return; }
+    tip.innerHTML = `<div class="sys-tip-h"><span class="sys-tip-dot" style="background:#3b6ea5"></span>${varDias ? x[0].slice(8, 10) + '/' + x[0].slice(5, 7) + ' · ' : ''}${hm(x[0])}${passo > 1 ? ' a ' + hm(fimDe(i)) : ''}</div><div class="sys-tip-n"><b>${nfmt(x[1])}</b> ${x[1] === 1 ? 'mensagem' : 'mensagens'}</div><div class="sys-tip-a">clique para buscar este horário</div>`;
+    tip.hidden = false;
+    const r = g.getBoundingClientRect(), w = tip.offsetWidth, cx = (i + .5) / n * r.width;
+    tip.style.left = Math.max(0, Math.min(r.width - w, cx - w / 2)) + 'px'; tip.style.top = Math.max(-8, 140 * (1 - x[1] / mx) - tip.offsetHeight - 10) + 'px';
+  };
+  g.onpointerleave = () => { tip.hidden = true; };
+  g.onpointerup = ev => {
+    if (ini === null) return;
+    const b = idx(ev.clientX), i0 = Math.min(ini, b), i1 = Math.max(ini, b); ini = null; sel.style.display = 'none';
+    if (i0 === i1 && !serie[i0][1]) return;
+    aoFaixa(serie[i0][0], fimDe(i1));
+  };
+  g.onpointercancel = () => { ini = null; sel.style.display = 'none'; };
+}
 function sysDataPor(inp, iso) { inp.dataset.iso = iso; inp.value = `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`; }
 function sysCampoData(inp, aoMudar) {  // campo de data que abre o calendário do Phantom ao clicar
   sysDataPor(inp, inp.dataset.iso);
@@ -1794,6 +1976,12 @@ function sysCampoHora(inp) {  // HH:MM: põe os dois-pontos sozinho (2200 -> 22:
     inp.classList.toggle('erro', !!inp.value && !(m && +m[1] < 24 && +m[2] < 60));
   });
 }
+let SB_EQS = [];  // equipamentos presentes nos logs mostrados no Log Search (para a lista do campo Equipamento)
+function sbEquipamentos(linhas) {
+  const c = {};
+  linhas.forEach(l => { const p = sysParse(l), k = sysEquip(p); if (!k) return; (c[k] = c[k] || {host: p.host || p.cad || '', ip: p.ip, n: 0}).n++; });
+  return Object.values(c).sort((a, b) => b.n - a.n);
+}
 let SYS_ORIG = (() => { try { return localStorage.getItem('phantom_sys_orig') || 'phantom'; } catch { return 'phantom'; } })();
 function viewSysBusca() {
   const qs = new URLSearchParams(location.hash.split('?')[1] || ''), hoje = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
@@ -1810,6 +1998,7 @@ function viewSysBusca() {
         <label class="f" style="flex:1 1 220px">Texto<input class="in m" id="sb_q" placeholder="ex.: BGP, Gi0/2, 200.199.10.1"></label>
         <button class="btn pri" id="sb_ok" style="height:44px">Buscar</button></div>
       <div class="sub" style="font-size:12px" id="sb_nota">Varre os arquivos do período escolhido (até 31 dias). Estreitar o horário deixa a busca bem mais rápida. Até 2.000 linhas por busca.</div>
+      <div id="sb_graf"></div>
       <div id="sb_res"></div></section></div>`;
   const buscar = async () => {
     const b = $('#sb_ok'); b.disabled = true; b.textContent = 'Buscando…'; $('#sb_res').dataset.busca = '1';
@@ -1819,8 +2008,10 @@ function viewSysBusca() {
     const r = await api((SYS_ORIG === 'graylog' ? '/api/syslog/graylog/busca?' : '/api/syslog/busca?') + p);
     if (!$('#sb_res')) return;
     b.disabled = false; b.textContent = 'Buscar';
-    if (!r.ok) { $('#sb_res').innerHTML = `<div class="falhou">${esc(r.erro)}</div>`; return; }
-    if (!r.arquivo) { $('#sb_res').innerHTML = `<div class="sub">${esc(r.aviso)}</div>`; return; }
+    if (!r.ok) { $('#sb_graf').innerHTML = ''; $('#sb_res').innerHTML = `<div class="falhou">${esc(r.erro)}</div>`; return; }
+    if (!r.arquivo) { $('#sb_graf').innerHTML = ''; SB_EQS = []; $('#sb_res').innerHTML = `<div class="sub">${esc(r.aviso)}</div>`; return; }
+    SB_EQS = sbEquipamentos(r.linhas);
+    sysBuscaGrafico($('#sb_graf'), r.serie, r.passo || 1, r.total ?? r.linhas.length, eqv, faixa);
     sysLinhasView($('#sb_res'), r.linhas, {q: SYS_ORIG === 'graylog' ? '' : $('#sb_q').value.trim(), arquivo: `syslog-${SYS_ORIG === 'graylog' ? 'graylog' : 'busca'}-${$('#sb_dia').dataset.iso}.txt`,
       titulo: SYS_ORIG === 'graylog' ? `${nfmt(r.linhas.length)} linha(s) · ${String(r.segundos).replace('.', ',')} s · Graylog${r.aviso ? ` · <span style="color:#f0c674">${esc(r.aviso)}</span>` : ''}${r.linhas.length ? '' : ' · nada encontrado nessa faixa'}` : `${nfmt(r.linhas.length)} linha(s) · ${String(r.segundos).replace('.', ',')} s · ${nfmt(r.lidas)} linhas lidas · ${esc(r.arquivo)}${r.aviso ? ` · <span style="color:#f0c674">${esc(r.aviso)}</span>` : ''}${r.linhas.length ? '' : ' · nada encontrado nessa faixa'}`});
   };
@@ -1829,12 +2020,24 @@ function viewSysBusca() {
   sysCampoData($('#sb_dia'), iso => { if (iso > $('#sb_dia_ate').dataset.iso) sysDataPor($('#sb_dia_ate'), iso); });
   sysCampoData($('#sb_dia_ate'), iso => { if (iso < $('#sb_dia').dataset.iso) sysDataPor($('#sb_dia'), iso); });
   sysCampoHora($('#sb_de')); sysCampoHora($('#sb_ate'));
-  sysComboEquip($('#sb_eq'), $('#sb_eql'), buscar);
+  sysComboEquip($('#sb_eq'), $('#sb_eql'), buscar, () => SB_EQS);
+  const faixa = (de, ate) => {  // clique/arraste no gráfico: busca só aquele horário
+    sysDataPor($('#sb_dia'), de.slice(0, 10)); $('#sb_de').value = de.slice(11, 16);
+    sysDataPor($('#sb_dia_ate'), ate.slice(0, 10)); $('#sb_ate').value = ate.slice(11, 16);
+    buscar();
+  };
+  const graficoHoje = async () => {  // ao abrir: o gráfico do dia de hoje, pelos contadores (rápido)
+    const hj = sysTs(new Date()).slice(0, 10);
+    const d = await api('/api/syslog/dashboard?minutos=1440&de=' + encodeURIComponent(hj + ' 00:00') + '&ate=' + encodeURIComponent(sysTs(new Date())));
+    if (!$('#sb_graf') || $('#sb_res').dataset.busca || !d.ok) return;
+    sysBuscaGrafico($('#sb_graf'), d.serie, d.passo || 1, (d.kpi || {}).total || 0, 'hoje', faixa);
+  };
   const ultimas = async () => {  // ao abrir sem busca: as mensagens mais recentes, da mais nova para a mais antiga
     const r = await api('/api/syslog/ultimas?n=200');
     if (!$('#sb_res') || $('#sb_res').dataset.busca) return;
     if (!r.ok) { $('#sb_res').innerHTML = `<div class="falhou">${esc(r.erro)}</div>`; return; }
     const ls = r.linhas.slice().reverse();
+    SB_EQS = sbEquipamentos(ls);
     sysLinhasView($('#sb_res'), ls, {arquivo: `syslog-ultimas-${(r.gerado || '').slice(0, 10)}.txt`, extra: '<button class="btn peq" id="sb_ref">↻ Atualizar</button>',
       titulo: ls.length ? `Últimas ${nfmt(ls.length)} mensagens recebidas, a mais recente primeiro · atualizado às ${esc((r.gerado || '').slice(11, 19))}` : esc(r.aviso),
       aoMontar: () => { $('#sb_ref').onclick = ultimas; }});
@@ -1847,13 +2050,13 @@ function viewSysBusca() {
       : 'Varre os arquivos do período escolhido (até 31 dias). Estreitar o horário deixa a busca bem mais rápida. Até 2.000 linhas por busca.';
   };
   document.querySelectorAll('[data-org]').forEach(b => b.onclick = () => { if (SYS_ORIG === b.dataset.org) return; origem(b.dataset.org); delete $('#sb_res').dataset.busca;
-    if (SYS_ORIG === 'graylog') buscar(); else { $('#sb_res').innerHTML = '<div class="vazio" style="padding:16px">Carregando as últimas mensagens…</div>'; ultimas(); } });
+    if (SYS_ORIG === 'graylog') buscar(); else { $('#sb_res').innerHTML = '<div class="vazio" style="padding:16px">Carregando as últimas mensagens…</div>'; ultimas(); graficoHoje(); } });
   api('/api/syslog/graylog').then(g => {
     if (!$('#sb_orig')) return;
     const ativo = g.ok && g.ativo;
     $('#sb_orig').hidden = !ativo;
     origem(ativo && SYS_ORIG === 'graylog' ? 'graylog' : 'phantom');
-    if (qs.get('dia') || SYS_ORIG === 'graylog') buscar(); else { $('#sb_res').innerHTML = '<div class="vazio" style="padding:16px">Carregando as últimas mensagens…</div>'; ultimas(); }
+    if (qs.get('dia') || SYS_ORIG === 'graylog') buscar(); else { $('#sb_res').innerHTML = '<div class="vazio" style="padding:16px">Carregando as últimas mensagens…</div>'; ultimas(); graficoHoje(); }
   });
 }
 
@@ -2131,7 +2334,7 @@ async function viewSysConfig() {
       <div class="aci-sec">Mensagens</div>
       ${sw('sc_ig', d.syslog_rx_ignorar_phantom === '1', 'Ignorar as mensagens que o próprio Phantom manda', '(evita laço com o envio de logs do Phantom)')}
       <div class="sub">O nome do equipamento vem do cadastro dos circuitos (IP do equipamento → nome). IP sem circuito aparece só pelo IP.</div>
-      <div class="lrow"><span class="sub">Alertas por enquanto aparecem no dashboard (🔔). E-mail ou Teams fica para depois.</span><button class="btn pri" id="sc_ok">Salvar configuração</button></div>
+      <div class="lrow"><span class="sub">Alertas aparecem no dashboard (🔔) e vão para os webhooks com o evento "Alertas de regras de syslog" (Administração › Webhooks).</span><button class="btn pri" id="sc_ok">Salvar configuração</button></div>
     </section>
     ${gl.ok ? `<section class="card" style="display:flex;flex-direction:column;gap:14px;margin-top:14px">
       <div class="aci-sec">Graylog</div>
@@ -2173,7 +2376,7 @@ async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
   const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/admin') ? 'admin' : 'home';
-  const sub = sec === 'syslog' ? (h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog'
+  const sub = sec === 'syslog' ? (h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
@@ -2203,6 +2406,7 @@ async function rota() {
   if (h.split('?')[0] === '/links/novo') return viewForm(null);
   const m = h.match(/^\/links\/editar\/(\d+)$/); if (m) return viewForm(+m[1]);
   if (h.startsWith('/links/historico')) return viewLogs('links');
+  if (h.startsWith('/links/dashboard')) return viewLinksDash();
   if (sec === 'links') return viewLinks();
   if (h === '/apis/nova') return viewApiForm(null);
   const ma = h.match(/^\/apis\/editar\/(\d+)$/); if (ma) return viewApiForm(+ma[1]);
@@ -2211,7 +2415,7 @@ async function rota() {
   if (sec === 'admin') {
     if (EU.perfil !== 'admin') return (location.hash = '#/');
     abrirAdmin(true);
-    return {'admin-sessoes': viewSessoes, 'admin-danger': viewDanger, 'admin-acesso': viewAcesso, 'admin-certificado': viewCert, 'admin-backup': viewBackup, 'admin-syslog': viewSyslog, 'admin-logs-sistema': viewSistema, 'admin-logs-api': viewLogsApi, 'admin-logs-comutacao': viewLogs}[sub]?.() ?? viewAdmin();
+    return {'admin-sessoes': viewSessoes, 'admin-danger': viewDanger, 'admin-acesso': viewAcesso, 'admin-certificado': viewCert, 'admin-backup': viewBackup, 'admin-syslog': viewSyslog, 'admin-webhooks': viewWebhooks, 'admin-logs-sistema': viewSistema, 'admin-logs-api': viewLogsApi, 'admin-logs-comutacao': viewLogs}[sub]?.() ?? viewAdmin();
   }
   return viewHome();
 }
@@ -2512,6 +2716,481 @@ async function testarLink(id) {
     const est = c ? testeEstado(c) : null;
     toast(`${c ? c.nome + ': ' : ''}${est ? est[1].replace('● ', '') : (r.ok ? 'OK' : 'Falhou')}${!r.ok && c && c.ligado && r.motivo ? ' · ' + r.motivo : ''}`, !r.ok && c && c.ligado);
   } finally { const b2 = document.querySelector(`[data-tt="${id}"]`); if (b2) { b2.disabled = false; b2.textContent = '↻ Testar'; } }
+}
+const LD_MAPA = {"br":"M205,126L218,137L225,136L234,132L238,135L237,139L239,139L248,129L256,125L262,121L267,120L269,119L271,117L274,109L287,104L288,98L273,95L274,91L269,79L269,70L258,59L254,54L255,53L260,56L269,57L273,61L282,61L285,62L290,61L298,69L301,69L303,68L305,59L310,56L318,57L332,53L334,50L339,47L345,47L347,43L354,38L354,34L351,31L354,31L358,31L366,30L369,34L368,42L366,47L373,48L376,51L375,54L380,61L377,67L372,70L373,75L370,84L369,91L372,99L375,101L375,110L377,111L377,113L380,115L387,122L394,124L396,126L404,124L405,121L407,120L409,117L416,119L417,116L426,115L432,109L438,107L444,110L453,109L465,111L466,107L461,101L465,95L471,98L479,97L489,93L491,97L495,97L496,100L509,105L517,99L524,101L528,99L530,103L537,103L544,97L552,79L565,60L568,58L570,52L572,52L578,58L582,68L582,77L591,102L590,104L593,105L596,112L603,113L608,116L610,121L610,127L600,135L589,150L584,152L581,156L577,157L574,164L567,173L566,179L561,183L560,188L554,188L544,192L552,192L555,194L561,193L586,177L587,180L585,182L591,194L591,197L598,203L607,199L614,201L623,196L616,218L620,215L626,201L631,199L638,191L641,191L644,194L644,191L646,190L644,188L645,184L644,182L647,180L647,178L652,173L654,172L656,173L659,171L662,172L665,171L669,173L668,170L672,170L676,173L683,174L688,178L697,180L697,181L701,181L711,187L715,187L718,196L722,191L724,190L733,196L731,198L734,197L737,204L734,208L732,209L734,212L736,208L740,207L741,211L738,212L736,216L733,231L740,225L743,215L745,214L747,214L745,221L745,222L752,217L763,215L765,212L775,214L792,222L798,222L801,220L810,225L814,225L834,222L846,223L869,236L876,242L882,244L892,256L902,265L909,267L912,272L920,273L926,277L941,276L951,277L955,280L959,288L962,303L965,308L969,329L967,340L968,345L965,356L961,369L950,383L946,387L943,387L944,389L943,391L931,406L918,414L914,420L912,420L912,423L909,428L908,428L909,425L909,424L908,425L906,428L905,434L900,445L887,463L883,466L881,466L880,462L876,458L875,461L873,462L875,465L873,471L868,476L867,482L868,481L869,482L868,493L869,494L870,493L868,508L872,538L864,570L865,583L857,591L854,597L851,607L852,623L850,630L845,635L836,656L826,664L822,673L820,680L821,692L805,700L798,707L799,713L797,717L775,717L772,716L772,711L770,711L768,713L768,718L752,721L751,720L758,718L753,716L746,718L735,719L734,723L736,725L727,728L718,734L715,739L703,739L682,750L675,757L655,771L657,772L656,775L650,781L649,781L650,778L645,777L643,782L639,782L637,780L638,783L645,786L642,792L639,792L641,795L640,801L637,804L639,807L639,815L642,828L639,838L640,852L636,862L636,866L624,874L613,887L606,899L600,916L585,939L580,945L564,957L559,963L558,955L562,956L567,954L573,948L577,945L579,942L579,935L584,935L585,929L589,927L591,924L590,916L593,917L594,911L592,911L585,915L583,915L582,912L579,910L576,905L577,911L580,914L577,917L577,925L575,923L574,928L572,930L571,935L560,943L559,949L555,957L557,965L551,972L544,992L527,1009L523,1007L523,993L524,990L533,981L521,971L518,962L507,956L498,946L491,943L487,940L486,941L484,940L474,928L469,933L464,934L463,926L444,907L438,908L435,912L427,912L426,910L431,905L435,898L446,888L449,883L453,880L467,860L472,860L471,856L477,852L482,847L486,846L487,844L490,842L492,838L504,834L508,830L511,830L516,826L519,820L518,816L520,804L515,788L508,784L501,787L497,785L497,782L501,773L505,752L504,747L506,745L497,739L486,744L481,744L478,743L477,736L475,733L476,729L473,715L473,710L469,701L468,700L458,699L454,694L449,698L442,699L427,697L423,695L421,696L418,695L418,679L420,676L421,667L413,645L420,641L414,635L421,618L423,617L423,614L422,614L427,598L429,596L426,594L421,579L417,579L407,572L405,559L408,553L408,548L404,549L365,548L363,528L355,519L363,519L362,507L358,496L359,492L357,487L343,479L326,480L319,473L319,471L303,467L297,463L296,459L289,460L281,455L275,456L264,454L262,449L250,442L248,437L246,437L246,434L241,425L242,419L239,407L243,398L243,391L241,387L237,390L228,389L213,392L200,401L192,404L185,411L177,411L171,418L164,421L161,422L158,419L149,418L132,417L124,420L122,420L118,417L116,419L116,390L117,387L117,383L118,381L101,394L79,395L79,391L77,389L74,383L64,380L55,380L60,373L60,370L52,362L51,358L46,355L44,348L41,345L42,341L36,336L37,331L42,330L40,324L41,320L56,309L54,301L60,289L62,277L67,276L75,269L87,262L108,259L112,255L121,254L125,258L132,258L145,184L144,179L140,173L140,167L133,163L129,158L130,141L144,138L148,140L151,140L151,135L147,130L134,130L135,114L142,113L147,114L174,114L173,111L174,108L180,113L183,112L189,106L193,105L200,117L200,127L205,126ZM616,161L628,159L645,162L643,171L641,171L641,176L635,184L635,188L630,191L627,189L625,193L619,191L617,196L612,198L606,196L595,198L593,196L589,185L590,182L593,182L593,181L588,179L588,177L589,170L592,162L596,159L601,158L616,161ZM747,722L748,722L742,724L741,722L744,720L747,722ZM641,807L639,804L642,801L643,802L641,807ZM720,741L720,742L715,741L719,737L721,739L720,741ZM738,225L736,227L736,221L739,220L738,225ZM875,470L874,470L874,469L877,467L877,464L879,467L875,470ZM871,479L870,480L869,478L871,477L871,479ZM729,186L726,188L727,185L729,186ZM613,149L614,150L609,156L599,154L601,150L610,148L613,149ZM600,109L596,110L595,104L599,104L600,109ZM592,158L585,163L582,160L583,158L587,156L591,156L592,158ZM620,158L614,159L611,157L614,155L619,153L622,155L620,158ZM597,152L597,155L592,154L593,150L596,147L597,142L598,141L599,149L597,152ZM603,146L601,147L600,143L601,141L606,140L606,143L603,146ZM564,189L561,190L567,181L567,175L570,171L577,168L579,171L577,179L568,187L564,189ZM643,844L642,845L642,839L645,834L646,835L643,844Z","outros":"M350,-63L347,-63L350,-65L352,-65L350,-63ZM277,-112L276,-106L264,-108L269,-111L273,-108L277,-112ZM345,-57L344,-59L347,-62L349,-59L345,-57ZM369,-49L373,-42L357,-31L352,-25L354,-17L361,-15L361,-12L352,-6L342,-5L342,7L336,13L353,32L354,38L345,47L339,47L332,53L305,59L301,69L290,61L273,61L269,57L260,56L255,53L258,59L269,70L273,95L288,98L288,102L274,109L269,119L249,128L237,139L238,135L235,132L219,137L205,126L197,98L188,89L182,89L195,74L187,63L182,48L183,29L191,14L191,8L182,5L167,8L145,9L128,-11L113,-14L104,-12L83,-13L78,-21L72,-25L75,-40L73,-45L68,-51L64,-63L58,-66L51,-65L59,-79L63,-96L67,-104L77,-113L84,-125L100,-129L84,-122L87,-113L92,-109L90,-108L93,-100L81,-80L91,-62L101,-64L105,-68L106,-77L98,-91L94,-103L96,-108L125,-117L129,-121L136,-120L135,-125L126,-124L124,-130L126,-135L131,-137L134,-134L140,-120L159,-119L169,-112L171,-101L175,-96L220,-100L230,-90L247,-86L254,-87L269,-95L280,-96L268,-97L267,-100L324,-102L312,-97L300,-97L305,-91L304,-86L308,-89L314,-79L316,-81L318,-80L318,-84L320,-84L328,-75L327,-80L331,-82L350,-69L345,-64L339,-50L330,-50L338,-46L350,-50L369,-49ZM527,1009L517,1028L508,1036L490,1044L472,1039L458,1043L444,1036L436,1030L420,1030L407,1014L406,1009L408,993L413,990L415,985L412,973L414,967L412,958L417,949L416,944L421,928L420,921L426,910L435,912L438,908L444,907L463,926L464,934L474,928L484,940L498,946L507,956L518,962L521,971L533,981L523,993L523,1007L527,1009ZM508,27L501,36L501,48L504,58L512,70L507,80L507,88L502,96L496,100L489,93L471,98L465,95L461,101L466,107L465,111L447,107L435,86L433,75L425,74L416,60L415,56L420,44L420,39L433,35L436,31L433,28L441,12L459,15L467,19L468,13L503,14L511,17L508,27ZM132,256L130,258L121,254L112,255L108,259L87,262L62,277L60,289L54,301L56,309L41,320L42,330L37,331L36,336L42,341L41,345L46,355L60,370L55,380L74,383L79,391L79,395L101,394L118,381L116,390L116,419L118,417L124,420L132,417L141,417L162,455L155,464L155,479L153,484L158,496L146,511L146,515L151,522L145,532L150,545L159,549L154,553L154,557L140,571L143,579L134,583L136,591L133,596L121,600L99,583L95,573L72,559L42,546L9,527L-1,514L-10,507L-21,488L-18,487L-17,476L-32,451L-39,444L-41,435L-51,426L-53,415L-64,397L-78,361L-92,342L-107,317L-134,300L-135,295L-129,294L-128,289L-139,266L-137,256L-126,244L-115,236L-111,247L-114,251L-119,251L-119,254L-116,255L-119,261L-110,257L-102,262L-99,261L-91,273L-84,274L-81,267L-76,264L-68,236L-63,238L-64,235L-56,226L-28,216L-14,206L-2,192L2,177L6,178L6,169L-3,158L4,158L7,156L21,164L30,178L44,185L48,195L55,199L56,209L61,212L78,212L89,206L98,211L108,208L129,218L113,245L118,247L123,246L132,256ZM413,645L421,667L418,695L442,699L449,698L454,694L458,699L468,700L473,710L478,743L486,744L497,739L506,745L501,773L497,782L494,811L485,821L478,823L471,834L460,832L454,838L413,830L402,832L402,827L412,813L414,801L427,784L425,779L418,771L408,769L388,759L372,746L344,738L326,723L316,708L306,698L315,668L315,656L327,632L369,623L391,623L412,637L413,645ZM351,31L336,13L342,7L342,-5L352,-6L361,-12L361,-15L354,-17L352,-25L357,-31L373,-42L369,-49L388,-38L405,-20L401,3L407,-8L410,-9L417,-7L428,4L435,8L436,23L433,28L435,31L433,35L420,39L420,44L415,57L425,74L433,75L436,87L447,107L453,109L444,110L438,107L433,108L428,114L417,116L416,119L409,117L405,121L404,124L398,126L387,122L375,110L375,101L372,99L369,91L372,70L380,61L375,54L376,51L366,47L369,34L366,30L351,31ZM349,-194L344,-193L345,-196L342,-198L340,-202L347,-200L349,-194ZM497,100L502,96L507,88L507,80L512,73L512,69L504,58L500,40L514,17L538,26L553,37L552,41L554,39L558,43L559,51L564,45L568,58L552,79L543,99L536,103L530,103L528,99L524,101L517,99L509,105L497,100ZM5,158L-3,158L6,169L6,178L2,177L-2,192L-14,206L-28,216L-56,226L-64,235L-63,238L-68,236L-76,264L-81,267L-84,274L-91,273L-99,261L-102,262L-110,257L-119,261L-116,255L-119,254L-119,251L-114,251L-111,247L-115,236L-106,230L-101,217L-103,204L-105,216L-108,216L-107,211L-114,220L-129,209L-125,201L-129,181L-120,175L-118,169L-114,170L-119,164L-108,151L-108,135L-81,126L-80,120L-64,132L-52,135L-47,140L-45,146L-24,149L-18,145L5,158ZM-110,226L-114,226L-113,221L-109,219L-105,220L-110,226ZM-81,125L-83,124L-81,123L-81,125ZM100,-129L84,-125L77,-113L67,-104L63,-96L59,-79L51,-65L58,-66L64,-63L68,-51L73,-45L75,-40L72,-25L78,-21L83,-13L104,-12L113,-14L128,-11L145,9L167,8L182,5L191,8L191,14L183,29L182,48L187,63L195,74L182,89L188,89L197,98L205,123L205,126L200,127L200,117L193,105L180,113L174,108L173,111L174,114L135,114L134,130L147,130L151,135L151,140L144,138L130,141L129,158L140,167L145,184L132,256L123,246L118,247L113,245L129,218L108,208L98,211L89,206L78,212L61,212L56,209L55,199L48,195L44,185L30,178L26,169L17,160L-7,153L-18,145L-24,149L-45,146L-47,140L-52,135L-67,130L-84,116L-78,111L-73,113L-74,99L-69,96L-61,95L-55,90L-52,87L-52,83L-44,75L-38,62L-42,62L-42,58L-44,61L-45,54L-48,55L-44,50L-43,43L-45,28L-48,23L-42,17L-47,8L-45,-2L-57,-17L-54,-29L-49,-26L-40,-35L-47,-48L-45,-52L-32,-38L-34,-35L-31,-34L-30,-43L-34,-50L-18,-60L-13,-69L-3,-71L-4,-78L-1,-89L-5,-88L1,-99L16,-111L28,-108L23,-105L26,-103L32,-116L52,-116L66,-126L77,-130L80,-137L90,-143L101,-141L104,-134L100,-129ZM-79,1007L-83,1007L-80,1005L-79,1007ZM121,600L133,596L136,591L134,583L143,579L147,589L153,592L156,615L168,627L162,634L165,640L161,644L162,649L161,652L167,657L165,664L174,674L174,682L181,705L181,713L189,715L198,713L202,718L194,745L173,754L165,764L169,773L164,781L169,801L164,809L171,822L164,827L158,827L151,848L139,861L135,880L130,886L132,907L135,909L132,914L127,914L124,933L119,936L117,948L120,956L125,959L122,962L130,985L129,994L135,996L134,1023L130,1025L122,1050L118,1053L121,1061L121,1077L113,1087L106,1090L103,1100L104,1108L102,1114L103,1127L108,1148L111,1151L108,1157L98,1163L94,1184L90,1185L91,1197L88,1201L91,1206L85,1220L85,1248L89,1260L81,1267L82,1274L80,1278L81,1293L89,1299L86,1303L91,1322L88,1328L88,1337L102,1339L103,1343L101,1349L82,1350L82,1354L93,1357L99,1365L95,1375L89,1377L89,1386L92,1390L86,1397L90,1414L85,1420L86,1433L75,1443L71,1457L76,1469L75,1474L69,1480L69,1490L59,1498L56,1508L49,1509L46,1518L48,1526L48,1538L56,1561L71,1556L75,1559L76,1583L74,1592L84,1605L84,1608L132,1610L168,1621L168,1623L149,1618L144,1620L140,1628L112,1640L108,1663L107,1680L100,1684L79,1674L74,1663L76,1659L85,1658L87,1665L86,1670L88,1668L90,1658L100,1650L103,1644L102,1641L98,1639L77,1654L72,1660L70,1667L58,1658L62,1654L62,1644L66,1639L73,1641L81,1635L88,1636L95,1633L78,1630L73,1634L66,1630L57,1652L51,1651L44,1642L54,1637L58,1630L57,1628L54,1634L50,1633L46,1636L35,1634L35,1625L32,1624L29,1614L40,1619L43,1617L43,1613L47,1615L53,1616L64,1608L70,1617L66,1623L68,1624L71,1619L68,1610L72,1604L70,1598L56,1589L68,1598L69,1602L61,1604L50,1612L47,1611L42,1602L36,1601L31,1597L34,1593L37,1595L37,1581L16,1574L10,1559L19,1559L17,1551L20,1547L27,1552L32,1564L40,1569L42,1560L45,1558L44,1552L36,1565L31,1557L31,1552L37,1553L26,1547L21,1541L28,1533L37,1534L28,1526L29,1519L33,1517L40,1519L33,1513L37,1498L35,1498L30,1515L27,1512L28,1483L36,1478L24,1478L22,1461L39,1463L47,1468L50,1466L45,1461L42,1449L37,1459L30,1460L20,1451L23,1446L30,1450L33,1447L24,1441L32,1432L32,1425L28,1419L25,1418L24,1422L12,1417L12,1409L-1,1415L3,1421L2,1424L-3,1421L-5,1416L14,1397L10,1392L10,1387L32,1383L33,1374L37,1371L40,1373L34,1390L35,1393L26,1399L34,1399L36,1397L39,1386L42,1385L43,1394L37,1410L39,1411L44,1402L45,1388L45,1384L41,1379L42,1374L46,1374L53,1369L61,1373L54,1366L49,1365L50,1361L51,1357L66,1349L67,1344L68,1339L53,1330L54,1321L58,1319L60,1312L58,1302L62,1293L65,1293L63,1280L65,1275L68,1275L65,1267L68,1265L74,1271L71,1258L66,1259L64,1256L68,1251L75,1248L76,1243L70,1249L61,1243L54,1252L47,1252L42,1251L45,1246L40,1244L37,1231L44,1195L50,1189L54,1172L47,1150L48,1136L44,1125L44,1115L45,1110L54,1110L57,1095L59,1094L65,1074L69,1068L68,1063L78,1048L83,1022L91,1007L89,991L96,979L90,925L91,914L98,908L100,895L95,875L103,860L116,805L114,791L120,777L117,761L122,733L117,725L118,720L123,714L129,679L126,660L127,634L121,600ZM41,1303L33,1303L27,1299L31,1287L35,1252L47,1256L49,1265L47,1269L48,1274L41,1278L49,1289L42,1296L41,1303ZM42,1337L36,1341L36,1344L42,1364L39,1369L35,1369L21,1346L24,1344L24,1340L33,1337L34,1330L36,1329L43,1333L42,1337ZM60,1350L54,1353L50,1350L49,1345L55,1335L65,1341L60,1350ZM20,1311L16,1310L18,1309L20,1311ZM40,1318L37,1321L32,1320L32,1318L40,1318ZM143,579L140,571L154,557L154,553L159,549L150,545L145,532L151,522L146,515L146,511L158,496L153,484L155,479L155,464L162,455L141,417L164,421L171,418L177,411L185,411L192,404L213,392L241,387L243,398L239,407L242,419L241,425L250,442L262,449L264,454L281,455L289,460L296,459L303,467L319,471L326,480L343,479L357,487L363,519L355,519L363,528L365,548L408,548L405,559L407,572L417,579L421,579L429,596L422,614L423,617L414,635L420,641L414,645L413,645L412,637L391,623L369,623L327,632L315,656L315,668L306,698L302,692L277,692L274,694L266,714L259,698L250,695L232,695L221,687L218,695L209,698L198,713L186,715L181,713L181,705L174,682L174,674L165,664L167,657L161,652L162,649L161,644L165,640L162,634L167,626L156,615L153,592L147,589L143,579ZM426,910L420,921L421,928L416,944L417,949L412,958L413,987L411,990L407,991L404,1007L407,1022L404,1025L410,1036L427,1046L436,1056L432,1072L439,1084L447,1086L447,1103L431,1127L427,1137L412,1148L373,1160L343,1165L325,1164L313,1159L314,1172L320,1176L317,1177L320,1179L318,1190L315,1193L312,1202L312,1210L316,1217L312,1224L299,1231L283,1232L254,1221L253,1219L248,1221L246,1231L250,1262L261,1267L260,1272L264,1273L271,1272L272,1267L268,1266L279,1263L283,1268L283,1281L281,1285L273,1287L266,1277L262,1275L251,1280L249,1283L266,1290L254,1297L244,1310L243,1336L235,1346L235,1358L222,1356L212,1364L204,1366L188,1393L190,1407L208,1426L230,1431L232,1438L232,1446L229,1451L221,1455L228,1455L231,1459L217,1473L199,1486L191,1495L186,1506L184,1529L181,1533L172,1538L163,1525L163,1531L155,1534L164,1534L169,1540L156,1548L151,1566L146,1572L150,1571L153,1592L144,1594L156,1597L169,1621L168,1623L168,1621L132,1610L85,1609L84,1605L74,1592L76,1583L75,1559L71,1556L56,1561L48,1538L48,1526L46,1518L49,1509L56,1508L59,1498L69,1490L69,1480L75,1474L76,1469L71,1457L75,1443L86,1433L85,1420L90,1414L86,1397L92,1390L89,1386L89,1377L95,1375L99,1365L93,1357L82,1354L82,1350L101,1349L103,1343L102,1339L88,1337L88,1328L91,1322L86,1303L89,1299L80,1291L81,1267L89,1260L85,1248L85,1217L90,1208L88,1201L91,1197L90,1185L94,1184L98,1163L108,1157L111,1153L103,1127L102,1114L104,1108L103,1100L106,1090L113,1087L121,1077L121,1061L118,1053L122,1050L130,1025L134,1023L135,996L129,994L130,985L122,962L125,959L120,956L117,948L118,941L119,936L124,933L127,915L132,914L135,909L132,907L130,886L135,880L139,861L151,848L158,827L164,827L171,822L164,809L169,801L164,783L169,773L165,766L167,760L173,754L194,745L202,718L198,713L209,698L218,695L221,687L232,695L250,695L259,698L266,714L276,693L301,692L316,708L323,720L344,738L372,746L388,759L408,769L418,771L425,779L427,784L414,801L412,813L402,827L402,832L413,830L454,838L460,832L471,834L478,823L485,821L494,811L497,785L512,785L520,803L519,820L516,826L504,834L492,838L486,846L471,856L472,860L467,860L446,888L426,910ZM324,1170L323,1172L319,1168L324,1170Z","H":1031,"box":[-75.5,-33.5,-34.5,6.5]};
+const LD_COR = {ok: '#3fb984', fa: '#f47067', at: '#f0c674', ex: '#8b949e', nt: '#5b6573', mn: '#58a6ff'};
+const LD_VELHO_H = 24;  // resultado de teste mais antigo que isso aparece esmaecido
+const LD = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem('phantom_ld') || '{}'); } catch {} return {ordem: 'cadastro', regiao: false, compacto: false, aba: 'grade', horas: 24, ...o, filtro: '', busca: ''}; })();
+let LDX = {manut: {g: {}, c: {}}, desde: {}, h24: {}, syslog: {}, coords: {}, monitor: {}};
+const LDL = {de: null, ate: null, pilha: [], dados: null, todas: false, lista: false};
+let LD_ULT = null, LD_RODANDO = false, LD_REC = null, LD_SLA_MES = null;
+function ldSalvar() { try { localStorage.setItem('phantom_ld', JSON.stringify({ordem: LD.ordem, regiao: LD.regiao, compacto: LD.compacto, aba: LD.aba, horas: LD.horas})); } catch {} }
+function ldCirc(id) { return EST.grupos.flatMap(g => g.circuitos).find(x => x.id === id); }
+function ldManut(c) { return LDX.manut.c[c.id] || LDX.manut.g[c.grupo_id] || null; }
+function ldEstado(c) {
+  const m = ldManut(c); if (m) return ['mn', '◆ Em manutenção', m.motivo || ''];
+  return c.teste_tipo ? testeEstado(c) : ['nt', '○ Sem teste configurado', ''];
+}
+function ldVelho(c) { return c.teste_quando && (Date.now() - new Date(c.teste_quando.replace(' ', 'T')).getTime()) > LD_VELHO_H * 3600e3; }
+function ldLetra(c) { const t = (c.tipo || '').toLowerCase(); return t.startsWith('internet') ? 'I' : t.startsWith('mpls') ? 'M' : t.startsWith('ponto') ? 'P' : t ? t[0].toUpperCase() : ''; }
+function ldDm(q) { return q ? `${q.slice(8, 10)}/${q.slice(5, 7)} ${q.slice(11, 16)}` : ''; }
+function ldEpoch(e) { const d = new Date(e * 1000); return sysTs(d); }
+function ldDur(s) { s = Math.max(0, Math.round(s)); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}min` : `${m}min`; }
+function ldDesde(c) { const q = LDX.desde[c.id]; return q ? `DOWN desde ${ldDm(q)} (${ldDur((Date.now() - new Date(q.replace(' ', 'T'))) / 1000)})` : ''; }
+function ldSite(g) {  // mnt: site em manutenção · fora: todos DOWN · parcial: algum DOWN · ok
+  if (LDX.manut.g[g.id]) return 'mnt';
+  const est = g.circuitos.map(c => ldEstado(c)[0]).filter(e => e !== 'mn'), fa = est.filter(e => e === 'fa').length;
+  return fa && fa === est.length ? 'fora' : fa ? 'parcial' : 'ok';
+}
+function ldDownTxt(g) {
+  const ds = g.circuitos.filter(c => ldEstado(c)[0] === 'fa').map(c => LDX.desde[c.id]).filter(Boolean).sort();
+  if (ds.length) return `DOWN há ${ldDur((Date.now() - new Date(ds[0].replace(' ', 'T'))) / 1000)}`;
+  const qs = g.circuitos.filter(c => ldEstado(c)[0] === 'fa' && c.teste_quando).map(c => c.teste_quando).sort();
+  return qs.length ? `DOWN · teste ${haQuanto(qs[qs.length - 1])}` : 'DOWN';
+}
+function ldSubLinha(g) {
+  const st = ldSite(g);
+  if (st === 'mnt') return `<div class="ld-gm" data-ldt>Manutenção até ${esc(ldEpoch(LDX.manut.g[g.id].ate).slice(11, 16))}</div>`;
+  return st === 'ok' ? `<div class="ld-gs">${esc(g.site || '')}</div>` : `<div class="ld-gt" data-ldt>${esc(ldDownTxt(g))}</div>`;
+}
+function ldRegiao(g) { return ((g.site || g.nome || '').trim().split(/[-\s_/]/)[0] || 'Outros').toUpperCase(); }
+function ldDot(c) {
+  const [cl] = ldEstado(c), sx = (LDX.syslog[c.id] || []).length;
+  return `<span class="ld-d ${ldVelho(c) && cl !== 'mn' ? 'velho' : ''} ${cl === 'mn' ? 'mn' : ''}" role="button" tabindex="0" data-ld="${c.id}" style="--c:${LD_COR[cl]}" aria-label="${esc(c.nome)}">${esc(ldLetra(c))}${sx ? '<i class="ld-sx" title="Evento de syslog recente"></i>' : ''}</span>`;
+}
+function ldDots(g) {
+  const cs = g.circuitos.slice(0, 4);
+  return cs.map(ldDot).join('') + '<span class="ld-d v"></span>'.repeat(4 - cs.length);
+}
+function ldSaude(g) { return g.circuitos.map(c => `<i data-lds="${c.id}" style="--c:${LD_COR[ldEstado(c)[0]]}"></i>`).join(''); }
+function ldFaixa24(c, grande) {
+  const h = LDX.h24[c.id] || Array(24).fill(null);
+  return `<div class="ld-24 ${grande ? 'g' : ''}">${h.map((v, i) => `<i style="background:${v === 'fa' ? LD_COR.fa : v === 'ok' ? LD_COR.ok : 'var(--line)'}" title="${i - 24}h"></i>`).join('')}</div>`;
+}
+function ldTip(el, c) {
+  let t = $('#ld_tip'); if (!t) { t = document.createElement('div'); t.id = 'ld_tip'; document.body.appendChild(t); }
+  const g = EST.grupos.find(x => x.circuitos.includes(c)), [cl, rot, txt] = ldEstado(c), m = ldManut(c), sx = LDX.syslog[c.id] || [];
+  t.innerHTML = `<div class="t">${esc(c.nome)}</div>
+    <div style="color:${LD_COR[cl]};font-weight:700">${esc(rot.replace(/^[●○◆] /, ''))}</div>
+    ${cl === 'fa' && ldDesde(c) ? `<div style="color:#ff8f87">${esc(ldDesde(c))}</div>` : ''}
+    ${m ? `<div>Até ${esc(ldDm(ldEpoch(m.ate)))}${m.motivo ? ' · ' + esc(m.motivo) : ''}</div>` : txt ? `<div>${esc(txt)}</div>` : ''}
+    ${c.teste_quando ? `<div class="k">Testado ${esc(haQuanto(c.teste_quando))}${c.teste_por ? ' por ' + esc(c.teste_por) : ''}</div>` : ''}
+    ${ldVelho(c) ? `<div style="color:#f0c674">Resultado com mais de ${LD_VELHO_H} h</div>` : ''}
+    <div class="k" style="margin-top:6px">Últimas 24 h</div>${ldFaixa24(c)}
+    ${sx.length ? `<div style="margin-top:6px;color:#f0a35e">Syslog: ${esc(sx[0].regra)} às ${esc(sx[0].quando.slice(11, 16))}${sx.length > 1 ? ` (+${sx.length - 1})` : ''}</div>` : ''}
+    <div style="margin-top:6px"><span class="k">Site:</span> ${esc(g ? g.nome : '')}${g && g.site ? ' (' + esc(g.site) + ')' : ''}</div>
+    ${c.operadora || c.velocidade ? `<div><span class="k">Operadora:</span> ${esc([c.operadora, c.velocidade].filter(Boolean).join(' · '))}</div>` : ''}
+    <div><span class="k">Equipamento:</span> ${esc(c.equipamento || c.host)} ${esc(c.interface)}</div>
+    <div class="k" style="margin-top:4px;font-size:11px">Clique para detalhes</div>`;
+  t.hidden = false;
+  const r = el.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
+  let x = r.left + r.width / 2 - w / 2, y = r.top - h - 10;
+  if (y < 8) y = r.bottom + 10;
+  t.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px'; t.style.top = y + 'px';
+}
+function ldTipFechar() { const t = $('#ld_tip'); if (t) t.hidden = true; }
+function ldKpis() {
+  const gs = EST.grupos.filter(g => g.circuitos.length), cs = gs.flatMap(g => g.circuitos), n = cl => cs.filter(c => ldEstado(c)[0] === cl).length;
+  const up = n('ok'), dn = n('fa'), nt = n('nt'), mn = n('mn'), fora = gs.filter(g => ldSite(g) === 'fora').length, parc = gs.filter(g => ldSite(g) === 'parcial').length;
+  const disp = up + dn ? up / (up + dn) * 100 : 0, R = 24, C = 2 * Math.PI * R;
+  const k = (f, rot, v, cor, x) => `<button class="ld-k ${LD.filtro === f ? 'on' : ''}" data-ldf="${f}" style="--kc:${cor}"><span class="r"><span class="ld-kd"></span>${rot}</span><span class="v">${nfmt(v)}</span><span class="x">${x}</span></button>`;
+  return `<div class="ld-k ld-disp" style="--kc:#3fb984"><svg class="ld-anel" viewBox="0 0 58 58"><circle class="tr" cx="29" cy="29" r="${R}"/><circle class="vl" cx="29" cy="29" r="${R}" style="stroke-dasharray:${(disp / 100 * C).toFixed(1)} ${C.toFixed(1)}"/></svg>
+      <span style="display:flex;flex-direction:column;gap:2px"><span class="r">Disponibilidade</span><span class="v">${up + dn ? disp.toFixed(1).replace('.', ',') + '%' : '-'}</span><span class="x">${nfmt(cs.length)} circuitos em ${nfmt(gs.length)} sites</span></span></div>`
+    + k('ok', 'UP', up, LD_COR.ok, 'circuitos respondendo')
+    + k('fa', 'DOWN', dn, LD_COR.fa, 'circuitos com falha')
+    + k('fora', 'Sites fora', fora, '#ff5d52', 'todos os links DOWN')
+    + k('parcial', 'Sites em backup', parc, '#f4a09a', 'ao menos um link DOWN')
+    + (mn ? k('mn', 'Em manutenção', mn, LD_COR.mn, 'fora da disponibilidade') : '')
+    + k('nt', 'Não testado', nt, '#8b949e', n('at') || n('ex') ? `${n('at') + n('ex')} desligado(s) no Phantom` : 'sem resultado de teste');
+}
+function ldPassa(g) {
+  if (['fora', 'parcial'].includes(LD.filtro)) { if (ldSite(g) !== LD.filtro) return false; }
+  else if (LD.filtro && !g.circuitos.some(c => ldEstado(c)[0] === LD.filtro)) return false;
+  const b = norm(LD.busca.trim()); if (!b) return true;
+  return [g.nome, g.site, ...g.circuitos.flatMap(c => [c.nome, c.operadora, c.designacao, c.equipamento])].some(x => norm(x || '').includes(b));
+}
+function ldGruposVisiveis() {
+  const PESO = {fora: 0, parcial: 1, mnt: 2, ok: 3};
+  let gs = EST.grupos.filter(g => g.circuitos.length && ldPassa(g));
+  if (LD.ordem === 'gravidade') gs = gs.map((g, i) => [g, i]).sort((a, b) => PESO[ldSite(a[0])] - PESO[ldSite(b[0])] || a[1] - b[1]).map(x => x[0]);
+  return gs;
+}
+function ldCard(g, i, op) {
+  return `<div class="ld-g ${ldSite(g)}" data-ldg="${g.id}" style="--i:${Math.min(i, 60)}"><div class="ld-gh"><b title="${esc(g.nome)}">${esc(g.nome)}</b>${op ? `<button class="ld-rf" data-ldsite="${g.id}" title="Atualizar site" aria-label="Atualizar ${esc(g.nome)}">↻</button>` : ''}</div>
+      ${ldSubLinha(g)}
+      <div class="ld-dots">${ldDots(g)}</div>${g.circuitos.length > 4 ? `<span class="ld-mais">+${g.circuitos.length - 4}</span>` : ''}
+      <div class="ld-saude">${ldSaude(g)}</div></div>`;
+}
+function ldGrade() {
+  const op = podeOperar(), gs = ldGruposVisiveis();
+  if (!gs.length) return '<div class="ld-vazio">Nenhum site corresponde ao filtro.</div>';
+  let i = 0;
+  if (!LD.regiao) return gs.map(g => ldCard(g, i++, op)).join('');
+  const reg = new Map(); gs.forEach(g => { const r = ldRegiao(g); if (!reg.has(r)) reg.set(r, []); reg.get(r).push(g); });
+  return [...reg.entries()].sort((a, b) => LD.ordem === 'gravidade' ? 0 : a[0].localeCompare(b[0])).map(([r, l]) => {
+    const f = l.filter(g => ['fora', 'parcial'].includes(ldSite(g))).length;
+    return `<div class="ld-reg"><b>${esc(r)}</b><span>${l.length} site(s)${f ? ` · <span style="color:var(--down)">${f} com falha</span>` : ''}</span></div>` + l.map(g => ldCard(g, i++, op)).join('');
+  }).join('');
+}
+function ldLigarKpis() {
+  const k = $('#ld_kpis'); if (!k) return;
+  k.innerHTML = ldKpis();
+  k.querySelectorAll('[data-ldf]').forEach(b => b.onclick = () => { LD.filtro = LD.filtro === b.dataset.ldf ? '' : b.dataset.ldf; ldRedesenhar(); });
+}
+function ldRedesenhar(quieto) {
+  ldTipFechar();
+  const gr = $('#ld_grade');
+  if (gr) { gr.classList.toggle('compacto', !!LD.compacto); gr.classList.toggle('quieto', !!quieto); gr.innerHTML = ldGrade(); }
+  ldLigarKpis();
+  document.querySelectorAll('[data-ldsite]').forEach(b => b.onclick = () => ldTestar(EST.grupos.find(g => g.id === +b.dataset.ldsite).circuitos.map(c => c.id), b));
+  if (LD_RODANDO) document.querySelectorAll('[data-ldsite]').forEach(b => b.disabled = true);
+  if (LD.aba === 'mapa') ldMapa();
+}
+function ldAtualizarCirc(c) {  // troca cor no lugar (transição suave) e reavalia o site
+  const [cl] = ldEstado(c), d = document.querySelector(`[data-ld="${c.id}"]`), sd = document.querySelector(`[data-lds="${c.id}"]`);
+  if (d) { d.style.setProperty('--c', LD_COR[cl]); d.classList.toggle('velho', !!ldVelho(c) && cl !== 'mn'); d.classList.remove('ld-run'); }
+  if (sd) sd.style.setProperty('--c', LD_COR[cl]);
+  const g = EST.grupos.find(x => x.circuitos.includes(c)), card = g && document.querySelector(`[data-ldg="${g.id}"]`);
+  if (card) {
+    const st = ldSite(g); card.classList.remove('ok', 'parcial', 'fora', 'mnt'); card.classList.add(st);
+    const s = card.querySelector('.ld-gs, .ld-gt, .ld-gm'); if (s) s.outerHTML = ldSubLinha(g);
+  }
+}
+function ldMonitorTxt() {
+  const m = LDX.monitor || {}, e = $('#ld_mon'); if (!e) return;
+  if (m.erro) { e.innerHTML = `<span style="color:#f0c674">${esc(m.erro)}</span>`; return; }
+  const ult = m.ult ? `Última rodada ${esc(m.ult.slice(11, 16))} · ${nfmt(m.testados || 0)} testado(s)` : '';
+  e.textContent = m.rodando ? 'Monitoramento em execução…' : m.min ? `Monitoramento a cada ${m.min} min${ult ? ' · ' + ult : ''}` : (LD_ULT ? 'Última atualização ' + LD_ULT.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}) : '');
+}
+async function ldCarregarExtra() { const d = await api('/api/links/dash'); if (d.ok) LDX = d; ldMonitorTxt(); return d; }
+let LD_CRED = null, LD_PED = null;
+async function ldTestar(ids, bt) {
+  if (LD_RODANDO) return;
+  ids = ids.filter(id => EST.grupos.flatMap(g => g.circuitos).find(c => c.id === id && c.teste_tipo));
+  if (!ids.length) return bt && toast('Nenhum circuito com teste configurado.', true);
+  LD_RODANDO = true;
+  const rot = bt ? bt.textContent : ''; let feitos = 0, falhas = 0; const fila = [...ids];
+  document.querySelectorAll('[data-ldsite],#ld_tudo').forEach(b => b.disabled = true);
+  const pq = bt && bt.classList.contains('ld-rf'); if (pq) bt.classList.add('gira');
+  const marca = () => { if (!bt) return; if (pq) bt.title = `Atualizando ${feitos}/${ids.length}`; else bt.textContent = `Atualizando ${feitos}/${ids.length}…`; };
+  marca();
+  const um = async id => {
+    const t = document.querySelector(`[data-ld="${id}"]`); if (t) t.classList.add('ld-run');
+    let d = await api(`/api/circuitos/${id}/teste`, {method: 'POST', body: JSON.stringify(LD_CRED || {})});
+    if (d.precisa_credencial) {
+      if (!LD_CRED) LD_CRED = await (LD_PED = LD_PED || new Promise(res => {
+        dialogo(`<div><div class="aviso">ATUALIZAR STATUS</div><h3 style="margin:4px 0 0">Credencial de rede</h3><div class="sub" style="margin-top:4px">Usada só nos comandos de leitura do teste destes circuitos. Não é gravada.</div></div>
+          ${camposRede()}<div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="ldc_can">Cancelar</button><button class="btn pri" id="ldc_ok">Testar</button></div>`);
+        $('#ldc_can').onclick = () => { fechar(); res(false); };
+        $('#ldc_ok').onclick = () => { const x = lerRede(); fechar(); res(x); };
+      }));
+      LD_PED = null;
+      if (LD_CRED === false) { fila.length = 0; if (t) t.classList.remove('ld-run'); setTimeout(() => { LD_CRED = null; }); return; }
+      d = await api(`/api/circuitos/${id}/teste`, {method: 'POST', body: JSON.stringify(LD_CRED)});
+      if (d.precisa_credencial || (!d.ok && !d.resultado && /senha|credencial|autentic/i.test(d.erro || ''))) { LD_CRED = null; fila.length = 0; toast(d.erro || 'Credencial recusada.', true); if (t) t.classList.remove('ld-run'); return; }
+    }
+    const c = EST.grupos.flatMap(g => g.circuitos).find(x => x.id === id), r = d.resultado;
+    if (c && r) Object.assign(c, {teste_ok: r.ok ? 1 : 0, teste_quando: r.quando, teste_txt: r.resumo, teste_motivo: r.motivo, teste_por: r.por});
+    if (!d.ok && !r) falhas++;
+    feitos++; marca();
+    if (c) ldAtualizarCirc(c); else if (t) t.classList.remove('ld-run');
+    ldLigarKpis();
+  };
+  const trab = async () => { while (fila.length) await um(fila.shift()); };
+  try { await Promise.all([trab(), trab(), trab(), trab()]); }
+  finally {
+    LD_RODANDO = false;
+    document.querySelectorAll('.ld-d.ld-run').forEach(d => d.classList.remove('ld-run'));
+    if (bt) { if (pq) { bt.classList.remove('gira'); bt.title = 'Atualizar site'; } else bt.textContent = rot; }
+    document.querySelectorAll('[data-ldsite],#ld_tudo').forEach(b => b.disabled = false);
+    if (feitos) {
+      LD_ULT = new Date(); if (bt) toast(`${feitos} circuito(s) atualizado(s)${falhas ? `, ${falhas} sem resposta` : ''}.`, falhas > 0);
+      await ldCarregarExtra(); ldRedesenhar(true); if (!LDL.de) ldLinha();
+    }
+  }
+}
+
+/* ---------- linha do tempo das interrupções ---------- */
+function ldGrafico(el, serie, passo, aoFaixa) {
+  const n = serie.length, W = 1000, H = 120, mx0 = Math.max(1, ...serie.map(x => x[1]));
+  const passoY = mx0 <= 5 ? 1 : mx0 <= 10 ? 2 : mx0 <= 25 ? 5 : mx0 <= 50 ? 10 : Math.ceil(mx0 / 50) * 10;
+  const mx = Math.ceil(mx0 / passoY) * passoY, ticks = []; for (let v = 0; v <= mx; v += passoY) ticks.push(v);
+  const varDias = serie[0][0].slice(0, 10) !== serie[n - 1][0].slice(0, 10);
+  const barras = serie.map((x, i) => x[1] ? `<rect x="${i * W / n}" y="${H - x[1] / mx * H}" width="${Math.max(1, W / n * .78)}" height="${x[1] / mx * H}" rx="1.5" fill="url(#ldgr)"></rect>` : '').join('');
+  const rot = (() => {
+    const alvo = n * passo / 8, iv = Math.max(passo, [5, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 4320].find(c => c >= alvo) || 4320), out = [];
+    serie.forEach((x, i) => { const m = +x[0].slice(11, 13) * 60 + +x[0].slice(14, 16), dia = Math.floor(new Date(x[0].slice(0, 10) + 'T00:00').getTime() / 864e5);
+      if (iv >= 1440 ? (m || dia % (iv / 1440)) : m % iv) return;
+      out.push(`<span class="sys-xl" style="left:${(i + .4) / n * 100}%">${iv >= 1440 || (varDias && m === 0) ? x[0].slice(8, 10) + '/' + x[0].slice(5, 7) : x[0].slice(11)}</span>`); });
+    return out.join('');
+  })();
+  el.innerHTML = `<div class="sys-ch"><div class="sys-ya">${ticks.map(v => `<span style="top:${(1 - v / mx) * 100}%">${v}</span>`).join('')}</div>
+      <div data-g style="position:relative;cursor:crosshair;touch-action:none;user-select:none">${ticks.map(v => `<div class="sys-gl" style="top:${(1 - v / mx) * 100}%"></div>`).join('')}
+        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:140px;display:block"><defs><linearGradient id="ldgr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7b72"/><stop offset="1" stop-color="#c9413a"/></linearGradient></defs>${barras}</svg>
+        <div data-sel style="position:absolute;top:0;bottom:0;display:none;background:rgba(255,123,114,.14);border-left:1px solid #ff7b72;border-right:1px solid #ff7b72;pointer-events:none"></div>
+        <div data-tip class="sys-tip" hidden></div></div><span></span><div class="sys-xa">${rot}</div></div>`;
+  const g = el.querySelector('[data-g]'), sel = el.querySelector('[data-sel]'), tip = el.querySelector('[data-tip]');
+  const idx = x => { const r = g.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, Math.floor((x - r.left) / r.width * n))); };
+  const fimDe = i => { const t = new Date(serie[i][0].replace(' ', 'T')); t.setMinutes(t.getMinutes() + passo); return sysTs(t).slice(0, 16); };
+  const hm = t => t.slice(11, 13) + 'h' + t.slice(14, 16);
+  let ini = null;
+  g.onpointerdown = ev => { if (ev.button) return; ini = idx(ev.clientX); g.setPointerCapture(ev.pointerId); };
+  g.onpointermove = ev => {
+    const i = idx(ev.clientX);
+    if (ini !== null) { tip.hidden = true; const a = Math.min(ini, i), b = Math.max(ini, i); sel.style.display = 'block'; sel.style.left = (a / n * 100) + '%'; sel.style.width = ((b - a + 1) / n * 100) + '%'; return; }
+    const x = serie[i]; if (!x[1]) { tip.hidden = true; return; }
+    tip.innerHTML = `<div class="sys-tip-h"><span class="sys-tip-dot" style="background:#ff7b72"></span>${varDias ? x[0].slice(8, 10) + '/' + x[0].slice(5, 7) + ' · ' : ''}${hm(x[0])} a ${hm(fimDe(i))}</div><div><b>${x[1]}</b> circuito(s) DOWN</div><div class="sub" style="font-size:11px">Clique para ver o intervalo</div>`;
+    tip.hidden = false;
+    const r = g.getBoundingClientRect(), w = tip.offsetWidth, cx = (i + .5) / n * r.width;
+    tip.style.left = Math.max(0, Math.min(r.width - w, cx - w / 2)) + 'px'; tip.style.top = Math.max(-8, 140 * (1 - x[1] / mx) - tip.offsetHeight - 10) + 'px';
+  };
+  g.onpointerleave = () => { tip.hidden = true; };
+  g.onpointerup = ev => {
+    if (ini === null) return;
+    const b = idx(ev.clientX), i0 = Math.min(ini, b), i1 = Math.max(ini, b); ini = null; sel.style.display = 'none';
+    if (i0 === i1 && !serie[i0][1]) return;
+    aoFaixa(serie[i0][0], fimDe(i1));
+  };
+  g.onpointercancel = () => { ini = null; sel.style.display = 'none'; };
+}
+function ldJanela() {
+  if (LDL.de) return {de: LDL.de, ate: LDL.ate};
+  const a = new Date(), d = new Date(a.getTime() - LD.horas * 3600e3);
+  return {de: sysTs(d).slice(0, 16), ate: sysTs(a).slice(0, 16)};
+}
+async function ldLinha() {
+  const box = $('#ld_linha'); if (!box) return;
+  const j = ldJanela(), d = await api(`/api/links/linha?de=${encodeURIComponent(j.de)}&ate=${encodeURIComponent(j.ate)}`);
+  if (!d.ok) { box.querySelector('[data-ch]').innerHTML = `<div class="sub">${esc(d.erro || 'Falha ao carregar.')}</div>`; return; }
+  LDL.dados = d;
+  const zoom = !!LDL.de, h = box.querySelector('[data-cab]');
+  h.querySelector('[data-per]').textContent = `${ldDm(d.de)} a ${ldDm(d.ate)} · ${nfmt(d.total)} interrupção(ões)`;
+  box.querySelectorAll('[data-ldh]').forEach(b => b.classList.toggle('on', !zoom && +b.dataset.ldh === LD.horas));
+  box.querySelector('[data-ldvoltar]').hidden = !LDL.pilha.length;
+  ldGrafico(box.querySelector('[data-ch]'), d.serie, d.passo, (de, ate) => { LDL.pilha.push({de: LDL.de, ate: LDL.ate}); LDL.de = de; LDL.ate = ate; LDL.todas = false; LDL.lista = true; ldLinha(); });
+  ldLinhaLista();
+}
+function ldLinhaLista() {
+  const d = LDL.dados, el = $('#ld_linha [data-lst]'); if (!d || !el) return;
+  if (!d.interrupcoes.length) { el.innerHTML = '<div class="sub" style="padding:2px">Nenhuma interrupção no período.</div>'; return; }
+  if (!LDL.lista) { el.innerHTML = `<button class="ld-pill" data-ldlista style="align-self:flex-start">Ver interrupções do período (${nfmt(d.interrupcoes.length)}) ▾</button>`; el.querySelector('[data-ldlista]').onclick = () => { LDL.lista = true; ldLinhaLista(); }; return; }
+  const l = LDL.todas ? d.interrupcoes : d.interrupcoes.slice(0, 8);
+  el.innerHTML = l.length ? `<div class="ld-il">${l.map(x => `<button class="ld-ir" data-ldc="${x.circuito_id}">
+      <span class="ld-ird ${x.andamento ? 'on' : ''}"></span><span class="ld-irn"><b>${esc(x.circuito)}</b><span class="sub">${esc(x.site)}${x.operadora ? ' · ' + esc(x.operadora) : ''}</span></span>
+      <span class="ld-irt">${esc(ldDm(x.inicio))} → ${x.andamento ? '<b style="color:#ff8f87">em andamento</b>' : esc(ldDm(x.fim).slice(x.inicio.slice(0, 10) === x.fim.slice(0, 10) ? 6 : 0))}</span>
+      <span class="ld-irdur">${ldDur(x.dur_s)}</span></button>`).join('')}</div>
+      <div class="ld-pills">${d.interrupcoes.length > 8 ? `<button class="ld-pill" data-ldtodas>${LDL.todas ? 'Mostrar menos' : `Ver todas (${nfmt(d.interrupcoes.length)})`}</button>` : ''}<button class="ld-pill" data-ldocultar>Ocultar lista ▴</button></div>`
+    : '<div class="sub" style="padding:6px 2px">Nenhuma interrupção no período.</div>';
+  el.querySelectorAll('[data-ldc]').forEach(b => b.onclick = () => { const c = EST.grupos.flatMap(g => g.circuitos).find(x => x.id === +b.dataset.ldc); if (c) ldDetalhe(c); });
+  const t = el.querySelector('[data-ldtodas]'); if (t) t.onclick = () => { LDL.todas = !LDL.todas; ldLinhaLista(); };
+  const o = el.querySelector('[data-ldocultar]'); if (o) o.onclick = () => { LDL.lista = false; LDL.todas = false; ldLinhaLista(); };
+}
+function ldLinhaMover(dir) {
+  const j = ldJanela(), a = new Date(j.de.replace(' ', 'T')), b = new Date(j.ate.replace(' ', 'T')), span = b - a;
+  let na = new Date(a.getTime() + dir * span), nb = new Date(b.getTime() + dir * span);
+  if (nb > new Date()) { nb = new Date(); na = new Date(nb.getTime() - span); }
+  LDL.de = sysTs(na).slice(0, 16); LDL.ate = sysTs(nb).slice(0, 16); ldLinha();
+}
+
+/* ---------- detalhe do circuito ---------- */
+function ldChamadoTxt(c) {
+  const g = EST.grupos.find(x => x.circuitos.includes(c)) || {}, ds = LDX.desde[c.id];
+  return ['Abertura de chamado: circuito indisponível', '',
+    `Site: ${g.nome || ''}${g.site ? ' (' + g.site + ')' : ''}`, `Circuito: ${c.nome}`, `Operadora: ${c.operadora || '-'}`, `Designação: ${c.designacao || '-'}`,
+    `Velocidade: ${c.velocidade || '-'}`, `Tipo: ${c.tipo || '-'}`, `Equipamento / interface: ${c.equipamento || c.host} ${c.interface || ''}`.trim(),
+    `Indisponível desde: ${ds ? ds.slice(8, 10) + '/' + ds.slice(5, 7) + '/' + ds.slice(0, 4) + ' ' + ds.slice(11, 16) : (c.teste_quando ? 'último teste em ' + c.teste_quando : '-')}`,
+    `Último teste: ${c.teste_quando ? ldDm(c.teste_quando) : '-'}${c.teste_txt ? ' · ' + c.teste_txt : ''}`,
+    ...(c.teste_motivo ? [`Detalhe: ${c.teste_motivo}`] : []), '', 'Solicitamos verificação e previsão de normalização.'].join('\n');
+}
+async function ldCopiar(txt) {
+  try { await navigator.clipboard.writeText(txt); return true; } catch {}
+  const t = document.createElement('textarea'); t.value = txt; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch {} t.remove(); return ok;
+}
+function ldDetalhe(c) {
+  ldTipFechar();
+  const g = EST.grupos.find(x => x.circuitos.includes(c)) || {}, [cl, rot, txt] = ldEstado(c), m = ldManut(c), mg = LDX.manut.g[g.id], sx = LDX.syslog[c.id] || [], op = podeOperar();
+  dialogo(`<div class="ld-dt"><div class="aviso">CIRCUITO</div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:4px"><span class="ld-d" style="--c:${LD_COR[cl]};width:16px;height:16px;cursor:default">${esc(ldLetra(c))}</span><h3 style="margin:0">${esc(c.nome)}</h3></div>
+      <div class="sub" style="margin-top:2px">${esc(g.nome || '')}${g.site ? ' · ' + esc(g.site) : ''}${c.operadora ? ' · ' + esc(c.operadora) : ''}${c.velocidade ? ' · ' + esc(c.velocidade) : ''}</div></div>
+    <div class="ld-dst" style="--c:${LD_COR[cl]}"><b>${esc(rot.replace(/^[●○◆] /, ''))}</b>${cl === 'fa' && ldDesde(c) ? `<span>${esc(ldDesde(c))}</span>` : ''}
+      ${m ? `<span>Até ${esc(ldDm(ldEpoch(m.ate)))}${m.motivo ? ' · ' + esc(m.motivo) : ''}${m.por ? ' · por ' + esc(m.por) : ''}</span>` : txt ? `<span>${esc(txt)}</span>` : ''}
+      ${c.teste_quando ? `<span class="sub">Último teste ${esc(haQuanto(c.teste_quando))}${c.teste_por ? ' por ' + esc(c.teste_por) : ''}</span>` : ''}</div>
+    <div><div class="lrow"><span class="sub">Últimas 24 h</span><span class="sub">agora</span></div>${ldFaixa24(c, true)}</div>
+    ${sx.length ? `<div class="ld-dsx"><div class="sub" style="color:#f0a35e;font-weight:600">Syslog nas últimas 6 h</div>${sx.map(e => `<div><span class="m">${esc(e.quando.slice(11, 16))}</span> <b>${esc(e.regra)}</b> <span class="sub">${esc(e.mensagem.replace(/^\d+:\s*/, '').slice(0, 140))}</span></div>`).join('')}
+      <a href="#/syslog/busca" class="sub" style="font-size:12px">Abrir no Log Search →</a></div>` : ''}
+    <div class="ld-dg"><span class="k">Designação</span><span>${esc(c.designacao || '-')}</span><span class="k">Equipamento</span><span class="m">${esc(c.equipamento || c.host)} ${esc(c.interface || '')}</span>
+      <span class="k">Função</span><span>${esc(papelTxt(c, g))}</span><span class="k">Tipo</span><span>${esc(c.tipo || '-')}</span></div>
+    <div id="ld_dacao"></div>
+    <div class="ld-dbt">${op && c.teste_tipo && !m ? '<button class="btn" id="ld_dtst">↻ Testar agora</button>' : ''}<button class="btn" id="ld_dch">Copiar texto para chamado</button>
+      ${op ? (m || mg ? `<button class="btn" id="ld_dmfim">Encerrar manutenção</button>` : `<button class="btn" id="ld_dman">Manutenção…</button>`) : ''}
+      <span style="flex:1"></span><a class="btn" href="#/links">Abrir no Painel</a><button class="btn pri" data-fechar>Fechar</button></div>`);
+  $('#ld_dch').onclick = async () => {
+    const t = ldChamadoTxt(c), ok = await ldCopiar(t);
+    $('#ld_dacao').innerHTML = `<textarea class="in m" rows="9" style="width:100%;font-size:12px" readonly>${esc(t)}</textarea>`;
+    toast(ok ? 'Texto copiado.' : 'Selecione o texto e copie.', !ok);
+  };
+  const tst = $('#ld_dtst'); if (tst) tst.onclick = async () => { fechar(); await ldTestar([c.id], null); ldDetalhe(c); };
+  const fim = $('#ld_dmfim'); if (fim) fim.onclick = async () => {
+    const alvo = m || mg, d = await api('/api/links/manutencao/' + alvo.id, {method: 'DELETE'});
+    if (!d.ok) return toast(d.erro, true);
+    toast('Manutenção encerrada.'); await ldCarregarExtra(); ldRedesenhar(true); ldDetalhe(c);
+  };
+  const man = $('#ld_dman'); if (man) man.onclick = () => {
+    let alvo = 'c', horas = 2;
+    $('#ld_dacao').innerHTML = `<div class="ld-dman"><div class="sub" style="font-weight:600">Janela de manutenção</div>
+      <div class="ld-pills"><span class="sub">Aplicar a</span><button class="ld-pill on" data-ma="c">Este circuito</button><button class="ld-pill" data-ma="g">Site inteiro</button></div>
+      <div class="ld-pills"><span class="sub">Duração</span>${[1, 2, 4, 8, 24].map(h => `<button class="ld-pill ${h === 2 ? 'on' : ''}" data-mh="${h}">${h} h</button>`).join('')}</div>
+      <input class="in" id="ld_mmot" placeholder="Motivo (ex.: manutenção programada da operadora)" maxlength="200">
+      <div style="display:flex;justify-content:flex-end"><button class="btn pri" id="ld_mok">Abrir janela</button></div></div>`;
+    document.querySelectorAll('[data-ma]').forEach(b => b.onclick = () => { alvo = b.dataset.ma; document.querySelectorAll('[data-ma]').forEach(x => x.classList.toggle('on', x === b)); });
+    document.querySelectorAll('[data-mh]').forEach(b => b.onclick = () => { horas = +b.dataset.mh; document.querySelectorAll('[data-mh]').forEach(x => x.classList.toggle('on', x === b)); });
+    $('#ld_mok').onclick = async () => {
+      const d = await api('/api/links/manutencao', {method: 'POST', body: JSON.stringify({[alvo === 'c' ? 'circuito_id' : 'grupo_id']: alvo === 'c' ? c.id : g.id, horas, motivo: $('#ld_mmot').value})});
+      if (!d.ok) return toast(d.erro, true);
+      toast('Janela de manutenção aberta.'); await ldCarregarExtra(); ldRedesenhar(true); ldDetalhe(c);
+    };
+  };
+}
+
+/* ---------- mapa ---------- */
+function ldMapa() {
+  const el = $('#ld_mapa'); if (!el || LD.aba !== 'mapa') return;
+  const W = 1000, H = LD_MAPA.H, [L0, L1, A0, A1] = LD_MAPA.box, mer = la => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360));
+  const pj = (la, lo) => [(lo - L0) / (L1 - L0) * W, (mer(A1) - mer(la)) / (mer(A1) - mer(A0)) * H];
+  const PESO = {fora: 0, parcial: 1, mnt: 2, ok: 3}, COR = {fora: '#ff5d52', parcial: '#f4a09a', mnt: LD_COR.mn, ok: LD_COR.ok};
+  const pts = new Map(), sem = [];
+  ldGruposVisiveis().forEach(g => { const k = LDX.coords[g.id]; if (!k) { sem.push(g); return; } const key = k.join(','); if (!pts.has(key)) pts.set(key, {k, gs: []}); pts.get(key).gs.push(g); });
+  const bolas = [...pts.values()].map(p => {
+    const [x, y] = pj(p.k[0], p.k[1]), pior = p.gs.map(ldSite).sort((a, b) => PESO[a] - PESO[b])[0], r = Math.min(22, 7 + Math.sqrt(p.gs.length) * 2.4), cor = COR[pior];
+    return `<g class="ld-mp ${pior}" data-mk="${p.k.join(',')}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
+      ${pior === 'fora' || pior === 'parcial' ? `<circle r="${r}" fill="${cor}" class="ld-mpo"/>` : ''}<circle r="${r}" fill="${cor}" fill-opacity=".85" stroke="#0d1117" stroke-width="2"/>
+      ${p.gs.length > 1 ? `<text text-anchor="middle" dy="4" font-size="${r > 13 ? 12 : 10}" font-weight="700" fill="#0d1117">${p.gs.length}</text>` : ''}</g>`;
+  }).join('');
+  el.innerHTML = `<div class="ld-map"><svg viewBox="0 0 ${W} ${H}" data-svg><defs><radialGradient id="ldmbg" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="#16202c"/><stop offset="1" stop-color="#0d1117"/></radialGradient></defs>
+      <rect x="-2000" y="-2000" width="5000" height="5000" fill="url(#ldmbg)"/><path d="${LD_MAPA.outros}" fill="#141a22" stroke="#232c38" stroke-width="1"/>
+      <path d="${LD_MAPA.br}" fill="#1b2532" stroke="#33465c" stroke-width="1.4"/>${bolas}</svg>
+      <div class="ld-mleg"><span><i style="background:${LD_COR.ok}"></i>OK</span><span><i style="background:#f4a09a"></i>Em backup</span><span><i style="background:#ff5d52"></i>Fora</span><span><i style="background:${LD_COR.mn}"></i>Manutenção</span></div>
+      <div class="ld-mzoom"><button data-z="1">+</button><button data-z="-1">−</button><button data-z="0">⤢</button></div>
+      <div class="ld-mpop" hidden></div></div>${sem.length ? `<div class="sub" style="font-size:12px">${sem.length} site(s) sem localização conhecida não aparecem no mapa.</div>` : ''}`;
+  const svg = el.querySelector('[data-svg]'), pop = el.querySelector('.ld-mpop');
+  let vb = [0, 0, W, H];
+  const aplica = () => svg.setAttribute('viewBox', vb.map(v => v.toFixed(1)).join(' '));
+  const zoom = (f, cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2) => { const nw = Math.max(80, Math.min(W, vb[2] / f)), nh = nw * H / W; vb = [cx - (cx - vb[0]) * nw / vb[2], cy - (cy - vb[1]) * nh / vb[3], nw, nh]; aplica(); pop.hidden = true; };
+  el.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { const z = +b.dataset.z; if (!z) { vb = [0, 0, W, H]; aplica(); pop.hidden = true; } else zoom(z > 0 ? 1.6 : 1 / 1.6); });
+  svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(); zoom(e.deltaY < 0 ? 1.25 : 0.8, vb[0] + (e.clientX - r.left) / r.width * vb[2], vb[1] + (e.clientY - r.top) / r.height * vb[3]); }, {passive: false});
+  let arr = null;
+  svg.onpointerdown = e => { if (e.target.closest('[data-mk]')) return; arr = {x: e.clientX, y: e.clientY, vb: [...vb]}; svg.setPointerCapture(e.pointerId); };
+  svg.onpointermove = e => { if (!arr) return; const r = svg.getBoundingClientRect(); vb = [arr.vb[0] - (e.clientX - arr.x) / r.width * vb[2], arr.vb[1] - (e.clientY - arr.y) / r.height * vb[3], vb[2], vb[3]]; aplica(); };
+  svg.onpointerup = () => { arr = null; };
+  svg.querySelectorAll('[data-mk]').forEach(mk => mk.onclick = e => {
+    e.stopPropagation();
+    const p = pts.get(mk.dataset.mk), box = el.querySelector('.ld-map').getBoundingClientRect(), r = mk.getBoundingClientRect();
+    pop.innerHTML = p.gs.sort((a, b) => PESO[ldSite(a)] - PESO[ldSite(b)]).slice(0, 12).map(g => `<div class="ld-mpi"><div class="lrow"><b>${esc(g.nome)}</b><span class="sub">${esc(g.site || '')}</span></div>
+        <div class="ld-mpd">${g.circuitos.map(c => `<span class="ld-d" data-ld="${c.id}" role="button" style="--c:${LD_COR[ldEstado(c)[0]]}">${esc(ldLetra(c))}</span><span class="sub ld-mpn">${esc(c.nome)}</span>`).join('')}</div></div>`).join('')
+      + (p.gs.length > 12 ? `<div class="sub">+${p.gs.length - 12} site(s)</div>` : '');
+    pop.hidden = false;
+    pop.style.left = Math.max(8, Math.min(r.left - box.left + r.width / 2 - pop.offsetWidth / 2, box.width - pop.offsetWidth - 8)) + 'px';
+    pop.style.top = Math.max(8, r.top - box.top - pop.offsetHeight - 10) + 'px';
+    pop.querySelectorAll('[data-ld]').forEach(d => d.onclick = () => { const c = EST.grupos.flatMap(x => x.circuitos).find(x => x.id === +d.dataset.ld); if (c) ldDetalhe(c); });
+  });
+  svg.addEventListener('click', e => { if (!e.target.closest('[data-mk]')) pop.hidden = true; });
+}
+
+/* ---------- SLA ---------- */
+async function ldSla() {
+  const el = $('#ld_sla'); if (!el) return;
+  const meses = [...Array(12)].map((_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); return sysTs(d).slice(0, 7); });
+  LD_SLA_MES = LD_SLA_MES || meses[0];
+  const NOME = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const mtxt = m => `${NOME[+m.slice(5, 7) - 1]} de ${m.slice(0, 4)}`;
+  el.innerHTML = `<div class="ld-slatop"><div class="ld-pills">${meses.slice(0, 6).map(m => `<button class="ld-pill ${m === LD_SLA_MES ? 'on' : ''}" data-mes="${m}">${mtxt(m).replace(' de ', '/').replace(/^./, x => x.toUpperCase())}</button>`).join('')}</div>
+      <a class="btn" href="/api/links/sla?mes=${LD_SLA_MES}&formato=csv" download style="height:38px">Exportar CSV</a></div><div data-c class="sub">Calculando…</div>`;
+  el.querySelectorAll('[data-mes]').forEach(b => b.onclick = () => { LD_SLA_MES = b.dataset.mes; ldSla(); });
+  const d = await api('/api/links/sla?mes=' + LD_SLA_MES); const c = el.querySelector('[data-c]');
+  if (!d.ok) { c.textContent = d.erro; return; }
+  if (!d.circuitos.length) { c.innerHTML = '<div class="card vazio">Sem histórico de testes neste mês. O histórico começa a ser gravado com os testes e o monitoramento.</div>'; return; }
+  const cor = v => v >= 99.5 ? LD_COR.ok : v >= 98 ? '#f0c674' : LD_COR.fa, pc = v => v == null ? '-' : v.toFixed(2).replace('.', ',') + '%';
+  const min = Math.min(...d.operadoras.map(o => o.disp ?? 100), 97);
+  c.className = ''; c.innerHTML = `<div class="ld-slag">
+      <section class="card ld-slaop"><div class="lrow"><b>Disponibilidade por operadora</b><span class="sub">${esc(mtxt(d.mes))}</span></div>
+        ${d.operadoras.map(o => `<div class="ld-opr"><span class="n">${esc(o.operadora)}</span><span class="b"><i style="width:${Math.max(2, ((o.disp ?? 100) - min) / (100 - min) * 100)}%;background:${cor(o.disp ?? 100)}"></i></span>
+          <span class="v" style="color:${cor(o.disp ?? 100)}">${pc(o.disp)}</span><span class="sub">${o.circuitos} circ. · ${o.quedas} interrupção(ões) · DOWN ${ldDur(o.down_s)}</span></div>`).join('')}</section>
+      <section class="card" style="padding:0;overflow:hidden"><div class="lrow" style="padding:14px 16px 8px"><b>Circuitos</b><span class="sub">menor disponibilidade primeiro</span></div>
+        <div class="ld-slat"><div class="h"><span>Site</span><span>Circuito</span><span>Operadora</span><span>Disponibilidade</span><span>Tempo DOWN</span><span>Interrupções</span></div>
+        ${d.circuitos.slice(0, 60).map(r => `<button class="r" data-ldc="${r.id}"><span>${esc(r.grupo)}</span><span><b>${esc(r.nome)}</b></span><span>${esc(r.operadora || '-')}</span>
+          <span style="color:${cor(r.disp)};font-weight:700">${pc(r.disp)}</span><span>${ldDur(r.down_s)}</span><span>${r.quedas}</span></button>`).join('')}</div>
+        ${d.circuitos.length > 60 ? `<div class="sub" style="padding:10px 16px">Mostrando 60 de ${nfmt(d.circuitos.length)}. A lista completa está no CSV.</div>` : ''}</section></div>
+    <div class="sub ld-nota">Tempo DOWN considera circuitos ligados e exclui as janelas de manutenção. Períodos sem teste por mais de 3 h não entram no cálculo.</div>`;
+  c.querySelectorAll('[data-ldc]').forEach(b => b.onclick = () => { const x = EST.grupos.flatMap(g => g.circuitos).find(y => y.id === +b.dataset.ldc); if (x) ldDetalhe(x); });
+}
+
+function ldAba() {
+  document.querySelectorAll('[data-lda]').forEach(b => b.classList.toggle('on', b.dataset.lda === LD.aba));
+  $('#ld_grade').hidden = LD.aba !== 'grade'; $('#ld_mapa').hidden = LD.aba !== 'mapa'; $('#ld_sla').hidden = LD.aba !== 'sla';
+  document.querySelectorAll('[data-sograde]').forEach(e => e.hidden = LD.aba === 'sla');
+  if (LD.aba === 'mapa') ldMapa(); else if (LD.aba === 'sla') ldSla();
+}
+async function viewLinksDash() {
+  await carregar();
+  if (!EST.ok) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">Não consegui ler o estado: ${esc(EST.erro)}</div></div>`; return; }
+  await ldCarregarExtra();
+  const cs = EST.grupos.flatMap(g => g.circuitos), op = podeOperar(), adm = EU.perfil === 'admin', mi = (LDX.monitor || {}).min || 0;
+  $('#view').innerHTML = `<div class="wrap ld-pag">
+    <div class="topo"><div><div class="sub"><a href="#/links" style="text-decoration:none">Painel de Links</a></div><h1 style="margin-top:4px">Dashboard</h1></div>
+      <div class="ld-acoes"><span class="sub" id="ld_mon"></span>
+        ${adm && cs.length ? `<select class="in" id="ld_monsel" aria-label="Monitoramento" style="width:250px;flex:none;height:44px"><option value="0">Monitoramento: desligado</option>${[5, 15, 30, 60].map(m => `<option value="${m}">Monitoramento: ${m} min</option>`).join('')}</select>` : ''}
+        ${op && cs.length ? '<button class="btn pri" id="ld_tudo" style="height:44px">↻ Atualizar tudo</button>' : ''}</div></div>
+    ${cs.length ? `<div class="ld-kpis" id="ld_kpis"></div>
+    <section class="card ld-linha" id="ld_linha"><div class="ld-lcab" data-cab><div><b>Linha do tempo de interrupções</b><div class="sub" data-per style="font-size:12px"></div></div>
+        <div class="ld-pills"><button class="ld-pill" data-ldvoltar hidden>↩ Desfazer zoom</button><button class="ld-pill ld-seta" data-ldmv="-1" aria-label="Período anterior">‹</button>
+          ${[[1, '1 h'], [6, '6 h'], [24, '24 h'], [168, '7 dias'], [720, '30 dias']].map(([h, t]) => `<button class="ld-pill" data-ldh="${h}">${t}</button>`).join('')}
+          <button class="ld-pill ld-seta" data-ldmv="1" aria-label="Próximo período">›</button></div></div>
+      <div data-ch></div><div data-lst style="display:flex;flex-direction:column;gap:8px"></div></section>
+    <div class="ld-abas"><span class="ld-seg">${[['grade', 'Grade'], ['mapa', 'Mapa'], ['sla', 'SLA']].map(([a, t]) => `<button class="ld-pill" data-lda="${a}">${t}</button>`).join('')}</span>
+      <a class="ld-pill" href="/api/links/exportar-status" download data-sograde style="text-decoration:none">⤓ Exportar CSV</a></div>
+    <div class="ld-barra" data-sograde><input class="in ld-busca" id="ld_busca" placeholder="Buscar site, circuito, operadora ou designação" autocomplete="off">
+      <span class="ld-vsep"></span><button class="ld-pill" data-ldo="cadastro">Ordem de cadastro</button><button class="ld-pill" data-ldo="gravidade">Problemas primeiro</button>
+      <span class="ld-vsep"></span><button class="ld-pill" id="ld_regiao">Agrupar por região</button>
+      <span class="ld-vsep"></span><button class="ld-pill" data-ldz="0">Confortável</button><button class="ld-pill" data-ldz="1">Compacto</button></div>
+    <section class="ld-wrap" id="ld_grade"></section><div id="ld_mapa" hidden></div><div id="ld_sla" hidden></div>
+    <div class="sub ld-nota" data-sograde>I: Internet · M: MPLS · P: Ponto a ponto. Bolinha esmaecida: último teste com mais de ${LD_VELHO_H} h. Ponto laranja: evento de syslog recente. Azul: em manutenção.</div>`
+      : '<div class="card vazio">Nenhum circuito cadastrado.</div>'}</div>`;
+  ldMonitorTxt();
+  if (!cs.length) return;
+  const pills = () => {
+    document.querySelectorAll('[data-ldo]').forEach(b => b.classList.toggle('on', b.dataset.ldo === LD.ordem));
+    document.querySelectorAll('[data-ldz]').forEach(b => b.classList.toggle('on', !!+b.dataset.ldz === !!LD.compacto));
+    $('#ld_regiao').classList.toggle('on', !!LD.regiao);
+  };
+  pills(); ldRedesenhar(); ldAba(); ldLinha();
+  const grade = $('#ld_grade');
+  grade.addEventListener('mouseover', e => { const d = e.target.closest('[data-ld]'); if (!d) return; const c = ldCirc(+d.dataset.ld); if (c) ldTip(d, c); });
+  grade.addEventListener('mouseout', e => { if (e.target.closest('[data-ld]')) ldTipFechar(); });
+  grade.addEventListener('click', e => { const d = e.target.closest('[data-ld]'); if (!d) return; const c = ldCirc(+d.dataset.ld); if (c) ldDetalhe(c); });
+  $('#ld_busca').oninput = e => { LD.busca = e.target.value; ldRedesenhar(); };
+  document.querySelectorAll('[data-ldo]').forEach(b => b.onclick = () => { LD.ordem = b.dataset.ldo; ldSalvar(); pills(); ldRedesenhar(); });
+  document.querySelectorAll('[data-ldz]').forEach(b => b.onclick = () => { LD.compacto = !!+b.dataset.ldz; ldSalvar(); pills(); ldRedesenhar(); });
+  document.querySelectorAll('[data-lda]').forEach(b => b.onclick = () => { LD.aba = b.dataset.lda; ldSalvar(); ldAba(); });
+  $('#ld_regiao').onclick = () => { LD.regiao = !LD.regiao; ldSalvar(); pills(); ldRedesenhar(); };
+  document.querySelectorAll('[data-ldh]').forEach(b => b.onclick = () => { LD.horas = +b.dataset.ldh; LDL.de = LDL.ate = null; LDL.pilha = []; LDL.todas = false; ldSalvar(); ldLinha(); });
+  document.querySelectorAll('[data-ldmv]').forEach(b => b.onclick = () => ldLinhaMover(+b.dataset.ldmv));
+  $('#ld_linha [data-ldvoltar]').onclick = () => { const p = LDL.pilha.pop() || {}; LDL.de = p.de || null; LDL.ate = p.ate || null; ldLinha(); };
+  const tudo = $('#ld_tudo'); if (tudo) tudo.onclick = () => ldTestar(EST.grupos.flatMap(g => g.circuitos).map(c => c.id), tudo);
+  const ms = $('#ld_monsel'); if (ms) { ms.value = String(mi); ms.dispatchEvent(new Event('change')); ms.onchange = async e => {
+    const d = await api('/api/links/monitor', {method: 'POST', body: JSON.stringify({min: +e.target.value})});
+    if (!d.ok) return toast(d.erro, true);
+    toast(+e.target.value ? `Monitoramento a cada ${e.target.value} min.` : 'Monitoramento desligado.'); await ldCarregarExtra();
+  }; }
+  addEventListener('hashchange', () => { ldTipFechar(); clearInterval(LD_REC); }, {once: true});
+  clearInterval(LD_REC);
+  LD_REC = setInterval(async () => {  // acompanha o monitoramento do servidor sem recarregar a página
+    if (!location.hash.startsWith('#/links/dashboard')) return clearInterval(LD_REC);
+    if (LD_RODANDO || !$('#dlg').hidden) return;
+    await carregar(); await ldCarregarExtra();
+    if (LD.aba !== 'sla') ldRedesenhar(true);
+    if (!LDL.de) ldLinha();
+  }, 60e3);
 }
 function grupoHtml(g, circs) {
   return `
@@ -3299,6 +3978,48 @@ async function viewSftp() {
 }
 
 // ---------------------------------------------------------------- syslog
+async function viewWebhooks() {  // Administração › Webhooks: Teams, Slack, Discord ou JSON genérico
+  const r = await api('/api/webhooks');
+  if (!r.ok) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">${esc(r.erro)}</div></div>`; return; }
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1100px">
+    <div class="topo"><div><div class="sub">Administração</div><h1 style="margin-top:4px">Webhooks</h1><div class="sub" style="margin-top:2px">Envio de mensagens do Phantom para Teams, Slack, Discord ou qualquer sistema que receba webhook.</div></div>
+      <button class="btn pri" id="wh_novo">+ Novo webhook</button></div>
+    <section class="card">${!r.webhooks.length ? '<div class="sub" style="padding:8px 0">Nenhum webhook cadastrado.</div>' : `<div class="tw"><table class="u"><thead><tr><th>Nome</th><th>Formato</th><th>Eventos</th><th>Situação</th><th>Último envio</th><th></th></tr></thead><tbody>
+      ${r.webhooks.map(w => `<tr><td><b>${esc(w.nome)}</b><div class="sub m" style="font-size:11.5px">${esc(w.url_mascara)}</div></td><td>${esc(r.formatos[w.formato] || w.formato)}</td>
+        <td class="sub">${w.eventos.length ? w.eventos.map(e => esc(r.eventos[e] || e)).join('<br>') : 'nenhum'}</td>
+        <td>${w.ativo ? '<span style="color:var(--up)">Ativo</span>' : '<span style="color:var(--down)">Desativado</span>'}</td>
+        <td class="sub">${w.estado ? `<span style="color:${w.estado.ok ? 'var(--up)' : 'var(--down)'}">${w.estado.ok ? 'OK' : 'Falhou'}</span> ${esc(w.estado.quando.slice(11, 16))}${w.estado.ok ? '' : `<div style="font-size:11.5px">${esc(w.estado.detalhe)}</div>`}` : '-'}</td>
+        <td style="text-align:right;white-space:nowrap"><button class="btn peq" data-wht="${w.id}">Testar</button> <button class="btn peq" data-whe="${w.id}">Editar</button></td></tr>`).join('')}</tbody></table></div>`}</section></div>`;
+  $('#wh_novo').onclick = () => formWebhook(null, r);
+  document.querySelectorAll('[data-whe]').forEach(b => b.onclick = () => formWebhook(r.webhooks.find(w => w.id === +b.dataset.whe), r));
+  document.querySelectorAll('[data-wht]').forEach(b => b.onclick = async () => {
+    b.disabled = true; b.textContent = 'Enviando…';
+    const x = await api('/api/webhooks/testar', {method: 'POST', body: JSON.stringify({id: +b.dataset.wht})});
+    toast(x.ok ? 'Mensagem de teste enviada.' : x.erro, !x.ok); viewWebhooks();
+  });
+}
+function formWebhook(w, r) {
+  const ev = w ? w.eventos : Object.keys(r.eventos);
+  dialogo(`<div><div class="aviso">WEBHOOK</div><h3 style="margin:4px 0 0">${w ? 'Editar webhook' : 'Novo webhook'}</h3></div>
+    <label class="f">Nome<input class="in" id="wf_nome" value="${esc(w ? w.nome : '')}" maxlength="60" placeholder="Canal NOC no Teams"></label>
+    <label class="f">URL${w ? ' <span class="sub" style="font-weight:400">(em branco mantém a atual: ' + esc(w.url_mascara) + ')</span>' : ''}<input class="in m" id="wf_url" placeholder="https://..." autocomplete="off" spellcheck="false"></label>
+    <label class="f">Formato<select class="in" id="wf_fmt">${Object.entries(r.formatos).map(([k, n]) => `<option value="${k}" ${(w ? w.formato : 'teams') === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+    <div><div style="font-size:13px;color:var(--ink2);margin-bottom:6px">Eventos</div>${Object.entries(r.eventos).map(([k, n]) => `<label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:36px"><input type="checkbox" data-wev="${k}" ${ev.includes(k) ? 'checked' : ''} style="width:18px;height:18px">${esc(n)}</label>`).join('')}</div>
+    <label style="display:flex;align-items:center;gap:10px;font-size:14px"><input type="checkbox" id="wf_at" ${!w || w.ativo ? 'checked' : ''} style="width:18px;height:18px">Ativo</label>
+    <div id="wf_err" class="falhou" hidden></div>
+    <div style="display:flex;justify-content:space-between;gap:8px">${w ? '<button class="btn" id="wf_rm" style="color:var(--down)">Remover</button>' : '<span></span>'}<span style="display:flex;gap:8px"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="wf_ok">Salvar</button></span></div>`);
+  $('#wf_ok').onclick = async () => {
+    const x = await api('/api/webhooks', {method: 'POST', body: JSON.stringify({id: w ? w.id : 0, nome: $('#wf_nome').value.trim(), url: $('#wf_url').value.trim(), formato: $('#wf_fmt').value,
+      eventos: [...document.querySelectorAll('[data-wev]')].filter(c => c.checked).map(c => c.dataset.wev), ativo: $('#wf_at').checked})});
+    if (!x.ok) { $('#wf_err').textContent = x.erro; $('#wf_err').hidden = false; return; }
+    fechar(); toast('Webhook salvo.'); viewWebhooks();
+  };
+  if (w) $('#wf_rm').onclick = async () => {
+    if (!confirm(`Remover o webhook "${w.nome}"?`)) return;
+    const x = await api('/api/webhooks', {method: 'POST', body: JSON.stringify({remover: w.id})});
+    if (!x.ok) return toast(x.erro, true); fechar(); toast('Webhook removido.'); viewWebhooks();
+  };
+}
 async function viewSyslog() {
   const r = await api('/api/syslog/config');
   if (!r.ok) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">${esc(r.erro)}</div></div>`; return; }

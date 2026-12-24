@@ -17,6 +17,7 @@ Chave do TACACS só no .env: PHANTOM_TACACS_CHAVE.
 Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 (e, opcional, por fabricante: SSH_USUARIO_JUNIPER, SSH_SENHA_CISCO_IOS ...).
 """
+import contextvars
 import hashlib
 import hmac
 import secrets
@@ -334,6 +335,8 @@ CFG_PADRAO = {
     "syslog_rx_ativo": "0", "syslog_rx_dias_bruto": "7", "syslog_rx_dias_eventos": "90", "syslog_rx_livre_gb": "10",
     "syslog_rx_ignorar_phantom": "1",
     "graylog_url": "", "graylog_streams": "", "graylog_tls": "1", "graylog_importar": "0", "graylog_filtro": "",
+    "webhook_syslog_cursor": "",
+    "links_monitor_min": "0",
     "tacacs_ativo": "0", "tacacs_servidores": "[]", "tacacs_timeout": "5", "tacacs_tipo": "ascii",
     # syslog
     "syslog_ativo": "0", "syslog_host": "", "syslog_porta": "514", "syslog_protocolo": "udp", "syslog_formato": "5424",
@@ -592,6 +595,12 @@ def auditar(req, categoria, acao, alvo="", detalhe=None, resultado="ok", usuario
             c.execute("INSERT INTO auditoria(quando, usuario, origem, ip, categoria, acao, alvo, detalhe, resultado) VALUES(?,?,?,?,?,?,?,?,?)",
                       (agora(), usuario, origem, ip, categoria, acao, alvo, det[:20000], resultado))
         sev = sev or ("aviso" if resultado != "ok" else "info")
+        if resultado != "ok" and categoria == "acesso":
+            webhook_enfileirar("login", "Segurança: " + acao[0].upper() + acao[1:], f"{acao[0].upper() + acao[1:]}: {alvo or usuario}.", "aviso",
+                               {"Usuário": alvo or usuario, "IP de origem": ip, "Origem": origem, **({"Detalhe": det[:300]} if det else {})})
+        elif resultado != "ok" and (categoria == "backup" or (categoria == "integracoes" and "backup" in acao)):
+            webhook_enfileirar("backup", "Backup com falha", f"{acao[0].upper() + acao[1:]}{': ' + alvo if alvo else ''}.", "erro",
+                               {"Item": alvo, **({"Detalhe": det[:300]} if det else {})})
         syslog_enfileirar("sistema", sev, f"{usuario} {acao} {alvo}".strip(),
                           {"usuario": usuario, "origem": origem, "ip": ip, "categoria": categoria, "acao": acao, "alvo": alvo,
                            "resultado": resultado, "detalhe": det[:900]})
@@ -792,6 +801,7 @@ class Autenticacao(BaseHTTPMiddleware):
             return Response(PAGINA_NEGADA.replace("{ip}", ip.replace("<", "").replace(">", "")), status_code=403,
                             media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-store"})
         if p.startswith("/api/x/") or p == "/api/x":  # Central de APIs: autentica por token (ou sessão) na própria rota
+            _ctx_usuario.set("API (token)")
             return await call_next(req)
         if p in ABERTAS or p.startswith("/static/"):
             req.state.usuario = usuario_da_sessao(req.cookies.get(COOKIE))
@@ -801,6 +811,7 @@ class Autenticacao(BaseHTTPMiddleware):
             return JSONResponse({"ok": False, "erro": "Sessão expirada. Entre de novo.", "login": True}, status_code=401,
                                 headers={"Cache-Control": "no-store"})
         req.state.usuario = u
+        _ctx_usuario.set(u["usuario"])
         if req.method != "GET":  # proteção simples contra requisição de outro site
             origem = req.headers.get("origin")
             if origem and origem.split("://", 1)[-1] != req.headers.get("host"):
@@ -1247,6 +1258,12 @@ async def comutar(req):
                        "ok" if ok else "falhou", 0, saida[-20000:], rede_u))
     finally:
         _comutando.release()
+    webhook_enfileirar("comutacao", "Comutação de circuito" + ("" if ok else " (falhou)"),
+                       f"{req.state.usuario['usuario']} {'desligou' if acao == 'desligar' else 'religou'} o circuito {circ['nome']} ({circ['grupo_nome']}).",
+                       "info" if ok else "erro",
+                       {"Circuito": circ["nome"], "Grupo": circ["grupo_nome"], "Ação": acao, "Resultado": "ok" if ok else "falhou",
+                        "Operadora": circ["operadora"] or "", "Equipamento": circ["equipamento"] or circ["host"], "Interface": circ["interface"] or "",
+                        "Usuário": req.state.usuario["usuario"], "Motivo": motivo or ""})
     syslog_enfileirar("comutacao", "nota" if ok else "erro",
                       f"{req.state.usuario['usuario']} {'desligou' if acao == 'desligar' else 'religou'} {circ['nome']} ({circ['grupo_nome']})",
                       {"usuario": req.state.usuario["usuario"], "rede_usuario": rede_u, "ip": ip_cliente(req), "acao": acao,
@@ -1461,9 +1478,7 @@ async def circuito_teste(req):
     res = await run_in_threadpool(teste_executar, circ, cred)
     quem = req.state.usuario["usuario"]
     if salvar_resultado:
-        with _db_lock, closing(conectar()) as c, c:
-            c.execute("UPDATE circuitos SET teste_ok=?, teste_quando=?, teste_txt=?, teste_motivo=?, teste_saida=?, teste_por=?, teste_comando=? WHERE id=?",
-                      (1 if res["ok"] else 0, agora(), res["resumo"], res["motivo"], (res["saida"] or "")[-20000:], quem, res["comando"], circ["id"]))
+        links_teste_gravar(circ, res, quem, "manual")
         auditar(req, "circuitos", "testou link", f"{circ['nome']} ({circ.get('grupo_nome', '')})",
                 {"resultado": res["resumo"], "motivo": res["motivo"], "rede_usuario": rede_u}, resultado="ok" if res["ok"] else "falhou")
     return j({"ok": True, "regra": teste_regra(circ), "resultado": {**res, "quando": agora(), "por": quem}})
@@ -2020,6 +2035,7 @@ BACKUP_HORA = int(os.environ.get("PHANTOM_BACKUP_HORA", "3"))        # backup au
 BACKUP_MANTER = int(os.environ.get("PHANTOM_BACKUP_MANTER", "14"))   # quantos automáticos guardar
 FORMATO_BACKUP = 1
 TABELAS_BACKUP = {  # tabela -> colunas (ordem fixa = formato estável)
+    "webhooks": ["id", "nome", "url", "formato", "eventos", "ativo", "criado"],
     "grupos": ["id", "nome", "site", "modo", "ordem"],
     "circuitos": ["id", "grupo_id", "nome", "operadora", "designacao", "velocidade", "fabricante", "host", "porta",
                   "equipamento", "interface", "papel", "ligado", "cmds_desligar", "cmds_religar", "criado", "alterado", "site", "tipo",
@@ -2132,6 +2148,7 @@ def agendador_backup():
                 backup_automatico()
         except Exception as ex:
             print("backup automático falhou:", ex, flush=True)
+            auditar(None, "backup", "backup automático falhou", "", {"erro": str(ex)[:300]}, resultado="falhou", sev="erro")
         try:
             tls_verificar_vencimento()
         except Exception as ex:
@@ -2156,7 +2173,7 @@ def restaurar(b):
             con.execute("DELETE FROM sites")
             con.execute("DELETE FROM operadoras")
             con.execute("DELETE FROM tipos")
-            for tab in ("api_rotas", "api_tokens", "f5_devices", "f5_mudancas", "syslog_regras", "syslog_categorias"):
+            for tab in ("api_rotas", "api_tokens", "f5_devices", "f5_mudancas", "syslog_regras", "syslog_categorias", "webhooks"):
                 if tab in c:
                     con.execute(f"DELETE FROM {tab}")
             if "historico" in c:
@@ -2725,6 +2742,9 @@ def comando_bloqueado(fab, cmd):
 def checar_comandos(fab, cmds):
     for cmd in cmds:
         if (r := comando_bloqueado(fab, cmd)):
+            u = _ctx_usuario.get()
+            webhook_enfileirar("danger_zone", "Danger Zone: comando barrado", f"{u or 'Uma chamada'} tentou usar um comando bloqueado ({r['desc']}).", "aviso",
+                               {"Comando": cmd[:300], "Regra": r["desc"], "Fabricante": fab, "Usuário": u or "-"})
             return f"Comando bloqueado por segurança: \"{cmd}\" ({r['desc']}). Um administrador pode rever a lista em Administração › Danger Zone."
     return None
 
@@ -5866,6 +5886,11 @@ async def f5_aplicar(req):
     with _db_lock, closing(conectar()) as c, c:
         c.execute("UPDATE f5_mudancas SET status=?, aplicado=?, aplicado_por=?, resultado=? WHERE id=?",
                   ("aplicada" if ok else "rascunho", agora(), req.state.usuario["usuario"], json.dumps(res, ensure_ascii=False), m["id"]))
+    webhook_enfileirar("f5", "F5: mudança aplicada" if ok else "F5: mudança falhou (nada aplicado)",
+                       f"{req.state.usuario['usuario']} {'aplicou' if ok else 'tentou aplicar'} a mudança #{m['id']} {m['nome']} no {dev['nome']}.",
+                       "info" if ok else "erro",
+                       {"Mudança": f"#{m['id']} {m['nome']}", "BIG-IP": dev["nome"], "Objetos": ", ".join(o["objeto"] for o in ops)[:500],
+                        "Usuário": req.state.usuario["usuario"], **({"Erro": str(err)[:300]} if err else {})})
     auditar(req, "f5", "aplicou mudança F5" if ok else "mudança F5 falhou (nada aplicado)", f"#{m['id']} {m['nome']}",
             {"device": dev["nome"], "usuario_f5": usuario_f5, "objetos": [o["objeto"] for o in ops], "duracao_ms": dur,
              **({"erro": err} if err else {})}, resultado="ok" if ok else "falhou")
@@ -6768,12 +6793,18 @@ async def dns_alterar(req):
     rot = {"criar": "criou", "alterar": "alterou", "remover": "removeu"}[acao]
     det = {"tipo": tipo, "servidor": srv["nome"], "zona": zona, "nome": nome, "antes": antes, "depois": depois, "ticket": ticket}
     dns_reg_cache_limpar(srv["host"], zona)
+    wh = {"Registro": fqdn, "Tipo": tipo, "Servidor": srv["nome"], "Zona": zona, "Antes": antes, "Depois": depois, "Ticket": ticket,
+          "Usuário": req.state.usuario["usuario"]}
     try:
         await run_in_threadpool(dns_rodar, srv["host"], script)
     except DnsErro as ex:
+        webhook_enfileirar("dns", f"DNS: falha ao {acao} registro", f"{req.state.usuario['usuario']} tentou {acao} o registro {fqdn} ({tipo}).", "erro",
+                           {**wh, "Erro": str(ex)[:300]})
         auditar(req, "dns", f"{rot} registro DNS", fqdn, {**det, "erro": str(ex)}, resultado="falhou")
         return erro(str(ex), 409 if "ja " in str(ex).lower() or "já " in str(ex).lower() else ex.status)
     dns_reg_cache_limpar(srv["host"], zona)
+    webhook_enfileirar("dns", f"DNS: registro {'criado' if acao == 'criar' else 'alterado' if acao == 'alterar' else 'removido'}",
+                       f"{req.state.usuario['usuario']} {rot} o registro {fqdn} ({tipo}).", "info", wh)
     auditar(req, "dns", f"{rot} registro DNS", fqdn, det)
     return j({"ok": True, "fqdn": fqdn})
 
@@ -7648,22 +7679,57 @@ def _syslog_busca(dia, de, ate, ip, q, limite=2000, tempo_max=25, host="", dia_a
     ql = q.lower()
     hl = host.lower()
     marcas = (f" {hl} ", f" {hl}: ") if hl else ()
+    ini, fim, passo = _syslog_faixa_serie(dia, de, dia_ate, ate)
+    conta = {}
+    estado = {"total": 0}
     for d, arq in arqs:
         if parou:
             break
         lidas, parou = _syslog_busca_arq(arq, de if d == dias[0] else "", ate if d == dias[-1] else "", ip, ql, hl, marcas, achou, lidas,
-                                         limite, t0, tempo_max)
+                                         limite, t0, tempo_max, conta, passo, estado)
+    if not parou and estado["total"] > limite:
+        parou = f"Mostrando as primeiras {limite} de {estado['total']} linhas. Estreite o horário ou o texto."
     nomes = [a.name for _, a in arqs]
     return {"ok": True, "linhas": achou, "lidas": lidas, "arquivo": nomes[0] if len(nomes) == 1 else f"{len(nomes)} arquivos ({nomes[0]} a {nomes[-1]})",
-            "segundos": round(time.time() - t0, 2), "aviso": parou}
+            "segundos": round(time.time() - t0, 2), "aviso": parou, "total": estado["total"], "passo": passo, "serie": _syslog_serie(ini, fim, passo, conta)}
 
 
-def _syslog_busca_arq(arq, de, ate, ip, ql, hl, marcas, achou, lidas, limite, t0, tempo_max):
+def _syslog_faixa_serie(dia, de, dia_ate, ate):
+    """Início, fim e tamanho da barra (min) do gráfico da busca."""
+    ini = datetime.strptime(f"{dia} {de or '00:00'}", "%Y-%m-%d %H:%M")
+    fim = datetime.strptime(f"{dia_ate or dia} {ate or '23:59'}", "%Y-%m-%d %H:%M")
+    span = (fim - ini).total_seconds() / 60
+    return ini, fim, 1 if span <= 360 else 5 if span <= 1440 else 60
+
+
+def _syslog_balde(ts, passo):  # "AAAA-MM-DD HH:MM" -> início da barra
+    if passo == 1:
+        return ts
+    if passo == 60:
+        return ts[:14] + "00"
+    return ts[:14] + f"{int(ts[14:16]) // passo * passo:02d}"
+
+
+def _syslog_serie(ini, fim, passo, conta):
+    t = datetime.strptime(_syslog_balde(ini.strftime("%Y-%m-%d %H:%M"), passo), "%Y-%m-%d %H:%M")
+    out = []
+    while t <= fim and len(out) < 2000:
+        k = t.strftime("%Y-%m-%d %H:%M")
+        out.append([k, conta.get(k, 0)])
+        t += timedelta(minutes=passo)
+    return out
+
+
+def _syslog_busca_arq(arq, de, ate, ip, ql, hl, marcas, achou, lidas, limite, t0, tempo_max, conta=None, passo=1, estado=None):
+    """Junta até 'limite' linhas e continua contando todas as que batem (para o gráfico) até o fim da faixa."""
     parou = ""
     f = open(arq, "r", encoding="utf-8", errors="replace") if arq.suffix == ".log" else gzip.open(arq, "rt", encoding="utf-8", errors="replace")
     with f:
         for l in f:
             lidas += 1
+            if lidas % 50000 == 0 and time.time() - t0 > tempo_max:
+                parou = f"Parei depois de {tempo_max} s. Estreite o horário."
+                break
             h = l[11:16]
             if de and h < de:
                 continue
@@ -7677,12 +7743,14 @@ def _syslog_busca_arq(arq, de, ate, ip, ql, hl, marcas, achou, lidas, limite, t0
                     continue
                 if hl and not any(m in ll for m in marcas):  # hostname na mensagem ou nome do circuito na linha
                     continue
-            achou.append(l.rstrip("\n"))
-            if len(achou) >= limite:
+            if estado is not None:
+                estado["total"] += 1
+                k = _syslog_balde(l[:16], passo)
+                conta[k] = conta.get(k, 0) + 1
+            if len(achou) < limite:
+                achou.append(l.rstrip("\n"))
+            elif estado is None:
                 parou = f"Máximo de {limite} linhas. Estreite o horário ou o texto."
-                break
-            if lidas % 50000 == 0 and time.time() - t0 > tempo_max:
-                parou = f"Parei depois de {tempo_max} s. Estreite o horário."
                 break
     return lidas, parou
 
@@ -8115,7 +8183,13 @@ def _gl_busca(dia, de, ate, host, texto, limite=GL_LIMITE, dia_ate=""):
     t0 = time.time()
     rows, via = _gl_consulta_bruta(g, ini, fim, _gl_query(texto, host), limite)
     linhas = [_gl_mensagem(r)["linha"] for r in rows]
+    _, _, passo = _syslog_faixa_serie(ini.strftime("%Y-%m-%d"), ini.strftime("%H:%M"), fim.strftime("%Y-%m-%d"), fim.strftime("%H:%M"))
+    conta = {}
+    for l in linhas:
+        k = _syslog_balde(l[:16], passo)
+        conta[k] = conta.get(k, 0) + 1
     return {"ok": True, "origem": "graylog", "arquivo": "Graylog", "linhas": linhas, "segundos": round(time.time() - t0, 2), "lidas": len(linhas), "api": via,
+            "total": len(linhas), "passo": passo, "serie": _syslog_serie(ini.replace(second=0), fim, passo, conta),
             "aviso": f"Mostrando as {limite} mais recentes. Estreite o horário ou a consulta." if len(linhas) >= limite else ""}
 
 
@@ -8246,6 +8320,698 @@ async def syslog_graylog_busca(req):
 
 
 
+# ---------------------------------------------------------------- Webhooks (Teams, Slack, Discord ou JSON genérico)
+WEBHOOK_FORMATOS = {"teams": "Microsoft Teams (Workflows)", "slack": "Slack / Mattermost", "discord": "Discord", "json": "JSON genérico"}
+WEBHOOK_EVENTOS = {"comutacao": "Comutação de circuitos", "syslog_alerta": "Alertas de regras de syslog",
+                   "dns": "DNS: criação, alteração e remoção de registros", "f5": "F5: mudanças aplicadas (criação de objetos)",
+                   "login": "Segurança: logins com falha e bloqueios", "danger_zone": "Segurança: comandos barrados pela Danger Zone",
+                   "backup": "Backup com falha", "coletor": "Coletor de syslog parado ou disco cheio",
+                   "link": "Links: mudança de status (Link Status DOWN / UP)"}
+_ctx_usuario = contextvars.ContextVar("phantom_usuario", default="")
+_webhook_recentes = {}  # (evento, titulo, texto) -> horário, para não repetir a mesma mensagem em 60 s
+_fila_webhook = queue.Queue(maxsize=500)
+_webhook_estado = {}  # id -> {"quando", "ok", "detalhe"}
+
+
+def webhook_tabela():
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("CREATE TABLE IF NOT EXISTS webhooks(id INTEGER PRIMARY KEY, nome TEXT NOT NULL, url TEXT NOT NULL, formato TEXT NOT NULL DEFAULT 'teams', "
+                  "eventos TEXT NOT NULL DEFAULT '[]', ativo INTEGER NOT NULL DEFAULT 1, criado TEXT)")
+
+
+def webhook_lista(ativos=False):
+    with closing(conectar()) as c:
+        rs = [dict(r) for r in c.execute("SELECT * FROM webhooks" + (" WHERE ativo=1" if ativos else "") + " ORDER BY nome COLLATE NOCASE")]
+    for r in rs:
+        try:
+            r["eventos"] = json.loads(r["eventos"] or "[]")
+        except ValueError:
+            r["eventos"] = []
+    return rs
+
+
+def webhook_enfileirar(evento, titulo, texto, sev="info", campos=None):
+    """Nunca bloqueia a requisição: só põe na fila; o trabalhador envia para os webhooks que assinam o evento."""
+    k, t = (evento, titulo, texto), time.time()
+    if t - _webhook_recentes.get(k, 0) < 60:
+        return
+    _webhook_recentes[k] = t
+    if len(_webhook_recentes) > 500:
+        for x in [x for x, v in _webhook_recentes.items() if t - v > 60]:
+            _webhook_recentes.pop(x, None)
+    try:
+        _fila_webhook.put_nowait({"evento": evento, "titulo": titulo, "texto": texto, "sev": sev, "campos": campos or {}, "quando": agora()})
+    except queue.Full:
+        pass
+
+
+def webhook_corpo(formato, m):
+    cor = {"erro": "attention", "aviso": "warning", "info": "accent", "ok": "good"}.get(m["sev"], "accent")
+    linhas = [f"{k}: {v}" for k, v in m["campos"].items() if v not in ("", None)]
+    if formato == "teams":  # Workflows do Teams: mensagem com Adaptive Card
+        card = {"type": "AdaptiveCard", "$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "version": "1.4", "body": [
+            {"type": "TextBlock", "text": m["titulo"], "weight": "Bolder", "size": "Medium", "color": cor, "wrap": True},
+            {"type": "TextBlock", "text": m["texto"], "wrap": True},
+            *([{"type": "FactSet", "facts": [{"title": str(k), "value": str(v)} for k, v in m["campos"].items() if v not in ("", None)]}] if linhas else []),
+            {"type": "TextBlock", "text": f"Phantom · {m['quando']}", "isSubtle": True, "size": "Small", "wrap": True}]}
+        return {"type": "message", "attachments": [{"contentType": "application/vnd.microsoft.card.adaptive", "contentUrl": None, "content": card}]}
+    texto = f"*{m['titulo']}*\n{m['texto']}" + ("\n" + "\n".join(linhas) if linhas else "")
+    if formato == "slack":
+        return {"text": texto}
+    if formato == "discord":
+        return {"content": texto.replace("*", "**")[:1990]}
+    return {"origem": "phantom", "evento": m["evento"], "titulo": m["titulo"], "texto": m["texto"], "severidade": m["sev"], "quando": m["quando"], "campos": m["campos"]}
+
+
+def webhook_enviar(w, m):
+    dados = json.dumps(webhook_corpo(w["formato"], m), ensure_ascii=False).encode()
+    r = urllib.request.Request(w["url"], data=dados, method="POST", headers={"Content-Type": "application/json", "User-Agent": "Phantom"})
+    try:
+        with urllib.request.urlopen(r, timeout=15) as resp:
+            ok, det = 200 <= resp.status < 300, f"HTTP {resp.status}"
+    except urllib.error.HTTPError as e:
+        ok, det = False, f"HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:200]}"
+    except (urllib.error.URLError, OSError) as e:
+        ok, det = False, f"sem conexão: {getattr(e, 'reason', e)}"
+    _webhook_estado[w["id"]] = {"quando": agora(), "ok": ok, "detalhe": det}
+    return ok, det
+
+
+def _webhook_syslog_alertas():
+    """Alertas novos das regras de syslog (eventos com alerta=1) desde o último ciclo -> fila dos webhooks."""
+    if not any("syslog_alerta" in w["eventos"] for w in webhook_lista(True)):
+        return
+    sc = syslog_db()
+    if not sc:
+        return
+    with closing(sc):
+        try:
+            ultimo = int(cfg().get("webhook_syslog_cursor") or 0)
+            maior = sc.execute("SELECT COALESCE(MAX(id), 0) FROM eventos").fetchone()[0]
+            if not ultimo or ultimo > maior:  # primeira vez (ou banco recriado): começa de agora, sem mandar o histórico
+                cfg_salvar({"webhook_syslog_cursor": str(maior)})
+                return
+            rs = [dict(r) for r in sc.execute("SELECT * FROM eventos WHERE id > ? AND alerta=1 ORDER BY id LIMIT 21", (ultimo,))]
+        except sqlite3.Error:
+            return
+    if not rs:
+        cfg_salvar({"webhook_syslog_cursor": str(maior)})
+        return
+    for e in rs[:20]:
+        try:
+            campos = json.loads(e.get("campos") or "{}")
+        except ValueError:
+            campos = {}
+        webhook_enfileirar("syslog_alerta", f"Syslog: {e['regra']}", f"{e['equipamento'] or e['ip']} às {e['quando'][11:]}.",
+                           "erro" if e["sev"] in ("critico", "alto") else "aviso" if e["sev"] == "medio" else "info",
+                           {"Equipamento": e["equipamento"] or "", "IP": e["ip"], "Regra": e["regra"], "Severidade": {"critico": "Crítico", "alto": "Alto", "medio": "Médio", "baixo": "Baixo"}.get(e["sev"], "Info"),
+                            **{str(k): str(v) for k, v in campos.items()}, "Mensagem": (e.get("linha") or "")[:300]})
+    if len(rs) > 20:  # rajada: resume o resto numa mensagem só
+        with closing(syslog_db()) as sc2:
+            resto = sc2.execute("SELECT COUNT(*) FROM eventos WHERE id > ? AND alerta=1", (rs[19]["id"],)).fetchone()[0]
+        webhook_enfileirar("syslog_alerta", "Syslog: rajada de alertas", f"Mais {resto} alerta(s) de regras de syslog. Veja o dashboard do Phantom.", "aviso")
+    cfg_salvar({"webhook_syslog_cursor": str(maior)})
+
+
+_webhook_coletor = {"parado": False, "disco": 0.0, "aviso_disco": None}
+
+
+def _webhook_vigia_coletor():
+    """Coletor de syslog ligado mas parado/travado, e disco abaixo do mínimo livre configurado."""
+    c = cfg()
+    if c.get("syslog_rx_ativo") != "1":
+        _webhook_coletor["parado"] = False
+        return
+    e = syslog_estado()
+    bat = 0.0
+    sc = syslog_db()
+    est = {}
+    if sc:
+        with closing(sc):
+            try:
+                est = {r["chave"]: r["valor"] for r in sc.execute("SELECT chave, valor FROM estado")}
+                bat = float(est.get("batimento") or 0)
+            except (sqlite3.Error, ValueError):
+                pass
+    p = _syslog_proc["p"]
+    vivo = p is not None and p.poll() is None
+    parado = not vivo or (bat and time.time() - bat > 90)
+    if parado and not _webhook_coletor["parado"] and time.time() - _syslog_proc.get("inicio", 0) > 60:
+        _webhook_coletor["parado"] = True
+        webhook_enfileirar("coletor", "Syslog: coletor parado", "O coletor de syslog do Phantom não está recebendo mensagens.", "erro",
+                           {"Porta UDP": str(SYSLOG_PORTA), "Erro": e.get("erro") or ("sem batimento há mais de 90 s" if vivo else "processo parado")})
+    elif not parado and _webhook_coletor["parado"]:
+        _webhook_coletor["parado"] = False
+        webhook_enfileirar("coletor", "Syslog: coletor normalizado", "O coletor de syslog voltou a funcionar.", "ok", {"Porta UDP": str(SYSLOG_PORTA)})
+    try:
+        livre = shutil.disk_usage(DATA).free / 1024 ** 3
+        minimo = max(1, int(c.get("syslog_rx_livre_gb") or 10))
+        if livre < minimo and time.time() - _webhook_coletor["disco"] > 6 * 3600:  # no máximo um aviso a cada 6 h
+            _webhook_coletor["disco"] = time.time()
+            webhook_enfileirar("coletor", "Disco: pouco espaço livre", f"Restam {livre:.1f} GB livres no disco de dados do Phantom (mínimo configurado: {minimo} GB).",
+                               "aviso", {"Livre": f"{livre:.1f} GB", "Mínimo": f"{minimo} GB"})
+    except OSError:
+        pass
+    av = est.get("aviso_disco")
+    if av and _webhook_coletor["aviso_disco"] is not None and av != _webhook_coletor["aviso_disco"]:
+        webhook_enfileirar("coletor", "Syslog: arquivo apagado por falta de espaço", av, "aviso", {})
+    _webhook_coletor["aviso_disco"] = av or ""
+
+
+
+# ---------------------------------------------------------------------------
+# Dashboard de links: histórico de testes, monitoramento, manutenção, SLA
+# ---------------------------------------------------------------------------
+LINKS_HIST_DIAS = 400
+LINKS_GAP_MAX = 3 * 3600      # sem resultado por mais que isso: período não monitorado (SLA)
+_links_mon = {"ult": None, "erro": "", "rodando": False, "testados": 0, "falhas": 0, "dur_s": 0}
+LINKS_COORDS = {  # posição aproximada pelo prefixo do site (pode ser sobrescrita no grupo)
+    "SP": (-23.55, -46.63), "RJ": (-22.91, -43.17), "BH": (-19.92, -43.94), "POA": (-30.03, -51.23), "CWB": (-25.43, -49.27),
+    "REC": (-8.05, -34.88), "DF": (-15.79, -47.88), "BSB": (-15.79, -47.88), "SSA": (-12.97, -38.50), "FOR": (-3.73, -38.52),
+    "CPS": (-22.91, -47.06), "MAO": (-3.12, -60.02), "BEL": (-1.46, -48.49), "GYN": (-16.69, -49.26), "VIX": (-20.32, -40.34),
+    "FLN": (-27.59, -48.55), "NAT": (-5.79, -35.21), "JPA": (-7.12, -34.86), "MCZ": (-9.67, -35.74), "AJU": (-10.91, -37.07),
+    "THE": (-5.09, -42.80), "SLZ": (-2.53, -44.30), "CGB": (-15.60, -56.10), "CGR": (-20.47, -54.62), "PVH": (-8.76, -63.90),
+    "RBR": (-9.97, -67.81), "MCP": (0.03, -51.07), "BVB": (2.82, -60.67), "PMW": (-10.18, -48.33), "SJC": (-23.18, -45.88),
+    "SANTOS": (-23.96, -46.33), "SPCT": (-23.55, -46.63), "JULIETA": (-23.55, -46.63), "TAMBORE": (-23.50, -46.84), "COTIA": (-23.60, -46.92),
+}
+
+
+def links_tabelas():
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("CREATE TABLE IF NOT EXISTS circuito_hist(id INTEGER PRIMARY KEY, circuito_id INTEGER NOT NULL, epoch REAL NOT NULL, "
+                  "ok INTEGER NOT NULL, ligado INTEGER NOT NULL DEFAULT 1, resumo TEXT, origem TEXT)")
+        c.execute("CREATE INDEX IF NOT EXISTS ix_circuito_hist_ep ON circuito_hist(epoch)")
+        c.execute("CREATE INDEX IF NOT EXISTS ix_circuito_hist_ce ON circuito_hist(circuito_id, epoch)")
+        c.execute("CREATE TABLE IF NOT EXISTS links_manutencao(id INTEGER PRIMARY KEY, grupo_id INTEGER, circuito_id INTEGER, "
+                  "inicio REAL NOT NULL, ate REAL NOT NULL, motivo TEXT, por TEXT)")
+        cols = [r[1] for r in c.execute("PRAGMA table_info(grupos)")]
+        for col in ("lat", "lon"):
+            if col not in cols:
+                c.execute(f"ALTER TABLE grupos ADD COLUMN {col} REAL")
+
+
+def links_manut_ativas(c=None):
+    """{'g': {grupo_id: m}, 'c': {circuito_id: m}} das manutenções em vigor."""
+    agora_e = time.time()
+    def ler(cx):
+        return [dict(r) for r in cx.execute("SELECT * FROM links_manutencao WHERE inicio <= ? AND ate > ?", (agora_e, agora_e))]
+    if c is not None:
+        rs = ler(c)
+    else:
+        with closing(conectar()) as cx:
+            rs = ler(cx)
+    out = {"g": {}, "c": {}}
+    for m in rs:
+        if m["circuito_id"]:
+            out["c"][m["circuito_id"]] = m
+        elif m["grupo_id"]:
+            out["g"][m["grupo_id"]] = m
+    return out
+
+
+def links_em_manutencao(circ, manut):
+    return manut["c"].get(circ["id"]) or manut["g"].get(circ.get("grupo_id"))
+
+
+def links_teste_gravar(circ, res, quem, origem):
+    """Grava o resultado no circuito e no histórico; avisa nos webhooks quando o status muda (UP <-> DOWN)."""
+    ok = 1 if res["ok"] else 0
+    with _db_lock, closing(conectar()) as c, c:
+        ant = c.execute("SELECT teste_ok, ligado FROM circuitos WHERE id=?", (circ["id"],)).fetchone()
+        c.execute("UPDATE circuitos SET teste_ok=?, teste_quando=?, teste_txt=?, teste_motivo=?, teste_saida=?, teste_por=?, teste_comando=? WHERE id=?",
+                  (ok, agora(), res["resumo"], res["motivo"], (res["saida"] or "")[-20000:], quem, res["comando"], circ["id"]))
+        ligado = int(ant["ligado"]) if ant else int(circ.get("ligado") or 1)
+        c.execute("INSERT INTO circuito_hist(circuito_id, epoch, ok, ligado, resumo, origem) VALUES(?,?,?,?,?,?)",
+                  (circ["id"], time.time(), ok, ligado, res["resumo"] or "", origem))
+        manut = links_manut_ativas(c)
+    antes = None if not ant or ant["teste_ok"] is None else int(ant["teste_ok"])
+    if ligado and antes is not None and antes != ok and not links_em_manutencao(circ, manut):
+        grupo = circ.get("grupo_nome") or ""
+        campos = {"Site": grupo, "Circuito": circ["nome"], "Operadora": " · ".join(x for x in (circ.get("operadora"), circ.get("velocidade")) if x),
+                  "Designação": circ.get("designacao") or "", "Equipamento": f"{circ.get('equipamento') or circ.get('host')} {circ.get('interface') or ''}".strip(),
+                  "Resultado": res["resumo"] or "", "Origem": "monitoramento" if origem == "monitor" else f"teste manual ({quem})"}
+        if ok:
+            webhook_enfileirar("link", f"Link Status UP: {circ['nome']}", f"{circ['nome']} ({grupo}) voltou a responder.", "ok", campos)
+        else:
+            webhook_enfileirar("link", f"Link Status DOWN: {circ['nome']}", f"{circ['nome']} ({grupo}) parou de responder: {res['resumo']}.", "erro",
+                               {**campos, **({"Motivo": res["motivo"][:300]} if res.get("motivo") else {})})
+
+
+def _links_circuitos_monitor():
+    with closing(conectar()) as c:
+        cs = [circ_dict(r) for r in c.execute("SELECT c.*, g.nome AS grupo_nome FROM circuitos c JOIN grupos g ON g.id=c.grupo_id "
+                                              "WHERE COALESCE(c.teste_tipo,'')<>''")]
+        manut = links_manut_ativas(c)
+    return [x for x in cs if not links_em_manutencao(x, manut)]
+
+
+def links_monitor_rodada():
+    """Uma rodada: testa todos os circuitos com teste configurado (fora os em manutenção), 4 por vez, com a conta de serviço."""
+    from concurrent.futures import ThreadPoolExecutor
+    _links_mon.update(rodando=True)
+    t0, testados, falhas, sem = time.time(), 0, 0, set()
+    try:
+        alvos = []
+        for x in _links_circuitos_monitor():
+            u, p, _ = api_credenciais(x["fabricante"])
+            if not (u and p):
+                sem.add(FABRICANTES.get(x["fabricante"], {}).get("label", x["fabricante"]))
+                continue
+            if checar_comandos(x["fabricante"], teste_comandos(x)):
+                continue
+            alvos.append(x)
+        def um(x):
+            try:
+                r = teste_executar(x, None)
+            except Exception as ex:  # noqa: BLE001
+                r = {"ok": False, "resumo": "sem conexão", "motivo": str(ex)[:300], "comando": "", "saida": "", "dur_ms": 0}
+            links_teste_gravar(x, r, "monitoramento", "monitor")
+            return r["ok"]
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            for ok in ex.map(um, alvos):
+                testados += 1
+                falhas += 0 if ok else 1
+        _links_mon.update(erro=("Sem conta de serviço no .env para: " + ", ".join(sorted(sem)) + ".") if sem else "")
+    except Exception as ex:  # noqa: BLE001
+        _links_mon.update(erro=str(ex)[:300])
+    finally:
+        _links_mon.update(rodando=False, ult=agora(), testados=testados, falhas=falhas, dur_s=round(time.time() - t0, 1))
+
+
+def trabalhador_links():
+    prox, limpeza = 0, 0
+    while True:
+        try:
+            m = int(cfg().get("links_monitor_min") or 0)
+            if m > 0 and time.time() >= prox and not _links_mon["rodando"]:
+                prox = time.time() + m * 60
+                links_monitor_rodada()
+            elif m <= 0:
+                prox = 0
+            if time.time() >= limpeza:
+                limpeza = time.time() + 86400
+                with _db_lock, closing(conectar()) as c, c:
+                    c.execute("DELETE FROM circuito_hist WHERE epoch < ?", (time.time() - LINKS_HIST_DIAS * 86400,))
+                    c.execute("DELETE FROM links_manutencao WHERE ate < ?", (time.time() - 30 * 86400,))
+        except Exception as ex:  # noqa: BLE001
+            print("monitoramento de links:", ex, flush=True)
+        time.sleep(15)
+
+
+def _links_intervalos(c, de_e, ate_e, ids=None):
+    """Interrupções (circuito ligado, teste DOWN) que tocam a janela: [(circuito_id, inicio, fim, em_andamento)]."""
+    agora_e = time.time()
+    filtro = f" AND circuito_id IN ({','.join(str(int(i)) for i in ids)})" if ids else ""
+    ant = {r["circuito_id"]: r for r in c.execute(  # último resultado antes da janela
+        "SELECT h.* FROM circuito_hist h JOIN (SELECT circuito_id, MAX(epoch) AS e FROM circuito_hist WHERE epoch < ?" + filtro +
+        " GROUP BY circuito_id) u ON u.circuito_id=h.circuito_id AND u.e=h.epoch", (de_e,))}
+    por = {}
+    for r in c.execute("SELECT circuito_id, epoch, ok, ligado FROM circuito_hist WHERE epoch >= ? AND epoch <= ?" + filtro + " ORDER BY epoch", (de_e, ate_e)):
+        por.setdefault(r["circuito_id"], []).append(r)
+    out = []
+    for cid in set(ant) | set(por):
+        ini = None
+        a = ant.get(cid)
+        if a and not a["ok"] and a["ligado"] and de_e - a["epoch"] < LINKS_GAP_MAX:
+            ini = a["epoch"]
+        ult = a["epoch"] if a else None
+        for r in por.get(cid, []):
+            if ini is not None and ult is not None and r["epoch"] - ult > LINKS_GAP_MAX:  # buraco grande: fecha no último visto
+                out.append((cid, ini, ult, False)); ini = None
+            if not r["ok"] and r["ligado"]:
+                ini = r["epoch"] if ini is None else ini
+            elif ini is not None:
+                out.append((cid, ini, r["epoch"], False)); ini = None
+            ult = r["epoch"]
+        if ini is not None:
+            fim = min(ate_e, agora_e) if ult and agora_e - ult < LINKS_GAP_MAX else ult
+            out.append((cid, ini, fim, fim >= min(ate_e, agora_e) - 1))
+    return out
+
+
+def _links_janela(q):
+    def ler(v):
+        if not v:
+            return None
+        try:
+            return float(v)
+        except ValueError:
+            return datetime.strptime(v.strip()[:16], "%Y-%m-%d %H:%M").replace(tzinfo=FUSO).timestamp()
+    ate_e = ler(q.get("ate")) or time.time()
+    de_e = ler(q.get("de")) or ate_e - float(q.get("horas") or 24) * 3600
+    if ate_e - de_e > 31 * 86400:
+        de_e = ate_e - 31 * 86400
+    return de_e, ate_e
+
+
+def _fmt_e(e):
+    return datetime.fromtimestamp(e, FUSO).strftime("%Y-%m-%d %H:%M:%S") if e else ""
+
+
+async def links_dash(req):
+    """Dados extras do Dashboard: manutenção, desde quando está DOWN, últimas 24 h por hora, eventos de syslog, monitoramento, coordenadas."""
+    def calc():
+        agora_e = time.time()
+        with closing(conectar()) as c:
+            manut = links_manut_ativas(c)
+            ini24 = agora_e - 24 * 3600
+            h24 = {}
+            for r in c.execute("SELECT circuito_id, CAST((epoch - ?) / 3600 AS INTEGER) AS h, MIN(ok) AS ok FROM circuito_hist "
+                               "WHERE epoch >= ? GROUP BY circuito_id, h", (ini24, ini24)):
+                h24.setdefault(r["circuito_id"], [None] * 24)
+                if 0 <= r["h"] < 24:
+                    h24[r["circuito_id"]][r["h"]] = "ok" if r["ok"] else "fa"
+            desde = {}
+            for (cid,) in c.execute("SELECT id FROM circuitos WHERE teste_ok=0 AND ligado=1").fetchall():
+                ok_e = c.execute("SELECT MAX(epoch) FROM circuito_hist WHERE circuito_id=? AND (ok=1 OR ligado=0)", (cid,)).fetchone()[0] or 0
+                ini = c.execute("SELECT MIN(epoch) FROM circuito_hist WHERE circuito_id=? AND ok=0 AND epoch > ?", (cid, ok_e)).fetchone()[0]
+                if ini:
+                    desde[cid] = _fmt_e(ini)
+            grupos = [dict(r) for r in c.execute("SELECT id, nome, site, lat, lon FROM grupos")]
+        coords = {}
+        for g in grupos:
+            if g["lat"] is not None and g["lon"] is not None:
+                coords[g["id"]] = [g["lat"], g["lon"]]
+                continue
+            for k in ((g["site"] or "").upper().split("-")[0].strip(), (g["nome"] or "").upper().split()[-1] if g["nome"] else ""):
+                txt = re.sub(r"[^A-Z]", "", k)
+                if txt in LINKS_COORDS:
+                    coords[g["id"]] = list(LINKS_COORDS[txt]); break
+            else:
+                for w in re.findall(r"[A-Z]+", ((g["site"] or "") + " " + (g["nome"] or "")).upper()):
+                    if w in LINKS_COORDS:
+                        coords[g["id"]] = list(LINKS_COORDS[w]); break
+        sx = {}
+        sc = syslog_db()
+        if sc:
+            circs = _syslog_circuitos()
+            ini_s = (agora_sp() - timedelta(hours=6)).strftime("%Y-%m-%d %H:%M:%S")
+            with closing(sc):
+                try:
+                    rows = list(sc.execute("SELECT * FROM eventos WHERE quando >= ? AND (sev IN ('critico','alto') OR alerta=1) ORDER BY id DESC LIMIT 3000", (ini_s,)))
+                except sqlite3.Error:
+                    rows = []
+            for r in rows:
+                e = dict(r)
+                try:
+                    e["campos"] = json.loads(e["campos"] or "{}")
+                except ValueError:
+                    e["campos"] = {}
+                ci = syslog_impacto(e, circs)
+                if ci and len(sx.setdefault(ci["id"], [])) < 3:
+                    sx[ci["id"]].append({"quando": e["quando"], "regra": e["regra"], "sev": e["sev"], "equipamento": e.get("equipamento") or e["ip"],
+                                         "ip": e["ip"], "mensagem": (e.get("linha") or "")[:240]})
+        return {"ok": True, "manut": {"g": manut["g"], "c": manut["c"]}, "desde": desde, "h24": h24, "syslog": sx, "coords": coords,
+                "monitor": {"min": int(cfg().get("links_monitor_min") or 0), **_links_mon}, "agora": _fmt_e(agora_e)}
+    return j(await run_in_threadpool(calc))
+
+
+def _links_passo(span_s):
+    h = span_s / 3600
+    return 5 if h <= 6 else 15 if h <= 24 else 60 if h <= 24 * 7 else 360
+
+
+async def links_linha(req):
+    """Linha do tempo das interrupções: por barra, quantos circuitos estavam DOWN; e a lista das interrupções na janela."""
+    try:
+        de_e, ate_e = _links_janela(req.query_params)
+    except ValueError:
+        return erro("Período inválido.")
+    def calc():
+        passo = _links_passo(ate_e - de_e) * 60
+        b0 = de_e - (de_e % passo)
+        nb = int((ate_e - b0) // passo) + 1
+        with closing(conectar()) as c:
+            iv = _links_intervalos(c, de_e, ate_e)
+            info = {r["id"]: dict(r) for r in c.execute("SELECT c.id, c.nome, c.operadora, c.designacao, g.nome AS grupo FROM circuitos c JOIN grupos g ON g.id=c.grupo_id")}
+        cont = [set() for _ in range(nb)]
+        for cid, ini, fim, _a in iv:
+            i0 = max(0, int((max(ini, de_e) - b0) // passo)); i1 = min(nb - 1, int((min(fim, ate_e) - b0) // passo))
+            for i in range(i0, i1 + 1):
+                cont[i].add(cid)
+        serie = [[_fmt_e(b0 + i * passo)[:16], len(cont[i])] for i in range(nb)]
+        lst = sorted(({"circuito_id": cid, "circuito": info.get(cid, {}).get("nome", f"#{cid}"), "site": info.get(cid, {}).get("grupo", ""),
+                       "operadora": info.get(cid, {}).get("operadora", ""), "inicio": _fmt_e(ini), "fim": "" if a else _fmt_e(fim),
+                       "dur_s": int(fim - ini), "andamento": a} for cid, ini, fim, a in iv if cid in info), key=lambda x: x["inicio"], reverse=True)
+        return {"ok": True, "passo": passo // 60, "serie": serie, "interrupcoes": lst[:300], "total": len(lst),
+                "de": _fmt_e(de_e)[:16], "ate": _fmt_e(ate_e)[:16]}
+    return j(await run_in_threadpool(calc))
+
+
+def _links_sla(de_e, ate_e):
+    with closing(conectar()) as c:
+        circs = [dict(r) for r in c.execute("SELECT c.id, c.grupo_id, c.nome, c.operadora, c.designacao, c.tipo, g.nome AS grupo FROM circuitos c JOIN grupos g ON g.id=c.grupo_id")]
+        rows = {}
+        ant = {r["circuito_id"]: r for r in c.execute(
+            "SELECT h.* FROM circuito_hist h JOIN (SELECT circuito_id, MAX(epoch) AS e FROM circuito_hist WHERE epoch < ? GROUP BY circuito_id) u "
+            "ON u.circuito_id=h.circuito_id AND u.e=h.epoch", (de_e,))}
+        for r in c.execute("SELECT circuito_id, epoch, ok, ligado FROM circuito_hist WHERE epoch >= ? AND epoch <= ? ORDER BY epoch", (de_e, ate_e)):
+            rows.setdefault(r["circuito_id"], []).append(r)
+        mts = [dict(r) for r in c.execute("SELECT * FROM links_manutencao WHERE ate > ? AND inicio < ?", (de_e, ate_e))]
+    fim_e = min(ate_e, time.time())
+    out = []
+    for x in circs:
+        pts = ([(de_e, ant[x["id"]]["ok"], ant[x["id"]]["ligado"])] if x["id"] in ant and de_e - ant[x["id"]]["epoch"] < LINKS_GAP_MAX else []) + \
+              [(r["epoch"], r["ok"], r["ligado"]) for r in rows.get(x["id"], [])]
+        if not pts:
+            continue
+        mon = down = 0.0; quedas = 0; prev_ok = None
+        mx = [(m["inicio"], m["ate"]) for m in mts if m["circuito_id"] == x["id"] or (m["grupo_id"] and not m["circuito_id"] and m["grupo_id"] == x.get("grupo_id"))]
+        for i, (e, ok, lig) in enumerate(pts):
+            nxt = pts[i + 1][0] if i + 1 < len(pts) else fim_e
+            dur = min(nxt - e, LINKS_GAP_MAX)
+            if dur <= 0 or not lig:
+                prev_ok = ok; continue
+            em_m = sum(max(0, min(e + dur, b) - max(e, a)) for a, b in mx)
+            mon += dur - em_m
+            if not ok:
+                down += dur - em_m
+                if prev_ok != 0:
+                    quedas += 1
+            prev_ok = ok
+        if mon <= 0:
+            continue
+        out.append({**x, "monitorado_s": int(mon), "down_s": int(down), "disp": round((1 - down / mon) * 100, 3), "quedas": quedas})
+    ops = {}
+    for r in out:
+        o = ops.setdefault(r["operadora"] or "(sem operadora)", {"operadora": r["operadora"] or "(sem operadora)", "monitorado_s": 0, "down_s": 0, "circuitos": 0, "quedas": 0})
+        o["monitorado_s"] += r["monitorado_s"]; o["down_s"] += r["down_s"]; o["circuitos"] += 1; o["quedas"] += r["quedas"]
+    for o in ops.values():
+        o["disp"] = round((1 - o["down_s"] / o["monitorado_s"]) * 100, 3) if o["monitorado_s"] else None
+    return sorted(out, key=lambda r: r["disp"]), sorted(ops.values(), key=lambda o: o["disp"] if o["disp"] is not None else 101)
+
+
+def _csv_resp(nome, cab, linhas):
+    import csv, io
+    b = io.StringIO()
+    w = csv.writer(b, delimiter=";")
+    w.writerow(cab)
+    w.writerows(linhas)
+    return Response("\ufeff" + b.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{nome}"', "Cache-Control": "no-store"})
+
+
+def _dur_txt(s):
+    s = int(s or 0)
+    d, s = divmod(s, 86400); h, s = divmod(s, 3600); m = s // 60
+    return (f"{d}d " if d else "") + (f"{h}h " if h or d else "") + f"{m}min"
+
+
+async def links_sla(req):
+    q = req.query_params
+    mes = (q.get("mes") or agora_sp().strftime("%Y-%m")).strip()
+    try:
+        ini = datetime.strptime(mes + "-01", "%Y-%m-%d").replace(tzinfo=FUSO)
+    except ValueError:
+        return erro("Mês inválido.")
+    fim = (ini.replace(day=28) + timedelta(days=4)).replace(day=1)
+    circs, ops = await run_in_threadpool(_links_sla, ini.timestamp(), fim.timestamp())
+    if q.get("formato") == "csv":
+        return _csv_resp(f"phantom-sla-{mes}.csv", ["Site", "Circuito", "Operadora", "Designação", "Tipo", "Disponibilidade (%)", "Tempo DOWN", "Interrupções", "Tempo monitorado"],
+                         [[r["grupo"], r["nome"], r["operadora"], r["designacao"], r["tipo"], f"{r['disp']:.3f}".replace(".", ","), _dur_txt(r["down_s"]), r["quedas"], _dur_txt(r["monitorado_s"])] for r in circs])
+    return j({"ok": True, "mes": mes, "circuitos": circs, "operadoras": ops})
+
+
+async def links_exportar_status(req):
+    def calc():
+        with closing(conectar()) as c:
+            rs = [circ_dict(r) for r in c.execute("SELECT c.*, g.nome AS grupo_nome, g.site AS grupo_site FROM circuitos c JOIN grupos g ON g.id=c.grupo_id ORDER BY g.ordem, g.id, c.id")]
+            manut = links_manut_ativas(c)
+            desde = {cid: _fmt_e(ini) for cid, ini, fim, a in _links_intervalos(c, time.time() - 31 * 86400, time.time()) if a}
+        linhas = []
+        for x in rs:
+            st = "Em manutenção" if links_em_manutencao(x, manut) else "Sem teste" if not x.get("teste_tipo") else "Não testado" if x.get("teste_ok") is None else \
+                ("UP" if x["teste_ok"] else "DOWN") + ("" if x["ligado"] else " (desligado no Phantom)")
+            linhas.append([x["grupo_nome"], x.get("grupo_site") or "", x["nome"], x.get("operadora") or "", x.get("designacao") or "", x.get("tipo") or "",
+                           x.get("velocidade") or "", f"{x.get('equipamento') or x['host']} {x.get('interface') or ''}".strip(), st,
+                           x.get("teste_txt") or "", x.get("teste_quando") or "", desde.get(x["id"], "")])
+        return linhas
+    linhas = await run_in_threadpool(calc)
+    return _csv_resp(f"phantom-links-{agora_sp().strftime('%Y%m%d-%H%M')}.csv",
+                     ["Site", "Código do site", "Circuito", "Operadora", "Designação", "Tipo", "Velocidade", "Equipamento", "Status", "Resultado do teste", "Último teste", "DOWN desde"], linhas)
+
+
+async def links_manutencao_api(req):
+    if req.method == "GET":
+        with closing(conectar()) as c:
+            return j({"ok": True, "itens": [dict(r) for r in c.execute("SELECT * FROM links_manutencao WHERE ate > ? ORDER BY ate", (time.time(),))]})
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    gid, cid = d.get("grupo_id"), d.get("circuito_id")
+    try:
+        horas = float(d.get("horas") or 0)
+    except (TypeError, ValueError):
+        return erro("Duração inválida.")
+    if not (0 < horas <= 24 * 30):
+        return erro("Informe a duração (até 30 dias).")
+    motivo = str(d.get("motivo") or "").strip()[:200]
+    with _db_lock, closing(conectar()) as c, c:
+        if cid:
+            r = c.execute("SELECT c.id, c.nome, g.nome AS grupo FROM circuitos c JOIN grupos g ON g.id=c.grupo_id WHERE c.id=?", (int(cid),)).fetchone()
+            if not r:
+                return erro("Circuito não encontrado.", 404)
+            c.execute("DELETE FROM links_manutencao WHERE circuito_id=? AND ate > ?", (r["id"], time.time()))
+            alvo = f"{r['nome']} ({r['grupo']})"
+            c.execute("INSERT INTO links_manutencao(grupo_id, circuito_id, inicio, ate, motivo, por) VALUES(NULL,?,?,?,?,?)",
+                      (r["id"], time.time(), time.time() + horas * 3600, motivo, req.state.usuario["usuario"]))
+        elif gid:
+            r = c.execute("SELECT id, nome FROM grupos WHERE id=?", (int(gid),)).fetchone()
+            if not r:
+                return erro("Site não encontrado.", 404)
+            c.execute("DELETE FROM links_manutencao WHERE grupo_id=? AND circuito_id IS NULL AND ate > ?", (r["id"], time.time()))
+            alvo = f"site {r['nome']}"
+            c.execute("INSERT INTO links_manutencao(grupo_id, circuito_id, inicio, ate, motivo, por) VALUES(?,NULL,?,?,?,?)",
+                      (r["id"], time.time(), time.time() + horas * 3600, motivo, req.state.usuario["usuario"]))
+        else:
+            return erro("Informe o circuito ou o site.")
+    auditar(req, "circuitos", "abriu janela de manutenção", alvo, {"horas": horas, "motivo": motivo})
+    return j({"ok": True})
+
+
+async def links_manutencao_del(req):
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    with _db_lock, closing(conectar()) as c, c:
+        r = c.execute("SELECT * FROM links_manutencao WHERE id=?", (req.path_params["id"],)).fetchone()
+        if not r:
+            return erro("Manutenção não encontrada.", 404)
+        c.execute("UPDATE links_manutencao SET ate=? WHERE id=?", (time.time(), r["id"]))
+    auditar(req, "circuitos", "encerrou janela de manutenção", f"#{r['id']}", {"motivo": r["motivo"]})
+    return j({"ok": True})
+
+
+async def links_monitor_api(req):
+    if req.method == "GET":
+        return j({"ok": True, "min": int(cfg().get("links_monitor_min") or 0), **_links_mon})
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    try:
+        mi = int(d.get("min") or 0)
+    except (TypeError, ValueError):
+        return erro("Intervalo inválido.")
+    if mi not in (0, 5, 15, 30, 60):
+        return erro("Intervalo inválido.")
+    cfg_salvar({"links_monitor_min": str(mi)})
+    auditar(req, "circuitos", "alterou o monitoramento de links", "desligado" if not mi else f"a cada {mi} min")
+    return j({"ok": True, "min": mi})
+
+
+async def links_grupo_local(req):
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    try:
+        lat = None if d.get("lat") in (None, "") else float(d["lat"]); lon = None if d.get("lon") in (None, "") else float(d["lon"])
+    except (TypeError, ValueError):
+        return erro("Coordenadas inválidas.")
+    if (lat is None) != (lon is None) or (lat is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180)):
+        return erro("Coordenadas inválidas.")
+    with _db_lock, closing(conectar()) as c, c:
+        if not c.execute("UPDATE grupos SET lat=?, lon=? WHERE id=?", (lat, lon, int(d.get("grupo_id") or 0))).rowcount:
+            return erro("Site não encontrado.", 404)
+    return j({"ok": True})
+
+
+def trabalhador_webhook():
+    prox_syslog = prox_vigia = 0
+    while True:
+        try:
+            m = _fila_webhook.get(timeout=2)
+        except queue.Empty:
+            m = None
+        try:
+            if m:
+                for w in webhook_lista(True):
+                    if m["evento"] in w["eventos"]:
+                        webhook_enviar(w, m)
+            if time.time() >= prox_syslog:
+                prox_syslog = time.time() + 15
+                _webhook_syslog_alertas()
+            if time.time() >= prox_vigia:
+                prox_vigia = time.time() + 60
+                _webhook_vigia_coletor()
+        except Exception as ex:
+            log_erro = f"webhook: {ex}"
+            print(log_erro, flush=True)
+
+
+async def webhooks_api(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    if req.method == "GET":
+        ws = webhook_lista()
+        for w in ws:
+            u = w.pop("url")
+            w["url_mascara"] = re.sub(r"^(https?://[^/]+).*$", r"\1/…", u)
+            w["estado"] = _webhook_estado.get(w["id"])
+        return j({"ok": True, "webhooks": ws, "formatos": WEBHOOK_FORMATOS, "eventos": WEBHOOK_EVENTOS})
+    d = await corpo(req)
+    if d.get("remover"):
+        with _db_lock, closing(conectar()) as c, c:
+            r = c.execute("SELECT nome FROM webhooks WHERE id=?", (int(d["remover"]),)).fetchone()
+            c.execute("DELETE FROM webhooks WHERE id=?", (int(d["remover"]),))
+        auditar(req, "webhook", "removeu um webhook", r["nome"] if r else "", {})
+        return j({"ok": True})
+    nome = str(d.get("nome") or "").strip()[:60]
+    url = str(d.get("url") or "").strip()
+    formato = d.get("formato") if d.get("formato") in WEBHOOK_FORMATOS else "teams"
+    eventos = [e for e in (d.get("eventos") or []) if e in WEBHOOK_EVENTOS]
+    if not nome:
+        return erro("Informe um nome.")
+    wid = int(d.get("id") or 0)
+    if url and not re.fullmatch(r"https?://\S{4,2000}", url):
+        return erro("URL inválida. Use o endereço completo do webhook (https://...).")
+    if not wid and not url:
+        return erro("Informe a URL do webhook.")
+    with _db_lock, closing(conectar()) as c, c:
+        if wid:
+            if url:
+                c.execute("UPDATE webhooks SET nome=?, url=?, formato=?, eventos=?, ativo=? WHERE id=?", (nome, url, formato, json.dumps(eventos), 1 if d.get("ativo", True) else 0, wid))
+            else:  # URL em branco na edição = mantém a atual
+                c.execute("UPDATE webhooks SET nome=?, formato=?, eventos=?, ativo=? WHERE id=?", (nome, formato, json.dumps(eventos), 1 if d.get("ativo", True) else 0, wid))
+        else:
+            wid = c.execute("INSERT INTO webhooks(nome, url, formato, eventos, ativo, criado) VALUES(?,?,?,?,?,?)",
+                            (nome, url, formato, json.dumps(eventos), 1 if d.get("ativo", True) else 0, agora())).lastrowid
+    auditar(req, "webhook", "salvou um webhook", nome, {"formato": formato, "eventos": eventos})
+    return j({"ok": True, "id": wid})
+
+
+async def webhooks_testar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    w = next((x for x in webhook_lista() if x["id"] == int(d.get("id") or 0)), None)
+    if not w:
+        return erro("Webhook não encontrado.")
+    m = {"evento": "teste", "titulo": "Teste do Phantom", "texto": f"Mensagem de teste enviada por {req.state.usuario['usuario']}.", "sev": "ok",
+         "campos": {"Webhook": w["nome"], "Formato": WEBHOOK_FORMATOS.get(w["formato"], w["formato"])}, "quando": agora()}
+    ok, det = await run_in_threadpool(webhook_enviar, w, m)
+    return j({"ok": ok, "detalhe": det, **({} if ok else {"erro": f"O webhook não aceitou a mensagem ({det})."})})
+
+
+
 routes = [
     Route("/", index), Route("/health", health),
     Route("/manifest.webmanifest", manifest), Route("/apple-touch-icon.png", touch_icon),
@@ -8319,6 +9085,12 @@ routes = [
     Route("/api/f5/mudancas/{id:int}", f5_mudanca_salvar, methods=["PUT"]), Route("/api/f5/mudancas/{id:int}", f5_mudanca_apagar, methods=["DELETE"]),
     Route("/api/f5/mudancas/{id:int}/revisar", f5_revisar, methods=["POST"]), Route("/api/f5/mudancas/{id:int}/aplicar", f5_aplicar, methods=["POST"]),
     Route("/api/syslog/dashboard", syslog_dashboard), Route("/api/syslog/eventos", syslog_eventos), Route("/api/syslog/ultimas", syslog_ultimas), Route("/api/syslog/equipamentos", syslog_equipamentos), Route("/api/syslog/api", syslog_api_config, methods=["GET", "POST"]), Route("/api/syslog/busca", syslog_busca),
+    Route("/api/links/dash", links_dash), Route("/api/links/linha", links_linha), Route("/api/links/sla", links_sla),
+    Route("/api/links/exportar-status", links_exportar_status), Route("/api/links/monitor", links_monitor_api, methods=["GET", "POST"]),
+    Route("/api/links/manutencao", links_manutencao_api, methods=["GET", "POST"]),
+    Route("/api/links/manutencao/{id:int}", links_manutencao_del, methods=["DELETE"]),
+    Route("/api/links/grupo-local", links_grupo_local, methods=["POST"]),
+    Route("/api/webhooks", webhooks_api, methods=["GET", "POST"]), Route("/api/webhooks/testar", webhooks_testar, methods=["POST"]),
     Route("/api/syslog/graylog", syslog_graylog, methods=["GET", "POST"]), Route("/api/syslog/graylog/testar", syslog_graylog_testar, methods=["POST"]),
     Route("/api/syslog/graylog/busca", syslog_graylog_busca),
     Route("/api/syslog/regras", syslog_regras), Route("/api/syslog/regras", syslog_regra_salvar, methods=["POST"]),
@@ -8337,6 +9109,10 @@ threading.Thread(target=agendador_dns_stats, daemon=True, name="dns-stats").star
 syslog_semear()
 syslog_semear_categorias()
 threading.Thread(target=syslog_supervisor, daemon=True, name="syslog-supervisor").start()
+webhook_tabela()
+links_tabelas()
+threading.Thread(target=trabalhador_webhook, daemon=True, name="webhook").start()
+threading.Thread(target=trabalhador_links, daemon=True, name="links-monitor").start()
 app = Starlette(routes=routes, middleware=[Middleware(Autenticacao)])
 
 if __name__ == "__main__":
