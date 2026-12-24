@@ -8774,12 +8774,14 @@ async def links_linha(req):
             i0 = max(0, int((max(ini, de_e) - b0) // passo)); i1 = min(nb - 1, int((min(fim, ate_e) - b0) // passo))
             for i in range(i0, i1 + 1):
                 cont[i].add(cid)
-        serie = [[_fmt_e(b0 + i * passo)[:16], len(cont[i])] for i in range(nb)]
+        serie = [[_fmt_e(b0 + i * passo)[:16], len(cont[i]), sorted(cont[i])] for i in range(nb)]  # 3º item: circuitos DOWN na barra
+        usados = set().union(*cont) if cont else set()
+        nomes = {cid: {"circuito": info[cid]["nome"], "site": info[cid]["grupo"]} for cid in usados if cid in info}
         lst = sorted(({"circuito_id": cid, "circuito": info.get(cid, {}).get("nome", f"#{cid}"), "site": info.get(cid, {}).get("grupo", ""),
                        "operadora": info.get(cid, {}).get("operadora", ""), "inicio": _fmt_e(ini), "fim": "" if a else _fmt_e(fim),
                        "dur_s": int(fim - ini), "andamento": a} for cid, ini, fim, a in iv if cid in info), key=lambda x: x["inicio"], reverse=True)
         return {"ok": True, "passo": passo // 60, "serie": serie, "interrupcoes": lst[:300], "total": len(lst),
-                "de": _fmt_e(de_e)[:16], "ate": _fmt_e(ate_e)[:16]}
+                "de": _fmt_e(de_e)[:16], "ate": _fmt_e(ate_e)[:16], "nomes": nomes}
     return j(await run_in_threadpool(calc))
 
 

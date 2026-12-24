@@ -176,8 +176,8 @@ h2{margin:0;font-size:16px;font-weight:600}
 .ld-il{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:6px}
 .ld-ir{display:grid;grid-template-columns:10px minmax(0,1fr) auto 62px;align-items:center;gap:10px;background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:6px 11px;color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .2s}
 .ld-ir:hover{border-color:#3d4654}
-.ld-ird{width:9px;height:9px;border-radius:50%;background:#8b949e}
-.ld-ird.on{background:var(--down);box-shadow:0 0 0 3px color-mix(in srgb,var(--down) 30%,transparent);animation:ldp 1.4s ease-in-out infinite}
+.ld-ird{width:9px;height:9px;border-radius:50%;background:var(--cc,#8b949e)}
+.ld-ird.on{box-shadow:0 0 0 3px color-mix(in srgb,var(--cc,var(--down)) 35%,transparent);animation:ldp 1.4s ease-in-out infinite}
 .ld-irn{display:flex;flex-direction:column;min-width:0}.ld-irn b,.ld-irn .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ld-irn b{font-size:13px}.ld-irn .sub{font-size:11.5px}
 .ld-irt{font-size:12px;color:var(--muted);white-space:nowrap}
 .ld-irdur{font-size:12px;font-weight:600;text-align:right;white-space:nowrap}
@@ -197,6 +197,10 @@ h2{margin:0;font-size:16px;font-weight:600}
 .ld-dman{display:flex;flex-direction:column;gap:10px;background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:12px}
 .ld-ed{display:flex;flex-direction:column;gap:12px;background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:14px}
 .ld-edt{display:flex;gap:8px}.ld-edt input{flex:1;min-width:0}
+.ld-cleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;color:var(--muted);margin-top:4px}
+.ld-cleg span{display:inline-flex;align-items:center;gap:5px;cursor:pointer}.ld-cleg span:hover{color:var(--ink)}
+.ld-cleg i,.ld-tipc i{display:inline-block;width:9px;height:9px;border-radius:3px;flex:none}
+.ld-tipc{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2);max-width:320px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ld-semloc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;margin-top:8px}
 .ld-semg{background:var(--deep);border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-size:11.5px}
 .ob-card{display:flex;flex-direction:column;gap:12px;border-radius:14px}
@@ -2968,12 +2972,29 @@ async function ldTestar(ids, bt) {
 }
 
 /* ---------- linha do tempo das interrupções ---------- */
-function ldGrafico(el, serie, passo, aoFaixa, mini) {
+const LD_PALETA = ['#ff5d52', '#ffb020', '#ff4fd8', '#22d3ee', '#a3e635', '#b072ff', '#ffe14d', '#fb7185', '#60a5fa', '#2dd4bf'];
+function ldCoresCirc(serie) {  // uma cor por circuito: quem ficou mais tempo DOWN na janela recebe as primeiras cores
+  const tot = new Map(); serie.forEach(x => (x[2] || []).forEach(id => tot.set(id, (tot.get(id) || 0) + 1)));
+  const cor = new Map(); [...tot.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]).forEach(([id], i) => cor.set(id, LD_PALETA[i] || '#7d8590'));
+  return cor;
+}
+function ldTipEl() {  // tooltip único no body, posição fixa na tela
+  let t = document.getElementById('ld_tip');
+  if (!t) { t = document.createElement('div'); t.id = 'ld_tip'; t.className = 'sys-tip'; t.style.position = 'fixed'; t.style.zIndex = '60'; t.hidden = true; document.body.appendChild(t); const esc_ = () => { t.hidden = true; }; addEventListener('hashchange', esc_); addEventListener('scroll', esc_, true); }
+  t.hidden = true; return t;
+}
+function ldGrafico(el, serie, passo, aoFaixa, mini, nomes) {
+  const cores = ldCoresCirc(serie), nomeDe = id => { const n = (nomes || {})[id]; return n ? `${n.circuito} · ${n.site}` : `#${id}`; };
   const n = serie.length, W = 1000, H = 120, AH = mini ? 30 : 64, mx0 = Math.max(1, ...serie.map(x => x[1]));
   const passoY = mx0 <= 5 ? 1 : mx0 <= 10 ? 2 : mx0 <= 25 ? 5 : mx0 <= 50 ? 10 : Math.ceil(mx0 / 50) * 10;
   const mx = Math.ceil(mx0 / passoY) * passoY, ticks = []; for (let v = 0; v <= mx; v += passoY) ticks.push(v);
   const varDias = serie[0][0].slice(0, 10) !== serie[n - 1][0].slice(0, 10);
-  const barras = serie.map((x, i) => x[1] ? `<rect x="${i * W / n}" y="${H - x[1] / mx * H}" width="${Math.max(1, W / n * .78)}" height="${x[1] / mx * H}" rx="1.5" fill="url(#ldgr)"></rect>` : '').join('');
+  const ordem = [...cores.keys()], bw = Math.max(1, W / n * .78), uh = H / mx;
+  const barras = serie.map((x, i) => {  // barra empilhada: um bloco por circuito DOWN, na cor dele
+    const ids = (x[2] || []).slice().sort((a, b) => ordem.indexOf(a) - ordem.indexOf(b));
+    if (!ids.length) return x[1] ? `<rect x="${i * W / n}" y="${H - x[1] * uh}" width="${bw}" height="${x[1] * uh}" fill="#ff5d52"></rect>` : '';
+    return ids.map((id, j) => `<rect x="${i * W / n}" y="${H - (j + 1) * uh}" width="${bw}" height="${Math.max(.5, uh - (ids.length > 1 ? .6 : 0))}" fill="${cores.get(id)}"></rect>`).join('');
+  }).join('');
   const rot = (() => {
     const alvo = n * passo / 8, iv = Math.max(passo, [5, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 4320].find(c => c >= alvo) || 4320), out = [];
     serie.forEach((x, i) => { const m = +x[0].slice(11, 13) * 60 + +x[0].slice(14, 16), dia = Math.floor(new Date(x[0].slice(0, 10) + 'T00:00').getTime() / 864e5);
@@ -2985,8 +3006,10 @@ function ldGrafico(el, serie, passo, aoFaixa, mini) {
       <div data-g style="position:relative;cursor:${mini ? 'pointer' : 'crosshair'};touch-action:none;user-select:none"><div class="sys-gl" style="top:100%"></div>
         <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:${AH}px;display:block"><defs><linearGradient id="ldgr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7b72"/><stop offset="1" stop-color="#c9413a"/></linearGradient></defs>${barras}</svg>
         <div data-sel style="position:absolute;top:0;bottom:0;display:none;background:rgba(255,123,114,.14);border-left:1px solid #ff7b72;border-right:1px solid #ff7b72;pointer-events:none"></div>
-        <div data-tip class="sys-tip" hidden></div></div><span></span><div class="sys-xa">${rot}</div></div>`;
-  const g = el.querySelector('[data-g]'), sel = el.querySelector('[data-sel]'), tip = el.querySelector('[data-tip]');
+        <div data-tip class="sys-tip" hidden></div></div><span></span><div class="sys-xa">${rot}</div></div>
+    ${!mini && cores.size ? `<div class="ld-cleg">${[...cores.entries()].slice(0, LD_PALETA.length).map(([id, c]) => `<span data-ldc="${id}" title="${esc(nomeDe(id))}"><i style="background:${c}"></i>${esc(((nomes || {})[id] || {}).circuito || '#' + id)}</span>`).join('')}${cores.size > LD_PALETA.length ? `<span><i style="background:#7d8590"></i>+${cores.size - LD_PALETA.length} outros</span>` : ''}</div>` : ''}`;
+  el.querySelectorAll('.ld-cleg [data-ldc]').forEach(b => b.onclick = () => { const c = ldCirc(+b.dataset.ldc); if (c) ldDetalhe(c); });
+  const g = el.querySelector('[data-g]'), sel = el.querySelector('[data-sel]'), tip = ldTipEl();
   const idx = x => { const r = g.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, Math.floor((x - r.left) / r.width * n))); };
   const fimDe = i => { const t = new Date(serie[i][0].replace(' ', 'T')); t.setMinutes(t.getMinutes() + passo); return sysTs(t).slice(0, 16); };
   const hm = t => t.slice(11, 13) + 'h' + t.slice(14, 16);
@@ -2996,10 +3019,13 @@ function ldGrafico(el, serie, passo, aoFaixa, mini) {
     const i = idx(ev.clientX);
     if (ini !== null && !mini) { tip.hidden = true; const a = Math.min(ini, i), b = Math.max(ini, i); sel.style.display = 'block'; sel.style.left = (a / n * 100) + '%'; sel.style.width = ((b - a + 1) / n * 100) + '%'; return; }
     const x = serie[i]; if (!x[1]) { tip.hidden = true; return; }
-    tip.innerHTML = `<div class="sys-tip-h"><span class="sys-tip-dot" style="background:#ff7b72"></span>${varDias ? x[0].slice(8, 10) + '/' + x[0].slice(5, 7) + ' · ' : ''}${hm(x[0])} a ${hm(fimDe(i))}</div><div><b>${x[1]}</b> circuito(s) DOWN</div><div class="sub" style="font-size:11px">${mini ? 'Clique para expandir' : 'Clique para ver o intervalo'}</div>`;
+    tip.innerHTML = `<div class="sys-tip-h"><span class="sys-tip-dot" style="background:#ff7b72"></span>${varDias ? x[0].slice(8, 10) + '/' + x[0].slice(5, 7) + ' · ' : ''}${hm(x[0])} a ${hm(fimDe(i))}</div><div><b>${x[1]}</b> circuito(s) DOWN</div>${(x[2] || []).slice().sort((a, b) => ordem.indexOf(a) - ordem.indexOf(b)).slice(0, 8).map(id => `<div class="ld-tipc"><i style="background:${cores.get(id)}"></i>${esc(nomeDe(id))}</div>`).join('')}${(x[2] || []).length > 8 ? `<div class="sub" style="font-size:11px">+${x[2].length - 8}</div>` : ''}<div class="sub" style="font-size:11px">${mini ? 'Clique para expandir' : 'Clique para ver o intervalo'}</div>`;
     tip.hidden = false;
-    const r = g.getBoundingClientRect(), w = tip.offsetWidth, cx = (i + .5) / n * r.width;
-    tip.style.left = Math.max(0, Math.min(r.width - w, cx - w / 2)) + 'px'; tip.style.top = Math.max(-60, AH * (1 - x[1] / mx) - tip.offsetHeight - 10) + 'px';
+    // a caixa fica sempre acima do topo da barra (fora do gráfico), para nunca cobrir os quadradinhos
+    const r = g.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, cx = r.left + (i + .5) / n * r.width;
+    const topoBarra = r.top + AH * (1 - x[1] / mx), acima = Math.min(topoBarra, r.top) - h - 12;
+    tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, cx - w / 2)) + 'px';
+    tip.style.top = (acima >= 8 ? acima : r.bottom + 12) + 'px';
   };
   g.onpointerleave = () => { tip.hidden = true; };
   g.onpointerup = ev => {
@@ -3030,7 +3056,7 @@ async function ldLinha() {
   ldGrafico(box.querySelector('[data-ch]'), d.serie, d.passo, (de, ate) => {
     if (mini) { LD.linha = true; LDL.lista = true; ldSalvar(); return ldLinha(); }
     LDL.pilha.push({de: LDL.de, ate: LDL.ate}); LDL.de = de; LDL.ate = ate; LDL.todas = false; LDL.lista = true; ldLinha();
-  }, mini);
+  }, mini, d.nomes);
   if (mini) box.querySelector('[data-lst]').innerHTML = ''; else ldLinhaLista();
 }
 function ldLinhaLista() {
@@ -3038,8 +3064,9 @@ function ldLinhaLista() {
   if (!d.interrupcoes.length) { el.innerHTML = '<div class="sub" style="padding:2px">Nenhuma interrupção no período.</div>'; return; }
   if (!LDL.lista) { el.innerHTML = `<button class="ld-pill" data-ldlista style="align-self:flex-start">Ver interrupções do período (${nfmt(d.interrupcoes.length)}) ▾</button>`; el.querySelector('[data-ldlista]').onclick = () => { LDL.lista = true; ldLinhaLista(); }; return; }
   const l = LDL.todas ? d.interrupcoes : d.interrupcoes.slice(0, 8);
+  const cores = ldCoresCirc(d.serie);
   el.innerHTML = l.length ? `<div class="ld-il">${l.map(x => `<button class="ld-ir" data-ldc="${x.circuito_id}">
-      <span class="ld-ird ${x.andamento ? 'on' : ''}"></span><span class="ld-irn"><b>${esc(x.circuito)}</b><span class="sub">${esc(x.site)}${x.operadora ? ' · ' + esc(x.operadora) : ''}</span></span>
+      <span class="ld-ird ${x.andamento ? 'on' : ''}" style="--cc:${cores.get(x.circuito_id) || '#8b949e'}"></span><span class="ld-irn"><b>${esc(x.circuito)}</b><span class="sub">${esc(x.site)}${x.operadora ? ' · ' + esc(x.operadora) : ''}</span></span>
       <span class="ld-irt">${esc(ldDm(x.inicio))} → ${x.andamento ? '<b style="color:#ff8f87">em andamento</b>' : esc(ldDm(x.fim).slice(x.inicio.slice(0, 10) === x.fim.slice(0, 10) ? 6 : 0))}</span>
       <span class="ld-irdur">${ldDur(x.dur_s)}</span></button>`).join('')}</div>
       <div class="ld-pills">${d.interrupcoes.length > 8 ? `<button class="ld-pill" data-ldtodas>${LDL.todas ? 'Mostrar menos' : `Ver todas (${nfmt(d.interrupcoes.length)})`}</button>` : ''}<button class="ld-pill" data-ldocultar>Ocultar lista ▴</button></div>`
