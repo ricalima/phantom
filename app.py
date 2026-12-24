@@ -336,7 +336,7 @@ CFG_PADRAO = {
     "syslog_rx_ignorar_phantom": "1",
     "graylog_url": "", "graylog_streams": "", "graylog_tls": "1", "graylog_importar": "0", "graylog_filtro": "",
     "webhook_syslog_cursor": "",
-    "links_monitor_min": "0",
+    "links_monitor_min": "0", "links_monitor_seg": "",
     "links_chamado_modelo": "",
     "tacacs_ativo": "0", "tacacs_servidores": "[]", "tacacs_timeout": "5", "tacacs_tipo": "ascii",
     # syslog
@@ -8602,15 +8602,32 @@ def links_monitor_rodada():
         _links_mon.update(rodando=False, ult=agora(), testados=testados, falhas=falhas, dur_s=round(time.time() - t0, 1))
 
 
+LINKS_MON_MIN_SEG, LINKS_MON_MAX_SEG = 30, 24 * 3600
+
+
+def links_monitor_seg(c=None):
+    """Intervalo do monitoramento em segundos (0 = desligado). Lê o valor novo em segundos; senão o antigo em minutos."""
+    c = c or cfg()
+    try:
+        if str(c.get("links_monitor_seg") or "").strip() != "":
+            return max(0, int(c["links_monitor_seg"]))
+        return max(0, int(c.get("links_monitor_min") or 0)) * 60
+    except ValueError:
+        return 0
+
+
 def trabalhador_links():
-    prox, limpeza = 0, 0
+    prox, limpeza, ultimo_seg = 0, 0, None
     while True:
         try:
-            m = int(cfg().get("links_monitor_min") or 0)
-            if m > 0 and time.time() >= prox and not _links_mon["rodando"]:
-                prox = time.time() + m * 60
+            seg = links_monitor_seg()
+            if seg != ultimo_seg:  # intervalo mudou: recalcula a próxima rodada a partir da última
+                ultimo_seg = seg
+                prox = 0
+            if seg > 0 and time.time() >= prox and not _links_mon["rodando"]:
+                prox = time.time() + seg
                 links_monitor_rodada()
-            elif m <= 0:
+            elif seg <= 0:
                 prox = 0
             if time.time() >= limpeza:
                 limpeza = time.time() + 86400
@@ -8619,7 +8636,7 @@ def trabalhador_links():
                     c.execute("DELETE FROM links_manutencao WHERE ate < ?", (time.time() - 30 * 86400,))
         except Exception as ex:  # noqa: BLE001
             print("monitoramento de links:", ex, flush=True)
-        time.sleep(15)
+        time.sleep(5)
 
 
 def _links_intervalos(c, de_e, ate_e, ids=None):
@@ -8730,7 +8747,7 @@ async def links_dash(req):
                                          "ip": e["ip"], "mensagem": (e.get("linha") or "")[:240]})
         return {"ok": True, "manut": {"g": manut["g"], "c": manut["c"]}, "desde": desde, "h24": h24, "syslog": sx, "coords": coords, "loc": loc, "ccoords": ccoords, "cloc": cloc,
                 "modelo": cfg().get("links_chamado_modelo") or LINKS_MODELO_PADRAO,
-                "monitor": {"min": int(cfg().get("links_monitor_min") or 0), **_links_mon}, "agora": _fmt_e(agora_e)}
+                "monitor": {"seg": links_monitor_seg(), **_links_mon}, "agora": _fmt_e(agora_e)}
     return j(await run_in_threadpool(calc))
 
 
@@ -8911,19 +8928,19 @@ async def links_manutencao_del(req):
 
 async def links_monitor_api(req):
     if req.method == "GET":
-        return j({"ok": True, "min": int(cfg().get("links_monitor_min") or 0), **_links_mon})
+        return j({"ok": True, "seg": links_monitor_seg(), **_links_mon})
     if (m := so_admin(req)):
         return erro(m, 403)
     d = await corpo(req)
     try:
-        mi = int(d.get("min") or 0)
+        seg = int(d["seg"]) if "seg" in d else int(d.get("min") or 0) * 60
     except (TypeError, ValueError):
         return erro("Intervalo inválido.")
-    if mi not in (0, 5, 15, 30, 60):
-        return erro("Intervalo inválido.")
-    cfg_salvar({"links_monitor_min": str(mi)})
-    auditar(req, "circuitos", "alterou o monitoramento de links", "desligado" if not mi else f"a cada {mi} min")
-    return j({"ok": True, "min": mi})
+    if seg and not (LINKS_MON_MIN_SEG <= seg <= LINKS_MON_MAX_SEG):
+        return erro(f"Informe um intervalo entre {LINKS_MON_MIN_SEG} segundos e 24 horas.")
+    cfg_salvar({"links_monitor_seg": str(seg), "links_monitor_min": str(seg // 60)})
+    auditar(req, "circuitos", "alterou o monitoramento de links", "desligado" if not seg else f"a cada {seg} s")
+    return j({"ok": True, "seg": seg})
 
 
 LINKS_MODELO_PADRAO = "Abertura de chamado: circuito indisponível\n\nSite: {site}\nLocalidade: {localidade}\nCircuito: {circuito}\nOperadora: {operadora}\nDesignação: {designacao}\nVelocidade: {velocidade}\nTipo: {tipo}\nEquipamento / interface: {equipamento} {interface}\nIndisponível desde: {desde}\nÚltimo teste: {ultimo_teste} · {resultado}\nDetalhe: {motivo}\n\nSolicitamos verificação e previsão de normalização."

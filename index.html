@@ -195,6 +195,8 @@ h2{margin:0;font-size:16px;font-weight:600}
 .ld-dg{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}.ld-dg .k{color:var(--muted)}
 .ld-dbt{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .ld-dman{display:flex;flex-direction:column;gap:10px;background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:12px}
+.ld-ed{display:flex;flex-direction:column;gap:12px;background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:14px}
+.ld-edt{display:flex;gap:8px}.ld-edt input{flex:1;min-width:0}
 .ld-semloc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;margin-top:8px}
 .ld-semg{background:var(--deep);border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-size:11.5px}
 .ob-card{display:flex;flex-direction:column;gap:12px;border-radius:14px}
@@ -2890,11 +2892,32 @@ function ldAtualizarCirc(c) {  // troca cor no lugar (transição suave) e reava
     const s = card.querySelector('.ld-gs, .ld-gt, .ld-gm'); if (s) s.outerHTML = ldSubLinha(g);
   }
 }
+function ldSegTxt(s) { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return [h ? h + ' h' : '', m ? m + ' min' : '', x ? x + ' s' : ''].filter(Boolean).join(' ') || '0 s'; }
+function ldEditarDash() {
+  const atual = (LDX.monitor || {}).seg || 0, emMin = atual && atual % 60 === 0;
+  let ativo = !!atual;
+  dialogo(`<h3 style="margin:0">Editar dashboard</h3>
+    <div class="ld-ed"><div class="lrow"><div><b style="font-size:14px">Atualização automática dos links</b><div class="sub" style="font-size:12px">Intervalo entre as rodadas de teste executadas pelo servidor.</div></div>
+      <button class="sw ${ativo ? 'on' : ''}" id="ed_sw" aria-label="Ativar atualização automática"><span></span></button></div>
+      <div class="ld-edt" id="ed_t" ${ativo ? '' : 'hidden'}><input class="in m" id="ed_v" type="number" min="1" step="1" value="${atual ? (emMin ? atual / 60 : atual) : 5}" inputmode="numeric">
+        <select class="in" id="ed_u" aria-label="Unidade" style="width:150px;flex:none"><option value="1" ${atual && !emMin ? 'selected' : ''}>segundos</option><option value="60" ${!atual || emMin ? 'selected' : ''}>minutos</option></select></div></div>
+    <div class="falhou" id="ed_err" hidden></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn ok" id="ed_ok">Salvar</button></div>`);
+  $('#ed_sw').onclick = () => { ativo = !ativo; $('#ed_sw').classList.toggle('on', ativo); $('#ed_t').hidden = !ativo; };
+  $('#ed_ok').onclick = async () => {
+    const seg = ativo ? Math.round(+$('#ed_v').value * +$('#ed_u').value) : 0;
+    if (ativo && !(seg > 0)) { $('#ed_err').textContent = 'Informe o intervalo.'; $('#ed_err').hidden = false; return; }
+    const d = await api('/api/links/monitor', {method: 'POST', body: JSON.stringify({seg})});
+    if (!d.ok) { $('#ed_err').textContent = d.erro; $('#ed_err').hidden = false; return; }
+    fechar(); toast(seg ? `Atualização automática a cada ${ldSegTxt(seg)}.` : 'Atualização automática desligada.');
+    await ldCarregarExtra(); ldAgendarRecarga();
+  };
+}
 function ldMonitorTxt() {
   const m = LDX.monitor || {}, e = $('#ld_mon'); if (!e) return;
   if (m.erro) { e.innerHTML = `<span style="color:#f0c674">${esc(m.erro)}</span>`; return; }
-  const ult = m.ult ? `Última rodada ${esc(m.ult.slice(11, 16))} · ${nfmt(m.testados || 0)} testado(s)` : '';
-  e.textContent = m.rodando ? 'Monitoramento em execução…' : m.min ? `Monitoramento a cada ${m.min} min${ult ? ' · ' + ult : ''}` : (LD_ULT ? 'Última atualização ' + LD_ULT.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}) : '');
+  const ult = m.ult ? `Última rodada ${esc(m.ult.slice(11, 19))} · ${nfmt(m.testados || 0)} testado(s)` : '';
+  e.textContent = m.rodando ? 'Monitoramento em execução…' : m.seg ? `Monitoramento a cada ${ldSegTxt(m.seg)}${ult ? ' · ' + ult : ''}` : (LD_ULT ? 'Última atualização ' + LD_ULT.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}) : 'Monitoramento desligado');
 }
 async function ldCarregarExtra() { const d = await api('/api/links/dash'); if (d.ok) LDX = d; ldMonitorTxt(); return d; }
 let LD_CRED = null, LD_PED = null;
@@ -3205,7 +3228,7 @@ async function viewLinksDash() {
   $('#view').innerHTML = `<div class="wrap ld-pag">
     <div class="topo"><div><div class="sub"><a href="#/links" style="text-decoration:none">Painel de Links</a></div><h1 style="margin-top:4px">Dashboard</h1></div>
       <div class="ld-acoes"><span class="sub" id="ld_mon"></span>
-        ${adm && cs.length ? `<select class="in" id="ld_monsel" aria-label="Monitoramento" style="width:250px;flex:none;height:44px"><option value="0">Monitoramento: desligado</option>${[5, 15, 30, 60].map(m => `<option value="${m}">Monitoramento: ${m} min</option>`).join('')}</select>` : ''}
+        ${adm && cs.length ? '<button class="btn" id="ld_edit" style="height:44px">Editar dashboard</button>' : ''}
         ${op && cs.length ? '<button class="btn pri" id="ld_tudo" style="height:44px">↻ Atualizar tudo</button>' : ''}</div></div>
     ${cs.length ? `<div class="ld-kpis" id="ld_kpis"></div>
     <section class="card ld-linha" id="ld_linha"><div class="ld-lcab" data-cab><div><b>Linha do tempo de interrupções</b><div class="sub" data-per style="font-size:12px"></div></div>
@@ -3245,20 +3268,20 @@ async function viewLinksDash() {
   $('#ld_linha [data-ldexp]').onclick = () => { LD.linha = !LD.linha; if (LD.linha) LDL.lista = true; ldSalvar(); ldLinha(); };
   $('#ld_linha [data-ldvoltar]').onclick = () => { const p = LDL.pilha.pop() || {}; LDL.de = p.de || null; LDL.ate = p.ate || null; ldLinha(); };
   const tudo = $('#ld_tudo'); if (tudo) tudo.onclick = () => ldTestar(EST.grupos.flatMap(g => g.circuitos).map(c => c.id), tudo);
-  const ms = $('#ld_monsel'); if (ms) { ms.value = String(mi); ms.dispatchEvent(new Event('change')); ms.onchange = async e => {
-    const d = await api('/api/links/monitor', {method: 'POST', body: JSON.stringify({min: +e.target.value})});
-    if (!d.ok) return toast(d.erro, true);
-    toast(+e.target.value ? `Monitoramento a cada ${e.target.value} min.` : 'Monitoramento desligado.'); await ldCarregarExtra();
-  }; }
+  const ed = $('#ld_edit'); if (ed) ed.onclick = ldEditarDash;
   addEventListener('hashchange', () => { ldTipFechar(); clearInterval(LD_REC); }, {once: true});
+  ldAgendarRecarga();
+}
+function ldAgendarRecarga() {  // acompanha o monitoramento do servidor sem recarregar a página (no ritmo do intervalo, de 15 s a 60 s)
   clearInterval(LD_REC);
-  LD_REC = setInterval(async () => {  // acompanha o monitoramento do servidor sem recarregar a página
+  const seg = (LDX.monitor || {}).seg || 60;
+  LD_REC = setInterval(async () => {
     if (!location.hash.startsWith('#/links/dashboard')) return clearInterval(LD_REC);
     if (LD_RODANDO || !$('#dlg').hidden) return;
     await carregar(); await ldCarregarExtra();
     if (LD.aba !== 'sla') ldRedesenhar(true);
     if (!LDL.de) ldLinha();
-  }, 60e3);
+  }, Math.max(15, Math.min(60, seg)) * 1e3);
 }
 function grupoHtml(g, circs) {
   return `
