@@ -164,7 +164,7 @@ h2{margin:0;font-size:16px;font-weight:600}
 .ld-linha.ld-lmin{gap:2px;padding-top:10px;padding-bottom:6px}
 .ld-linha.ld-lmin .ld-lcab .ld-pills{display:none}
 .ld-mini{margin-top:4px!important;grid-template-columns:0 minmax(0,1fr)!important;column-gap:0!important}
-.ld-mini .sys-ya{height:30px}
+.ld-mini .sys-ya{height:auto}
 .ld-mini .sys-xa{margin-top:2px;height:16px}
 .ld-mini .sys-xl{font-size:10.5px}
 .ld-pills{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
@@ -2924,7 +2924,7 @@ async function ldTestar(ids, bt) {
 
 /* ---------- linha do tempo das interrupções ---------- */
 function ldGrafico(el, serie, passo, aoFaixa, mini) {
-  const n = serie.length, W = 1000, H = 120, AH = 30, mx0 = Math.max(1, ...serie.map(x => x[1]));
+  const n = serie.length, W = 1000, H = 120, AH = mini ? 30 : 64, mx0 = Math.max(1, ...serie.map(x => x[1]));
   const passoY = mx0 <= 5 ? 1 : mx0 <= 10 ? 2 : mx0 <= 25 ? 5 : mx0 <= 50 ? 10 : Math.ceil(mx0 / 50) * 10;
   const mx = Math.ceil(mx0 / passoY) * passoY, ticks = []; for (let v = 0; v <= mx; v += passoY) ticks.push(v);
   const varDias = serie[0][0].slice(0, 10) !== serie[n - 1][0].slice(0, 10);
