@@ -8693,7 +8693,15 @@ async def links_dash(req):
                     desde[cid] = _fmt_e(ini)
             locs = {r["id"]: dict(r) for r in c.execute("SELECT * FROM localidades")}
             gl = {r["id"]: r["localidade_id"] for r in c.execute("SELECT id, localidade_id FROM grupos")}
-        coords, loc = {}, {}
+            csite = {r["id"]: (r["site"] or "").strip().upper() for r in c.execute("SELECT id, site FROM circuitos WHERE TRIM(COALESCE(site,''))<>''")}
+        coords, loc, ccoords, cloc = {}, {}, {}, {}
+        por_cod = {lo["codigo"].upper(): lo for lo in locs.values()}
+        for cid, cod in csite.items():  # o Site do circuito (ex.: SP3) aponta para a localidade de mesmo código
+            lo = por_cod.get(cod)
+            if lo:
+                cloc[cid] = {k: lo[k] for k in ("codigo", "nome", "cidade", "uf", "pais")}
+                if lo["lat"] is not None and lo["lon"] is not None:
+                    ccoords[cid] = [lo["lat"], lo["lon"]]
         for gid, lid in gl.items():
             lo = locs.get(lid)
             if lo:
@@ -8720,7 +8728,7 @@ async def links_dash(req):
                 if ci and len(sx.setdefault(ci["id"], [])) < 3:
                     sx[ci["id"]].append({"quando": e["quando"], "regra": e["regra"], "sev": e["sev"], "equipamento": e.get("equipamento") or e["ip"],
                                          "ip": e["ip"], "mensagem": (e.get("linha") or "")[:240]})
-        return {"ok": True, "manut": {"g": manut["g"], "c": manut["c"]}, "desde": desde, "h24": h24, "syslog": sx, "coords": coords, "loc": loc,
+        return {"ok": True, "manut": {"g": manut["g"], "c": manut["c"]}, "desde": desde, "h24": h24, "syslog": sx, "coords": coords, "loc": loc, "ccoords": ccoords, "cloc": cloc,
                 "modelo": cfg().get("links_chamado_modelo") or LINKS_MODELO_PADRAO,
                 "monitor": {"min": int(cfg().get("links_monitor_min") or 0), **_links_mon}, "agora": _fmt_e(agora_e)}
     return j(await run_in_threadpool(calc))
@@ -8962,6 +8970,7 @@ async def objetos_localidades(req):
             else:
                 lid = c.execute("INSERT INTO localidades(codigo, nome, cidade, uf, pais, lat, lon, criado) VALUES(?,?,?,?,?,?,?,?)",
                                 (v["codigo"], v["nome"], v["cidade"], v["uf"], v["pais"], v["lat"], v["lon"], agora())).lastrowid
+            c.execute("INSERT OR IGNORE INTO sites(nome) VALUES(?)", (v["codigo"],))  # o código também vira opção do campo Site do circuito
     except sqlite3.IntegrityError:
         return erro(f"Já existe uma localidade com o código {v['codigo']}.")
     auditar(req, "circuitos", "alterou localidade" if d.get("id") else "criou localidade", v["codigo"], v)

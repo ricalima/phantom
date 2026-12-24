@@ -221,6 +221,10 @@ h2{margin:0;font-size:16px;font-weight:600}
 .ld-mleg{position:absolute;left:12px;bottom:12px;display:flex;gap:12px;font-size:12px;color:var(--muted);background:rgba(13,17,23,.8);border:1px solid var(--line);border-radius:999px;padding:6px 12px}
 .ld-mleg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
 .ld-mzoom{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:4px}
+.ld-mreg{position:absolute;left:12px;top:12px;display:flex;gap:2px;background:rgba(13,17,23,.82);border:1px solid var(--line);border-radius:999px;padding:3px}
+.ld-mreg .ld-pill{padding:5px 12px;font-size:12px}
+.ld-uf text{fill:#5f748c;font-weight:600;letter-spacing:.04em;pointer-events:none;font-family:inherit}
+.ld-mcod{fill:#e6edf3;font-weight:700;paint-order:stroke;stroke:#0d1117;stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 .ld-mzoom button{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:rgba(22,27,34,.9);color:var(--ink);font-size:16px;cursor:pointer}
 .ld-mpop{position:absolute;z-index:5;width:300px;max-height:320px;overflow:auto;background:var(--card,#161b22);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .ld-mpi{display:flex;flex-direction:column;gap:4px}.ld-mpi .lrow b{font-size:13px}
@@ -2744,11 +2748,11 @@ async function testarLink(id) {
 }
 const LD_COR = {ok: '#3fb984', fa: '#f47067', at: '#f0c674', ex: '#8b949e', nt: '#5b6573', mn: '#58a6ff'};
 const LD_VELHO_H = 24;  // resultado de teste mais antigo que isso aparece esmaecido
-const LD = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem('phantom_ld') || '{}'); } catch {} return {ordem: 'cadastro', regiao: false, compacto: false, aba: 'grade', horas: 24, linha: false, ...o, filtro: '', busca: ''}; })();
+const LD = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem('phantom_ld') || '{}'); } catch {} return {ordem: 'cadastro', regiao: false, compacto: false, aba: 'grade', horas: 24, linha: false, mapa: '', ...o, filtro: '', busca: ''}; })();
 let LDX = {manut: {g: {}, c: {}}, desde: {}, h24: {}, syslog: {}, coords: {}, monitor: {}};
 const LDL = {de: null, ate: null, pilha: [], dados: null, todas: false, lista: LD.linha};
 let LD_ULT = null, LD_RODANDO = false, LD_REC = null, LD_SLA_MES = null;
-function ldSalvar() { try { localStorage.setItem('phantom_ld', JSON.stringify({ordem: LD.ordem, regiao: LD.regiao, compacto: LD.compacto, aba: LD.aba, horas: LD.horas, linha: LD.linha})); } catch {} }
+function ldSalvar() { try { localStorage.setItem('phantom_ld', JSON.stringify({ordem: LD.ordem, regiao: LD.regiao, compacto: LD.compacto, aba: LD.aba, horas: LD.horas, linha: LD.linha, mapa: LD.mapa})); } catch {} }
 function ldCirc(id) { return EST.grupos.flatMap(g => g.circuitos).find(x => x.id === id); }
 function ldManut(c) { return LDX.manut.c[c.id] || LDX.manut.g[c.grupo_id] || null; }
 function ldEstado(c) {
@@ -2808,6 +2812,7 @@ function ldTip(el, c) {
     <div class="k" style="margin-top:6px">Últimas 24 h</div>${ldFaixa24(c)}
     ${sx.length ? `<div style="margin-top:6px;color:#f0a35e">Syslog: ${esc(sx[0].regra)} às ${esc(sx[0].quando.slice(11, 16))}${sx.length > 1 ? ` (+${sx.length - 1})` : ''}</div>` : ''}
     <div style="margin-top:6px"><span class="k">Site:</span> ${esc(g ? g.nome : '')}${g && g.site ? ' (' + esc(g.site) + ')' : ''}</div>
+    ${(LDX.cloc || {})[c.id] ? `<div><span class="k">Localidade do link:</span> ${esc(LDX.cloc[c.id].codigo)}${LDX.cloc[c.id].nome ? ' · ' + esc(LDX.cloc[c.id].nome) : ''}</div>` : ''}
     ${c.operadora || c.velocidade ? `<div><span class="k">Operadora:</span> ${esc([c.operadora, c.velocidade].filter(Boolean).join(' · '))}</div>` : ''}
     <div><span class="k">Equipamento:</span> ${esc(c.equipamento || c.host)} ${esc(c.interface)}</div>
     <div class="k" style="margin-top:4px;font-size:11px">Clique para detalhes</div>`;
@@ -3029,7 +3034,7 @@ function ldLinhaMover(dir) {
 
 /* ---------- detalhe do circuito ---------- */
 function ldChamadoTxt(c) {
-  const g = EST.grupos.find(x => x.circuitos.includes(c)) || {}, ds = LDX.desde[c.id], lo = (LDX.loc || {})[g.id] || {};
+  const g = EST.grupos.find(x => x.circuitos.includes(c)) || {}, ds = LDX.desde[c.id], lo = (LDX.cloc || {})[c.id] || (LDX.loc || {})[g.id] || {};
   const v = {site: g.nome || '', site_codigo: lo.codigo || '', localidade: lo.cidade ? cidadeTxt(lo) : (lo.nome || ''), cidade: lo.cidade || '', uf: lo.uf || '', pais: lo.pais || '',
     circuito: c.nome, operadora: c.operadora, designacao: c.designacao, velocidade: c.velocidade, tipo: c.tipo, equipamento: c.equipamento || c.host, interface: c.interface,
     desde: ds ? `${ds.slice(8, 10)}/${ds.slice(5, 7)}/${ds.slice(0, 4)} ${ds.slice(11, 16)}` : '', duracao: ds ? ldDur((Date.now() - new Date(ds.replace(' ', 'T'))) / 1000) : '',
@@ -3055,7 +3060,8 @@ function ldDetalhe(c) {
     ${sx.length ? `<div class="ld-dsx"><div class="sub" style="color:#f0a35e;font-weight:600">Syslog nas últimas 6 h</div>${sx.map(e => `<div><span class="m">${esc(e.quando.slice(11, 16))}</span> <b>${esc(e.regra)}</b> <span class="sub">${esc(e.mensagem.replace(/^\d+:\s*/, '').slice(0, 140))}</span></div>`).join('')}
       <a href="#/syslog/busca" class="sub" style="font-size:12px">Abrir no Log Search →</a></div>` : ''}
     <div class="ld-dg"><span class="k">Designação</span><span>${esc(c.designacao || '-')}</span><span class="k">Equipamento</span><span class="m">${esc(c.equipamento || c.host)} ${esc(c.interface || '')}</span>
-      <span class="k">Função</span><span>${esc(papelTxt(c, g))}</span><span class="k">Tipo</span><span>${esc(c.tipo || '-')}</span></div>
+      <span class="k">Função</span><span>${esc(papelTxt(c, g))}</span><span class="k">Tipo</span><span>${esc(c.tipo || '-')}</span>
+      <span class="k">Localidade</span><span>${(() => { const lo = (LDX.cloc || {})[c.id] || (LDX.loc || {})[g.id]; return lo ? esc(lo.codigo + (lo.nome ? ' · ' + lo.nome : '') + (lo.cidade ? ' (' + cidadeTxt(lo) + ')' : '')) : '-'; })()}</span></div>
     <div id="ld_dacao"></div>
     <div class="ld-dbt">${op && c.teste_tipo && !m ? '<button class="btn" id="ld_dtst">↻ Testar agora</button>' : ''}<button class="btn" id="ld_dch">Copiar texto para chamado</button>
       ${op ? (m || mg ? `<button class="btn" id="ld_dmfim">Encerrar manutenção</button>` : `<button class="btn" id="ld_dman">Manutenção…</button>`) : ''}
@@ -3093,28 +3099,49 @@ async function ldMapa() {
   const el = $('#ld_mapa'); if (!el || LD.aba !== 'mapa') return;
   if (!LD_MAPAS) { try { const r = await fetch('/static/mapas.json'); LD_MAPAS = r.ok ? await r.json() : null; } catch {} }
   if (!LD_MAPAS) { el.innerHTML = '<div class="card vazio">Não foi possível carregar o mapa (arquivo static/mapas.json).</div>'; return; }
-  const cs0 = ldGruposVisiveis().map(g => LDX.coords[g.id]).filter(Boolean), dentro = (b, k) => k[1] >= b[0] && k[1] <= b[1] && k[0] >= b[2] && k[0] <= b[3];
-  const LD_MAPA = cs0.every(k => dentro(LD_MAPAS.br.box, k)) ? LD_MAPAS.br : cs0.every(k => dentro(LD_MAPAS.am.box, k)) ? LD_MAPAS.am : LD_MAPAS.mundo;
+  const pts = new Map(), sem = [], dentro = (b, k) => k[1] >= b[0] && k[1] <= b[1] && k[0] >= b[2] && k[0] <= b[3];
+  ldGruposVisiveis().forEach(g => {  // cada link vai para a localidade do seu Site; sem Site, para a localidade do grupo
+    const porK = new Map(); let falta = false;
+    g.circuitos.forEach(c => { const k = (LDX.ccoords || {})[c.id] || LDX.coords[g.id]; if (!k) { falta = true; return; } const key = k.join(','); if (!porK.has(key)) porK.set(key, {k, cs: []}); porK.get(key).cs.push(c); });
+    if (falta) sem.push(g);
+    porK.forEach(({k, cs}, key) => {
+      if (!pts.has(key)) pts.set(key, {k, itens: [], cods: new Set()});
+      const P = pts.get(key); P.itens.push({g, cs});
+      cs.forEach(c => { const lo = (LDX.cloc || {})[c.id] || LDX.loc[g.id]; if (lo && lo.codigo) P.cods.add(lo.codigo); });
+    });
+  });
+  const ldSiteCs = (g, cs) => { if (LDX.manut.g[g.id]) return 'mnt'; const e = cs.map(c => ldEstado(c)[0]).filter(x => x !== 'mn'), fa = e.filter(x => x === 'fa').length; return fa && fa === e.length ? 'fora' : fa ? 'parcial' : 'ok'; };
+  const cs0 = [...pts.values()].map(p => p.k);
+  const LD_MAPA = LD.mapa && LD_MAPAS[LD.mapa] ? LD_MAPAS[LD.mapa] : cs0.every(k => dentro(LD_MAPAS.br.box, k)) ? LD_MAPAS.br : cs0.every(k => dentro(LD_MAPAS.am.box, k)) ? LD_MAPAS.am : LD_MAPAS.mundo;
   const W = 1000, H = LD_MAPA.H, [L0, L1, A0, A1] = LD_MAPA.box, mer = la => Math.log(Math.tan(Math.PI / 4 + Math.max(-75, Math.min(80, la)) * Math.PI / 360));
   const pj = (la, lo) => [(lo - L0) / (L1 - L0) * W, (mer(A1) - mer(la)) / (mer(A1) - mer(A0)) * H];
   const PESO = {fora: 0, parcial: 1, mnt: 2, ok: 3}, COR = {fora: '#ff5d52', parcial: '#f4a09a', mnt: LD_COR.mn, ok: LD_COR.ok};
-  const pts = new Map(), sem = [];
-  ldGruposVisiveis().forEach(g => { const k = LDX.coords[g.id]; if (!k) { sem.push(g); return; } const key = k.join(','); if (!pts.has(key)) pts.set(key, {k, gs: []}); pts.get(key).gs.push(g); });
   const bolas = [...pts.values()].map(p => {
-    const [x, y] = pj(p.k[0], p.k[1]), pior = p.gs.map(ldSite).sort((a, b) => PESO[a] - PESO[b])[0], r = Math.min(26, (7 + Math.sqrt(p.gs.length) * 2.4) * (LD_MAPA === LD_MAPAS.br ? 1 : 1.35)), cor = COR[pior];
-    return `<g class="ld-mp ${pior}" data-mk="${p.k.join(',')}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
+    const n = p.itens.length, [x, y] = pj(p.k[0], p.k[1]), pior = p.itens.map(i => ldSiteCs(i.g, i.cs)).sort((a, b) => PESO[a] - PESO[b])[0], r = Math.min(26, (7 + Math.sqrt(n) * 2.4) * (LD_MAPA === LD_MAPAS.br ? 1 : 1.6)), cor = COR[pior];
+    return `<g class="ld-mp ${pior}" data-mk="${p.k.join(',')}" data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
       ${pior === 'fora' || pior === 'parcial' ? `<circle r="${r}" fill="${cor}" class="ld-mpo"/>` : ''}<circle r="${r}" fill="${cor}" fill-opacity=".85" stroke="#0d1117" stroke-width="2"/>
-      ${p.gs.length > 1 ? `<text text-anchor="middle" dy="4" font-size="${r > 13 ? 12 : 10}" font-weight="700" fill="#0d1117">${p.gs.length}</text>` : ''}</g>`;
+      ${n > 1 ? `<text text-anchor="middle" dy="4" font-size="${r > 13 ? 12 : 10}" font-weight="700" fill="#0d1117">${n}</text>` : ''}
+      ${(() => { const cods = [...p.cods]; return cods.length ? `<text class="ld-mcod" x="${r + 4}" dy="4" font-size="11">${esc(cods.slice(0, 3).join(' · ') + (cods.length > 3 ? ` +${cods.length - 3}` : ''))}</text>` : ''; })()}</g>`;
   }).join('');
   el.innerHTML = `<div class="ld-map"><svg viewBox="0 0 ${W} ${H}" data-svg><defs><radialGradient id="ldmbg" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="#16202c"/><stop offset="1" stop-color="#0d1117"/></radialGradient></defs>
       <rect x="-2000" y="-2000" width="5000" height="5000" fill="url(#ldmbg)"/><path d="${LD_MAPA.outros}" fill="#141a22" stroke="#232c38" stroke-width="1"/>
-      <path d="${LD_MAPA.br}" fill="#1b2532" stroke="#33465c" stroke-width="1.4"/>${bolas}</svg>
+      <path d="${LD_MAPA.br}" fill="#1b2532" stroke="#33465c" stroke-width="1.4"/>
+      ${LD_MAPA.estados ? `<path d="${LD_MAPA.estados}" fill="none" stroke="#3a4d63" stroke-width=".7" stroke-linejoin="round" vector-effect="non-scaling-stroke" opacity=".85"/>` : ''}
+      <g class="ld-uf" font-size="${LD_MAPA.fonte}">${(LD_MAPA.rotulos || []).map(([x, y, t]) => `<text x="${x}" y="${y}" text-anchor="middle" dy=".35em">${esc(t)}</text>`).join('')}</g>${bolas}</svg>
+      <div class="ld-mreg">${[['', 'Automático'], ['br', 'Brasil'], ['am', 'Américas'], ['mundo', 'Mundo']].map(([k, t]) => `<button class="ld-pill ${(LD.mapa || '') === k ? 'on' : ''}" data-mreg="${k}">${t}</button>`).join('')}</div>
       <div class="ld-mleg"><span><i style="background:${LD_COR.ok}"></i>OK</span><span><i style="background:#f4a09a"></i>Em backup</span><span><i style="background:#ff5d52"></i>Fora</span><span><i style="background:${LD_COR.mn}"></i>Manutenção</span></div>
       <div class="ld-mzoom"><button data-z="1">+</button><button data-z="-1">−</button><button data-z="0">⤢</button></div>
       <div class="ld-mpop" hidden></div></div>${sem.length ? `<div class="ld-semloc"><span class="sub">Sem localidade (${sem.length}):</span> ${sem.map(g => `<span class="ld-semg">${esc(g.nome)}</span>`).join('')}${EU.perfil === 'admin' ? ' <a class="sub" href="#/admin/objetos" style="font-size:12px">Cadastrar em Administração › Objetos →</a>' : ''}</div>` : ''}`;
   const svg = el.querySelector('[data-svg]'), pop = el.querySelector('.ld-mpop');
+  el.querySelectorAll('[data-mreg]').forEach(b => b.onclick = () => { LD.mapa = b.dataset.mreg; ldSalvar(); ldMapa(); });
   let vb = [0, 0, W, H];
-  const aplica = () => svg.setAttribute('viewBox', vb.map(v => v.toFixed(1)).join(' '));
+  const uf = svg.querySelector('.ld-uf'), mks = [...svg.querySelectorAll('[data-mk]')];
+  const aplica = () => {  // marcadores e siglas mantêm o tamanho na tela ao dar zoom
+    svg.setAttribute('viewBox', vb.map(v => v.toFixed(1)).join(' '));
+    const k = vb[2] / W;
+    mks.forEach(m => m.setAttribute('transform', `translate(${m.dataset.x},${m.dataset.y}) scale(${k.toFixed(4)})`));
+    if (uf) uf.setAttribute('font-size', (LD_MAPA.fonte * Math.max(k, .45)).toFixed(2));
+  };
   const zoom = (f, cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2) => { const nw = Math.max(80, Math.min(W, vb[2] / f)), nh = nw * H / W; vb = [cx - (cx - vb[0]) * nw / vb[2], cy - (cy - vb[1]) * nh / vb[3], nw, nh]; aplica(); pop.hidden = true; };
   el.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { const z = +b.dataset.z; if (!z) { vb = [0, 0, W, H]; aplica(); pop.hidden = true; } else zoom(z > 0 ? 1.6 : 1 / 1.6); });
   svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(); zoom(e.deltaY < 0 ? 1.25 : 0.8, vb[0] + (e.clientX - r.left) / r.width * vb[2], vb[1] + (e.clientY - r.top) / r.height * vb[3]); }, {passive: false});
@@ -3125,9 +3152,9 @@ async function ldMapa() {
   svg.querySelectorAll('[data-mk]').forEach(mk => mk.onclick = e => {
     e.stopPropagation();
     const p = pts.get(mk.dataset.mk), box = el.querySelector('.ld-map').getBoundingClientRect(), r = mk.getBoundingClientRect();
-    pop.innerHTML = p.gs.sort((a, b) => PESO[ldSite(a)] - PESO[ldSite(b)]).slice(0, 12).map(g => `<div class="ld-mpi"><div class="lrow"><b>${esc(g.nome)}</b><span class="sub">${esc(g.site || '')}</span></div>
-        <div class="ld-mpd">${g.circuitos.map(c => `<span class="ld-d" data-ld="${c.id}" role="button" style="--c:${LD_COR[ldEstado(c)[0]]}">${esc(ldLetra(c))}</span><span class="sub ld-mpn">${esc(c.nome)}</span>`).join('')}</div></div>`).join('')
-      + (p.gs.length > 12 ? `<div class="sub">+${p.gs.length - 12} site(s)</div>` : '');
+    pop.innerHTML = `<div class="sub" style="font-weight:600">${esc([...p.cods].join(' · '))}</div>` + p.itens.sort((a, b) => PESO[ldSiteCs(a.g, a.cs)] - PESO[ldSiteCs(b.g, b.cs)]).slice(0, 12).map(({g, cs}) => `<div class="ld-mpi"><div class="lrow"><b>${esc(g.nome)}</b><span class="sub">${cs.length < g.circuitos.length ? `${cs.length} de ${g.circuitos.length} links` : esc(g.site || '')}</span></div>
+        <div class="ld-mpd">${cs.map(c => `<span class="ld-d" data-ld="${c.id}" role="button" style="--c:${LD_COR[ldEstado(c)[0]]}">${esc(ldLetra(c))}</span><span class="sub ld-mpn">${esc(c.nome)}${c.site ? ' · ' + esc(c.site) : ''}</span>`).join('')}</div></div>`).join('')
+      + (p.itens.length > 12 ? `<div class="sub">+${p.itens.length - 12} site(s)</div>` : '');
     pop.hidden = false;
     pop.style.left = Math.max(8, Math.min(r.left - box.left + r.width / 2 - pop.offsetWidth / 2, box.width - pop.offsetWidth - 8)) + 'px';
     pop.style.top = Math.max(8, r.top - box.top - pop.offsetHeight - 10) + 'px';
@@ -3558,7 +3585,7 @@ function desenharForm() {
         <div class="g2">
           <label class="f">Nome do link<input class="in" data-k="nome" value="${esc(c.nome)}" placeholder="Link principal"></label>
           <label class="f"><span style="display:flex;justify-content:space-between;gap:6px">Site<a href="#" id="gsites" style="font-size:12px;text-decoration:none">gerenciar</a></span><input class="in m" data-k="site" value="${esc(c.site || '')}" placeholder="SP2, SP4…" list="lst_sites" autocapitalize="characters" autocorrect="off" maxlength="40">
-            <datalist id="lst_sites">${SITES.map(x => `<option value="${esc(x.nome)}">`).join('')}</datalist></label>
+            <datalist id="lst_sites">${LOCALIDADES.map(x => `<option value="${esc(x.codigo)}" label="${esc([x.nome, x.cidade ? cidadeTxt(x) : ''].filter(Boolean).join(' · '))}">`).join('')}${SITES.filter(x => !LOCALIDADES.some(l => l.codigo.toUpperCase() === x.nome.toUpperCase())).map(x => `<option value="${esc(x.nome)}">`).join('')}</datalist></label>
           <label class="f"><span style="display:flex;justify-content:space-between;gap:6px">Operadora<a href="#" id="gopers" style="font-size:12px;text-decoration:none">gerenciar</a></span><input class="in" data-k="operadora" value="${esc(c.operadora)}" placeholder="Vivo" list="lst_opers" maxlength="60">
             <datalist id="lst_opers">${OPERADORAS.map(x => `<option value="${esc(x.nome)}">`).join('')}</datalist></label>
           <label class="f">Designação<input class="in m" data-k="designacao" value="${esc(c.designacao)}" placeholder="ID do circuito"></label>
@@ -4108,10 +4135,10 @@ async function viewSyslog() {
 }
 
 // ---------------------------------------------------------------- grupos (editar) e sites (lista de sugestões)
-let SITES = [], OPERADORAS = [], TIPOS = [];
+let SITES = [], OPERADORAS = [], TIPOS = [], LOCALIDADES = [];
 async function carregarSites() {
-  const [a, b, t] = await Promise.all([api('/api/sites'), api('/api/operadoras'), api('/api/tipos')]);
-  SITES = a.ok ? a.itens : []; OPERADORAS = b.ok ? b.itens : []; TIPOS = t.ok ? t.itens : [];
+  const [a, b, t, l] = await Promise.all([api('/api/sites'), api('/api/operadoras'), api('/api/tipos'), api('/api/objetos/localidades')]);
+  SITES = a.ok ? a.itens : []; OPERADORAS = b.ok ? b.itens : []; TIPOS = t.ok ? t.itens : []; LOCALIDADES = l.ok ? l.itens : [];
 }
 async function editarGrupo(g) {
   if (!g) return;
