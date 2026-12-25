@@ -8665,7 +8665,8 @@ async def syslog_graylog_busca(req):
 
 
 # ---------------------------------------------------------------- Webhooks (Teams, Slack, Discord ou JSON genérico)
-WEBHOOK_FORMATOS = {"teams": "Microsoft Teams (Workflows)", "slack": "Slack / Mattermost", "discord": "Discord", "json": "JSON genérico"}
+WEBHOOK_FORMATOS = {"teams": "Microsoft Teams (Workflows)", "slack": "Slack / Mattermost", "discord": "Discord", "json": "JSON genérico",
+                    "http": "Requisição HTTP personalizada (API REST)"}
 WEBHOOK_EVENTOS = {"comutacao": "Comutação de circuitos", "syslog_alerta": "Alertas de regras de syslog",
                    "dns": "DNS: criação, alteração e remoção de registros", "f5": "F5: mudanças aplicadas (criação de objetos)",
                    "login": "Segurança: logins com falha e bloqueios", "danger_zone": "Segurança: comandos barrados pela Danger Zone",
@@ -8681,6 +8682,8 @@ def webhook_tabela():
     with _db_lock, closing(conectar()) as c, c:
         c.execute("CREATE TABLE IF NOT EXISTS webhooks(id INTEGER PRIMARY KEY, nome TEXT NOT NULL, url TEXT NOT NULL, formato TEXT NOT NULL DEFAULT 'teams', "
                   "eventos TEXT NOT NULL DEFAULT '[]', ativo INTEGER NOT NULL DEFAULT 1, criado TEXT)")
+        if "http" not in [r[1] for r in c.execute("PRAGMA table_info(webhooks)")]:
+            c.execute("ALTER TABLE webhooks ADD COLUMN http TEXT NOT NULL DEFAULT '{}'")  # requisição HTTP personalizada
 
 
 def webhook_lista(ativos=False):
@@ -8691,6 +8694,10 @@ def webhook_lista(ativos=False):
             r["eventos"] = json.loads(r["eventos"] or "[]")
         except ValueError:
             r["eventos"] = []
+        try:
+            r["http"] = json.loads(r.get("http") or "{}")
+        except ValueError:
+            r["http"] = {}
     return rs
 
 
@@ -8805,10 +8812,10 @@ def webhook_discord(m):
 def webhook_exemplos(quem):
     """Mensagens de exemplo de cada tipo (dados fictícios), usadas para ver o visual no destino."""
     return [
-        {"evento": "link", "titulo": "Link Status DOWN: Link principal", "texto": "", "sev": "erro",
+        {"evento": "link", "titulo": "Link Status DOWN: Link principal", "texto": "Link principal (Escritório SPCT) parou de responder: BGP Idle.", "sev": "erro",
          "campos": {"Site": "Escritório SPCT", "Circuito": "Link principal", "Operadora": "Vivo · 1 Gbps", "Designação": "SPO/IP/00123",
                     "Equipamento": "SPCT-RTR-01 Gi0/1", "Resultado": "BGP Idle", "Origem": "monitoramento", "Motivo": "Neighbor 200.199.10.1 sem resposta há 3 testes"}},
-        {"evento": "link", "titulo": "Link Status UP: Link principal", "texto": "", "sev": "ok",
+        {"evento": "link", "titulo": "Link Status UP: Link principal", "texto": "Link principal (Escritório SPCT) voltou a responder.", "sev": "ok",
          "campos": {"Site": "Escritório SPCT", "Circuito": "Link principal", "Operadora": "Vivo · 1 Gbps", "Designação": "SPO/IP/00123",
                     "Equipamento": "SPCT-RTR-01 Gi0/1", "Resultado": "BGP Established", "Origem": "monitoramento"}},
         {"evento": "syslog_alerta", "titulo": "Syslog: BGP Neighbor Down", "texto": "SP4-EDGE-01 às 18:41:52.", "sev": "erro",
@@ -8829,10 +8836,137 @@ def webhook_exemplos(quem):
     ]
 
 
+# ---------------------------------------------------------------- Webhook: requisição HTTP personalizada (Dynatrace, ServiceNow, Zabbix, API própria...)
+WH_ENV_RX = re.compile(r"\$\{env:([A-Z][A-Z0-9_]{0,60})\}")
+WH_ENV_PREFIXO = "PHANTOM_WH_"  # só variáveis com esse prefixo podem ir num cabeçalho (não deixa vazar outras senhas do .env)
+WH_VAR_RX = re.compile(r"\$\{([a-z_]+)(?::([^}]{1,60}))?\}")
+WH_SEV_NOME = {"erro": "Crítico", "aviso": "Alerta", "info": "Informativo", "ok": "Normalizado"}
+WH_HTTP_PADRAO = {"metodo": "POST", "content_type": "application/json", "auth": "nenhuma", "header": "Authorization", "valor": "", "usuario": "", "senha": "", "corpo": ""}
+
+
+def wh_http_cfg(h):
+    h = {**WH_HTTP_PADRAO, **{k: v for k, v in (h or {}).items() if k in WH_HTTP_PADRAO}}
+    h["metodo"] = h["metodo"] if h["metodo"] in ("POST", "PUT", "PATCH") else "POST"
+    h["auth"] = h["auth"] if h["auth"] in ("nenhuma", "basic", "token") else "nenhuma"
+    return h
+
+
+def wh_env_valor(txt, revelar=True):
+    """Troca ${env:PHANTOM_WH_X} pelo valor do .env (ou por uma marca, na prévia)."""
+    def tr(mt):
+        nome = mt.group(1)
+        if not nome.startswith(WH_ENV_PREFIXO):
+            raise ValueError(f"Variável {nome} não permitida: use nomes que começam com {WH_ENV_PREFIXO}.")
+        v = os.environ.get(nome, "")
+        if not revelar:
+            return f"<{nome}: {'definida' if v else 'NÃO DEFINIDA no .env'}>"
+        if not v:
+            raise ValueError(f"A variável {nome} não está definida no .env do Phantom.")
+        return v
+    return WH_ENV_RX.sub(tr, txt or "")
+
+
+def wh_vars(m):
+    c = {str(k): ("" if v is None else str(v)) for k, v in (m.get("campos") or {}).items()}
+    pega = lambda *ks: next((c[k] for k in ks if c.get(k)), "")
+    try:
+        dt = datetime.fromisoformat(m["quando"]).replace(tzinfo=FUSO)
+    except (KeyError, ValueError, TypeError):
+        dt = datetime.now(FUSO)
+    ev, sev, tit = m.get("evento", ""), m.get("sev", "info"), m.get("titulo", "")
+    if ev == "link" and "DOWN" in tit:
+        dt_tipo = "AVAILABILITY_EVENT"
+    else:
+        dt_tipo = {"erro": "ERROR_EVENT", "aviso": "CUSTOM_ALERT"}.get(sev, "CUSTOM_INFO")
+    equip = pega("Equipamento")
+    return {"titulo": tit, "texto": m.get("texto", ""), "evento": ev, "evento_nome": WEBHOOK_DISCORD_TIPO.get(ev, (ev,))[0],
+            "severidade": sev, "severidade_nome": c.get("Severidade") or WH_SEV_NOME.get(sev, sev), "quando": dt.strftime("%Y-%m-%d %H:%M:%S"), "quando_iso": dt.isoformat(),
+            "quando_epoch": str(int(dt.timestamp())), "quando_epoch_ms": str(int(dt.timestamp() * 1000)),
+            "equipamento": equip.split(" ")[0] if ev == "link" else equip, "ip": pega("IP", "IP de origem"), "interface": pega("interface", "Interface"),
+            "vizinho": pega("vizinho", "Vizinho BGP"), "circuito": pega("Circuito"), "site": pega("Site", "Grupo"), "operadora": pega("Operadora"),
+            "usuario": pega("Usuário"), "regra": pega("Regra"), "mensagem": pega("Mensagem"), "dt_event_type": dt_tipo, "phantom": "Phantom",
+            "_campos": c}
+
+
+def wh_render(tpl, m, json_escape):
+    v = wh_vars(m)
+    def tr(mt):
+        nome, arg = mt.group(1), mt.group(2)
+        if nome == "campos_json":
+            return json.dumps(v["_campos"], ensure_ascii=False)
+        if nome == "campo":
+            val = v["_campos"].get(arg or "", "")
+        elif nome in v and nome != "_campos":
+            val = v[nome]
+        else:
+            return mt.group(0)  # desconhecida: deixa como está (ex.: ${env:...} nunca entra no corpo)
+        return json.dumps(val, ensure_ascii=False)[1:-1] if json_escape else val
+    return WH_VAR_RX.sub(tr, tpl or "")
+
+
+def wh_http_montar(w, m, revelar=True):
+    """Monta (método, cabeçalhos, corpo) da requisição personalizada. Lança ValueError com mensagem clara."""
+    h = wh_http_cfg(w.get("http"))
+    ct = (h["content_type"] or "application/json").strip()[:100]
+    eh_json = "json" in ct.lower()
+    tpl = h["corpo"] or json.dumps({"origem": "phantom", "evento": "${evento}", "titulo": "${titulo}", "texto": "${texto}",
+                                     "severidade": "${severidade}", "quando": "${quando_iso}"}, ensure_ascii=False)
+    if "${env:" in tpl:
+        raise ValueError("Variáveis ${env:...} só podem ser usadas na autenticação, não no corpo.")
+    corpo_ = wh_render(tpl, m, eh_json)
+    if eh_json:
+        try:
+            json.loads(corpo_)
+        except ValueError as ex:
+            raise ValueError(f"O corpo não é um JSON válido depois de trocar as variáveis ({ex}).")
+    cab = {"Content-Type": ct, "User-Agent": "Phantom", "Accept": "application/json, */*"}
+    if h["auth"] == "token":
+        nome = (h["header"] or "Authorization").strip()
+        if not re.fullmatch(r"[A-Za-z0-9-]{1,60}", nome):
+            raise ValueError("Nome do cabeçalho inválido.")
+        cab[nome] = wh_env_valor(h["valor"], revelar)
+    elif h["auth"] == "basic":
+        senha = wh_env_valor(h["senha"], revelar)
+        cab["Authorization"] = ("Basic " + base64.b64encode(f"{h['usuario']}:{senha}".encode()).decode()) if revelar else f"Basic <{h['usuario']}:{senha}>"
+    return h["metodo"], cab, corpo_
+
+
+def wh_http_validar(h):
+    h = wh_http_cfg(h)
+    if len(h["corpo"]) > 20000:
+        return None, "O corpo pode ter no máximo 20.000 caracteres."
+    if h["auth"] == "token":
+        if not WH_ENV_RX.search(h["valor"] or ""):
+            return None, f"O valor do cabeçalho precisa usar uma variável do .env, por exemplo: Api-Token ${{env:{WH_ENV_PREFIXO}DYNATRACE}}. Não grave tokens aqui."
+    if h["auth"] == "basic":
+        if not h["usuario"].strip():
+            return None, "Informe o usuário da autenticação Basic."
+        if not re.fullmatch(r"\$\{env:[A-Z][A-Z0-9_]{0,60}\}", (h["senha"] or "").strip()):
+            return None, f"A senha precisa ser uma variável do .env, por exemplo: ${{env:{WH_ENV_PREFIXO}SENHA}}."
+    for txt in (h["valor"], h["senha"]):
+        for nome in WH_ENV_RX.findall(txt or ""):
+            if not nome.startswith(WH_ENV_PREFIXO):
+                return None, f"Variável {nome} não permitida: use nomes que começam com {WH_ENV_PREFIXO}."
+    try:
+        wh_http_montar({"http": h}, {"evento": "teste", "titulo": "Teste", "texto": "Teste", "sev": "ok", "campos": {"Equipamento": "rt-01"}, "quando": agora()}, revelar=False)
+    except ValueError as ex:
+        return None, str(ex)
+    return h, None
+
+
 def webhook_enviar(w, m):
-    dados = json.dumps(webhook_corpo(w["formato"], m), ensure_ascii=False).encode()
+    metodo, cab = "POST", {"Content-Type": "application/json", "User-Agent": "Phantom"}
+    if w["formato"] == "http":
+        try:
+            metodo, cab, txt = wh_http_montar(w, m)
+        except ValueError as ex:
+            _webhook_estado[w["id"]] = {"quando": agora(), "ok": False, "detalhe": str(ex)[:200]}
+            return False, str(ex)[:200]
+        dados = txt.encode()
+    else:
+        dados = json.dumps(webhook_corpo(w["formato"], m), ensure_ascii=False).encode()
     for tentativa in range(4):  # 429 (limite de envio do Discord/Slack/Teams): espera o tempo pedido e tenta de novo
-        r = urllib.request.Request(w["url"], data=dados, method="POST", headers={"Content-Type": "application/json", "User-Agent": "Phantom"})
+        r = urllib.request.Request(w["url"], data=dados, method=metodo, headers=cab)
         try:
             with urllib.request.urlopen(r, timeout=15) as resp:
                 ok, det = 200 <= resp.status < 300, f"HTTP {resp.status}"
@@ -9505,7 +9639,8 @@ async def webhooks_api(req):
             u = w.pop("url")
             w["url_mascara"] = re.sub(r"^(https?://[^/]+).*$", r"\1/…", u)
             w["estado"] = _webhook_estado.get(w["id"])
-        return j({"ok": True, "webhooks": ws, "formatos": WEBHOOK_FORMATOS, "eventos": WEBHOOK_EVENTOS})
+        return j({"ok": True, "webhooks": ws, "formatos": WEBHOOK_FORMATOS, "eventos": WEBHOOK_EVENTOS, "env_prefixo": WH_ENV_PREFIXO,
+                  "env_definidas": sorted(k for k in os.environ if k.startswith(WH_ENV_PREFIXO))})
     d = await corpo(req)
     if d.get("remover"):
         with _db_lock, closing(conectar()) as c, c:
@@ -9519,6 +9654,11 @@ async def webhooks_api(req):
     eventos = [e for e in (d.get("eventos") or []) if e in WEBHOOK_EVENTOS]
     if not nome:
         return erro("Informe um nome.")
+    http = {}
+    if formato == "http":
+        http, msg = wh_http_validar(d.get("http") or {})
+        if msg:
+            return erro(msg)
     wid = int(d.get("id") or 0)
     if url and not re.fullmatch(r"https?://\S{4,2000}", url):
         return erro("URL inválida. Use o endereço completo do webhook (https://...).")
@@ -9527,14 +9667,35 @@ async def webhooks_api(req):
     with _db_lock, closing(conectar()) as c, c:
         if wid:
             if url:
-                c.execute("UPDATE webhooks SET nome=?, url=?, formato=?, eventos=?, ativo=? WHERE id=?", (nome, url, formato, json.dumps(eventos), 1 if d.get("ativo", True) else 0, wid))
+                c.execute("UPDATE webhooks SET nome=?, url=?, formato=?, eventos=?, ativo=?, http=? WHERE id=?",
+                          (nome, url, formato, json.dumps(eventos), 1 if d.get("ativo", True) else 0, json.dumps(http, ensure_ascii=False), wid))
             else:  # URL em branco na edição = mantém a atual
-                c.execute("UPDATE webhooks SET nome=?, formato=?, eventos=?, ativo=? WHERE id=?", (nome, formato, json.dumps(eventos), 1 if d.get("ativo", True) else 0, wid))
+                c.execute("UPDATE webhooks SET nome=?, formato=?, eventos=?, ativo=?, http=? WHERE id=?",
+                          (nome, formato, json.dumps(eventos), 1 if d.get("ativo", True) else 0, json.dumps(http, ensure_ascii=False), wid))
         else:
-            wid = c.execute("INSERT INTO webhooks(nome, url, formato, eventos, ativo, criado) VALUES(?,?,?,?,?,?)",
-                            (nome, url, formato, json.dumps(eventos), 1 if d.get("ativo", True) else 0, agora())).lastrowid
-    auditar(req, "webhook", "salvou um webhook", nome, {"formato": formato, "eventos": eventos})
+            wid = c.execute("INSERT INTO webhooks(nome, url, formato, eventos, ativo, criado, http) VALUES(?,?,?,?,?,?,?)",
+                            (nome, url, formato, json.dumps(eventos), 1 if d.get("ativo", True) else 0, agora(), json.dumps(http, ensure_ascii=False))).lastrowid
+    auditar(req, "webhook", "salvou um webhook", nome, {"formato": formato, "eventos": eventos, **({"metodo": http["metodo"], "auth": http["auth"]} if http else {})})
     return j({"ok": True, "id": wid})
+
+
+async def webhooks_previa(req):
+    """Mostra a requisição que seria enviada (com um evento de exemplo), sem revelar tokens."""
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    h = wh_http_cfg(d.get("http"))
+    ex = next(x for x in webhook_exemplos(req.state.usuario["usuario"]) if x["evento"] == (d.get("evento") or "link"))
+    try:
+        metodo, cab, txt = wh_http_montar({"http": h}, {**ex, "quando": agora()}, revelar=False)
+    except ValueError as e:
+        return erro(str(e))
+    if "json" in h["content_type"].lower():
+        try:
+            txt = json.dumps(json.loads(txt), ensure_ascii=False, indent=2)
+        except ValueError:
+            pass
+    return j({"ok": True, "metodo": metodo, "cabecalhos": cab, "corpo": txt, "exemplo": ex["titulo"]})
 
 
 async def webhooks_testar(req):
@@ -9640,7 +9801,7 @@ routes = [
     Route("/api/objetos/localidades", objetos_localidades, methods=["GET", "POST"]),
     Route("/api/objetos/localidades/{id:int}", objetos_localidade_del, methods=["DELETE"]),
     Route("/api/objetos/modelo-chamado", objetos_modelo, methods=["GET", "POST"]),
-    Route("/api/webhooks", webhooks_api, methods=["GET", "POST"]), Route("/api/webhooks/testar", webhooks_testar, methods=["POST"]),
+    Route("/api/webhooks", webhooks_api, methods=["GET", "POST"]), Route("/api/webhooks/testar", webhooks_testar, methods=["POST"]), Route("/api/webhooks/previa", webhooks_previa, methods=["POST"]),
     Route("/api/syslog/graylog", syslog_graylog, methods=["GET", "POST"]), Route("/api/syslog/graylog/testar", syslog_graylog_testar, methods=["POST"]),
     Route("/api/syslog/graylog/busca", syslog_graylog_busca),
     Route("/api/syslog/regras", syslog_regras), Route("/api/syslog/regras", syslog_regra_salvar, methods=["POST"]),
