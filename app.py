@@ -85,6 +85,15 @@ ERROS_CLI = re.compile(r"(% ?Invalid|% ?Incomplete|% ?Ambiguous|syntax error|unk
 
 # ---------------------------------------------------------------- banco
 _db_lock = threading.Lock()
+_INICIO = time.time()
+_batidas = {}  # trabalhador -> {"t": epoch, "det": texto}  (Saúde do sistema)
+
+
+def batida(nome, det=None):
+    b = _batidas.setdefault(nome, {"t": 0, "det": ""})
+    b["t"] = time.time()
+    if det is not None:
+        b["det"] = str(det)[:200]
 
 
 def conectar():
@@ -336,7 +345,7 @@ CFG_PADRAO = {
     "syslog_rx_ignorar_phantom": "1",
     "graylog_url": "", "graylog_streams": "", "graylog_tls": "1", "graylog_importar": "0", "graylog_filtro": "",
     "webhook_syslog_cursor": "",
-    "links_monitor_min": "0", "links_monitor_seg": "",
+    "links_monitor_min": "0", "links_monitor_seg": "", "links_monitor_paralelo": "4",
     "links_chamado_modelo": "",
     "tacacs_ativo": "0", "tacacs_servidores": "[]", "tacacs_timeout": "5", "tacacs_tipo": "ascii",
     # syslog
@@ -550,7 +559,11 @@ def syslog_enviar_agora(msg, c=None):
 def trabalhador_syslog():
     conexao, chave = None, None
     while True:
-        msg = _fila_syslog.get()
+        batida("syslog")
+        try:
+            msg = _fila_syslog.get(timeout=30)
+        except queue.Empty:
+            continue
         for tentativa in range(3):
             try:
                 c = cfg()
@@ -952,8 +965,87 @@ def ssh_executar(c, cmds, so_testar=False, cred=None):
 
 
 # ---------------------------------------------------------------- rotas
+SAUDE_TRAB = {  # trabalhador -> (nome exibido, segundos sem batimento até considerar parado)
+    "links-monitor": ("Monitoramento de links", 600), "webhook": ("Envio de eventos (despacho)", 120),
+    "syslog-supervisor": ("Supervisor do coletor de syslog", 120), "syslog": ("Envio de logs por syslog", 180),
+    "backup-diario": ("Backup diário e certificado", 1800), "dns-stats": ("Estatísticas de DNS", None),
+}
+
+
+def saude_trabalhadores():
+    vivos = {t.name for t in threading.enumerate()}
+    out = []
+    for k, (nome, lim) in SAUDE_TRAB.items():
+        b = _batidas.get(k, {"t": 0, "det": ""})
+        if k == "dns-stats":
+            lim = max(600, DNS_STATS_MIN * 60 * 3 + 300) if DNS_STATS_MIN > 0 else None
+        if b.get("off"):
+            est = "desligado"
+        elif k not in vivos:
+            est = "parado"
+        elif lim and b["t"] and time.time() - b["t"] > lim:
+            est = "atrasado"
+        else:
+            est = "normal"
+        out.append({"id": k, "nome": nome, "estado": est, "ultimo_s": round(time.time() - b["t"]) if b["t"] else None, "detalhe": b.get("det", "")})
+    return out
+
+
+def _dir_tam(p):
+    try:
+        return sum(f.stat().st_size for f in Path(p).rglob("*") if f.is_file())
+    except OSError:
+        return 0
+
+
+def saude_dados():
+    trab = saude_trabalhadores()
+    with closing(conectar()) as c:
+        cont = {r[0]: r[1] for r in c.execute("SELECT status, COUNT(*) FROM webhook_saida GROUP BY status")}
+        f24 = c.execute("SELECT COUNT(*) FROM webhook_saida WHERE status='falhou' AND criado_e > ?", (time.time() - 86400,)).fetchone()[0]
+        mais_velho = c.execute("SELECT MIN(criado_e) FROM webhook_saida WHERE status='pendente'").fetchone()[0]
+        try:
+            sess = c.execute("SELECT COUNT(*) FROM sessoes").fetchone()[0]
+        except sqlite3.Error:
+            sess = None
+    try:
+        du = shutil.disk_usage(DATA)
+        disco = {"total": du.total, "livre": du.free, "usado": du.used}
+    except OSError:
+        disco = {}
+    db_tam = lambda p: sum((Path(str(p) + suf).stat().st_size if Path(str(p) + suf).exists() else 0) for suf in ("", "-wal", "-shm"))
+    sp = _syslog_proc.get("p")
+    mon = {"seg": links_monitor_seg(), "paralelo": links_monitor_paralelo(), **_links_mon}
+    mon["lento"] = bool(mon["seg"] and mon.get("dur_s") and mon["dur_s"] > mon["seg"])
+    return {
+        "ok": all(t["estado"] in ("normal", "desligado") for t in trab) and not (cfg().get("syslog_rx_ativo") == "1" and not (sp is not None and sp.poll() is None)),
+        "processo": {"pid": os.getpid(), "inicio": datetime.fromtimestamp(_INICIO, FUSO).strftime("%Y-%m-%d %H:%M:%S"), "uptime_s": round(time.time() - _INICIO),
+                     "python": sys.version.split()[0], "threads": threading.active_count(), "sessoes": sess},
+        "trabalhadores": trab,
+        "filas": {"syslog": {"n": _fila_syslog.qsize(), "max": _fila_syslog.maxsize}, "webhook": {"n": _fila_webhook.qsize(), "max": _fila_webhook.maxsize}},
+        "saida": {"pendente": cont.get("pendente", 0), "enviado": cont.get("enviado", 0), "falhou": cont.get("falhou", 0), "falhas_24h": f24,
+                  "mais_antigo_s": round(time.time() - mais_velho) if mais_velho else None,
+                  "entregadores": sum(1 for t in _wh_entregadores.values() if t.is_alive())},
+        "monitor": mon,
+        "coletor": {"ligado": cfg().get("syslog_rx_ativo") == "1", "rodando": sp is not None and sp.poll() is None, "quedas": _syslog_proc.get("quedas", 0),
+                    "erro": _syslog_proc.get("erro", ""), "porta": SYSLOG_PORTA},
+        "disco": {**disco, "banco": db_tam(DB), "syslog": _dir_tam(SYSLOG_DIR), "backups": _dir_tam(BACKUP_DIR)},
+    }
+
+
+async def saude_api(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    return j(await run_in_threadpool(saude_dados))
+
+
 async def health(_):
-    return j({"ok": True})
+    trab = saude_trabalhadores()
+    ruins = [t["id"] for t in trab if t["estado"] in ("parado", "atrasado")]
+    sp = _syslog_proc.get("p")
+    if cfg().get("syslog_rx_ativo") == "1" and not (sp is not None and sp.poll() is None) and time.time() - _INICIO > 60:
+        ruins.append("coletor-syslog")
+    return j({"ok": not ruins, **({"trabalhadores_com_problema": ruins} if ruins else {})}, 503 if ruins else 200)
 
 
 async def index(_):
@@ -1447,6 +1539,67 @@ def teste_executar(c, cred=None):
     return {"ok": ok, "resumo": resumo, "motivo": motivo, "comando": "\n".join(cmds), "saida": saida, "dur_ms": dur}
 
 
+# Teste de circuito sem duplicar: com várias pessoas (e o monitor) pedindo o mesmo circuito ao mesmo tempo,
+# só um teste vai ao equipamento; os outros reaproveitam o que está em andamento ou o que foi feito há menos de 20 s.
+TESTE_REUSO_SEG = 20
+_testes_andamento, _testes_lk = {}, threading.Lock()
+
+
+def _teste_recente(cid):
+    with closing(conectar()) as c:
+        r = c.execute("SELECT teste_ok, teste_quando, teste_txt, teste_motivo, teste_saida, teste_por, teste_comando FROM circuitos WHERE id=?", (cid,)).fetchone()
+    if not r or r["teste_ok"] is None or not r["teste_quando"]:
+        return None
+    try:
+        idade = (datetime.now(FUSO).replace(tzinfo=None) - datetime.fromisoformat(r["teste_quando"])).total_seconds()
+    except ValueError:
+        return None
+    if not 0 <= idade <= TESTE_REUSO_SEG:
+        return None
+    return {"ok": bool(r["teste_ok"]), "resumo": r["teste_txt"], "motivo": r["teste_motivo"], "saida": r["teste_saida"] or "", "comando": r["teste_comando"] or "",
+            "quando": r["teste_quando"], "por": r["teste_por"], "dur_ms": 0}
+
+
+def teste_reaproveitar(cid, esperar=120):
+    """Resultado de um teste em andamento (espera terminar) ou recente; None se precisa testar."""
+    with _testes_lk:
+        x = _testes_andamento.get(cid)
+    if x:
+        x["ev"].wait(esperar)
+        if x["res"]:
+            return x["res"]
+    return _teste_recente(cid)
+
+
+def teste_unico(circ, cred, quem, origem):
+    """Roda o teste (e grava) a menos que já exista um em andamento ou recente. Devolve (resultado, reaproveitado)."""
+    cid = circ["id"]
+    with _testes_lk:
+        x = _testes_andamento.get(cid)
+        dono = x is None
+        if dono:
+            rec = _teste_recente(cid)
+            if rec:
+                return rec, True
+            x = _testes_andamento[cid] = {"ev": threading.Event(), "res": None}
+    if not dono:
+        x["ev"].wait(120)
+        return (x["res"], True) if x["res"] else (teste_reaproveitar(cid, 0) or {"ok": False, "resumo": "sem conexão", "motivo": "o teste em andamento não terminou",
+                                                                                 "saida": "", "comando": "", "dur_ms": 0, "quando": agora(), "por": quem}, True)
+    try:
+        try:
+            res = teste_executar(circ, cred)
+        except Exception as ex:  # noqa: BLE001
+            res = {"ok": False, "resumo": "sem conexão", "motivo": str(ex)[:300], "comando": "", "saida": "", "dur_ms": 0}
+        links_teste_gravar(circ, res, quem, origem)
+        x["res"] = {**res, "quando": agora(), "por": quem}
+        return x["res"], False
+    finally:
+        with _testes_lk:
+            _testes_andamento.pop(cid, None)
+        x["ev"].set()
+
+
 async def circuito_teste(req):
     """POST: roda o teste (body pode trazer 'config' do formulário, para testar antes de salvar). GET: último resultado."""
     with closing(conectar()) as c:
@@ -1478,6 +1631,10 @@ async def circuito_teste(req):
     cmds = teste_comandos(circ)
     if (m := checar_comandos(circ["fabricante"], cmds)):
         return erro(m)
+    if salvar_resultado:  # outra pessoa (ou o monitor) já está testando ou testou agora: reaproveita, sem pedir credencial
+        rec = await run_in_threadpool(teste_reaproveitar, circ["id"])
+        if rec:
+            return j({"ok": True, "regra": teste_regra(circ), "resultado": rec, "reaproveitado": True})
     u, p, _ = api_credenciais(circ["fabricante"])
     cred, rede_u = None, None
     if not (u and p):  # sem conta de serviço no .env: usa a credencial de rede do analista
@@ -1486,13 +1643,15 @@ async def circuito_teste(req):
         m, cred, rede_u, _ = await credencial_rede(req, d)
         if m:
             return erro(m, 401)
-    res = await run_in_threadpool(teste_executar, circ, cred)
     quem = req.state.usuario["usuario"]
-    if salvar_resultado:
-        links_teste_gravar(circ, res, quem, "manual")
+    if not salvar_resultado:
+        res = await run_in_threadpool(teste_executar, circ, cred)
+        return j({"ok": True, "regra": teste_regra(circ), "resultado": {**res, "quando": agora(), "por": quem}})
+    res, reuso = await run_in_threadpool(teste_unico, circ, cred, quem, "manual")
+    if not reuso:
         auditar(req, "circuitos", "testou link", f"{circ['nome']} ({circ.get('grupo_nome', '')})",
                 {"resultado": res["resumo"], "motivo": res["motivo"], "rede_usuario": rede_u}, resultado="ok" if res["ok"] else "falhou")
-    return j({"ok": True, "regra": teste_regra(circ), "resultado": {**res, "quando": agora(), "por": quem}})
+    return j({"ok": True, "regra": teste_regra(circ), "resultado": res, "reaproveitado": reuso})
 
 
 def _norm_sql(v):  # busca sem acento e sem maiúscula (igual ao norm() do navegador)
@@ -2151,8 +2310,10 @@ def backup_automatico():
 
 def agendador_backup():
     """Um backup por dia na hora BACKUP_HORA (local). Se o container ficou desligado, faz ao subir."""
+    batida("backup-diario")
     time.sleep(20)
     while True:
+        batida("backup-diario")
         try:
             hoje = datetime.now(FUSO).strftime("%Y-%m-%d")
             ja = any(f.name.startswith(f"auto-{hoje}") for f in BACKUP_DIR.glob("auto-*.json"))
@@ -6378,9 +6539,13 @@ DNS_STATS_ERRO = {}  # id do servidor -> (quando, mensagem) da última falha de 
 
 def agendador_dns_stats():
     if DNS_STATS_MIN <= 0:
+        batida("dns-stats", "desligado (PHANTOM_DNS_STATS_MIN=0)")
+        _batidas["dns-stats"]["off"] = True
         return
+    batida("dns-stats")
     time.sleep(45)
     while True:
+        batida("dns-stats")
         for srv in dns_servidores():
             try:
                 dns_stats_coletar(srv)
@@ -7011,6 +7176,7 @@ def syslog_supervisor():
     import subprocess
     log_arq = SYSLOG_DIR / "coletor.log"
     while True:
+        batida("syslog-supervisor")
         try:
             ligado = cfg().get("syslog_rx_ativo") == "1"
             p = _syslog_proc["p"]
@@ -7026,7 +7192,7 @@ def syslog_supervisor():
                     log_arq.replace(SYSLOG_DIR / "coletor.log.1")
                 f = open(log_arq, "a", encoding="utf-8")
                 _syslog_proc["p"] = subprocess.Popen([sys.executable, str(BASE / "syslog_coletor.py")], stdout=f, stderr=subprocess.STDOUT,
-                                                     env={**os.environ, "DATA_DIR": str(DATA), "PHANTOM_SYSLOG_PORTA": str(SYSLOG_PORTA)})
+                                                     env={**os.environ, "DATA_DIR": str(DATA), "PHANTOM_SYSLOG_PORTA": str(SYSLOG_PORTA), "PHANTOM_PAI_PID": str(os.getpid())})
                 _syslog_proc["inicio"] = time.time()
             elif not ligado and vivo:
                 p.terminate()
@@ -7506,7 +7672,33 @@ async def syslog_flapping(req):
             itens = sys_flapping(c, de, ate, circuitos, nomes, limite=300, com_eventos=True)
         return {"ok": True, "itens": itens, "de": de.strftime("%Y-%m-%d %H:%M"), "ate": ate.strftime("%Y-%m-%d %H:%M"),
                 "janela": SYS_FLAP_JANELA_MIN, "min": SYS_FLAP_MIN_QUEDAS}
-    return j(await run_in_threadpool(rodar))
+    rel = not (q.get("de") and q.get("ate"))
+    chave = ("flap", q.get("minutos") or "1440") if rel else ("flap", q.get("de"), q.get("ate"))
+    return j(await run_in_threadpool(cache_curto, chave, 20 if rel else 60, rodar))
+
+
+# cache curto compartilhado: 10 pessoas abrindo o mesmo dashboard = 1 consulta (as outras esperam a primeira e reaproveitam)
+_cache_dash, _cache_dash_lk, _cache_dash_lk_g = {}, {}, threading.Lock()
+
+
+def cache_curto(chave, ttl, fn):
+    with _cache_dash_lk_g:
+        lk = _cache_dash_lk.setdefault(chave, threading.Lock())
+        x = _cache_dash.get(chave)
+        if x and time.time() - x[0] < ttl:
+            return x[1]
+    with lk:
+        x = _cache_dash.get(chave)
+        if x and time.time() - x[0] < ttl:
+            return x[1]
+        v = fn()
+        with _cache_dash_lk_g:
+            _cache_dash[chave] = (time.time(), v)
+            if len(_cache_dash) > 200:  # limpa as entradas mais antigas
+                for k in sorted(_cache_dash, key=lambda k: _cache_dash[k][0])[:100]:
+                    _cache_dash.pop(k, None)
+                    _cache_dash_lk.pop(k, None)
+        return v
 
 
 async def syslog_dashboard(req):
@@ -7530,7 +7722,8 @@ async def syslog_dashboard(req):
             return j({"ok": False, "erro": "Período inválido. Use AAAA-MM-DD HH:MM."}, 400)
         if ate - de < timedelta(minutes=2) or ate - de > timedelta(days=31):
             return j({"ok": False, "erro": "Escolha um período entre 2 minutos e 31 dias."}, 400)
-    return j(await run_in_threadpool(_syslog_dashboard, horas, de, ate))
+    chave = ("sysdash", horas, de and de.isoformat(), ate and ate.isoformat())
+    return j(await run_in_threadpool(cache_curto, chave, 60 if de else 20, lambda: _syslog_dashboard(horas, de, ate)))
 
 
 def _syslog_eventos(de, ate, limite=500, regra_id=None, regras=None, regra_ids=None):
@@ -8680,6 +8873,11 @@ _webhook_estado = {}  # id -> {"quando", "ok", "detalhe"}
 
 def webhook_tabela():
     with _db_lock, closing(conectar()) as c, c:
+        c.execute("CREATE TABLE IF NOT EXISTS webhook_saida(id INTEGER PRIMARY KEY, webhook_id INTEGER NOT NULL, evento TEXT, titulo TEXT, msg TEXT NOT NULL, "
+                  "criado TEXT, criado_e REAL, status TEXT NOT NULL DEFAULT 'pendente', tentativas INTEGER NOT NULL DEFAULT 0, proxima REAL NOT NULL DEFAULT 0, "
+                  "ultimo TEXT, detalhe TEXT)")
+        c.execute("CREATE INDEX IF NOT EXISTS ix_whs_fila ON webhook_saida(webhook_id, status, id)")
+        c.execute("CREATE INDEX IF NOT EXISTS ix_whs_criado ON webhook_saida(criado_e)")
         c.execute("CREATE TABLE IF NOT EXISTS webhooks(id INTEGER PRIMARY KEY, nome TEXT NOT NULL, url TEXT NOT NULL, formato TEXT NOT NULL DEFAULT 'teams', "
                   "eventos TEXT NOT NULL DEFAULT '[]', ativo INTEGER NOT NULL DEFAULT 1, criado TEXT)")
         if "http" not in [r[1] for r in c.execute("PRAGMA table_info(webhooks)")]:
@@ -9148,11 +9346,26 @@ def _links_circuitos_monitor():
     return [x for x in cs if not links_em_manutencao(x, manut)]
 
 
-def links_monitor_rodada():
-    """Uma rodada: testa todos os circuitos com teste configurado (fora os em manutenção), 4 por vez, com a conta de serviço."""
+_links_rodada_lk = threading.Lock()
+
+
+def links_monitor_rodada(origem="monitor"):
+    """Uma rodada por vez (agendada ou pedida pelo botão Atualizar tudo). Devolve False se já havia uma em andamento."""
+    if not _links_rodada_lk.acquire(blocking=False):
+        return False
+    try:
+        _links_monitor_rodada(origem)
+        return True
+    finally:
+        _links_rodada_lk.release()
+
+
+def _links_monitor_rodada(origem="monitor"):
+    """Uma rodada: testa todos os circuitos com teste configurado (fora os em manutenção), N por vez, com a conta de serviço."""
     from concurrent.futures import ThreadPoolExecutor
-    _links_mon.update(rodando=True)
+    _links_mon.update(rodando=True, total=0, feitos=0, testando=[], origem=origem, inicio=agora())
     t0, testados, falhas, sem = time.time(), 0, 0, set()
+    n_up = n_down = n_sem = 0
     try:
         alvos = []
         for x in _links_circuitos_monitor():
@@ -9163,25 +9376,47 @@ def links_monitor_rodada():
             if checar_comandos(x["fabricante"], teste_comandos(x)):
                 continue
             alvos.append(x)
+        _links_mon.update(total=len(alvos))
+        quem = "monitoramento" if origem == "monitor" else origem
         def um(x):
+            batida("links-monitor", f"rodada em andamento ({x['nome']})")
+            with _testes_lk:
+                _links_mon["testando"] = _links_mon.get("testando", []) + [x["id"]]
             try:
-                r = teste_executar(x, None)
-            except Exception as ex:  # noqa: BLE001
-                r = {"ok": False, "resumo": "sem conexão", "motivo": str(ex)[:300], "comando": "", "saida": "", "dur_ms": 0}
-            links_teste_gravar(x, r, "monitoramento", "monitor")
-            return r["ok"]
-        with ThreadPoolExecutor(max_workers=4) as ex:
-            for ok in ex.map(um, alvos):
+                r, _ = teste_unico(x, None, quem, "monitor")
+            finally:
+                with _testes_lk:
+                    _links_mon["testando"] = [i for i in _links_mon.get("testando", []) if i != x["id"]]
+                    _links_mon["feitos"] = _links_mon.get("feitos", 0) + 1
+            return r
+        with ThreadPoolExecutor(max_workers=links_monitor_paralelo()) as ex:
+            for r in ex.map(um, alvos):
                 testados += 1
-                falhas += 0 if ok else 1
+                if r["ok"]:
+                    n_up += 1
+                elif (r.get("resumo") or "") == "sem conexão":  # o teste nem conseguiu rodar (equipamento inacessível, SSH)
+                    n_sem += 1
+                else:
+                    n_down += 1
+                falhas += 0 if r["ok"] else 1
         _links_mon.update(erro=("Sem conta de serviço no .env para: " + ", ".join(sorted(sem)) + ".") if sem else "")
     except Exception as ex:  # noqa: BLE001
         _links_mon.update(erro=str(ex)[:300])
     finally:
-        _links_mon.update(rodando=False, ult=agora(), testados=testados, falhas=falhas, dur_s=round(time.time() - t0, 1))
+        _links_mon.update(rodando=False, ult=agora(), testados=testados, falhas=falhas, up=n_up, down=n_down, sem_conexao=n_sem, dur_s=round(time.time() - t0, 1), paralelo=links_monitor_paralelo(), testando=[])
+        batida("links-monitor", f"última rodada: {testados} testado(s) em {round(time.time() - t0, 1)} s")
 
 
 LINKS_MON_MIN_SEG, LINKS_MON_MAX_SEG = 30, 24 * 3600
+LINKS_PARALELO_MAX = 16
+
+
+def links_monitor_paralelo(c=None):
+    """Quantos testes do monitoramento rodam ao mesmo tempo (padrão 4)."""
+    try:
+        return max(1, min(LINKS_PARALELO_MAX, int((c or cfg()).get("links_monitor_paralelo") or 4)))
+    except (TypeError, ValueError):
+        return 4
 
 
 def links_monitor_seg(c=None):
@@ -9198,6 +9433,7 @@ def links_monitor_seg(c=None):
 def trabalhador_links():
     prox, limpeza, ultimo_seg = 0, 0, None
     while True:
+        batida("links-monitor")
         try:
             seg = links_monitor_seg()
             if seg != ultimo_seg:  # intervalo mudou: recalcula a próxima rodada a partir da última
@@ -9326,7 +9562,7 @@ async def links_dash(req):
                                          "ip": e["ip"], "mensagem": (e.get("linha") or "")[:240]})
         return {"ok": True, "manut": {"g": manut["g"], "c": manut["c"]}, "desde": desde, "h24": h24, "syslog": sx, "coords": coords, "loc": loc, "ccoords": ccoords, "cloc": cloc,
                 "modelo": cfg().get("links_chamado_modelo") or LINKS_MODELO_PADRAO,
-                "monitor": {"seg": links_monitor_seg(), **_links_mon}, "agora": _fmt_e(agora_e)}
+                "monitor": {"seg": links_monitor_seg(), **_links_mon, "paralelo": links_monitor_paralelo()}, "agora": _fmt_e(agora_e)}
     return j(await run_in_threadpool(calc))
 
 
@@ -9507,9 +9743,26 @@ async def links_manutencao_del(req):
     return j({"ok": True})
 
 
+async def links_rodada_api(req):
+    """Atualizar tudo: pede uma rodada imediata no servidor (uma só, compartilhada por quem clicar). Circuitos sem conta
+    de serviço no .env voltam em 'fora' para o navegador testar com a credencial de rede do analista."""
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    cs = await run_in_threadpool(_links_circuitos_monitor)
+    fora = [x["id"] for x in cs if not all(api_credenciais(x["fabricante"])[:2])]
+    if len(fora) == len(cs):
+        return j({"ok": True, "sem_conta": True, "fora": fora})
+    if _links_mon.get("rodando"):
+        return j({"ok": True, "ja_rodando": True, "fora": fora, **_links_mon})
+    quem = req.state.usuario["usuario"]
+    threading.Thread(target=links_monitor_rodada, args=(quem,), daemon=True, name="links-rodada-manual").start()
+    auditar(req, "circuitos", "atualizou todos os links", f"{len(cs) - len(fora)} circuito(s)", {})
+    return j({"ok": True, "iniciada": True, "fora": fora})
+
+
 async def links_monitor_api(req):
     if req.method == "GET":
-        return j({"ok": True, "seg": links_monitor_seg(), **_links_mon})
+        return j({"ok": True, "seg": links_monitor_seg(), **_links_mon, "paralelo": links_monitor_paralelo()})
     if (m := so_admin(req)):
         return erro(m, 403)
     d = await corpo(req)
@@ -9519,9 +9772,18 @@ async def links_monitor_api(req):
         return erro("Intervalo inválido.")
     if seg and not (LINKS_MON_MIN_SEG <= seg <= LINKS_MON_MAX_SEG):
         return erro(f"Informe um intervalo entre {LINKS_MON_MIN_SEG} segundos e 24 horas.")
-    cfg_salvar({"links_monitor_seg": str(seg), "links_monitor_min": str(seg // 60)})
-    auditar(req, "circuitos", "alterou o monitoramento de links", "desligado" if not seg else f"a cada {seg} s")
-    return j({"ok": True, "seg": seg})
+    novo = {"links_monitor_seg": str(seg), "links_monitor_min": str(seg // 60)}
+    if "paralelo" in d:
+        try:
+            par = int(d["paralelo"])
+        except (TypeError, ValueError):
+            par = 0
+        if not 1 <= par <= LINKS_PARALELO_MAX:
+            return erro(f"Testes simultâneos: informe um valor entre 1 e {LINKS_PARALELO_MAX}.")
+        novo["links_monitor_paralelo"] = str(par)
+    cfg_salvar(novo)
+    auditar(req, "circuitos", "alterou o monitoramento de links", "desligado" if not seg else f"a cada {seg} s, {links_monitor_paralelo()} simultâneo(s)")
+    return j({"ok": True, "seg": seg, "paralelo": links_monitor_paralelo()})
 
 
 LINKS_MODELO_PADRAO = "Abertura de chamado: circuito indisponível\n\nSite: {site}\nLocalidade: {localidade}\nCircuito: {circuito}\nOperadora: {operadora}\nDesignação: {designacao}\nVelocidade: {velocidade}\nTipo: {tipo}\nEquipamento / interface: {equipamento} {interface}\nIndisponível desde: {desde}\nÚltimo teste: {ultimo_teste} · {resultado}\nDetalhe: {motivo}\n\nSolicitamos verificação e previsão de normalização."
@@ -9607,18 +9869,113 @@ async def objetos_modelo(req):
     return j({"ok": True})
 
 
-def trabalhador_webhook():
-    prox_syslog = prox_vigia = 0
+# Caixa de saída: cada evento é gravado no banco antes de sair; um entregador por destino envia em ordem,
+# tenta de novo com espera crescente (timeout / 5xx / sem conexão) e sobrevive a reinícios do Phantom.
+WH_ESPERAS = [10, 30, 60, 300, 900, 1800, 3600]  # segundos entre as tentativas
+WH_MAX_TENTATIVAS, WH_MAX_IDADE = 10, 24 * 3600
+_wh_entregadores, _wh_entregadores_lk = {}, threading.Lock()
+
+
+def wh_saida_gravar(m):
+    """Grava o evento uma vez para cada destino ativo que assina o evento. Devolve os ids dos destinos."""
+    ws = [w for w in webhook_lista(True) if m["evento"] in w["eventos"]]
+    if not ws:
+        return []
+    agora_e = time.time()
+    with _db_lock, closing(conectar()) as c, c:
+        for w in ws:
+            c.execute("INSERT INTO webhook_saida(webhook_id, evento, titulo, msg, criado, criado_e, status, proxima) VALUES(?,?,?,?,?,?,'pendente',?)",
+                      (w["id"], m["evento"], m["titulo"][:300], json.dumps(m, ensure_ascii=False), m.get("quando") or agora(), agora_e, agora_e))
+    return [w["id"] for w in ws]
+
+
+def wh_garantir_entregador(wid):
+    with _wh_entregadores_lk:
+        t = _wh_entregadores.get(wid)
+        if t and t.is_alive():
+            return
+        t = threading.Thread(target=_wh_entregador, args=(wid,), daemon=True, name=f"entrega-{wid}")
+        _wh_entregadores[wid] = t
+        t.start()
+
+
+def _wh_falha_definitiva(det):
+    """Erro que não adianta repetir: 4xx (menos 408/429) ou configuração inválida do destino."""
+    if det.startswith("HTTP 408") or det.startswith("HTTP 429"):
+        return False
+    return det.startswith("HTTP 4") or not (det.startswith("HTTP") or det.startswith("sem conexão"))
+
+
+def _wh_entregador(wid):
+    ocioso = 0
     while True:
+        try:
+            w = next((x for x in webhook_lista() if x["id"] == wid), None)
+            if not w or not w["ativo"]:
+                with _db_lock, closing(conectar()) as c, c:
+                    c.execute("UPDATE webhook_saida SET status='descartado', detalhe='destino removido ou desativado', ultimo=? WHERE webhook_id=? AND status='pendente'",
+                              (agora(), wid))
+                return
+            with closing(conectar()) as c:
+                r = c.execute("SELECT * FROM webhook_saida WHERE webhook_id=? AND status='pendente' ORDER BY id LIMIT 1", (wid,)).fetchone()
+            if not r:
+                ocioso += 1
+                if ocioso >= 30:  # 1 min sem nada: encerra (o despachante cria outro quando chegar evento)
+                    return
+                time.sleep(2)
+                continue
+            ocioso = 0
+            if time.time() - (r["criado_e"] or 0) > WH_MAX_IDADE:
+                with _db_lock, closing(conectar()) as c, c:
+                    c.execute("UPDATE webhook_saida SET status='falhou', detalhe=?, ultimo=? WHERE id=?", ("expirou após 24 h sem conseguir entregar", agora(), r["id"]))
+                continue
+            espera = (r["proxima"] or 0) - time.time()
+            if espera > 0:  # aguardando a próxima tentativa (mantém a ordem dos eventos deste destino)
+                time.sleep(min(2.0, espera))
+                continue
+            ok, det = webhook_enviar(w, json.loads(r["msg"]))
+            tent = r["tentativas"] + 1
+            if ok:
+                novo, prox = "enviado", 0
+            elif _wh_falha_definitiva(det) or tent >= WH_MAX_TENTATIVAS:
+                novo, prox = "falhou", 0
+            else:
+                novo, prox = "pendente", time.time() + WH_ESPERAS[min(tent - 1, len(WH_ESPERAS) - 1)]
+            with _db_lock, closing(conectar()) as c, c:
+                c.execute("UPDATE webhook_saida SET status=?, tentativas=?, proxima=?, ultimo=?, detalhe=? WHERE id=?", (novo, tent, prox, agora(), det[:300], r["id"]))
+        except Exception as ex:  # noqa: BLE001
+            print(f"entrega webhook {wid}: {ex}", flush=True)
+            time.sleep(5)
+
+
+def wh_saida_manutencao():
+    """Retenção: enviados/descartados 7 dias, falhas 30 dias, no máximo 20.000 linhas."""
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("DELETE FROM webhook_saida WHERE status IN ('enviado','descartado') AND criado_e < ?", (time.time() - 7 * 86400,))
+        c.execute("DELETE FROM webhook_saida WHERE status='falhou' AND criado_e < ?", (time.time() - 30 * 86400,))
+        c.execute("DELETE FROM webhook_saida WHERE id IN (SELECT id FROM webhook_saida WHERE status != 'pendente' ORDER BY id DESC LIMIT -1 OFFSET 20000)")
+
+
+def trabalhador_webhook():
+    prox_syslog = prox_vigia = prox_varre = prox_limpa = 0
+    while True:
+        batida("webhook")
         try:
             m = _fila_webhook.get(timeout=2)
         except queue.Empty:
             m = None
         try:
             if m:
-                for w in webhook_lista(True):
-                    if m["evento"] in w["eventos"]:
-                        webhook_enviar(w, m)
+                for wid in wh_saida_gravar(m):
+                    wh_garantir_entregador(wid)
+            if time.time() >= prox_varre:  # retoma o que ficou pendente (inclusive depois de reiniciar o Phantom)
+                prox_varre = time.time() + 15
+                with closing(conectar()) as c:
+                    for (wid,) in c.execute("SELECT DISTINCT webhook_id FROM webhook_saida WHERE status='pendente'"):
+                        wh_garantir_entregador(wid)
+            if time.time() >= prox_limpa:
+                prox_limpa = time.time() + 3600
+                wh_saida_manutencao()
             if time.time() >= prox_syslog:
                 prox_syslog = time.time() + 15
                 _webhook_syslog_alertas()
@@ -9635,7 +9992,12 @@ async def webhooks_api(req):
         return erro(m, 403)
     if req.method == "GET":
         ws = webhook_lista()
+        with closing(conectar()) as c:
+            fila = {r[0]: r[1] for r in c.execute("SELECT webhook_id, COUNT(*) FROM webhook_saida WHERE status='pendente' GROUP BY webhook_id")}
+            falhas = {r[0]: r[1] for r in c.execute("SELECT webhook_id, COUNT(*) FROM webhook_saida WHERE status='falhou' AND criado_e > ? GROUP BY webhook_id",
+                                                    (time.time() - 86400,))}
         for w in ws:
+            w["fila"], w["falhas_24h"] = fila.get(w["id"], 0), falhas.get(w["id"], 0)
             u = w.pop("url")
             w["url_mascara"] = re.sub(r"^(https?://[^/]+).*$", r"\1/…", u)
             w["estado"] = _webhook_estado.get(w["id"])
@@ -9677,6 +10039,46 @@ async def webhooks_api(req):
                             (nome, url, formato, json.dumps(eventos), 1 if d.get("ativo", True) else 0, agora(), json.dumps(http, ensure_ascii=False))).lastrowid
     auditar(req, "webhook", "salvou um webhook", nome, {"formato": formato, "eventos": eventos, **({"metodo": http["metodo"], "auth": http["auth"]} if http else {})})
     return j({"ok": True, "id": wid})
+
+
+async def webhooks_saida(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    q = req.query_params
+    onde, args = [], []
+    if q.get("status") in ("pendente", "enviado", "falhou", "descartado"):
+        onde.append("status=?"); args.append(q["status"])
+    if q.get("webhook_id", "").isdigit():
+        onde.append("webhook_id=?"); args.append(int(q["webhook_id"]))
+    with closing(conectar()) as c:
+        rs = [dict(r) for r in c.execute("SELECT id, webhook_id, evento, titulo, criado, status, tentativas, proxima, ultimo, detalhe FROM webhook_saida"
+                                         + (" WHERE " + " AND ".join(onde) if onde else "") + " ORDER BY id DESC LIMIT 300", args)]
+        cont = {r["status"]: r["n"] for r in c.execute("SELECT status, COUNT(*) AS n FROM webhook_saida" + (" WHERE webhook_id=?" if q.get("webhook_id", "").isdigit() else "")
+                                                       + " GROUP BY status", [int(q["webhook_id"])] if q.get("webhook_id", "").isdigit() else [])}
+    for r in rs:
+        r["proxima_txt"] = datetime.fromtimestamp(r["proxima"], FUSO).strftime("%H:%M:%S") if r["status"] == "pendente" and r["proxima"] > time.time() else ""
+        r.pop("proxima", None)
+    return j({"ok": True, "itens": rs, "contagem": cont})
+
+
+async def webhooks_saida_reenviar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    with _db_lock, closing(conectar()) as c, c:
+        if d.get("id"):
+            cur = c.execute("UPDATE webhook_saida SET status='pendente', tentativas=0, proxima=?, criado_e=?, detalhe='reenvio solicitado' WHERE id=? AND status IN ('falhou','descartado')",
+                            (time.time(), time.time(), int(d["id"])))
+        else:
+            wid = int(d.get("webhook_id") or 0)
+            cur = c.execute("UPDATE webhook_saida SET status='pendente', tentativas=0, proxima=?, criado_e=?, detalhe='reenvio solicitado' WHERE status='falhou'"
+                            + (" AND webhook_id=?" if wid else ""), (time.time(), time.time(), *([wid] if wid else [])))
+        n = cur.rowcount
+        wids = [r[0] for r in c.execute("SELECT DISTINCT webhook_id FROM webhook_saida WHERE status='pendente'")]
+    for wid in wids:
+        wh_garantir_entregador(wid)
+    auditar(req, "webhook", "reenviou eventos", f"{n} evento(s)", {})
+    return j({"ok": True, "n": n})
 
 
 async def webhooks_previa(req):
@@ -9795,13 +10197,15 @@ routes = [
     Route("/api/f5/mudancas/{id:int}/revisar", f5_revisar, methods=["POST"]), Route("/api/f5/mudancas/{id:int}/aplicar", f5_aplicar, methods=["POST"]),
     Route("/api/syslog/dashboard", syslog_dashboard), Route("/api/syslog/flapping", syslog_flapping), Route("/api/syslog/eventos", syslog_eventos), Route("/api/syslog/ultimas", syslog_ultimas), Route("/api/syslog/equipamentos", syslog_equipamentos), Route("/api/syslog/api", syslog_api_config, methods=["GET", "POST"]), Route("/api/syslog/busca", syslog_busca),
     Route("/api/links/dash", links_dash), Route("/api/links/linha", links_linha), Route("/api/links/sla", links_sla),
-    Route("/api/links/exportar-status", links_exportar_status), Route("/api/links/monitor", links_monitor_api, methods=["GET", "POST"]),
+    Route("/api/links/exportar-status", links_exportar_status), Route("/api/links/rodada", links_rodada_api, methods=["POST"]), Route("/api/links/monitor", links_monitor_api, methods=["GET", "POST"]),
     Route("/api/links/manutencao", links_manutencao_api, methods=["GET", "POST"]),
     Route("/api/links/manutencao/{id:int}", links_manutencao_del, methods=["DELETE"]),
     Route("/api/objetos/localidades", objetos_localidades, methods=["GET", "POST"]),
     Route("/api/objetos/localidades/{id:int}", objetos_localidade_del, methods=["DELETE"]),
     Route("/api/objetos/modelo-chamado", objetos_modelo, methods=["GET", "POST"]),
     Route("/api/webhooks", webhooks_api, methods=["GET", "POST"]), Route("/api/webhooks/testar", webhooks_testar, methods=["POST"]), Route("/api/webhooks/previa", webhooks_previa, methods=["POST"]),
+    Route("/api/webhooks/saida", webhooks_saida), Route("/api/webhooks/saida/reenviar", webhooks_saida_reenviar, methods=["POST"]),
+    Route("/api/saude", saude_api),
     Route("/api/syslog/graylog", syslog_graylog, methods=["GET", "POST"]), Route("/api/syslog/graylog/testar", syslog_graylog_testar, methods=["POST"]),
     Route("/api/syslog/graylog/busca", syslog_graylog_busca),
     Route("/api/syslog/regras", syslog_regras), Route("/api/syslog/regras", syslog_regra_salvar, methods=["POST"]),
@@ -9811,19 +10215,44 @@ routes = [
     Mount("/static", StaticFiles(directory=BASE / "static"), name="static"),
 ]
 
+def _instancia_unica():
+    """Garante um único processo do Phantom por pasta de dados: com 2 processos (ou uvicorn --workers > 1)
+    os trabalhadores duplicariam (cada link testado 2 vezes, cada evento enviado em dobro)."""
+    global _ARQ_TRAVA
+    _ARQ_TRAVA = open(DATA / "phantom.trava", "a+")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            _ARQ_TRAVA.seek(0)
+            msvcrt.locking(_ARQ_TRAVA.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(_ARQ_TRAVA.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+_SO_CLI = len(sys.argv) >= 2 and sys.argv[1] == "--resetar-mfa"
+if not _instancia_unica() and not _SO_CLI:
+    print("ERRO: já existe outro processo do Phantom usando esta pasta de dados (" + str(DATA) + "). "
+          "Feche o outro (ou o serviço) antes. O Phantom deve rodar com um único processo (sem --workers).", flush=True)
+    raise SystemExit(4)
+
 iniciar_banco()
 if _tls_erro_inicio:
     auditar(None, "certificado", "certificado HTTPS guardado não abriu — subiu em HTTP", "", {"erro": _tls_erro_inicio[:300]}, resultado="falhou", usuario="sistema", sev="erro")
-threading.Thread(target=agendador_backup, daemon=True, name="backup-diario").start()
-threading.Thread(target=trabalhador_syslog, daemon=True, name="syslog").start()
-threading.Thread(target=agendador_dns_stats, daemon=True, name="dns-stats").start()
 syslog_semear()
 syslog_semear_categorias()
-threading.Thread(target=syslog_supervisor, daemon=True, name="syslog-supervisor").start()
 webhook_tabela()
 links_tabelas()
-threading.Thread(target=trabalhador_webhook, daemon=True, name="webhook").start()
-threading.Thread(target=trabalhador_links, daemon=True, name="links-monitor").start()
+if not _SO_CLI:  # comando de linha (--resetar-mfa) não sobe os trabalhadores
+    threading.Thread(target=agendador_backup, daemon=True, name="backup-diario").start()
+    threading.Thread(target=trabalhador_syslog, daemon=True, name="syslog").start()
+    threading.Thread(target=agendador_dns_stats, daemon=True, name="dns-stats").start()
+    threading.Thread(target=syslog_supervisor, daemon=True, name="syslog-supervisor").start()
+    threading.Thread(target=trabalhador_webhook, daemon=True, name="webhook").start()
+    threading.Thread(target=trabalhador_links, daemon=True, name="links-monitor").start()
 app = Starlette(routes=routes, middleware=[Middleware(Autenticacao)])
 
 if __name__ == "__main__":

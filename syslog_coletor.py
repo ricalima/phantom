@@ -564,6 +564,33 @@ class Coletor(asyncio.DatagramProtocol):
             c.execute("DELETE FROM equipamentos WHERE ultimo < ?", (lim_ev,))
 
 
+def pai_vivo():
+    """O Phantom que iniciou este coletor ainda existe? (se o Phantom morrer à força, o coletor não fica órfão segurando a porta)"""
+    try:
+        pid = int(os.environ.get("PHANTOM_PAI_PID") or 0)
+    except ValueError:
+        return True
+    if pid <= 0:
+        return True
+    if os.name == "nt":
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        cod = ctypes.c_ulong()
+        ok = k.GetExitCodeProcess(h, ctypes.byref(cod))
+        k.CloseHandle(h)
+        return bool(ok) and cod.value == 259  # STILL_ACTIVE
+    if os.getppid() != pid:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
 async def principal():
     preparar()
     col = Coletor()
@@ -587,6 +614,13 @@ async def principal():
             log(f"falha ao gravar: {ex}")
         if n % 10 == 0:
             col.recarregar()
+        if n % 5 == 0 and not pai_vivo():
+            try:
+                col.descarregar()
+            except Exception:
+                pass
+            log("o Phantom que iniciou o coletor não está mais rodando: encerrando")
+            return
         if n % GL_INTERVALO == 3 and col.gl_importando():
             try:
                 novas = await laco.run_in_executor(None, col.gl_ciclo)
