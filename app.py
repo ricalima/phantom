@@ -2071,6 +2071,61 @@ def dom_tabela():
         c.execute("CREATE TABLE IF NOT EXISTS dominios(id INTEGER PRIMARY KEY, dominio TEXT NOT NULL, provedor TEXT NOT NULL, criado TEXT, criado_por TEXT, "
                   "status TEXT DEFAULT 'pendente', status_desc TEXT DEFAULT 'Aguardando consulta', expira TEXT, publicacao TEXT, nameservers TEXT, "
                   "verificado TEXT, erro TEXT, UNIQUE(dominio, provedor))")
+        cols = {r[1] for r in c.execute("PRAGMA table_info(dominios)")}
+        for col, tipo in (("situacao", "TEXT DEFAULT 'Ativo'"), ("auto_renew", "TEXT"), ("notas", "TEXT"), ("owner", "TEXT"), ("conta", "TEXT"),
+                          ("moeda", "TEXT"), ("preco", "REAL")):
+            if col not in cols:
+                c.execute(f"ALTER TABLE dominios ADD COLUMN {col} {tipo}")
+
+
+DOM_META = ("situacao", "auto_renew", "notas", "owner", "conta", "moeda", "preco")  # campos informados por quem cadastra (não vêm da consulta)
+
+
+def _dom_txt(v):
+    v = str(v if v is not None else "").strip()
+    return "" if v.lower() in ("none", "null", "nan", "-") else v[:300]
+
+
+def dom_sim_nao(v):
+    v = _dom_txt(v).lower()
+    return "Sim" if v in ("sim", "s", "yes", "y", "true", "1", "on") else "Não" if v in ("não", "nao", "n", "no", "false", "0", "off") else ""
+
+
+def dom_preco(txt, moeda=""):
+    """'BRL - 89.99', 'BRL - 20,607.88', 'R$ 89,99', '10.5' -> (moeda, valor ou None)."""
+    t = _dom_txt(txt)
+    u = t.upper()
+    m = re.search(r"\b(BRL|USD|EUR)\b", u)
+    moeda = m.group(1) if m else "BRL" if "R$" in u else "USD" if "$" in u else _dom_txt(moeda).upper()[:3]
+    n = re.sub(r"[^0-9.,]", "", re.sub(r"^\s*[A-Za-z$]+\$?\s*-\s*", "", t))
+    if not n:
+        return moeda, None
+    if "," in n and "." in n:
+        n = n.replace(",", "") if n.rfind(".") > n.rfind(",") else n.replace(".", "").replace(",", ".")
+    elif "," in n:
+        n = n.replace(",", ".") if len(n.rsplit(",", 1)[1]) <= 2 else n.replace(",", "")
+    try:
+        return moeda, round(float(n), 2)
+    except ValueError:
+        return moeda, None
+
+
+def dom_meta(b, base=None):
+    """Normaliza os campos informados. Com base, só sobrescreve o que veio preenchido (para a importação não apagar dados)."""
+    out = dict(base or {})
+    if "situacao" in b and _dom_txt(b["situacao"]):
+        out["situacao"] = _dom_txt(b["situacao"])[:40]
+    if "auto_renew" in b and (dom_sim_nao(b["auto_renew"]) or base is None):
+        out["auto_renew"] = dom_sim_nao(b["auto_renew"])
+    for k in ("notas", "owner", "conta"):
+        if k in b and (_dom_txt(b[k]) or base is None):
+            out[k] = _dom_txt(b[k])
+    if "preco" in b or "moeda" in b:
+        moeda, valor = dom_preco(b.get("preco", ""), b.get("moeda", ""))
+        if valor is not None or base is None:
+            out["preco"] = valor
+            out["moeda"] = moeda or ("BRL" if valor is not None else "")
+    return out
 
 
 def dom_normalizar(dominio, provedor):
@@ -2139,7 +2194,10 @@ def dom_consultar_godaddy(dominio):
     st = d.get("status") or ""
     status, desc = mapa.get(st, ("desconhecido", st or "Desconhecido"))
     ns = d.get("nameServers") or []
-    return {"status": status, "status_desc": desc, "expira": d.get("expires") or "", "publicacao": "", "nameservers": ", ".join(ns) if isinstance(ns, list) else ""}
+    r = {"status": status, "status_desc": desc, "expira": d.get("expires") or "", "publicacao": "", "nameservers": ", ".join(ns) if isinstance(ns, list) else ""}
+    if isinstance(d.get("renewAuto"), bool):
+        r["auto_renew"] = "Sim" if d["renewAuto"] else "Não"
+    return r
 
 
 def dom_consultar(dominio, provedor):
@@ -2158,6 +2216,8 @@ def dom_consultar(dominio, provedor):
             else:
                 c.execute("UPDATE dominios SET status=?, status_desc=?, expira=?, publicacao=?, nameservers=?, erro='', verificado=? WHERE dominio=? AND provedor=?",
                           (r["status"], r["status_desc"], r["expira"], r["publicacao"], r["nameservers"], r["verificado"], dominio, provedor))
+                if r.get("auto_renew"):
+                    c.execute("UPDATE dominios SET auto_renew=? WHERE dominio=? AND provedor=?", (r["auto_renew"], dominio, provedor))
         return r
     return uma_vez(f"dom:{provedor}:{dominio}", ler)
 
@@ -2244,14 +2304,24 @@ async def dom_coleta_api(req):
 
 
 def _dom_inserir(itens, quem):
-    """itens: [(dominio, provedor)] já normalizados. Devolve os que entraram (ignora os que já existem)."""
-    novos = []
+    """itens: [(dominio, provedor, campos)] já normalizados. Novos entram; os que já existem só têm os campos informados atualizados."""
+    novos, atualizados = [], 0
     with _db_lock, closing(conectar()) as c, c:
-        for d, p in itens:
-            cur = c.execute("INSERT OR IGNORE INTO dominios(dominio, provedor, criado, criado_por) VALUES(?,?,?,?)", (d, p, agora(), quem))
-            if cur.rowcount:
-                novos.append((d, p))
-    return novos
+        for d, p, b in itens:
+            r = c.execute("SELECT * FROM dominios WHERE dominio=? AND provedor=?", (d, p)).fetchone()
+            if r:
+                ant = {k: r[k] for k in DOM_META}
+                m = dom_meta(b, ant)
+                if m != ant:
+                    c.execute(f"UPDATE dominios SET {', '.join(k + '=?' for k in DOM_META)} WHERE id=?", [m.get(k) for k in DOM_META] + [r["id"]])
+                    atualizados += 1
+                continue
+            m = dom_meta(b)
+            m["situacao"] = m.get("situacao") or "Ativo"
+            c.execute(f"INSERT INTO dominios(dominio, provedor, criado, criado_por, {', '.join(DOM_META)}) VALUES(?,?,?,?{',?' * len(DOM_META)})",
+                      [d, p, agora(), quem] + [m.get(k) for k in DOM_META])
+            novos.append((d, p))
+    return novos, atualizados
 
 
 def _dom_consultar_bg(itens):
@@ -2260,7 +2330,8 @@ def _dom_consultar_bg(itens):
 
 
 async def dom_salvar_api(req):
-    """POST {dominio, provedor, id?}: cadastra (sem id) ou altera (com id) e já consulta."""
+    """POST {dominio, provedor, id?, situacao, auto_renew, notas, owner, conta, moeda, preco}: cadastra (sem id) ou altera (com id).
+    Consulta de novo só quando é novo ou mudou o domínio ou o provedor."""
     if (m := exigir_operador(req)):
         return erro(m, 403)
     b = await corpo(req)
@@ -2268,25 +2339,36 @@ async def dom_salvar_api(req):
         d, p = dom_normalizar(b.get("dominio"), b.get("provedor"))
     except ValueError as ex:
         return erro(str(ex))
+    if _dom_txt(b.get("preco")) and dom_preco(b.get("preco"), b.get("moeda"))[1] is None:
+        return erro("Renewal Price inválido. Use só o valor, por exemplo 89,99.")
+    meta = dom_meta(b)
+    meta["situacao"] = meta.get("situacao") or "Ativo"
     quem = req.state.usuario["usuario"]
     did = int(b.get("id") or 0)
+    consultar = True
     with _db_lock, closing(conectar()) as c, c:
         dup = c.execute("SELECT id FROM dominios WHERE dominio=? AND provedor=?", (d, p)).fetchone()
         if dup and dup["id"] != did:
             return erro(f"{d} ({DOM_PROVEDORES[p]}) já está cadastrado.")
+        sets = ", ".join(k + "=?" for k in DOM_META)
+        vals = [meta.get(k) for k in DOM_META]
         if did:
-            ant = c.execute("SELECT dominio, provedor FROM dominios WHERE id=?", (did,)).fetchone()
+            ant = c.execute("SELECT * FROM dominios WHERE id=?", (did,)).fetchone()
             if not ant:
                 return erro("Domínio não encontrado.", 404)
-            c.execute("UPDATE dominios SET dominio=?, provedor=?, status='pendente', status_desc='Aguardando consulta', expira=NULL, publicacao=NULL, "
-                      "nameservers=NULL, verificado=NULL, erro=NULL WHERE id=?", (d, p, did))
+            consultar = (ant["dominio"], ant["provedor"]) != (d, p)
+            if consultar:
+                c.execute(f"UPDATE dominios SET dominio=?, provedor=?, status='pendente', status_desc='Aguardando consulta', expira=NULL, publicacao=NULL, "
+                          f"nameservers=NULL, verificado=NULL, erro=NULL, {sets} WHERE id=?", [d, p] + vals + [did])
+            else:
+                c.execute(f"UPDATE dominios SET {sets} WHERE id=?", vals + [did])
         else:
-            c.execute("INSERT INTO dominios(dominio, provedor, criado, criado_por) VALUES(?,?,?,?)", (d, p, agora(), quem))
+            c.execute(f"INSERT INTO dominios(dominio, provedor, criado, criado_por, {', '.join(DOM_META)}) VALUES(?,?,?,?{',?' * len(DOM_META)})", [d, p, agora(), quem] + vals)
     if did:
-        auditar(req, "dominios", "alterou domínio monitorado", d, {"antes": f"{ant['dominio']} ({ant['provedor']})", "depois": f"{d} ({p})"})
+        auditar(req, "dominios", "alterou domínio monitorado", d, diferencas({k: ant[k] for k in ("dominio", "provedor") + DOM_META}, {"dominio": d, "provedor": p, **meta}))
     else:
-        auditar(req, "dominios", "cadastrou domínio monitorado", d, {"provedor": p})
-    r = await run_in_threadpool(dom_consultar, d, p)
+        auditar(req, "dominios", "cadastrou domínio monitorado", d, {"provedor": p, **{k: v for k, v in meta.items() if v not in (None, "")}})
+    r = await run_in_threadpool(dom_consultar, d, p) if consultar else None
     return j({"ok": True, "dominio": d, "provedor": p, "resultado": r})
 
 
@@ -2326,29 +2408,35 @@ async def dom_importar_api(req):
             if "dominio" not in cab or "provedor" not in cab:
                 return erro("A planilha precisa das colunas dominio e provedor na primeira linha.")
             i_d, i_p = cab.index("dominio"), cab.index("provedor")
+            apel = {"status": "situacao", "situacao": "situacao", "auto_renew": "auto_renew", "auto-renew": "auto_renew", "notas": "notas", "owner": "owner",
+                    "conta": "conta", "moeda": "moeda", "renewal_price": "preco", "renewal price": "preco", "preco": "preco"}
+            extras = {apel[h]: i for i, h in enumerate(cab) if h in apel and not (h == "status" and "situacao" in cab)}
             for row in it:
                 if row and (row[i_d] if i_d < len(row) else None):
-                    linhas.append((row[i_d], row[i_p] if i_p < len(row) else ""))
+                    linhas.append((row[i_d], row[i_p] if i_p < len(row) else "", {k: row[i] for k, i in extras.items() if i < len(row)}))
         else:
             for ln in bruto.decode("utf-8-sig", "replace").splitlines():
                 ln = ln.strip()
                 if ln and not ln.startswith("#"):
-                    dd, _, pp = ln.partition("|") if "|" in ln else ln.partition(";")
-                    linhas.append((dd, pp))
+                    partes = [x.strip() for x in (ln.split("|") if "|" in ln else ln.split(";"))]
+                    partes += [""] * (8 - len(partes))  # dominio|provedor|auto_renew|notas|owner|conta|renewal_price|status
+                    linhas.append((partes[0], partes[1], {k: v for k, v in zip(("auto_renew", "notas", "owner", "conta", "preco", "situacao"), partes[2:8]) if v}))
     except Exception as ex:  # noqa: BLE001
         return erro(f"Não consegui ler o arquivo: {str(ex)[:200]}")
-    validos, invalidos = [], []
-    for dd, pp in linhas:
+    validos, invalidos, vistos = [], [], set()
+    for dd, pp, *resto in linhas:
         try:
             x = dom_normalizar(dd, pp)
-            if x not in validos:
-                validos.append(x)
+            if x not in vistos:
+                vistos.add(x)
+                validos.append((*x, resto[0] if resto else {}))
         except ValueError as ex:
             invalidos.append(str(ex))
-    novos = await run_in_threadpool(_dom_inserir, validos, req.state.usuario["usuario"])
+    novos, atualizados = await run_in_threadpool(_dom_inserir, validos, req.state.usuario["usuario"])
     _dom_consultar_bg(novos)
-    auditar(req, "dominios", "importou domínios monitorados", b.get("nome", "")[:120], {"adicionados": len(novos), "ja_existiam": len(validos) - len(novos), "invalidos": len(invalidos)})
-    return j({"ok": True, "adicionados": len(novos), "ja_existiam": len(validos) - len(novos), "invalidos": invalidos[:20], "n_invalidos": len(invalidos)})
+    sem_mudanca = len(validos) - len(novos) - atualizados
+    auditar(req, "dominios", "importou domínios monitorados", b.get("nome", "")[:120], {"adicionados": len(novos), "atualizados": atualizados, "sem_mudanca": sem_mudanca, "invalidos": len(invalidos)})
+    return j({"ok": True, "adicionados": len(novos), "atualizados": atualizados, "ja_existiam": sem_mudanca, "invalidos": invalidos[:20], "n_invalidos": len(invalidos)})
 
 
 async def dom_exportar_api(req):
@@ -2358,14 +2446,15 @@ async def dom_exportar_api(req):
     wb = Workbook()
     ws = wb.active
     ws.title = "dominios"
-    cab = ["dominio", "provedor", "status", "status_descricao", "expira_em", "dias_restantes", "publicacao", "nameservers", "verificado_em", "erro"]
+    cab = ["dominio", "provedor", "status", "auto_renew", "notas", "owner", "conta", "moeda", "renewal_price", "situacao_consulta", "descricao", "expira_em",
+           "dias_restantes", "publicacao", "nameservers", "verificado_em", "erro"]
     ws.append(cab)
     for c in ws[1]:
         c.font = Font(bold=True)
     for r in rows:
-        ws.append([r["dominio"], r["provedor"], r["status"], r["status_desc"], (r["expira"] or "")[:10], r["dias"], r["publicacao"] or "", r["nameservers"] or "",
-                   r["verificado"] or "", r["erro"] or ""])
-    for col, w in zip("ABCDEFGHIJ", (32, 12, 14, 22, 12, 14, 12, 60, 20, 40)):
+        ws.append([r["dominio"], r["provedor"], r["situacao"] or "", r["auto_renew"] or "", r["notas"] or "", r["owner"] or "", r["conta"] or "", r["moeda"] or "",
+                   r["preco"], r["status"], r["status_desc"], (r["expira"] or "")[:10], r["dias"], r["publicacao"] or "", r["nameservers"] or "", r["verificado"] or "", r["erro"] or ""])
+    for col, w in zip("ABCDEFGHIJKLMNOPQ", (32, 12, 10, 10, 30, 20, 28, 8, 14, 14, 22, 12, 14, 12, 60, 20, 40)):
         ws.column_dimensions[col].width = w
     out = io.BytesIO()
     wb.save(out)
@@ -2407,7 +2496,9 @@ async def dom_api_externa(req):
     rows, limite = await run_in_threadpool(dom_linhas)
     dados = [{"dominio": r["dominio"], "provedor": r["provedor"], "status": r["status"], "status_descricao": r["status_desc"], "expira_em": r["expira"] or "",
               "dias_restantes": r["dias"], "dias_restantantes": r["dias"], "a_vencer": r["a_vencer"], "publicacao": r["publicacao"] or "",
-              "nameservers": r["nameservers"] or "", "verificado_em": r["verificado"] or "", "erro": r["erro"] or ""} for r in rows]
+              "nameservers": r["nameservers"] or "", "verificado_em": r["verificado"] or "", "erro": r["erro"] or "", "status_dominio": r["situacao"] or "",
+              "auto_renew": r["auto_renew"] or "", "notas": r["notas"] or "", "owner": r["owner"] or "", "conta": r["conta"] or "", "moeda": r["moeda"] or "",
+              "preco": r["preco"], "renewal_price": f"{r['moeda']} - {r['preco']:.2f}" if r["preco"] is not None else ""} for r in rows]
     return j({"ok": True, "total_dominios": len(dados), "alerta_dias": limite, "dados": dados})
 
 
