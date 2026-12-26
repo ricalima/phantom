@@ -1770,10 +1770,51 @@ def cloud_monitorado(regs, svcs, conf=None, titulo=""):
     return hr, hs
 
 
+_saida_ctx = {}
+
+
+def saida_ssl_ctx():
+    """TLS das chamadas para a internet (Cloud, Looking Glass, Domínios e Envio de eventos). Em rede com inspeção SSL, PHANTOM_SAIDA_CA
+    aponta o certificado raiz que o proxy usa (.pem ou .cer em Base-64); ele é somado aos certificados confiáveis do sistema."""
+    ca = os.environ.get("PHANTOM_SAIDA_CA", "").strip().strip('"')
+    if ca not in _saida_ctx:
+        ctx = ssl.create_default_context()
+        if ca:
+            try:
+                ctx.load_verify_locations(cafile=ca)
+            except (OSError, ssl.SSLError) as ex:
+                raise RuntimeError(f"Não consegui ler o certificado de PHANTOM_SAIDA_CA ({ca}): {ex}") from None
+        _saida_ctx[ca] = ctx
+    return _saida_ctx[ca]
+
+
+def saida_abrir(req, timeout):
+    """Abre uma URL da internet como o httpx faz: proxy só se estiver em variável de ambiente (HTTPS_PROXY/HTTP_PROXY, com NO_PROXY).
+    O urlopen padrão, no Windows, também usa o proxy configurado no sistema, que pode fazer inspeção SSL e quebrar o certificado."""
+    import urllib.parse
+    import urllib.request
+    px = urllib.request.getproxies_environment()
+    px.pop("no", None)
+    if px and urllib.request.proxy_bypass_environment(urllib.parse.urlsplit(req.full_url).hostname or ""):
+        px = {}
+    op = urllib.request.build_opener(urllib.request.ProxyHandler(px), urllib.request.HTTPSHandler(context=saida_ssl_ctx()))
+    return op.open(req, timeout=timeout)
+
+
+def erro_saida(ex, host=""):
+    """Mensagem clara para falha de certificado na saída para a internet."""
+    t = str(ex)
+    if "CERTIFICATE_VERIFY_FAILED" in t:
+        quem = f" de {host}" if host else ""
+        return (f"Certificado{quem} não confiável (provável inspeção SSL do proxy da rede). Defina PHANTOM_SAIDA_CA no .env com o certificado raiz "
+                f"da inspeção (.pem ou .cer em Base-64). Detalhe: {t[:160]}")
+    return f"{type(ex).__name__}: {t[:300]}"
+
+
 def _cloud_buscar(url):
     import urllib.request
     req = urllib.request.Request(url, headers={"User-Agent": "Phantom-CloudStatus/1.0", "Accept": "application/rss+xml, application/xml, text/xml"})
-    with urllib.request.urlopen(req, timeout=25) as r:  # usa HTTPS_PROXY do ambiente, se houver
+    with saida_abrir(req, 25) as r:  # proxy só pelo HTTPS_PROXY do ambiente, como o httpx
         return r.read(5 * 1024 * 1024).decode("utf-8", "replace")
 
 
@@ -1823,7 +1864,7 @@ def _cloud_coletar():
                 else:
                     itens += cloud_parse(_cloud_buscar(url), prov)
             except Exception as ex:  # noqa: BLE001
-                erros.append(f"{url}: {str(ex)[:160]}")
+                erros.append(f"{url}: {erro_saida(ex)[:300]}")
         if erros and not (itens or grupos):
             _cloud_estado[prov] = {"ok": False, "quando": agora_s, "erro": "; ".join(erros)[:400], "itens": 0}
             continue  # sem resposta: não marca nada como resolvido
@@ -2155,7 +2196,7 @@ def dom_dias(expira):
 def _dom_get_json(url, headers=None):
     import urllib.request
     req = urllib.request.Request(url, headers={"User-Agent": "Phantom-Dominios/1.0", "Accept": "application/json", **(headers or {})})
-    with urllib.request.urlopen(req, timeout=30) as r:  # usa HTTPS_PROXY do ambiente, se houver
+    with saida_abrir(req, 30) as r:  # proxy só pelo HTTPS_PROXY do ambiente, como o httpx
         return json.loads(r.read(2 * 1024 * 1024).decode("utf-8", "replace"))
 
 
@@ -2207,7 +2248,8 @@ def dom_consultar(dominio, provedor):
             r = dom_consultar_registrobr(dominio) if provedor == "registrobr" else dom_consultar_godaddy(dominio)
             r["erro"] = ""
         except Exception as ex:  # noqa: BLE001
-            r = {"status": "erro", "status_desc": "Erro na consulta", "erro": f"{type(ex).__name__}: {str(ex)[:300]}" if not isinstance(ex, RuntimeError) else str(ex)[:300]}
+            host = "api.godaddy.com" if provedor == "godaddy" else "registro.br"
+            r = {"status": "erro", "status_desc": "Erro na consulta", "erro": erro_saida(ex, host) if not isinstance(ex, RuntimeError) else str(ex)[:300]}
         r["verificado"] = agora()
         with _db_lock, closing(conectar()) as c, c:
             if r["status"] == "erro":  # erro não apaga o que já se sabia (vencimento, nameservers)
@@ -2554,7 +2596,7 @@ def _lg_get(chamada, **params):
     params["sourceapp"] = "phantom"
     url = f"{base}/data/{chamada}/data.json?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers={"User-Agent": "Phantom-LookingGlass/1.0", "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=30) as r:  # usa HTTPS_PROXY do ambiente, se houver
+    with saida_abrir(req, 30) as r:  # proxy só pelo HTTPS_PROXY do ambiente, como o httpx
         d = json.loads(r.read(20 * 1024 * 1024).decode("utf-8", "replace"))
     _lg_estado["chamadas"] += 1
     if d.get("status") not in (None, "ok"):
@@ -2795,7 +2837,7 @@ def _lg_coletar(quem):
             lg_registrar(d["asn"], ant, d, o["chave"])
             ok += 1
         except Exception as ex:  # noqa: BLE001
-            erros.append(f"{o['chave'].replace('P:', '')}: {str(ex)[:160]}")
+            erros.append(f"{o['chave'].replace('P:', '')}: {erro_saida(ex)[:300]}")
     asns = objs
     with _db_lock, closing(conectar()) as c, c:  # remove o que saiu da lista monitorada
         manter = {o["chave"] for o in objs}
@@ -11566,7 +11608,7 @@ def webhook_enviar(w, m):
     for tentativa in range(4):  # 429 (limite de envio do Discord/Slack/Teams): espera o tempo pedido e tenta de novo
         r = urllib.request.Request(w["url"], data=dados, method=metodo, headers=cab)
         try:
-            with urllib.request.urlopen(r, timeout=15) as resp:
+            with saida_abrir(r, 15) as resp:
                 ok, det = 200 <= resp.status < 300, f"HTTP {resp.status}"
         except urllib.error.HTTPError as e:
             corpo_ = e.read().decode("utf-8", "replace")

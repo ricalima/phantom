@@ -105,3 +105,7 @@ PHANTOM_ACI_TLS_VERIFICAR=1
 # Chave de API da GoDaddy (developer.godaddy.com, ambiente de produção) para consultar os domínios da conta.
 # GODADDY_API_KEY=
 # GODADDY_API_SECRET=
+
+# ---------------------------------------------------------------- Saída para a internet com inspeção SSL
+# Certificado raiz que o proxy da rede usa na inspeção SSL (.pem ou .cer em Base-64). Vale para Domínios, Cloud, Looking Glass e Envio de eventos.
+# PHANTOM_SAIDA_CA=C:\caminho\inspecao-ssl.cer
