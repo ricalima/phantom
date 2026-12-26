@@ -2005,7 +2005,35 @@ def lg_tabelas():
         c.execute("CREATE TABLE IF NOT EXISTS lg_nomes(asn INTEGER PRIMARY KEY, nome TEXT, quando TEXT)")
 
 
+LG_RX_IP = r"[0-9a-fA-F:.]+(?:/\d{1,3})?"
+
+
+def lg_lista_objs(conf=None):
+    """Itens monitorados: uma linha por item, "AS266480 XP Investimentos" ou "170.82.68.10 Site SPCT" (IP ou prefixo)."""
+    out, vistos = [], set()
+    for ln in ((conf or cfg()).get("lg_asns") or "").splitlines():
+        partes = ln.strip().split(None, 1)
+        if not partes:
+            continue
+        obj, rot = partes[0], (partes[1].strip()[:60] if len(partes) > 1 else "")
+        m = re.fullmatch(r"(?i)(?:AS)?(\d{1,10})", obj)
+        if m:
+            chave, item = f"AS{int(m.group(1))}", {"tipo": "asn", "id": int(m.group(1))}
+        elif re.fullmatch(LG_RX_IP, obj) and ("." in obj or ":" in obj):
+            chave, item = f"P:{obj}", {"tipo": "prefixo", "id": obj}
+        else:
+            continue
+        if chave not in vistos:
+            vistos.add(chave)
+            out.append({**item, "chave": chave, "rotulo": rot})
+    return out
+
+
 def lg_lista_asns(conf=None):
+    return [(o["id"], o["rotulo"]) for o in lg_lista_objs(conf) if o["tipo"] == "asn"]
+
+
+def _lg_lista_asns_antigo(conf=None):
     """Linhas "266480 XP" ou "AS266480 XP" -> [(266480, "XP")]."""
     out, vistos = [], set()
     for ln in ((conf or cfg()).get("lg_asns") or "").splitlines():
@@ -2096,10 +2124,10 @@ def lg_prefixo(prefixo, asn_esperado=None):
                                  "atualizado": _lg_dt(p.get("last_updated") or "")})
     except Exception:  # noqa: BLE001
         pass
-    mais_esp = []
-    for r in po.get("related_prefixes") or []:
-        if r.get("relationship", "").lower().startswith("overlap - more specific") or "more specific" in (r.get("relationship") or "").lower():
-            mais_esp.append({"prefixo": r.get("prefix"), "origem": r.get("origin_asn"), "nome": r.get("asn_name") or ""})
+    mais_esp = []  # blocos mais específicos dentro do prefixo, com a origem de cada um (routing-status)
+    for r in rs.get("more_specifics") or []:
+        if isinstance(r, dict) and r.get("prefix"):
+            mais_esp.append({"prefixo": r["prefix"], "origem": r.get("origin"), "nome": ""})
     return {"prefixo": pfx, "familia": fam, "anunciado": bool(po.get("announced")), "origens": origens, "rpki": rpki, "roas": roas,
             "visib": _lg_visib(rs.get("visibility"), fam), "primeira": (rs.get("first_seen") or {}).get("time", ""),
             "mais_especificos": mais_esp[:20], "por_upstream": por_up, "coletores": len(coletores), "caminhos": caminhos[:600],
@@ -2109,39 +2137,80 @@ def lg_prefixo(prefixo, asn_esperado=None):
 LG_GRAFO_MAX = {1: 8, 2: 14, 3: 10}
 
 
-def lg_grafo(prefixos, origem, familia="v4"):
-    """Propagação da rota (estilo bgp.he.net): caminhos lidos a partir da origem, até 3 saltos, com o peso de cada ligação."""
-    arestas, peso_no, nivel = {}, {}, {str(origem): 0}
-    for p in prefixos:
-        if p.get("erro") or p.get("familia", "v4") != familia:
+def _lg_limpa_path(path, origem):
+    """Remove prepends e o peer do coletor; devolve o caminho a partir da origem (origem primeiro) ou None."""
+    bruto = path.split() if isinstance(path, str) else [str(x) for x in path]
+    p = [a for i, a in enumerate(bruto) if i == 0 or a != bruto[i - 1]]
+    if not p or p[-1] != str(origem):
+        return None
+    p = p[1:] if len(p) > 2 else p  # o primeiro AS é o peer do coletor (quem observa), não um trânsito
+    return list(reversed(p))
+
+
+def _lg_contar(paths, origem):
+    """paths: iterável de AS paths. Devolve (nivel, peso_no, arestas) até 3 saltos a partir da origem."""
+    arestas, peso, nivel = {}, {}, {str(origem): 0}
+    for path in paths:
+        inv = _lg_limpa_path(path, origem)
+        if not inv:
             continue
-        for c in p.get("caminhos") or []:
-            bruto = c["path"].split()
-            path = [a for i, a in enumerate(bruto) if i == 0 or a != bruto[i - 1]]
-            if not path or path[-1] != str(origem):
-                continue
-            path = path[1:] if len(path) > 2 else path  # o primeiro AS é o peer do coletor (quem observa), não um trânsito
-            inv = list(reversed(path))[:4]
-            for i, a in enumerate(inv):
-                nivel[a] = min(nivel.get(a, 9), i)
-                peso_no[a] = peso_no.get(a, 0) + 1
-                if i:
-                    k = (inv[i - 1], a)
-                    arestas[k] = arestas.get(k, 0) + 1
-    if not peso_no:
+        inv = inv[:4]
+        for i, a in enumerate(inv):
+            nivel[a] = min(nivel.get(a, 9), i)
+            peso[a] = peso.get(a, 0) + 1
+            if i:
+                arestas[(inv[i - 1], a)] = arestas.get((inv[i - 1], a), 0) + 1
+    return nivel, peso, arestas
+
+
+def _lg_montar(origem, familia, agora_c, antes_c=None, total=0):
+    nv, pa, aa = agora_c
+    nv2, pb, ab = antes_c or ({}, {}, {})
+    nivel = dict(nv2)
+    for a, lv in nv.items():
+        nivel[a] = min(nivel.get(a, 9), lv)
+    peso = {a: max(pa.get(a, 0), pb.get(a, 0)) for a in set(pa) | set(pb)}
+    if len(peso) <= 1:
         return None
     manter = {str(origem)}
     for n in (1, 2, 3):
-        cand = sorted((a for a, lv in nivel.items() if lv == n), key=lambda a: -peso_no[a])
+        cand = sorted((a for a, lv in nivel.items() if lv == n), key=lambda a: -peso.get(a, 0))
         manter |= set(cand[:LG_GRAFO_MAX[n]])
-    ars = [[a, b, w] for (a, b), w in arestas.items() if a in manter and b in manter and nivel[b] == nivel[a] + 1]
+    chaves = [k for k in set(aa) | set(ab) if k[0] in manter and k[1] in manter and nivel.get(k[1]) == nivel.get(k[0], 9) + 1]
+    ars = [[a, b, aa.get((a, b), 0)] + ([ab.get((a, b), 0)] if antes_c else []) for a, b in chaves]
     usados = {str(origem)} | {x for e in ars for x in e[:2]}
-    nos = [{"asn": int(a), "nome": lg_nome(a), "nivel": nivel[a], "peso": peso_no[a]} for a in usados]
-    return {"familia": familia, "nos": sorted(nos, key=lambda x: (x["nivel"], -x["peso"])), "arestas": sorted(ars, key=lambda e: -e[2]),
-            "caminhos": sum(len(p.get("caminhos") or []) for p in prefixos if not p.get("erro") and p.get("familia", "v4") == familia)}
+    nos = [{"asn": int(a), "nome": lg_nome(a), "nivel": nivel[a], "peso": pa.get(a, 0), **({"peso_antes": pb.get(a, 0)} if antes_c else {})} for a in usados]
+    return {"familia": familia, "nos": sorted(nos, key=lambda x: (x["nivel"], -max(x["peso"], x.get("peso_antes", 0)))),
+            "arestas": sorted(ars, key=lambda e: -max(e[2:])), "caminhos": total}
 
 
-def lg_asn(asn, rotulo=""):
+def lg_grafo(prefixos, origem, familia="v4"):
+    """Propagação da rota (estilo bgp.he.net): caminhos lidos a partir da origem, até 3 saltos, com o peso de cada ligação."""
+    paths = [c["path"] for p in prefixos if not p.get("erro") and p.get("familia", "v4") == familia for c in p.get("caminhos") or []]
+    return _lg_montar(origem, familia, _lg_contar(paths, origem), total=len(paths))
+
+
+def lg_adjacencias(prefixos, origem):
+    """Ligações AS->AS depois do upstream (upstream->trânsito e trânsito->trânsito), com a quantidade de caminhos e os prefixos."""
+    out = {}
+    for p in prefixos or []:
+        if p.get("erro"):
+            continue
+        for c in p.get("caminhos") or []:
+            inv = _lg_limpa_path(c["path"], origem)
+            for i in range(1, min(len(inv or []), 4) - 1 if inv else 0):
+                k = (inv[i], inv[i + 1])
+                x = out.setdefault(k, [0, set()])
+                x[0] += 1
+                x[1].add(p["prefixo"])
+    return out
+
+
+LG_MAX_PFX = 40
+LG_ADJ_MIN = 5
+
+
+def lg_asn(asn, rotulo="", max_pfx=None):
     asn = int(asn)
     ov = _lg_get("as-overview", resource=f"AS{asn}")
     rs = _lg_get("routing-status", resource=f"AS{asn}")
@@ -2155,8 +2224,8 @@ def lg_asn(asn, rotulo=""):
         if n.get("type") == "left":
             ups.append({"asn": int(n["asn"]), "nome": lg_nome(n["asn"]), "power": n.get("power", 0), "v4": n.get("v4_peers", 0), "v6": n.get("v6_peers", 0)})
     ups.sort(key=lambda x: -(x["power"] or 0))
-    prefixos = []
-    for p in ap.get("prefixes") or []:
+    prefixos, todos = [], ap.get("prefixes") or []
+    for p in todos[:max_pfx or LG_MAX_PFX]:
         try:
             prefixos.append(lg_prefixo(p["prefix"], asn))
         except Exception as ex:  # noqa: BLE001
@@ -2175,32 +2244,49 @@ def lg_asn(asn, rotulo=""):
             "registro": (ov.get("block") or {}).get("desc", ""), "visib_v4": _lg_visib(rs.get("visibility"), "v4"), "visib_v6": _lg_visib(rs.get("visibility"), "v6"),
             "v4_prefixos": (esp.get("v4") or {}).get("prefixes", 0), "v4_ips": (esp.get("v4") or {}).get("ips", 0), "v6_prefixos": (esp.get("v6") or {}).get("prefixes", 0),
             "primeira": (rs.get("first_seen") or {}).get("time", ""), "upstreams": ups,
-            "downstreams": sum(1 for n in nb.get("neighbours") or [] if n.get("type") == "right"), "prefixos": prefixos, "grafos": grafos, "quando": agora_sp().strftime("%Y-%m-%d %H:%M:%S")}
+            "downstreams": sum(1 for n in nb.get("neighbours") or [] if n.get("type") == "right"), "prefixos": prefixos, "grafos": grafos, "prefixos_total": len(todos), "quando": agora_sp().strftime("%Y-%m-%d %H:%M:%S")}
+
+
+def lg_prefixo_mon(obj, rotulo=""):
+    """Prefixo ou IP monitorado, no mesmo formato da foto de um ASN (com um prefixo só)."""
+    p = lg_prefixo(obj)
+    if not p.get("origens"):
+        raise RuntimeError("nenhum AS anunciando esse endereço ou prefixo")
+    asn = p["origens"][0]["asn"]
+    tot = sum((p.get("por_upstream") or {}).values()) or 1
+    return {"tipo": "prefixo", "consulta": obj, "asn": asn, "rotulo": rotulo, "nome": p["origens"][0].get("nome") or lg_nome(asn), "anunciado": p.get("anunciado"),
+            "registro": "", "visib_v4": p["visib"] if p.get("familia") == "v4" else [0, 0], "visib_v6": p["visib"] if p.get("familia") == "v6" else [0, 0],
+            "v4_prefixos": int(p.get("familia") == "v4"), "v4_ips": 0, "v6_prefixos": int(p.get("familia") == "v6"), "primeira": p.get("primeira", ""),
+            "upstreams": [{"asn": int(a), "nome": (p.get("nomes") or {}).get(str(a)) or lg_nome(a), "power": round(n / tot * 100), "v4": 0, "v6": 0}
+                          for a, n in sorted((p.get("por_upstream") or {}).items(), key=lambda x: -x[1])],
+            "downstreams": 0, "prefixos": [p], "grafos": {g["familia"]: g for g in [lg_grafo([p], asn, p.get("familia", "v4"))] if g},
+            "prefixos_total": 1, "quando": agora_sp().strftime("%Y-%m-%d %H:%M:%S")}
 
 
 def lg_coletar():
     conf = cfg()
-    asns = lg_lista_asns(conf)
+    objs = lg_lista_objs(conf)
     erros, ok = [], 0
-    for asn, rot in asns:
+    for o in objs:
         try:
-            d = lg_asn(asn, rot)
+            d = lg_asn(o["id"], o["rotulo"]) if o["tipo"] == "asn" else lg_prefixo_mon(o["id"], o["rotulo"])
             with closing(conectar()) as c:
-                r = c.execute("SELECT dados FROM lg_estado WHERE chave=?", (f"AS{asn}",)).fetchone()
+                r = c.execute("SELECT dados FROM lg_estado WHERE chave=?", (o["chave"],)).fetchone()
             ant = json.loads(r["dados"]) if r else None
             with _db_lock, closing(conectar()) as c, c:
-                c.execute("INSERT OR REPLACE INTO lg_estado(chave, dados, quando) VALUES(?,?,?)", (f"AS{asn}", json.dumps(d, ensure_ascii=False), d["quando"]))
-            lg_registrar(asn, ant, d)
+                c.execute("INSERT OR REPLACE INTO lg_estado(chave, dados, quando) VALUES(?,?,?)", (o["chave"], json.dumps(d, ensure_ascii=False), d["quando"]))
+            lg_registrar(d["asn"], ant, d, o["chave"])
             ok += 1
         except Exception as ex:  # noqa: BLE001
-            erros.append(f"AS{asn}: {str(ex)[:160]}")
+            erros.append(f"{o['chave'].replace('P:', '')}: {str(ex)[:160]}")
+    asns = objs
     with _db_lock, closing(conectar()) as c, c:  # remove o que saiu da lista monitorada
-        manter = {f"AS{a}" for a, _ in asns}
+        manter = {o["chave"] for o in objs}
         for r in c.execute("SELECT chave FROM lg_estado").fetchall():
             if r["chave"] not in manter:
                 c.execute("DELETE FROM lg_estado WHERE chave=?", (r["chave"],))
     _lg_estado.update({"ok": (not erros) if asns else None, "quando": agora_sp().strftime("%Y-%m-%d %H:%M:%S"), "erro": "; ".join(erros)[:500]})
-    batida("looking-glass", f"{ok} ASN(s) consultado(s)" + (f", {len(erros)} com erro" if erros else ""))
+    batida("looking-glass", f"{ok} item(ns) consultado(s)" + (f", {len(erros)} com erro" if erros else ""))
 
 
 def trabalhador_lg():
@@ -2210,7 +2296,7 @@ def trabalhador_lg():
         try:
             conf = cfg()
             intervalo = max(5, min(240, int(conf.get("lg_intervalo_min") or 15))) * 60
-            if conf.get("lg_ativo", "1") == "1" and lg_lista_asns(conf):
+            if conf.get("lg_ativo", "1") == "1" and lg_lista_objs(conf):
                 lg_coletar()
             else:
                 batida("looking-glass", "desligado" if conf.get("lg_ativo", "1") != "1" else "sem ASN monitorado")
@@ -2225,11 +2311,14 @@ async def lg_api(req):
     with closing(conectar()) as c:
         est = {r["chave"]: json.loads(r["dados"]) for r in c.execute("SELECT chave, dados FROM lg_estado")}
     itens = []
-    for asn, rot in lg_lista_asns(conf):
-        d = est.get(f"AS{asn}")
+    for o in lg_lista_objs(conf):
+        d = est.get(o["chave"])
         if d:
-            d["rotulo"] = rot or d.get("rotulo", "")
-        itens.append(d or {"tipo": "asn", "asn": asn, "rotulo": rot, "pendente": True})
+            d["rotulo"] = o["rotulo"] or d.get("rotulo", "")
+        else:
+            d = {"tipo": o["tipo"], "rotulo": o["rotulo"], "pendente": True, **({"asn": o["id"]} if o["tipo"] == "asn" else {"consulta": o["id"], "asn": 0})}
+        d["chave"] = o["chave"]
+        itens.append(d)
     return j({"ok": True, "ativo": conf.get("lg_ativo", "1") == "1", "intervalo_min": int(conf.get("lg_intervalo_min") or 15),
               "fonte": _lg_estado, "asns": itens})
 
@@ -2279,10 +2368,11 @@ async def lg_config_api(req):
     if "lg_asns" in d:
         linhas = [x.strip() for x in str(d["lg_asns"]).splitlines() if x.strip()]
         if len(linhas) > 30:
-            return erro("Máximo de 30 ASNs monitorados.")
-        ruins = [x for x in linhas if not re.match(r"^(?:AS)?\d{1,10}\b", x, re.I)]
+            return erro("Máximo de 30 itens monitorados.")
+        ok_obj = lambda t: bool(re.fullmatch(r"(?i)(?:AS)?\d{1,10}", t)) or (bool(re.fullmatch(LG_RX_IP, t)) and ("." in t or ":" in t))
+        ruins = [x for x in linhas if not ok_obj(x.split()[0])]
         if ruins:
-            return erro(f"Linha inválida: {ruins[0][:40]}. Use o formato AS266480 Rótulo.")
+            return erro(f"Item inválido: {ruins[0].split()[0][:40]}. Informe um ASN (AS266480), um IP ou um prefixo.")
         novos["lg_asns"] = "\n".join(linhas)
     if "lg_url" in d:
         u = str(d["lg_url"]).strip()
@@ -2306,6 +2396,11 @@ def lg_hist_tabelas():
         c.execute("CREATE INDEX IF NOT EXISTS ix_lg_hist ON lg_hist(chave, quando)")
         c.execute("CREATE TABLE IF NOT EXISTS lg_eventos(id INTEGER PRIMARY KEY, quando TEXT NOT NULL, asn INTEGER, prefixo TEXT, tipo TEXT, detalhe TEXT, sev TEXT)")
         c.execute("CREATE INDEX IF NOT EXISTS ix_lg_ev ON lg_eventos(asn, quando)")
+        cols = {r[1] for r in c.execute("PRAGMA table_info(lg_eventos)")}
+        if "extra" not in cols:
+            c.execute("ALTER TABLE lg_eventos ADD COLUMN extra TEXT")
+        if "chave" not in cols:
+            c.execute("ALTER TABLE lg_eventos ADD COLUMN chave TEXT")
 
 
 def _lg_pct(v):
@@ -2318,10 +2413,20 @@ def _lg_share(por):
 
 
 def lg_diff(ant, novo):
-    """Compara duas fotos do mesmo ASN e devolve eventos [(prefixo, tipo, detalhe, sev)]."""
+    """Compara duas fotos do mesmo ASN e devolve eventos [(prefixo, tipo, detalhe, sev[, extra])]."""
     ev = []
     if not ant or ant.get("pendente"):
         return ev
+    adj_a, adj_n = lg_adjacencias(ant.get("prefixos"), novo["asn"]), lg_adjacencias(novo.get("prefixos"), novo["asn"])
+    nome_as = lambda a: f"AS{a}" + (f" {lgn.split(' - ', 1)[-1]}" if (lgn := _lg_nomes_mem.get(int(a)) or "") else "")
+    perdas = sorted(((k, v) for k, v in adj_a.items() if v[0] >= LG_ADJ_MIN and k not in adj_n), key=lambda x: -x[1][0])[:6]
+    novas = sorted(((k, v) for k, v in adj_n.items() if v[0] >= LG_ADJ_MIN and k not in adj_a), key=lambda x: -x[1][0])[:6]
+    for (a, b), (n, pf) in perdas:
+        ev.append((", ".join(sorted(pf))[:120], "Adjacency Lost", f"{nome_as(b)} deixou de receber as rotas via {nome_as(a)} ({n} caminho(s) antes)", "fa",
+                   {"a": a, "b": b, "ini": ant.get("quando"), "fim": novo.get("quando"), "prefixos": sorted(pf)[:5]}))
+    for (a, b), (n, pf) in novas:
+        ev.append((", ".join(sorted(pf))[:120], "New Adjacency", f"{nome_as(b)} passou a receber as rotas via {nome_as(a)} ({n} caminho(s))", "al",
+                   {"a": a, "b": b, "ini": ant.get("quando"), "fim": novo.get("quando"), "prefixos": sorted(pf)[:5], "nova": True}))
     nomes = {str(u["asn"]): u.get("nome", "") for u in (ant.get("upstreams") or []) + (novo.get("upstreams") or [])}
     nm = lambda a: f"AS{a}" + (f" {nomes.get(str(a))}" if nomes.get(str(a)) else "")
     ua, un = {str(u["asn"]) for u in ant.get("upstreams") or []}, {str(u["asn"]) for u in novo.get("upstreams") or []}
@@ -2365,15 +2470,18 @@ def lg_diff(ant, novo):
     return ev
 
 
-def lg_registrar(asn, ant, novo):
+def lg_registrar(asn, ant, novo, chave=None):
+    chave = chave or f"AS{asn}"
     ev = lg_diff(ant, novo)
     snap = {"v4": _lg_pct(novo.get("visib_v4")), "ups": [u["asn"] for u in novo.get("upstreams") or []],
             "pfx": {p["prefixo"]: {"v": _lg_pct(p.get("visib")), "up": p.get("por_upstream") or {}, "o": [o["asn"] for o in p.get("origens") or []],
                                    "r": p.get("rpki") or ""} for p in novo.get("prefixos") or [] if not p.get("erro")}}
     with _db_lock, closing(conectar()) as c, c:
-        c.execute("INSERT INTO lg_hist(chave, quando, dados) VALUES(?,?,?)", (f"AS{asn}", novo["quando"], json.dumps(snap, ensure_ascii=False)))
-        for pfx, tipo, det, sev in ev:
-            c.execute("INSERT INTO lg_eventos(quando, asn, prefixo, tipo, detalhe, sev) VALUES(?,?,?,?,?,?)", (novo["quando"], asn, pfx, tipo, det[:300], sev))
+        c.execute("INSERT INTO lg_hist(chave, quando, dados) VALUES(?,?,?)", (chave, novo["quando"], json.dumps(snap, ensure_ascii=False)))
+        for e in ev:
+            pfx, tipo, det, sev = e[:4]
+            c.execute("INSERT INTO lg_eventos(quando, asn, prefixo, tipo, detalhe, sev, extra, chave) VALUES(?,?,?,?,?,?,?,?)",
+                      (novo["quando"], asn, pfx, tipo, det[:300], sev, json.dumps(e[4], ensure_ascii=False) if len(e) > 4 else None, chave))
         corte = (agora_sp() - timedelta(days=120)).strftime("%Y-%m-%d %H:%M:%S")
         c.execute("DELETE FROM lg_hist WHERE quando < ?", (corte,))
         c.execute("DELETE FROM lg_eventos WHERE quando < ?", (corte,))
@@ -2384,30 +2492,44 @@ def _lg_utc(dt):
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M")
 
 
-def lg_historico(asn, dias):
-    chave = (asn, dias)
+def lg_historico(asn, dias=7, de=None, ate=None, chave_obj=None):
+    """Histórico do ASN em um período: últimos N dias, ou de/até (horário local, para zoom e navegação no tempo)."""
+    if de and ate:
+        ini_dt = datetime.fromisoformat(de).replace(tzinfo=FUSO).astimezone(timezone.utc)
+        fim_dt = min(datetime.fromisoformat(ate).replace(tzinfo=FUSO).astimezone(timezone.utc), datetime.now(timezone.utc))
+        dias = max((fim_dt - ini_dt).total_seconds() / 86400, 1 / 24)
+        chave = (asn, chave_obj, ini_dt.strftime("%Y%m%d%H%M"), fim_dt.strftime("%Y%m%d%H%M") if ate < agora_sp().strftime("%Y-%m-%dT%H:%M") else "agora")
+    else:
+        fim_dt = datetime.now(timezone.utc)
+        ini_dt = fim_dt - timedelta(days=dias)
+        chave = (asn, chave_obj, dias)
+    ck = chave_obj or f"AS{asn}"
     if chave in _lg_hist_cache and time.time() - _lg_hist_cache[chave][0] < 900:
         return _lg_hist_cache[chave][1]
-    fim_dt = datetime.now(timezone.utc)
-    ini_dt = fim_dt - timedelta(days=dias)
     ini_l = ini_dt.astimezone(FUSO).strftime("%Y-%m-%d %H:%M:%S")
+    fim_l = fim_dt.astimezone(FUSO).strftime("%Y-%m-%d %H:%M:%S")
     with closing(conectar()) as c:
-        r = c.execute("SELECT dados FROM lg_estado WHERE chave=?", (f"AS{asn}",)).fetchone()
+        r = c.execute("SELECT dados FROM lg_estado WHERE chave=?", (ck,)).fetchone()
         atual = json.loads(r["dados"]) if r else {}
-        hist = [(x["quando"], json.loads(x["dados"])) for x in c.execute("SELECT quando, dados FROM lg_hist WHERE chave=? AND quando>=? ORDER BY quando", (f"AS{asn}", ini_l))]
-        evs = [dict(x) for x in c.execute("SELECT quando, prefixo, tipo, detalhe, sev FROM lg_eventos WHERE asn=? AND quando>=? ORDER BY quando DESC LIMIT 500", (asn, ini_l))]
+        hist = [(x["quando"], json.loads(x["dados"])) for x in c.execute("SELECT quando, dados FROM lg_hist WHERE chave=? AND quando>=? AND quando<=? ORDER BY quando", (ck, ini_l, fim_l))]
+        evs = [dict(x) for x in c.execute("SELECT id, quando, prefixo, tipo, detalhe, sev, extra FROM lg_eventos WHERE (chave=? OR (chave IS NULL AND asn=? AND ? LIKE 'AS%')) AND quando>=? AND quando<=? ORDER BY quando DESC LIMIT 500",
+                                          (ck, asn, ck, ini_l, fim_l))]
+    so_pfx = (atual.get("prefixos") or [{}])[0].get("prefixo") if chave_obj else None
     for e in evs:
         e["fonte"] = "Phantom"
+        e["momento"] = bool(e.pop("extra"))
     erros, vis, upd, ripe_fim = [], {}, {}, ""
     # visibilidade ao longo do tempo (RIPEstat routing-history: já traz o passado)
     try:
-        rh = _lg_get("routing-history", resource=f"AS{asn}", starttime=_lg_utc(ini_dt), endtime=_lg_utc(fim_dt))
+        rh = _lg_get("routing-history", resource=so_pfx or f"AS{asn}", starttime=_lg_utc(ini_dt - timedelta(hours=8)), endtime=_lg_utc(fim_dt))
         mx = rh.get("latest_max_ff_peers")
         for o in rh.get("by_origin") or []:
             if str(o.get("origin")) != str(asn):
                 continue
             for p in o.get("prefixes") or []:
                 pfx = p.get("prefix")
+                if so_pfx and pfx != so_pfx:
+                    continue
                 den = (mx.get("v6" if ":" in pfx else "v4") if isinstance(mx, dict) else mx) or 0
                 segs = []
                 for t in sorted(p.get("timelines") or [], key=lambda x: x.get("starttime", "")):
@@ -2415,6 +2537,9 @@ def lg_historico(asn, dias):
                     segs.append([_lg_dt(t["starttime"]), _lg_dt(t["endtime"]), min(pct, 100.0) if pct is not None else None])
                     ripe_fim = max(ripe_fim, segs[-1][1])
                 vis[pfx] = segs
+        if len(vis) > 12:  # ASN grande: mantém os 12 prefixos com menor visibilidade mínima
+            pior = sorted(vis, key=lambda k: min([x[2] for x in vis[k] if x[2] is not None] or [100]))[:12]
+            vis = {k: vis[k] for k in sorted(pior)}
     except Exception as ex:  # noqa: BLE001
         erros.append(f"routing-history: {str(ex)[:120]}")
     # eventos tirados do histórico do RIPEstat (antes do Phantom existir também)
@@ -2431,9 +2556,9 @@ def lg_historico(asn, dias):
                     evs.append({"quando": segs[i - 1][1], "prefixo": pfx, "tipo": "Prefix Withdrawn", "detalhe": f"Sem anúncio até {a[8:10]}/{a[5:7]} {a[11:16]}", "sev": "fa", "fonte": "RIPEstat"})
     # outras origens e mais específicos de terceiros no período (por prefixo)
     prefixos = sorted(set(vis) | {p["prefixo"] for p in atual.get("prefixos") or [] if not p.get("erro")})
-    for pfx in prefixos[:20]:
+    for pfx in prefixos[:12]:
         try:
-            rp = _lg_get("routing-history", resource=pfx, starttime=_lg_utc(ini_dt), endtime=_lg_utc(fim_dt))
+            rp = _lg_get("routing-history", resource=pfx, starttime=_lg_utc(ini_dt - timedelta(hours=8)), endtime=_lg_utc(fim_dt))
             for o in rp.get("by_origin") or []:
                 if str(o.get("origin")) == str(asn):
                     continue
@@ -2457,11 +2582,12 @@ def lg_historico(asn, dias):
             erros.append(f"updates {pfx}: {str(ex)[:100]}")
             upd_passo = 0
     # gravações do próprio Phantom deixam a ponta recente mais fina que o RIPEstat (que fecha a cada 8 h)
+    base_pfx = set(vis)
     for q, s in hist:
         if ripe_fim and q <= ripe_fim:
             continue
         for pfx, x in (s.get("pfx") or {}).items():
-            if x.get("v") is None:
+            if x.get("v") is None or (base_pfx and pfx not in base_pfx) or (not base_pfx and len(vis) >= 12 and pfx not in vis):
                 continue
             segs = vis.setdefault(pfx, [])
             if segs and segs[-1][2] == x["v"]:
@@ -2470,13 +2596,21 @@ def lg_historico(asn, dias):
                 if segs:
                     segs[-1][1] = q
                 segs.append([q, q, x["v"]])
-    serie_up = []
+    serie_up, total_up = [], {}
     for q, s in hist:
         agg = {}
         for x in (s.get("pfx") or {}).values():
             for a, n in (x.get("up") or {}).items():
                 agg[a] = agg.get(a, 0) + n
-        serie_up.append({"t": q, "up": _lg_share(agg)})
+                total_up[a] = total_up.get(a, 0) + n
+        serie_up.append({"t": q, "up": agg})
+    top_up = set(sorted(total_up, key=lambda a: -total_up[a])[:6])  # ASN com muitos upstreams: 6 principais e o resto em "Outros"
+    for x in serie_up:
+        agg = {}
+        for a, n in x["up"].items():
+            k = a if a in top_up else "outros"
+            agg[k] = agg.get(k, 0) + n
+        x["up"] = _lg_share(agg)
     evs.sort(key=lambda e: e["quando"] or "", reverse=True)
     vistos, unicos = set(), []
     for e in evs:
@@ -2487,7 +2621,8 @@ def lg_historico(asn, dias):
     nomes = {str(u["asn"]): u.get("nome", "") for u in atual.get("upstreams") or []}
     for p in atual.get("prefixos") or []:
         nomes.update({k: v for k, v in (p.get("nomes") or {}).items() if v})
-    out = {"asn": asn, "nome": atual.get("nome", ""), "dias": dias, "ini": ini_l, "fim": agora_sp().strftime("%Y-%m-%d %H:%M:%S"),
+    evs = [e for e in evs if ini_l <= (e.get("quando") or "") <= fim_l] if de else evs
+    out = {"asn": asn, "nome": atual.get("nome", "") or lg_nome(asn), "dias": dias, "ini": ini_l, "fim": fim_l,
            "visib": vis, "updates": sorted([[k, a, w] for k, (a, w) in upd.items()]), "updates_passo": upd_passo if prefixos else 0,
            "upstreams": serie_up, "nomes": nomes, "eventos": unicos[:400], "gravacoes": len(hist), "erros": erros[:5]}
     _lg_hist_cache[chave] = (time.time(), out)
@@ -2501,10 +2636,335 @@ async def lg_historico_api(req):
     except ValueError:
         return erro("ASN inválido.")
     dias = int(q.get("dias")) if q.get("dias") in ("1", "7", "30") else 7
+    chave_obj = q.get("chave") or None
+    if chave_obj and chave_obj not in {o["chave"] for o in lg_lista_objs()}:
+        return erro("Item não monitorado.")
+    de, ate = (q.get("de") or "").replace(" ", "T")[:16], (q.get("ate") or "").replace(" ", "T")[:16]
+    if de or ate:
+        try:
+            d1, d2 = datetime.fromisoformat(de), datetime.fromisoformat(ate)
+        except ValueError:
+            return erro("Período inválido.")
+        if d2 <= d1 or (d2 - d1).days > 120:
+            return erro("O período deve ter fim depois do início e no máximo 120 dias.")
     try:
-        return j({"ok": True, **(await run_in_threadpool(lg_historico, asn, dias))})
+        return j({"ok": True, **(await run_in_threadpool(lg_historico, asn, dias, de or None, ate or None, chave_obj))})
     except Exception as ex:  # noqa: BLE001
         return erro(f"Falha ao montar o histórico: {str(ex)[:200]}", 502)
+
+
+
+# ---- Looking Glass: ASN avulso no Dashboard, comparação do grafo com o passado e momento exato
+_lg_avulso = {}
+
+
+def lg_asn_dados(asn):
+    """Foto do ASN: monitorado vem do banco; outro ASN é consultado na hora (cache de 10 min)."""
+    with closing(conectar()) as c:
+        r = c.execute("SELECT dados FROM lg_estado WHERE chave=?", (f"AS{asn}",)).fetchone()
+    if r:
+        return json.loads(r["dados"]), True
+    if asn in _lg_avulso and time.time() - _lg_avulso[asn][0] < 600:
+        return _lg_avulso[asn][1], False
+    d = lg_asn(asn, max_pfx=20)
+    _lg_avulso[asn] = (time.time(), d)
+    for k in [k for k, v in _lg_avulso.items() if time.time() - v[0] > 1800]:
+        _lg_avulso.pop(k, None)
+    return d, False
+
+
+async def lg_asn_api(req):
+    q = (req.query_params.get("q") or "").strip()
+    try:
+        if re.fullmatch(r"(?i)(?:AS)?\d{1,10}", q):
+            asn, foco = int(re.sub(r"(?i)^AS", "", q)), ""
+        elif re.fullmatch(r"[0-9a-fA-F:.]+(?:/\d{1,3})?", q) and ("." in q or ":" in q):
+            p = await run_in_threadpool(lg_prefixo, q)
+            if not p.get("origens"):
+                return erro("Nenhum AS anunciando esse endereço ou prefixo agora.")
+            asn = p["origens"][0]["asn"]
+            p["grafos"] = {g["familia"]: g for g in [await run_in_threadpool(lg_grafo, [p], asn, p["familia"])] if g}
+            return j({"ok": True, "prefixo": p, "consulta": q, "asn_origem": asn, "nome_origem": p["origens"][0].get("nome") or lg_nome(asn),
+                      "monitorado": asn in dict(lg_lista_asns())})
+        else:
+            return erro("Informe um ASN (ex.: AS266480), um prefixo ou um endereço IP.")
+        d, monit = await run_in_threadpool(lg_asn_dados, asn)
+    except Exception as ex:  # noqa: BLE001
+        return erro(f"Falha ao consultar o RIPEstat: {str(ex)[:200]}", 502)
+    rot = dict(lg_lista_asns()).get(asn, "")
+    return j({"ok": True, "asn": {**d, "rotulo": rot or d.get("rotulo", "")}, "monitorado": monit, "foco": foco})
+
+
+def _lg_iso_utc(local):
+    return datetime.fromisoformat(local).replace(tzinfo=FUSO).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _lg_estado_paths(pfx, quando_utc=None):
+    kw = {"resource": pfx}
+    if quando_utc:
+        kw["timestamp"] = quando_utc
+    st = _lg_get("bgp-state", **kw)
+    return {x.get("source_id"): x.get("path") or [] for x in st.get("bgp_state") or []}
+
+
+def lg_comparar(asn, horas=None, quando=None):
+    d, _ = lg_asn_dados(asn)
+    if quando:
+        ts_local = quando.replace("T", " ")[:16] + ":00"
+    else:
+        ts_local = (agora_sp() - timedelta(hours=horas)).strftime("%Y-%m-%d %H:%M:%S")
+    ts = _lg_iso_utc(ts_local)
+    out = {"asn": asn, "antes": ts_local, "agora": agora_sp().strftime("%Y-%m-%d %H:%M:%S"), "grafos": {}, "mudancas": {}, "erros": []}
+    por_fam = {"v4": ([], []), "v6": ([], [])}
+    for p in [x for x in d.get("prefixos") or [] if not x.get("erro")][:20]:
+        try:
+            agora_p, antes_p = _lg_estado_paths(p["prefixo"]), _lg_estado_paths(p["prefixo"], ts)
+        except Exception as ex:  # noqa: BLE001
+            out["erros"].append(f"{p['prefixo']}: {str(ex)[:120]}")
+            continue
+        fam = "v6" if ":" in p["prefixo"] else "v4"
+        por_fam[fam][0].extend(agora_p.values())
+        por_fam[fam][1].extend(antes_p.values())
+    for fam, (pa, pb) in por_fam.items():
+        if not pa and not pb:
+            continue
+        ca, cb = _lg_contar(pa, asn), _lg_contar(pb, asn)
+        g = _lg_montar(asn, fam, ca, cb, total=len(pa))
+        if g:
+            g["caminhos_antes"] = len(pb)
+            out["grafos"][fam] = g
+        mud = []
+        for k in set(ca[2]) | set(cb[2]):
+            n, a = ca[2].get(k, 0), cb[2].get(k, 0)
+            if n != a and (a >= 2 or n >= 2):
+                mud.append({"a": int(k[0]), "b": int(k[1]), "antes": a, "agora": n,
+                            "tipo": "Adjacency Lost" if not n else "New Adjacency" if not a else "Changed"})
+        mud.sort(key=lambda m: (m["tipo"] == "Changed", -abs(m["agora"] - m["antes"])))
+        for m in mud[:30]:
+            m["nome_a"], m["nome_b"] = lg_nome(m["a"]), lg_nome(m["b"])
+        out["mudancas"][fam] = mud[:30]
+    return out
+
+
+async def lg_comparar_api(req):
+    q = req.query_params
+    try:
+        asn = int(re.sub(r"(?i)^AS", "", q.get("asn") or ""))
+    except ValueError:
+        return erro("ASN inválido.")
+    quando = q.get("quando") or ""
+    if quando and not re.fullmatch(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?", quando):
+        return erro("Data e hora inválidas.")
+    horas = float(q.get("horas") or 0)
+    if not quando and not 0 < horas <= 24 * 90:
+        return erro("Período inválido.")
+    try:
+        return j({"ok": True, **(await run_in_threadpool(lg_comparar, asn, horas, quando))})
+    except Exception as ex:  # noqa: BLE001
+        return erro(f"Falha ao comparar: {str(ex)[:200]}", 502)
+
+
+def lg_momento(ev):
+    x = json.loads(ev["extra"] or "{}")
+    a, b = str(x.get("a")), str(x.get("b"))
+    ini, fim = _lg_iso_utc(x["ini"]), _lg_iso_utc(x["fim"])
+    tem = lambda path: (lambda inv: any(inv[i] == a and inv[i + 1] == b for i in range(len(inv) - 1)))(_lg_limpa_path(path, ev["asn"]) or [])
+    trans = []
+    for pfx in x.get("prefixos") or []:
+        estado = _lg_estado_paths(pfx, ini)
+        up = _lg_get("bgp-updates", resource=pfx, starttime=ini, endtime=fim)
+        for u in sorted(up.get("updates") or [], key=lambda u: u.get("timestamp", "")):
+            src = (u.get("attrs") or {}).get("source_id") or u.get("source_id")
+            antes = estado.get(src)
+            depois = (u.get("attrs") or {}).get("path") if u.get("type") == "A" else None
+            ta, td = bool(antes) and tem(antes), bool(depois) and tem(depois)
+            if ta != td:
+                trans.append({"quando": _lg_dt(u.get("timestamp", "")), "prefixo": pfx, "peer": src,
+                              "tipo": ("Withdrawn" if depois is None else "Path Change") if ta else "Path Added",
+                              "antes": " ".join(map(str, antes or [])), "depois": " ".join(map(str, depois or []))})
+            if depois is None:
+                estado.pop(src, None)
+            else:
+                estado[src] = depois
+    trans.sort(key=lambda t: t["quando"])
+    return {"a": int(a), "b": int(b), "nome_a": lg_nome(a), "nome_b": lg_nome(b), "ini": x["ini"], "fim": x["fim"], "nova": bool(x.get("nova")),
+            "transicoes": trans[:200], "total": len(trans)}
+
+
+async def lg_momento_api(req):
+    try:
+        eid = int(req.query_params.get("id") or 0)
+    except ValueError:
+        return erro("Evento inválido.")
+    with closing(conectar()) as c:
+        ev = c.execute("SELECT * FROM lg_eventos WHERE id=?", (eid,)).fetchone()
+    if not ev or not ev["extra"]:
+        return erro("Evento sem detalhe de adjacência.", 404)
+    try:
+        return j({"ok": True, "tipo": ev["tipo"], "detalhe": ev["detalhe"], **(await run_in_threadpool(lg_momento, dict(ev)))})
+    except Exception as ex:  # noqa: BLE001
+        return erro(f"Falha ao consultar os updates: {str(ex)[:200]}", 502)
+
+
+
+# ---- Looking Glass: como o ASN estava em um instante do passado (bgp-state)
+_lg_inst_cache = {}
+
+
+def lg_instante(asn, quando_local, so_prefixo=None):
+    quando_local = quando_local.replace("T", " ")[:16] + ":00"
+    ck = (asn, quando_local[:16], so_prefixo)
+    if ck in _lg_inst_cache and time.time() - _lg_inst_cache[ck][0] < 1800:
+        return _lg_inst_cache[ck][1]
+    t = datetime.fromisoformat(quando_local).replace(tzinfo=FUSO).astimezone(timezone.utc)
+    ts = t.strftime("%Y-%m-%dT%H:%M:%S")
+    def janela(h):
+        return (t - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M"), (t + timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M")
+    if so_prefixo:
+        pfx = [so_prefixo]
+    else:
+        # o RIPEstat agrupa os anúncios em faixas de 8 h: pede uma janela larga e confirma pelo bgp-state de cada prefixo
+        ap = _lg_get("announced-prefixes", resource=f"AS{asn}", starttime=janela(12)[0], endtime=janela(12)[1])
+        pfx = [p["prefix"] for p in ap.get("prefixes") or []]
+        if not pfx:
+            with closing(conectar()) as c:
+                r = c.execute("SELECT dados FROM lg_estado WHERE chave=?", (f"AS{asn}",)).fetchone()
+            pfx = [p["prefixo"] for p in (json.loads(r["dados"]).get("prefixos") or [])] if r else []
+    # visibilidade daquele período (routing-history traz full_peers_seeing por faixa de tempo)
+    vis, den = {}, {}
+    try:
+        rh = _lg_get("routing-history", resource=so_prefixo or f"AS{asn}", starttime=janela(24)[0], endtime=janela(12)[1])
+        mx = rh.get("latest_max_ff_peers")
+        for o in rh.get("by_origin") or []:
+            if str(o.get("origin")) != str(asn):
+                continue
+            for p in o.get("prefixes") or []:
+                d = (mx.get("v6" if ":" in p["prefix"] else "v4") if isinstance(mx, dict) else mx) or 0
+                for tl in p.get("timelines") or []:
+                    if _lg_dt(tl["starttime"]) <= quando_local <= _lg_dt(tl["endtime"]):
+                        vis[p["prefix"]] = [int(tl.get("full_peers_seeing") or 0), int(d)]
+    except Exception:  # noqa: BLE001
+        pass
+    prefixos, todos_paths = [], {"v4": [], "v6": []}
+    for p in sorted(pfx)[:LG_MAX_PFX]:
+        fam = "v6" if ":" in p else "v4"
+        try:
+            st = _lg_get("bgp-state", resource=p, timestamp=ts)
+        except Exception as ex:  # noqa: BLE001
+            prefixos.append({"prefixo": p, "erro": str(ex)[:160]})
+            continue
+        rotas = st.get("bgp_state") or []
+        if not rotas and not so_prefixo:
+            continue  # prefixo da janela que não estava anunciado naquele instante
+        origens, por_up, caminhos, rrcs = {}, {}, [], set()
+        for r in rotas:
+            path = [str(x) for x in r.get("path") or []]
+            if not path:
+                continue
+            origens[path[-1]] = origens.get(path[-1], 0) + 1
+            inv = _lg_limpa_path(path, asn)
+            if inv and len(inv) > 1:
+                por_up[int(inv[1])] = por_up.get(int(inv[1]), 0) + 1
+            rrc = f"RRC{(r.get('source_id') or '??')[:2]}"
+            rrcs.add(rrc)
+            caminhos.append({"rrc": rrc, "local": "", "path": " ".join(path), "up": int(inv[1]) if inv and len(inv) > 1 else None, "atualizado": ""})
+            todos_paths[fam].append(path)
+        prefixos.append({"prefixo": p, "familia": fam, "anunciado": bool(rotas), "origens": [{"asn": int(a), "nome": lg_nome(a)} for a in sorted(origens, key=lambda k: -origens[k])],
+                         "rpki": "", "roas": [], "visib": vis.get(p) or [len({r.get("source_id") for r in rotas}), 0], "primeira": "", "mais_especificos": [],
+                         "por_upstream": por_up, "coletores": len(rrcs), "caminhos": caminhos[:600],
+                         "nomes": {str(a): lg_nome(a) for a in sorted(por_up, key=lambda k: -por_up[k])[:8]}})
+    agg = {}
+    for p in prefixos:
+        for a, n in (p.get("por_upstream") or {}).items():
+            agg[a] = agg.get(a, 0) + n
+    grafos = {}
+    for fam, paths in todos_paths.items():
+        if paths:
+            g = _lg_montar(asn, fam, _lg_contar(paths, asn), total=len(paths))
+            if g:
+                grafos[fam] = g
+    v4 = [p for p in prefixos if p.get("familia") == "v4" and not p.get("erro")]
+    vv = [p["visib"] for p in v4 if p.get("visib") and p["visib"][1]]
+    out = {"tipo": "asn", "instante": quando_local[:16].replace("T", " "), "asn": asn, "nome": lg_nome(asn), "anunciado": any(p.get("anunciado") for p in prefixos),
+           "registro": "", "visib_v4": [max(x[0] for x in vv), vv[0][1]] if vv else [0, 0], "visib_v6": [0, 0],
+           "v4_prefixos": len(v4), "v4_ips": sum(2 ** (32 - int(p["prefixo"].split("/")[1])) for p in v4 if "/" in p["prefixo"]),
+           "v6_prefixos": sum(1 for p in prefixos if p.get("familia") == "v6"), "primeira": "",
+           "upstreams": [{"asn": a, "nome": lg_nome(a), "power": n, "v4": 0, "v6": 0} for a, n in sorted(agg.items(), key=lambda x: -x[1])],
+           "downstreams": 0, "prefixos": prefixos, "grafos": grafos, "prefixos_total": len(prefixos), "quando": quando_local[:16].replace("T", " ") + ":00"}
+    if so_prefixo:
+        out["tipo"], out["foco_prefixo"] = "prefixo", so_prefixo
+    _lg_inst_cache[ck] = (time.time(), out)
+    return out
+
+
+async def lg_instante_api(req):
+    q = req.query_params
+    try:
+        asn = int(re.sub(r"(?i)^AS", "", q.get("asn") or ""))
+        quando = (q.get("quando") or "").replace(" ", "T")[:16]
+        dt = datetime.fromisoformat(quando)
+    except ValueError:
+        return erro("Informe o ASN e uma data e hora válidas.")
+    if dt > agora_sp().replace(tzinfo=None):
+        return erro("Escolha um momento no passado.")
+    pfx = (q.get("prefixo") or "").strip()
+    if pfx and not re.fullmatch(r"[0-9a-fA-F:.]+/\d{1,3}", pfx):
+        return erro("Prefixo inválido.")
+    try:
+        return j({"ok": True, "asn": await run_in_threadpool(lg_instante, asn, quando, pfx or None)})
+    except Exception as ex:  # noqa: BLE001
+        return erro(f"Falha ao consultar o RIPEstat: {str(ex)[:200]}", 502)
+
+
+
+# ---- Looking Glass: mapa dos coletores RIS (quem enxerga cada prefixo, por localidade)
+_lg_mapa_cache = {}
+
+
+def _lg_regiao(lat, lon):
+    if lon is None:
+        return "Outros"
+    return "Américas" if lon < -30 else ("Europa e África" if lon < 60 else "Ásia e Oceania")
+
+
+def lg_mapa(prefixos):
+    col = {}
+    erros = []
+    for pfx in prefixos[:12]:
+        try:
+            if pfx in _lg_mapa_cache and time.time() - _lg_mapa_cache[pfx][0] < 600:
+                v = _lg_mapa_cache[pfx][1]
+            else:
+                v = _lg_get("visibility", resource=pfx)
+                _lg_mapa_cache[pfx] = (time.time(), v)
+        except Exception as ex:  # noqa: BLE001
+            erros.append(f"{pfx}: {str(ex)[:120]}")
+            continue
+        fam = "ipv6" if ":" in pfx else "ipv4"
+        for x in v.get("visibilities") or []:
+            pr = x.get("probe") or {}
+            nome = pr.get("name") or "?"
+            c = col.setdefault(nome, {"rrc": nome, "cidade": pr.get("city") or "", "pais": pr.get("country") or "", "lat": pr.get("latitude"), "lon": pr.get("longitude"),
+                                      "ixp": pr.get("ixp") or "", "peers": pr.get(f"{fam}_peer_count") or 0, "regiao": _lg_regiao(pr.get("latitude"), pr.get("longitude")), "prefixos": {}})
+            total = int(x.get(f"{fam}_full_table_peer_count") or 0)
+            nao = x.get(f"{fam}_full_table_peers_not_seeing") or []
+            asns = []
+            for n in nao:
+                a = n.get("asn") if isinstance(n, dict) else n
+                if a is not None and a not in asns:
+                    asns.append(a)
+            c["prefixos"][pfx] = [max(total - len(nao), 0), total, asns[:15]]
+    return {"coletores": sorted(col.values(), key=lambda c: c["rrc"]), "erros": erros, "quando": agora_sp().strftime("%Y-%m-%d %H:%M:%S")}
+
+
+async def lg_mapa_api(req):
+    pfx = [x.strip() for x in (req.query_params.get("prefixos") or "").split(",") if x.strip()]
+    if not pfx or any(not re.fullmatch(r"[0-9a-fA-F:.]+/\d{1,3}", x) for x in pfx):
+        return erro("Informe os prefixos.")
+    try:
+        return j({"ok": True, **(await run_in_threadpool(lg_mapa, pfx))})
+    except Exception as ex:  # noqa: BLE001
+        return erro(f"Falha ao consultar o RIPEstat: {str(ex)[:200]}", 502)
 
 
 # Teste de circuito sem duplicar: com várias pessoas (e o monitor) pedindo o mesmo circuito ao mesmo tempo,
@@ -11711,7 +12171,8 @@ routes = [
     Route("/api/webhooks", webhooks_api, methods=["GET", "POST"]), Route("/api/webhooks/testar", webhooks_testar, methods=["POST"]), Route("/api/webhooks/previa", webhooks_previa, methods=["POST"]),
     Route("/api/webhooks/saida", webhooks_saida), Route("/api/webhooks/saida/reenviar", webhooks_saida_reenviar, methods=["POST"]),
     Route("/api/saude", saude_api),
-    Route("/api/lg", lg_api), Route("/api/lg/atualizar", lg_atualizar_api, methods=["POST"]), Route("/api/lg/consulta", lg_consulta_api), Route("/api/lg/historico", lg_historico_api),
+    Route("/api/lg", lg_api), Route("/api/lg/atualizar", lg_atualizar_api, methods=["POST"]), Route("/api/lg/consulta", lg_consulta_api), Route("/api/lg/historico", lg_historico_api), Route("/api/lg/asn", lg_asn_api), Route("/api/lg/mapa", lg_mapa_api), Route("/api/lg/instante", lg_instante_api),
+    Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
     Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),
