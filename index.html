@@ -429,7 +429,7 @@ a.dkpi:hover{border-color:var(--line2)}
 .sd-semr{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;font-size:13px}.sd-bar{height:6px;border-radius:4px;background:var(--deep);overflow:hidden;margin-top:6px}.sd-bar i{display:block;height:100%;border-radius:4px}
 .sd-tag.ok{background:#14301f;color:#7ee2a8}
 .sd-bgp{display:grid;grid-template-columns:118px minmax(0,1fr) 230px 150px 110px;gap:14px;align-items:center;padding:10px 8px;border-top:1px solid var(--line);cursor:pointer;border-radius:10px}.sd-bgp:first-child{border-top:0;margin-top:6px}.sd-bgp:hover{background:var(--deep)}
-.sd-bgp-st{display:inline-flex;align-items:center;gap:6px;justify-content:center;font-size:12px;font-weight:600;border-radius:999px;padding:4px 10px;white-space:nowrap}.sd-bgp-st.rd{background:#3a1a1a;color:#ffb3ae}.sd-bgp-st.al{background:#3a2914;color:#f5b874}.sd-bgp-st.ok{background:#14301f;color:#7ee2a8}
+.sd-bgp-st{display:inline-flex;align-items:center;gap:6px;justify-content:center;font-size:12px;font-weight:600;border-radius:999px;padding:4px 10px;white-space:nowrap}.sd-bgp-st.rd{background:#3a1a1a;color:#ffb3ae}.sd-bgp-st.al{background:#3a2914;color:#f5b874}.sd-bgp-st.ok{background:#14301f;color:#7ee2a8}.sd-bgp-st.ds{background:#21262d;color:#adbac7}
 .sd-bgp-log{font-family:var(--mono);font-size:12px;line-height:1.5;color:var(--ink2);background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .bt{display:grid;grid-template-columns:150px minmax(0,1fr) 150px;align-items:start;gap:0;padding:16px 10px 12px;border-radius:16px;background:var(--deep);border:1px solid var(--line)}
 .bt-pt{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;min-width:0}.bt-ic{margin-bottom:6px}
@@ -463,6 +463,34 @@ a.dkpi:hover{border-color:var(--line2)}
 .guia-ia-txt{margin:0;max-height:52vh;overflow:auto;padding:14px 16px;border-radius:14px;background:var(--deep);border:1px solid var(--line);font-family:var(--mono);font-size:12.5px;line-height:1.55;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere}
 .sil-ack{min-height:0;padding:4px 9px;font-size:11px;font-weight:700;letter-spacing:.04em;border-radius:9px}
 .sil-t{table-layout:fixed;width:100%}.sd-t.sil-t th,.sd-t.sil-t td{padding-left:5px;padding-right:5px;overflow-wrap:anywhere}.sil-t th:nth-child(1){width:38%}.sil-t th:nth-child(2){width:28%}.sil-t th:nth-child(3){width:auto}.sil-t th:nth-child(4){width:48px}.sil-t td:last-child{padding:0}.sd-t.sil-t th{font-size:12px;overflow-wrap:normal;white-space:normal;vertical-align:bottom;line-height:1.3}.sil-t .sil-ack{white-space:nowrap;padding:4px 8px}
+.cl-row{display:grid;grid-template-columns:118px minmax(0,1fr) 190px;gap:14px;align-items:center;padding:11px 8px;border-top:1px solid var(--line);cursor:pointer;border-radius:10px}.cl-row:hover,.cl-row:focus-visible{background:var(--deep);outline:none}.cl-akl{opacity:.7}
+.cl-tit{display:flex;align-items:center;gap:8px;min-width:0}.cl-tit b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl-prov{flex:none;font-size:11px;font-weight:700;letter-spacing:.03em;border-radius:7px;padding:2px 7px}.cl-aws{background:#3a2a10;color:#ffb547}.cl-azure{background:#10263f;color:#6cb6ff}.cl-akamai{background:#0d2f36;color:#4fd1e0}
+.cl-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.cl-chip{font-size:11.5px;color:var(--ink2);background:var(--deep);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+.cl-mon{display:inline-block;margin-top:5px;font-size:11.5px;color:#f5b874;background:#3a2914;border-radius:999px;padding:2px 9px}
+.cl-desc{font-size:13px;line-height:1.6;color:var(--ink2);background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:12px 14px;white-space:pre-wrap}
+.cl-upd{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}.dsaude.com-cloud{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.dsaude:not(.com-cloud){display:block}
+@media (max-width:1100px){.dsaude.com-cloud{grid-template-columns:1fr}}
+.dcl-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.dcl-t{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 8px 10px;border-radius:14px;background:var(--deep);border:1px solid var(--line);color:var(--ink);text-decoration:none;transition:border-color .15s,transform .15s}
+.dcl-t:hover{transform:translateY(-1px);border-color:#3b4656}.dcl-t .cn{position:static;width:54px;height:54px}.dcl-t b{font-size:13px}.dcl-t .sub{font-size:11.5px}
+.dcl-fa{border-color:rgba(244,112,103,.45);background:linear-gradient(180deg,rgba(244,112,103,.10),var(--deep))}.dcl-fa b{color:#f47067}.dcl-ok b{color:var(--up)}.dcl-al b{color:#f0a35e}.dcl-ds b{color:var(--muted)}
+.ph-dica b.dt{display:block;margin-bottom:4px;font-size:13px;color:#fff}
+.cl-card .sd-kv{font-size:24px}.cl-card{position:relative;overflow:hidden}.cl-card .sd-ks{padding-right:4px}
+.cn{position:absolute;top:10px;right:10px;width:64px;height:64px;overflow:visible}
+.cn-corpo{animation:cnFlutua 4.5s ease-in-out infinite}
+.cn-raios{transform-origin:45px 19px;animation:cnGira 14s linear infinite}.cn-sol{transform-origin:45px 19px;animation:cnSol 3.2s ease-in-out infinite}
+.cn-ok .cn-corpo{filter:drop-shadow(0 2px 6px rgba(63,185,120,.35))}
+.cn-fa .cn-corpo{animation:cnFlutua 4.5s ease-in-out infinite,cnPisca 1.4s ease-in-out infinite;filter:drop-shadow(0 0 8px rgba(244,112,103,.65))}
+.cn-al .cn-corpo{filter:drop-shadow(0 2px 6px rgba(240,163,94,.35))}.cn-ds .cn-corpo{animation:none;opacity:.6}
+.cn-gota{opacity:0;animation:cnChuva .9s linear infinite}.cn-gota.lenta{animation-duration:1.6s}
+@keyframes cnFlutua{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes cnGira{to{transform:rotate(360deg)}}
+@keyframes cnSol{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+@keyframes cnPisca{0%,100%{opacity:1}50%{opacity:.55}}
+@keyframes cnChuva{0%{opacity:0;transform:translateY(-3px)}20%{opacity:1}100%{opacity:0;transform:translateY(9px)}}
+@media (prefers-reduced-motion:reduce){.cn *{animation:none!important}.cn-gota{opacity:1}}
+@media (max-width:900px){.cl-row{grid-template-columns:1fr}}
 .bt-lista{max-height:64vh;overflow:auto;margin:0 -6px;padding:0 6px}
 .sd-bgp-tlw{display:flex;flex-direction:column;gap:4px}.sd-bgp-tl{position:relative;height:16px;border-radius:999px;background:#1f3b2b;overflow:hidden}
 .sd-bgp-tl i{position:absolute;top:2px;bottom:2px;background:#f47067;border-radius:4px;cursor:help;transition:filter .15s;box-shadow:0 0 0 2px var(--card)}.sd-bgp-tl i:hover{filter:brightness(1.25);box-shadow:0 0 0 2px var(--card),inset 0 0 0 2px #ffd0cc;z-index:2}
@@ -630,6 +658,10 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
         <button type="button" id="btsys" class="pai" aria-expanded="false" aria-controls="subsys"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 10h10M4 14h16M4 18h8"/><circle cx="19" cy="18" r="2"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">Syslog</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="subm rot" id="subsys" hidden><a href="#/syslog" data-r="sys-dash">Dashboard</a><a href="#/syslog/flapping" data-r="sys-flap">Interface Flap</a><a href="#/syslog/busca" data-r="sys-busca">Log Search</a><a href="#/syslog/regras" data-r="sys-regras">Regras</a><a href="#/syslog/api" data-r="sys-api" id="sys_api_lnk">API</a><a href="#/syslog/config" data-r="sys-config" id="sys_cfg_lnk">Configuração</a></div>
       </div>
+      <div class="grp">
+        <button type="button" id="btcloud" class="pai" aria-expanded="false" aria-controls="subcloud"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.6 4.4 0 0 1 0-9 5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7z"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">Cloud</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="subm rot" id="subcloud" hidden><a href="#/cloud" data-r="cloud-dash">Dashboard</a><a href="#/cloud/historico" data-r="cloud-hist">Histórico</a><a href="#/cloud/config" data-r="cloud-config" id="cloud_cfg_lnk">Configuração</a></div>
+      </div>
       <div class="off" aria-disabled="true" title="Em breve"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h4a3 3 0 0 1 3 3V14"/><path d="M14 17.5h-4a3 3 0 0 1-3-3V10"/></svg><span class="rot" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">DHCP <span class="tag">EM BREVE</span></span></div>
       <div class="grp" id="navadmin" hidden>
         <button type="button" id="btadmin" class="pai" aria-expanded="false" aria-controls="subadmin"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span class="rot" style="flex:1;text-align:left">Administração</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -705,6 +737,10 @@ $('#btlinks').onclick = () => {
 $('#btsys').onclick = () => {
   if (menu.classList.contains('fechado')) { location.hash = '#/syslog'; return; }
   abrirSub('#btsys', '#subsys', $('#subsys').hidden);
+};
+$('#btcloud').onclick = () => {
+  if (menu.classList.contains('fechado')) { location.hash = '#/cloud'; return; }
+  abrirSub('#btcloud', '#subcloud', $('#subcloud').hidden);
 };
 $('#btaci').onclick = () => {
   if (menu.classList.contains('fechado')) { location.hash = '#/aci'; return; }
@@ -1995,6 +2031,147 @@ async function viewSysDash() {
 
 // ---------------------------------------------------------------- Administração › Saúde do sistema
 function shDur(s) { if (s == null) return '-'; s = Math.round(s); return s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s' : s < 86400 ? Math.floor(s / 3600) + ' h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ' min' : Math.floor(s / 86400) + ' d ' + Math.floor(s % 86400 / 3600) + ' h'; }
+const CL_SEV = {critico: ['Crítico', 'rd'], degradacao: ['Degradação', 'al'], info: ['Informativo', 'ds']};
+const CL_PROV = {aws: 'AWS', azure: 'Azure', akamai: 'Akamai'};
+function clNuvem(estado) {
+  const nuvem = 'M19 47h27a10.5 10.5 0 0 0 1.2-20.9A14 14 0 0 0 21.6 25 11 11 0 0 0 19 47z';
+  const cor = {ok: ['#7ee2a8', '#2f9e63'], fa: ['#ff8a80', '#d64541'], al: ['#ffd08a', '#e08a2c'], ds: ['#8b949e', '#4d5560']}[estado] || ['#8b949e', '#4d5560'];
+  const id = 'cn' + Math.random().toString(36).slice(2, 8);
+  const sol = estado === 'ok' ? `<g class="cn-sol"><g class="cn-raios" stroke="#f7c948" stroke-width="2.4" stroke-linecap="round">${[0, 45, 90, 135, 180, 225, 270, 315].map(a => `<line x1="45" y1="9" x2="45" y2="5" transform="rotate(${a} 45 19)"/>`).join('')}</g><circle cx="45" cy="19" r="7.5" fill="url(#${id}s)"/></g>` : '';
+  const gotas = estado === 'fa' ? [17, 25, 33, 41, 49].map((x, i) => `<line class="cn-gota" x1="${x}" y1="51" x2="${x - 2}" y2="57" style="animation-delay:${(i * .23).toFixed(2)}s"/>`).join('')
+    : estado === 'al' ? [24, 38].map((x, i) => `<line class="cn-gota lenta" x1="${x}" y1="51" x2="${x - 2}" y2="56" style="animation-delay:${i * .7}s"/>`).join('') : '';
+  return `<svg class="cn cn-${estado}" viewBox="0 0 64 64" aria-hidden="true"><defs>
+      <linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${cor[0]}"/><stop offset="1" stop-color="${cor[1]}"/></linearGradient>
+      <radialGradient id="${id}s"><stop offset="0" stop-color="#fff3b0"/><stop offset="1" stop-color="#f5b700"/></radialGradient></defs>
+    ${sol}<g class="cn-chuva" stroke="${estado === 'fa' ? '#7cc4ff' : '#9ecbff'}" stroke-width="2.2" stroke-linecap="round">${gotas}</g>
+    <path class="cn-corpo" d="${nuvem}" fill="url(#${id})"/><path d="M24 33a8 8 0 0 1 7-6" stroke="#fff" stroke-opacity=".45" stroke-width="2" stroke-linecap="round" fill="none" class="cn-corpo"/></svg>`;
+}
+function clProv(p) { return `<span class="cl-prov cl-${p}">${CL_PROV[p] || esc(p)}</span>`; }
+function clChips(v, max = 4) { return (v || []).slice(0, max).map(x => `<span class="cl-chip">${esc(x)}</span>`).join('') + ((v || []).length > max ? `<span class="cl-chip">+${v.length - max}</span>` : ''); }
+function clLinha(x, hist) {
+  const sev = x.status === 'ativo' ? (CL_SEV[x.sev] || CL_SEV.info) : ['Resolvido', 'ok'];
+  return `<div class="cl-row${x.ack ? ' cl-akl' : ''}" data-cli="${x.id}" role="button" tabindex="0">
+    <span class="sd-bgp-st ${sev[1]}">${x.status === 'ativo' && x.sev === 'critico' ? '<span class="sd-pulse"></span>' : ''}${sev[0]}</span>
+    <span style="min-width:0"><span class="cl-tit">${clProv(x.provedor)}<b>${esc(x.titulo)}</b></span>
+      <span class="cl-meta">${clChips(x.regioes)}${clChips(x.servicos, 3)}</span>
+      ${x.monitorado.length ? `<span class="cl-mon">Monitorado: ${esc(x.monitorado.slice(0, 4).join(', '))}</span>` : ''}</span>
+    <span class="sd-bgp-t">${hist ? `<b>${shDur(x.dur_seg)}</b><span class="sub">${esc(sdBgpDt(x.inicio))} até ${esc(sdBgpDt(x.resolvido || x.atualizado))}</span>`
+      : `<b>Ativo há ${shDur(x.dur_seg)}</b><span class="sub">atualizado ${esc(sdBgpDt(x.atualizado))}</span>`}</span>
+  </div>`;
+}
+async function clDetalhe(id, depois) {
+  const d = await api('/api/cloud?id=' + id);
+  if (!d.ok) return toast(d.erro, true);
+  const x = d.incidente, sev = x.status === 'ativo' ? (CL_SEV[x.sev] || CL_SEV.info) : ['Resolvido', 'ok'];
+  dialogo(`<div class="lrow" style="align-items:flex-start;gap:12px"><div style="min-width:0"><div class="aviso">CLOUD</div><h3 style="margin:4px 0 0">${clProv(x.provedor)} ${esc(x.titulo)}</h3>
+      <div class="sub" style="margin-top:4px">${x.status === 'ativo' ? 'Ativo há ' + shDur(x.dur_seg) : 'Resolvido · durou ' + shDur(x.dur_seg)} · início ${esc(sdBgpDt(x.inicio))} · atualizado ${esc(sdBgpDt(x.atualizado))}</div></div>
+      ${x.status === 'ativo' ? `<div class="bgp-ack">${x.ack ? `<span class="sub" style="font-size:12px;text-align:right">ACK por ${esc(x.ack.usuario || '-')}<br>em ${esc(sdBgpDt(x.ack.quando))}</span><button class="btn peq" id="cl_ack" data-rm="1">Remover ACK</button>` : '<button class="btn peq bgp-ack-b" id="cl_ack" title="Oculta este incidente da lista de ativos até a próxima atualização do status oficial">ACK</button>'}</div>` : ''}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="sd-bgp-st ${sev[1]}">${sev[0]}</span>${x.monitorado.length ? `<span class="cl-mon">Monitorado: ${esc(x.monitorado.join(', '))}</span>` : ''}</div>
+    ${x.regioes.length ? `<div><div class="sub" style="margin-bottom:4px">Regiões</div><div class="cl-meta">${clChips(x.regioes, 30)}</div></div>` : ''}
+    ${x.servicos.length ? `<div><div class="sub" style="margin-bottom:4px">Serviços</div><div class="cl-meta">${clChips(x.servicos, 40)}</div></div>` : ''}
+    <div style="max-height:46vh;overflow:auto;display:flex;flex-direction:column;gap:10px">
+      <div><div class="sub" style="margin-bottom:4px">Descrição (status oficial)</div><div class="cl-desc">${esc(x.descricao || '(sem descrição)')}</div></div>
+      ${x.atualizacoes.length > 1 ? `<div><div class="sub" style="margin-bottom:6px">Atualizações publicadas</div>${x.atualizacoes.slice().reverse().map(u => `<div class="cl-upd"><span class="m sub">${esc(u.quando)}</span><b>${esc(u.titulo)}</b><div class="sub">${esc((u.texto || '').slice(0, 400))}</div></div>`).join('')}</div>` : ''}
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px">${x.link ? `<a class="btn" href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">Abrir status oficial ↗</a>` : ''}<button class="btn" data-fechar>Fechar</button></div>`);
+  $('#dlg .box').style.maxWidth = '760px';
+  if ($('#cl_ack')) $('#cl_ack').onclick = async () => {
+    const rm = !!$('#cl_ack').dataset.rm;
+    const r = await api('/api/cloud/ack', {method: 'POST', body: JSON.stringify({id: x.id, remover: rm})});
+    if (!r.ok) return toast(r.erro, true);
+    toast(rm ? 'ACK removido.' : 'ACK registrado. O incidente volta a aparecer se o status oficial for atualizado.');
+    fechar(); if (depois) depois();
+  };
+}
+function clLigarLinhas(depois) {
+  document.querySelectorAll('[data-cli]').forEach(r => { r.onclick = () => clDetalhe(+r.dataset.cli, depois); r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); clDetalhe(+r.dataset.cli, depois); } }; });
+}
+async function viewCloudDash() {
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1300px"><div class="topo"><div><div class="sub">Cloud</div><h1 style="margin-top:4px">Status das nuvens</h1><div class="sub" id="cl_sub" style="margin-top:2px">Status público da AWS, do Azure e da Akamai.</div></div>
+    <span style="display:flex;gap:8px;align-items:center">${podeOperar() ? '<button class="btn" id="cl_at">↻ Atualizar agora</button>' : ''}</span></div><div id="cl"><div class="vazio">Carregando…</div></div></div>`;
+  if ($('#cl_at')) $('#cl_at').onclick = async () => { const b = $('#cl_at'); b.disabled = true; b.textContent = 'Consultando…'; const r = await api('/api/cloud/atualizar', {method: 'POST', body: '{}'}); if (!r.ok) toast(r.erro, true); viewCloudDash(); };
+  const d = await api('/api/cloud?dias=7');
+  if (!$('#cl')) return;
+  if (!d.ok) { $('#cl').innerHTML = `<div class="falhou">${esc(d.erro || 'Erro ao carregar.')}</div>`; return; }
+  const P = d.provedores, ult = Object.values(P).map(p => p.fonte.quando).filter(Boolean).sort().pop();
+  $('#cl_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult).slice(6) : 'Ainda não consultado'} · consulta a cada ${d.intervalo_min} min · status público da AWS, do Azure e da Akamai`;
+  const L = d.ativos.filter(x => !x.ack), AK = d.ativos.filter(x => x.ack), mon = L.filter(x => x.monitorado.length);
+  const cartao = (k, p) => {
+    let st, cor, sub;
+    let ic = 'ds';
+    if (!p.ligado) { st = 'Desligado'; cor = 'var(--muted)'; sub = 'Ligue em Cloud › Configuração'; }
+    else if (p.fonte.ok === false) { st = 'Sem resposta'; cor = '#f0a35e'; ic = 'al'; sub = 'O feed não respondeu na última consulta'; }
+    else if (d.monitorados_cfg ? p.monitorados : p.relevantes) { st = 'Incidente'; cor = '#f47067'; ic = 'fa'; sub = d.monitorados_cfg ? `${p.monitorados} em região ou serviço monitorado${p.regioes_afetadas.length ? ' · ' + p.regioes_afetadas.slice(0, 2).join(', ') : ''}` : `${p.relevantes} incidente(s) com impacto`; }
+    else if ((p.fonte.degradados || []).length) { st = 'Degradado'; cor = '#f0a35e'; ic = 'al'; sub = p.fonte.degradados.slice(0, 2).join(', '); }
+    else { st = 'Operacional'; cor = 'var(--up)'; ic = 'ok'; sub = p.ativos ? (d.monitorados_cfg ? `${p.ativos} incidente(s) fora do monitorado` : `${p.ativos} aviso(s) sem impacto`) : 'Nenhum incidente ativo'; }
+    const rs = (d.resumo || {})[k];
+    return `<div class="card sd-kpi cl-card" ${rs ? clDica(rs, d.monitorados_cfg) : ''}>${clNuvem(ic)}<div class="sub sd-kl">${clProv(k)}</div><div class="sd-kv" style="color:${cor}">${st}</div><div class="sub sd-ks">${esc(sub)}</div></div>`;
+  };
+  $('#cl').innerHTML = `${!d.ativo ? '<div class="card aci-proto"><span style="font-size:18px">○</span><div><b>Consulta de status das nuvens desligada</b><div class="sub">Ligue em Cloud › Configuração.</div></div></div>' : ''}
+    <div class="sd-kpis" style="grid-template-columns:repeat(5,minmax(0,1fr))">${cartao('aws', P.aws)}${cartao('azure', P.azure)}${cartao('akamai', P.akamai)}
+      ${sdKpi('Incidentes ativos', nfmt(L.length), 'var(--ink)', '', mon.length ? `${mon.length} em região ou serviço monitorado` : (d.monitorados_cfg ? 'nenhum em região monitorada' : 'regiões monitoradas não configuradas'), '')}
+      ${sdKpi('Resolvidos em 7 dias', nfmt(d.resolvidos), 'var(--ink)', '', d.dur_media ? 'duração média ' + shDur(d.dur_media) : '', '')}</div>
+    <section class="card sd-card" style="margin-top:14px"><div class="lrow"><div><h2 style="margin:0">Incidentes ativos</h2><div class="sub">Os que afetam regiões ou serviços monitorados aparecem primeiro</div></div>
+      <span style="display:flex;gap:6px;flex-wrap:wrap">${mon.length ? `<span class="sd-tag rd">${mon.length} monitorado(s)</span>` : ''}${L.length - mon.length ? `<span class="sd-tag">${L.length - mon.length} global(is)</span>` : ''}${AK.length ? `<button class="sd-tag ak sd-bgp-f" id="cl_ak">${AK.length} com ACK</button>` : ''}</span></div>
+      <div id="cl_lst">${L.length ? L.map(x => clLinha(x)).join('') : '<div class="sd-ok">Nenhum incidente ativo nas nuvens.</div>'}</div>
+      <div id="cl_akl" hidden>${AK.map(x => clLinha(x)).join('')}</div>
+      <a class="btn peq" href="#/cloud/historico" style="margin-top:8px;align-self:flex-start">Ver histórico</a></section></div>`;
+  clLigarLinhas(viewCloudDash);
+  if ($('#cl_ak')) $('#cl_ak').onclick = () => { const h = $('#cl_akl'); h.hidden = !h.hidden; $('#cl_ak').classList.toggle('on', !h.hidden); };
+}
+async function viewCloudHist(st) {
+  st = st || {q: 'dias=7', busca: '', prov: ''};
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1300px"><div class="topo"><div><div class="sub">Cloud</div><h1 style="margin-top:4px">Histórico de incidentes</h1><div class="sub" id="ch_sub" style="margin-top:2px">Incidentes resolvidos da AWS, do Azure e da Akamai.</div></div></div>
+    <div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="bt-per" id="ch_per">${[['dias=1', 'Hoje'], ['dias=7', '7 dias'], ['dias=30', '30 dias'], ['tudo=1', 'Tudo']].map(([q, t]) => `<button class="${st.q === q ? 'on' : ''}" data-chq="${q}">${t}</button>`).join('')}</div>
+      <div class="bt-per" id="ch_prov">${[['', 'Todas'], ['aws', 'AWS'], ['azure', 'Azure'], ['akamai', 'Akamai']].map(([k, t]) => `<button class="${st.prov === k ? 'on' : ''}" data-chp="${k}">${t}</button>`).join('')}</div>
+      <input class="in" id="ch_b" placeholder="Buscar título, região ou serviço" style="flex:1;min-width:240px;min-height:38px" value="${esc(st.busca)}"><span class="sub" id="ch_n"></span></div>
+    <section class="card sd-card" style="margin-top:14px"><div id="ch"><div class="vazio">Carregando…</div></div></section></div>`;
+  const d = await api('/api/cloud?' + st.q);
+  if (!$('#ch')) return;
+  if (!d.ok) { $('#ch').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
+  const desenhar = () => {
+    const b = norm(st.busca);
+    const v = d.historico.filter(x => (!st.prov || x.provedor === st.prov) && (!b || norm([x.titulo, ...x.regioes, ...x.servicos].join(' ')).includes(b)));
+    $('#ch_n').textContent = `${nfmt(v.length)} incidente(s)`;
+    $('#ch').innerHTML = v.length ? v.slice(0, 400).map(x => clLinha(x, true)).join('') + (v.length > 400 ? `<div class="sub" style="padding:10px">Mostrando 400 de ${nfmt(v.length)}. Use a busca para refinar.</div>` : '') : '<div class="sd-ok">Nenhum incidente resolvido no período.</div>';
+    clLigarLinhas();
+  };
+  $('#ch_sub').textContent = `${d.desde && st.q !== 'tudo=1' ? 'Desde ' + sdBgpDt(d.desde) : 'Todo o histórico guardado'} · ${d.dur_media ? 'duração média ' + shDur(d.dur_media) : 'incidentes resolvidos'}`;
+  document.querySelectorAll('[data-chq]').forEach(x => x.onclick = () => viewCloudHist({...st, q: x.dataset.chq}));
+  document.querySelectorAll('[data-chp]').forEach(x => x.onclick = () => { st.prov = x.dataset.chp; document.querySelectorAll('[data-chp]').forEach(y => y.classList.toggle('on', y === x)); desenhar(); });
+  $('#ch_b').oninput = e => { st.busca = e.target.value; desenhar(); };
+  desenhar();
+}
+async function viewCloudConfig() {
+  if (EU.perfil !== 'admin') { location.replace('#/cloud'); return; }
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1000px"><div class="topo"><div><div class="sub">Cloud</div><h1 style="margin-top:4px">Configuração</h1><div class="sub" style="margin-top:2px">Fontes, intervalo de consulta e o que é monitorado.</div></div></div><div id="cc"><div class="vazio">Carregando…</div></div></div>`;
+  const d = await api('/api/cloud/config');
+  if (!$('#cc')) return;
+  if (!d.ok) { $('#cc').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
+  const C = d.config, F = d.fontes;
+  const sw = (id, on, rot, sub) => `<div class="lrow" style="gap:12px"><div><b>${rot}</b><div class="sub">${sub}</div></div><button type="button" class="sw ${on === '1' ? 'on' : ''}" id="${id}" aria-pressed="${on === '1'}" aria-label="${rot}"><span></span></button></div>`;
+  const fonte = p => { const f = F[p] || {}; return f.ok === true ? `<span class="es-tag ok">Respondendo</span> <span class="sub">${f.itens} evento(s) · ${esc(sdBgpDt(f.quando))}</span>` : f.ok === false ? `<span class="es-tag fa" title="${esc(f.erro)}">Sem resposta</span> <span class="sub">${esc(sdBgpDt(f.quando))}</span>` : '<span class="es-tag ds">Sem consulta</span>'; };
+  $('#cc').innerHTML = `<section class="card" style="display:flex;flex-direction:column;gap:16px">
+      ${sw('cc_at', C.cloud_ativo, 'Consultar status das nuvens', 'Desligado, o Phantom não acessa os feeds.')}
+      <label class="f" style="max-width:260px">Intervalo de consulta (minutos)<input class="in m" id="cc_int" type="number" min="1" max="60" value="${esc(C.cloud_intervalo_min)}" inputmode="numeric"></label></section>
+    <section class="card" style="display:flex;flex-direction:column;gap:14px;margin-top:14px"><h2 style="margin:0">Monitorado</h2>
+      <div class="g2"><label class="f"><span>Regiões <span class="sub">(uma por linha)</span></span><textarea class="in m" id="cc_reg" rows="6" placeholder="sa-east-1&#10;us-east-1&#10;Brazil South&#10;East US" spellcheck="false">${esc(C.cloud_regioes)}</textarea></label>
+        <label class="f"><span>Serviços <span class="sub">(um por linha, opcional)</span></span><textarea class="in m" id="cc_svc" rows="6" placeholder="Amazon EC2&#10;Virtual Machines" spellcheck="false">${esc(C.cloud_servicos)}</textarea></label></div>
+      <div class="sub">Incidentes que citam essas regiões ou serviços ficam em destaque no Dashboard e são enviados pelo Envio de eventos (evento "Cloud"). A comparação ignora maiúsculas e aceita parte do nome.</div></section>
+    <section class="card" style="display:flex;flex-direction:column;gap:16px;margin-top:14px"><h2 style="margin:0">Fontes</h2>
+      ${sw('cc_aws', C.cloud_aws, 'AWS', fonte('aws'))}<label class="f"><span>Feeds RSS da AWS <span class="sub">(um por linha)</span></span><textarea class="in m" id="cc_awsu" rows="2" spellcheck="false">${esc(C.cloud_aws_urls)}</textarea></label>
+      ${sw('cc_az', C.cloud_azure, 'Azure', fonte('azure'))}<label class="f"><span>Feeds RSS do Azure <span class="sub">(um por linha)</span></span><textarea class="in m" id="cc_azu" rows="2" spellcheck="false">${esc(C.cloud_azure_urls)}</textarea></label>
+      ${sw('cc_ak', C.cloud_akamai, 'Akamai', fonte('akamai'))}<label class="f"><span>Endereço da página de status da Akamai <span class="sub">(Statuspage, API /api/v2)</span></span><input class="in m" id="cc_aku" value="${esc(C.cloud_akamai_urls)}" spellcheck="false"></label>
+      ${['aws', 'azure', 'akamai'].map(p => F[p] && F[p].ok === false ? `<div class="falhou">${CL_PROV[p]}: ${esc(F[p].erro)}</div>` : '').join('')}</section>
+    <div class="card" style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn ok" id="cc_salvar">Salvar configuração</button></div>`;
+  document.querySelectorAll('#cc .sw').forEach(b => b.onclick = () => { const on = !b.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  $('#cc_salvar').onclick = async () => {
+    const r = await api('/api/cloud/config', {method: 'POST', body: JSON.stringify({cloud_ativo: $('#cc_at').classList.contains('on'), cloud_aws: $('#cc_aws').classList.contains('on'), cloud_azure: $('#cc_az').classList.contains('on'), cloud_akamai: $('#cc_ak').classList.contains('on'), cloud_akamai_urls: $('#cc_aku').value,
+      cloud_intervalo_min: $('#cc_int').value, cloud_regioes: $('#cc_reg').value, cloud_servicos: $('#cc_svc').value, cloud_aws_urls: $('#cc_awsu').value, cloud_azure_urls: $('#cc_azu').value})});
+    if (!r.ok) return toast(r.erro, true);
+    toast('Configuração salva. A próxima consulta começa em instantes.'); setTimeout(() => { if (location.hash.startsWith('#/cloud/config')) viewCloudConfig(); }, 4000);
+  };
+}
 async function viewSaude() {
   $('#view').innerHTML = `<div class="wrap" style="max-width:1200px"><div class="topo"><div><div class="sub">Administração</div><h1 style="margin-top:4px">Saúde do sistema</h1><div class="sub" style="margin-top:2px">Processos internos, filas, monitoramento e disco do Phantom.</div></div>
     <span style="display:flex;gap:8px;align-items:center"><span id="sh_ok"></span><button class="btn peq" id="sh_at" title="Atualizar">↻</button></span></div><div id="sh"><div class="vazio">Carregando…</div></div></div>`;
@@ -2916,8 +3093,8 @@ async function viewSysConfig() {
 async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
-  const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/admin') ? 'admin' : 'home';
-  const sub = sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
+  const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/admin') ? 'admin' : 'home';
+  const sub = sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
@@ -2926,10 +3103,12 @@ async function rota() {
   $('#btdns').classList.toggle('ativo', sec === 'dns');
   $('#btaci').classList.toggle('ativo', sec === 'aci');
   $('#btsys').classList.toggle('ativo', sec === 'syslog');
+  $('#btcloud').classList.toggle('ativo', sec === 'cloud');
   $('#btlinks').classList.toggle('ativo', sec === 'links');
   if (sec === 'links') abrirSub('#btlinks', '#sublinks', true);
   if (sec === 'apis') abrirSub('#btapis', '#subapis', true);
   if (sec === 'dns') abrirSub('#btdns', '#subdns', true);
+  if (sec === 'cloud') { abrirSub('#btcloud', '#subcloud', true); return ({'cloud-hist': () => viewCloudHist(), 'cloud-config': viewCloudConfig}[sub] || viewCloudDash)(); }
   if (sec === 'syslog') { abrirSub('#btsys', '#subsys', true); return ({'sys-flap': viewSysFlap, 'sys-busca': viewSysBusca, 'sys-regras': viewSysRegras, 'sys-config': viewSysConfig, 'sys-api': viewSysApi}[sub] || viewSysDash)(); }
   if (sec === 'aci') { abrirSub('#btaci', '#subaci', true); const ha = h.split('?')[0]; return ({'/aci/vlan': viewAciVlan, '/aci/portas': viewAciPortas, '/aci/historico': viewAciHistorico, '/aci/config': viewAciConfig}[ha] || viewAciNova)(); }
   if (sec === 'f5') {
@@ -3072,6 +3251,24 @@ async function atvJanela() {
   if (!d.ok) { $('#atvj_l').innerHTML = `<div class="falhou">${esc(d.erro || 'Não consegui ler a atividade.')}</div>`; return; }
   desenhar();
 }
+function clDica(p, monitorado) {
+  const SEV = {critico: 'Crítico', degradacao: 'Degradação', info: 'Informativo'};
+  let txt = '';
+  if (p.estado === 'fa') {
+      txt = p.incidentes.map(i => `● ${i.titulo}\n${SEV[i.sev] || ''} · desde ${sdBgpDt(i.inicio)}${i.monitorado.length ? ' · ' + i.monitorado.slice(0, 3).join(', ') : ''}${i.nota ? '\n' + i.nota : ''}`).join('\n\n')
+        + (p.total > p.incidentes.length ? `\n\n+${p.total - p.incidentes.length} incidente(s) em Cloud` : '');
+  } else if (p.estado === 'al' && p.degradados.length) txt = 'Componentes degradados: ' + p.degradados.join(', ');
+  else if (p.rotulo === 'Sem resposta') txt = 'O feed não respondeu na última consulta.';
+  else if (p.estado === 'ok') txt = monitorado ? 'Nenhum incidente nas regiões ou serviços monitorados.' : 'Nenhum incidente com impacto.';
+  return `data-dica-tit="${esc(p.nome + ' · ' + p.rotulo)}" data-dica="${esc(txt || p.rotulo)}"`;
+}
+function dashCloud(c) {
+  const tile = p => {
+    return `<a href="#/cloud" class="dcl-t dcl-${p.estado}" ${clDica(p, c.monitorado)}>${clNuvem(p.estado)}<span class="dcl-n">${clProv(p.p)}</span><b>${esc(p.rotulo)}</b>${p.total ? `<span class="sub">${p.total} incidente(s)</span>` : ''}</a>`;
+  };
+  return `<section class="card dcl" style="display:flex;flex-direction:column;gap:10px"><div class="topo"><h2>Status das clouds</h2><a href="#/cloud" class="sub">abrir Cloud →</a></div>
+    <div class="dcl-g">${c.provedores.map(tile).join('')}</div></section>`;
+}
 function dashDesenhar(d) {
   const L = d.links, C = d.comutacoes, A = d.apis, F = d.f5, U = d.acesso, S = d.seguranca, H = d.saude;
   const per = {1: 'hoje', 7: 'nos últimos 7 dias', 30: 'nos últimos 30 dias'}[d.dias];
@@ -3088,13 +3285,13 @@ function dashDesenhar(d) {
       ${S ? dashKpi('Logins com falha', nfmt(S.login_falhas), S.login_falhas ? DASH_COR.seg : 'var(--muted)', S.login_bloqueios ? `${nfmt(S.login_bloqueios)} bloqueio(s) por excesso` : 'nenhum bloqueio', '#/admin/logs/sistema')
           : dashKpi('Comutações', nfmt(C.total), DASH_COR.com, C.falhas ? `${nfmt(C.falhas)} falharam` : 'sem falhas')}
     </div>
-    <section class="card" style="display:flex;flex-direction:column;gap:10px">
+    <div class="dsaude${d.cloud ? ' com-cloud' : ''}"><section class="card" style="display:flex;flex-direction:column;gap:10px">
       <div class="topo"><h2>Saúde dos links</h2><a href="#/links" class="sub">abrir painel →</a></div>
       ${L.total ? `<div style="display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--deep)" role="img" aria-label="${L.ativos} em uso, ${L.standby} em standby, ${L.desligados} desligados">
         <div title="Em uso: ${L.ativos}" style="width:${pct(L.ativos)}%;background:${DASH_COR.up}"></div><div title="Standby: ${L.standby}" style="width:${pct(L.standby)}%;background:${DASH_COR.stby}"></div><div title="Desligados: ${L.desligados}" style="width:${pct(L.desligados)}%;background:${DASH_COR.down}"></div></div>
       <div style="display:flex;flex-wrap:wrap;gap:16px;font-size:13px"><span><span class="dot" style="background:${DASH_COR.up}"></span>Em uso ${nfmt(L.ativos)}</span><span><span class="dot" style="background:${DASH_COR.stby}"></span>Standby ${nfmt(L.standby)}</span><span><span class="dot" style="background:${DASH_COR.down}"></span>Desligados ${nfmt(L.desligados)}</span></div>
       ${alertas.length ? `<div class="chips">${alertas.join('')}</div>` : '<div class="sub">Todos os grupos rodando no link principal.</div>'}` : '<div class="sub">Nenhum circuito cadastrado ainda.</div>'}
-    </section>
+    </section>${d.cloud ? dashCloud(d.cloud) : ''}</div>
     ${d.bgp ? sdBgp(Object.assign(d.bgp, {q: 'dias=' + d.dias}), '') : ''}
     <div class="dgrade">
       <section class="card dcard"><div class="topo"><h2>Comutações</h2><span class="sub">${nfmt(C.total)} ${per}</span></div>
@@ -6771,6 +6968,7 @@ async function iniciar() {
   $('#entrar').hidden = true; $('#entrar').innerHTML = ''; $('#app').hidden = false;
   $('#navadmin').hidden = EU.perfil !== 'admin';
   $('#sys_cfg_lnk').hidden = EU.perfil !== 'admin';
+  $('#cloud_cfg_lnk').hidden = EU.perfil !== 'admin';
   $('#sys_api_lnk').hidden = EU.perfil !== 'admin';
   $('#eunome').textContent = EU.nome || EU.usuario; $('#euperfil').textContent = PERFIL[EU.perfil];
   $('#euav').textContent = (EU.nome || EU.usuario).trim().slice(0, 1).toUpperCase();
@@ -6785,7 +6983,7 @@ iniciar();
   const esconder = () => { clearTimeout(tm); t.hidden = true; t.classList.remove('vis'); alvo = null; };
   const mostrar = el => {
     const txt = el.dataset.dica; if (!txt || !document.contains(el)) return;
-    t.textContent = txt; t.hidden = false;
+    t.innerHTML = (el.dataset.dicaTit ? `<b class="dt">${esc(el.dataset.dicaTit)}</b>` : '') + esc(txt); t.style.maxWidth = el.dataset.dicaTit ? '380px' : ''; t.hidden = false;
     const r = el.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
     let top = r.bottom + 8, cima = false;
     if (top + h > innerHeight - 8) { top = r.top - h - 8; cima = true; }

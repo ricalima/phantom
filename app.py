@@ -341,6 +341,10 @@ def tok_hash(tok):
 
 # ---------------------------------------------------------------- configuração e TACACS+
 CFG_PADRAO = {
+    "cloud_ativo": "1", "cloud_intervalo_min": "5", "cloud_aws": "1", "cloud_azure": "1", "cloud_akamai": "1",
+    "cloud_akamai_urls": "https://www.akamaistatus.com",
+    "cloud_aws_urls": "https://status.aws.amazon.com/rss/all.rss", "cloud_azure_urls": "https://azure.status.microsoft/en-us/status/feed/",
+    "cloud_regioes": "", "cloud_servicos": "",
     "syslog_rx_ativo": "0", "syslog_rx_dias_bruto": "7", "syslog_rx_dias_eventos": "90", "syslog_rx_livre_gb": "10",
     "syslog_rx_ignorar_phantom": "1",
     "graylog_url": "", "graylog_streams": "", "graylog_tls": "1", "graylog_importar": "0", "graylog_filtro": "",
@@ -969,6 +973,7 @@ SAUDE_TRAB = {  # trabalhador -> (nome exibido, segundos sem batimento até cons
     "links-monitor": ("Monitoramento de links", 600), "webhook": ("Envio de eventos (despacho)", 120),
     "syslog-supervisor": ("Supervisor do coletor de syslog", 120), "syslog": ("Envio de logs por syslog", 180),
     "backup-diario": ("Backup diário e certificado", 1800), "dns-stats": ("Estatísticas de DNS", None),
+    "cloud": ("Status das nuvens (AWS, Azure e Akamai)", 2400),
 }
 
 
@@ -1538,6 +1543,451 @@ def teste_executar(c, cred=None):
         return {"ok": False, "resumo": "comando recusado", "motivo": erro_cmd, "comando": "\n".join(cmds), "saida": saida, "dur_ms": dur}
     ok, resumo, motivo = teste_avaliar(c, [l for r in res for l in r["lines"]])
     return {"ok": ok, "resumo": resumo, "motivo": motivo, "comando": "\n".join(cmds), "saida": saida, "dur_ms": dur}
+
+
+# ---------------------------------------------------------------- Cloud: status público da AWS e do Azure (RSS) e da Akamai (Statuspage API)
+# Baseado na Cloud Status API do Ricardo (code_cloud_status_rss): lê os RSS públicos, normaliza e guarda histórico.
+# O feed do Azure só lista incidentes ativos: quando um some do feed, o Phantom marca como resolvido.
+import xml.etree.ElementTree as _ET
+from email.utils import parsedate_to_datetime as _rss_data
+from html.parser import HTMLParser as _HTMLParser
+
+CLOUD_PROVEDORES = {"aws": "AWS", "azure": "Azure", "akamai": "Akamai"}
+_cloud_estado = {p: {"ok": None, "quando": "", "erro": "", "itens": 0} for p in CLOUD_PROVEDORES}
+_cloud_agora = threading.Event()
+CLOUD_AWS_SERVICOS = [
+    (r"\bamazon ec2\b|\bec2 instance(?:s)?\b|\bec2 api(?:s)?\b", "Amazon EC2"), (r"\bamazon s3\b|\bs3\b", "Amazon S3"),
+    (r"\bamazon dynamodb\b|\bdynamodb\b", "Amazon DynamoDB"), (r"\baws lambda\b|\blambda\b", "AWS Lambda"),
+    (r"\bamazon kinesis\b|\bkinesis\b", "Amazon Kinesis"), (r"\bamazon cloudwatch\b|\bcloudwatch\b", "Amazon CloudWatch"),
+    (r"\bamazon rds\b|\brds\b", "Amazon RDS"), (r"\baws management console\b|\bmanagement console\b", "AWS Management Console"),
+    (r"\bamazon vpc\b|\bvpc\b", "Amazon VPC"), (r"\bamazon route 53\b|\broute 53\b", "Amazon Route 53"),
+    (r"\bdirect connect\b", "AWS Direct Connect"), (r"\bamazon eks\b|\beks\b", "Amazon EKS"),
+]
+CLOUD_REGIAO_RX = [r"\b[a-z]{2}-[a-z]+-\d\b", r"\b(?:west|east|north|south|central|oeste|leste|norte|sul)\b", r"\b(?:us|eua|europe|asia|brazil|brasil|africa)\b"]
+CLOUD_RESOLVIDO = ["resolved", "mitigated", "completed", "operating normally", "restored", "resolvido", "mitigado", "restaurado", "operando normalmente"]
+CLOUD_ATIVO = ["active", "ongoing", "recovering", "currently unavailable", "service disruption", "service impact", "degradation", "elevated latency",
+               "increased error", "unavailable", "ativo", "em recuperação", "degradação", "indisponível"]
+
+
+class _HtmlTexto(_HTMLParser):
+    def __init__(self):
+        super().__init__(); self.p = []
+
+    def handle_data(self, d):
+        if d.strip():
+            self.p.append(d.strip())
+
+
+def _cloud_texto(v):
+    if not v:
+        return ""
+    h = _HtmlTexto()
+    try:
+        h.feed(v)
+    except Exception:  # noqa: BLE001
+        return re.sub(r"<[^>]+>", " ", v)
+    return re.sub(r"\s+", " ", " ".join(h.p)).strip()
+
+
+def _cloud_unicos(vs):
+    out, vistos = [], set()
+    for v in vs:
+        v = (v or "").strip()
+        if v and v.lower() not in vistos:
+            out.append(v); vistos.add(v.lower())
+    return out
+
+
+def _cloud_data(v):
+    try:
+        d = _rss_data(v)
+        if d.tzinfo is None:
+            d = d.replace(tzinfo=timezone.utc)
+        return d.astimezone(FUSO).strftime("%Y-%m-%d %H:%M:%S")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _cloud_status(titulo, desc):
+    t = f"{titulo} {desc}".lower()
+    if any(x in t for x in CLOUD_RESOLVIDO) and not any(x in t for x in ("ongoing", "active", "recovering", "currently unavailable")):
+        return "resolvido"
+    if any(x in t for x in CLOUD_ATIVO):
+        return "ativo"
+    return "?"
+
+
+def _cloud_sev(titulo, desc):
+    t = f"{titulo} {desc}".lower()
+    if any(x in t for x in ("critical", "severe", "service disruption", "unavailable", "indisponível")):
+        return "critico"
+    if any(x in t for x in ("impact", "degradation", "elevated latency", "warning", "degradado", "degradação", "recovering", "recovery", "em recuperação")):
+        return "degradacao"
+    return "info"
+
+
+def _cloud_parece_regiao(v):
+    return any(re.search(p, v.lower()) for p in CLOUD_REGIAO_RX)
+
+
+def cloud_parse(xml_txt, prov):
+    try:
+        raiz = _ET.fromstring(xml_txt)
+    except _ET.ParseError:  # HTML sem escape dentro de <description>: protege com CDATA e tenta de novo
+        raiz = _ET.fromstring(re.sub(r"<description>(?!\s*<!\[CDATA\[)(.*?)</description>",
+                                     lambda m: "<description><![CDATA[" + m.group(1).replace("]]>", "]] >") + "]]></description>", xml_txt, flags=re.S))
+    canal = raiz.find("channel")
+    if canal is None:
+        return []
+    ctit = (canal.findtext("title") or prov.upper()).strip()
+    out = []
+    for it in canal.findall("item"):
+        tit = (it.findtext("title") or "").strip()
+        desc = _cloud_texto(it.findtext("description") or "")
+        cats = [c.text.strip() for c in it.findall("category") if c.text and c.text.strip()]
+        guid = (it.findtext("guid") or "").strip()
+        regs, svcs = [], []
+        if prov == "aws":
+            m = re.search(r"\(([^)]+)\)", ctit)
+            if m:
+                regs.append(m.group(1))
+            regs += re.findall(r"\b[a-z]{2}-[a-z]+-\d\b", f"{tit} {desc} {guid}".lower())
+            achados = sorted((mm.start(), n) for rx, n in CLOUD_AWS_SERVICOS if (mm := re.search(rx, desc, re.I)))
+            svcs = [n for _, n in achados] or ([ctit.replace("Service Status", "").strip()] if ctit else [])
+            chave = "aws:" + re.sub(r"_\d+$", "", guid.split("#")[-1]) if guid else f"aws:{tit.lower()}"
+        else:
+            m = re.search(r"\bin\s+(.+)$", tit, re.I)
+            if m:
+                regs.append(m.group(1).strip())
+            regs += [c for c in cats if _cloud_parece_regiao(c)]
+            svcs = [c for c in cats if not _cloud_parece_regiao(c)]
+            chave = "azure:" + (guid or tit.lower())
+        out.append({"chave": chave[:300], "provedor": prov, "titulo": tit[:400], "descricao": desc[:6000], "link": (it.findtext("link") or "").strip()[:500],
+                    "quando": _cloud_data(it.findtext("pubDate")), "regioes": _cloud_unicos(regs)[:30], "servicos": _cloud_unicos(svcs)[:40],
+                    "status": _cloud_status(tit, desc), "sev": _cloud_sev(tit, desc)})
+    return out
+
+
+def _cloud_iso(v):
+    try:
+        return datetime.fromisoformat(v.replace("Z", "+00:00")).astimezone(FUSO).strftime("%Y-%m-%d %H:%M:%S")
+    except (AttributeError, ValueError):
+        return ""
+
+
+CLOUD_SP_SEV = {"critical": "critico", "major": "critico", "minor": "degradacao", "none": "info", "maintenance": "info"}
+
+
+def cloud_statuspage(base, prov):
+    """Atlassian Statuspage (Akamai): API pública /api/v2. Traz status, impacto e componentes oficiais."""
+    base = base.rstrip("/")
+    raiz = base[:base.index("/api/")] if "/api/" in base else base
+    inc = json.loads(_cloud_buscar(raiz + "/api/v2/incidents.json"))
+    resumo = {}
+    try:
+        resumo = json.loads(_cloud_buscar(raiz + "/api/v2/summary.json"))
+    except Exception:  # noqa: BLE001  (o resumo é só complemento)
+        pass
+    grupos_nome = {c["id"]: c["name"] for c in resumo.get("components", []) if c.get("group")}
+    degradados = [((grupos_nome.get(c.get("group_id")) + " - ") if c.get("group_id") in grupos_nome else "") + c["name"]
+                  for c in resumo.get("components", []) if not c.get("group") and c.get("status") not in ("operational", None)]
+    out = {}
+    for x in inc.get("incidents", []):
+        ups = sorted(x.get("incident_updates") or [], key=lambda u: u.get("display_at") or u.get("created_at") or "")
+        regs = []
+        m = re.search(r"\b(?:in|between)\s+(.+?)(?:\s+regions?)?$", x.get("name") or "", re.I)
+        if m:
+            regs = [r.strip() for r in re.split(r"\s+and\s+|,", m.group(1)) if r.strip()]
+        st = "resolvido" if x.get("status") in ("resolved", "postmortem", "completed") else "ativo"
+        upd = [{"quando": _cloud_iso(u.get("display_at") or u.get("created_at")), "titulo": (u.get("status") or "").capitalize(),
+                "texto": (u.get("body") or "")[:1500]} for u in ups]
+        out[f"{prov}:{x['id']}"] = {
+            "chave": f"{prov}:{x['id']}", "provedor": prov, "titulo": (x.get("name") or "")[:400],
+            "descricao": "\n\n".join(f"[{u['titulo']}] {u['quando']}\n{u['texto']}" for u in reversed(upd))[:6000],
+            "link": (x.get("shortlink") or f"{raiz}/incidents/{x['id']}")[:500], "quando": _cloud_iso(x.get("updated_at")),
+            "inicio": _cloud_iso(x.get("started_at") or x.get("created_at")), "fim": _cloud_iso(x.get("resolved_at")) if st == "resolvido" else None,
+            "regioes": _cloud_unicos(regs)[:30], "servicos": _cloud_unicos([c.get("name", "") for c in x.get("components") or []])[:40],
+            "status": st, "sev": CLOUD_SP_SEV.get(x.get("impact"), "info"), "upd": upd}
+    return out, {"indicador": (resumo.get("status") or {}).get("description", ""), "degradados": degradados[:20]}
+
+
+def cloud_tabela():
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("CREATE TABLE IF NOT EXISTS cloud_incidentes(id INTEGER PRIMARY KEY, chave TEXT UNIQUE NOT NULL, provedor TEXT NOT NULL, titulo TEXT, descricao TEXT, "
+                  "link TEXT, status TEXT NOT NULL, sev TEXT, regioes TEXT, servicos TEXT, inicio TEXT, atualizado TEXT, resolvido TEXT, visto TEXT, "
+                  "atualizacoes TEXT, ack_quando TEXT, ack_usuario TEXT, avisado TEXT)")
+        c.execute("CREATE INDEX IF NOT EXISTS ix_cloud_status ON cloud_incidentes(status, atualizado)")
+
+
+def _cloud_lista(v):
+    return [x.strip() for x in re.split(r"[\n,;]+", v or "") if x.strip()]
+
+
+def cloud_monitorado(regs, svcs, conf=None, titulo=""):
+    """(regiões monitoradas afetadas, serviços monitorados afetados). Região citada só no título também conta."""
+    conf = conf or cfg()
+    mr, ms = _cloud_lista(conf.get("cloud_regioes")), _cloud_lista(conf.get("cloud_servicos"))
+    hr = [r for r in regs if any(m.lower() in r.lower() or r.lower() in m.lower() for m in mr)]
+    hr += [m for m in mr if titulo and re.search(r"\b" + re.escape(m.lower()) + r"\b", titulo.lower()) and not any(m.lower() in r.lower() for r in hr)]
+    hs = [x for x in svcs if any(m.lower() in x.lower() for m in ms)]
+    return hr, hs
+
+
+def _cloud_buscar(url):
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "Phantom-CloudStatus/1.0", "Accept": "application/rss+xml, application/xml, text/xml"})
+    with urllib.request.urlopen(req, timeout=25) as r:  # usa HTTPS_PROXY do ambiente, se houver
+        return r.read(5 * 1024 * 1024).decode("utf-8", "replace")
+
+
+def _cloud_aviso(inc, novo):
+    """Envio de eventos: só incidente que afeta região ou serviço monitorado."""
+    hr, hs = cloud_monitorado(inc["regioes"], inc["servicos"], titulo=inc.get("titulo", ""))
+    if not (hr or hs):
+        return
+    prov = CLOUD_PROVEDORES[inc["provedor"]]
+    campos = {"Provedor": prov, "Regiões": ", ".join(inc["regioes"][:8]) or "-", "Serviços": ", ".join(inc["servicos"][:8]) or "-",
+              "Monitorado": ", ".join((hr + hs)[:6])}
+    if novo:
+        webhook_enfileirar("cloud", f"Cloud: {prov} incidente ativo", inc["titulo"][:300], "erro" if inc["sev"] == "critico" else "aviso", campos)
+    else:
+        webhook_enfileirar("cloud", f"Cloud: {prov} incidente resolvido", inc["titulo"][:300], "info", campos)
+
+
+def cloud_coletar():
+    conf = cfg()
+    agora_s = agora_sp().strftime("%Y-%m-%d %H:%M:%S")
+    for prov in CLOUD_PROVEDORES:
+        with closing(conectar()) as c:  # primeira coleta de cada provedor é só base (não dispara evento)
+            primeira = not c.execute("SELECT 1 FROM cloud_incidentes WHERE provedor=? LIMIT 1", (prov,)).fetchone()
+        if conf.get(f"cloud_{prov}", "1") != "1":
+            _cloud_estado[prov] = {"ok": None, "quando": agora_s, "erro": "desligado", "itens": 0}
+            continue
+        itens, erros, grupos, extra = [], [], {}, {}
+        for url in _cloud_lista(conf.get(f"cloud_{prov}_urls")):
+            try:
+                if prov == "akamai":
+                    g, extra = cloud_statuspage(url, prov)
+                    grupos.update(g)
+                else:
+                    itens += cloud_parse(_cloud_buscar(url), prov)
+            except Exception as ex:  # noqa: BLE001
+                erros.append(f"{url}: {str(ex)[:160]}")
+        if erros and not (itens or grupos):
+            _cloud_estado[prov] = {"ok": False, "quando": agora_s, "erro": "; ".join(erros)[:400], "itens": 0}
+            continue  # sem resposta: não marca nada como resolvido
+        for it in sorted(itens, key=lambda x: x["quando"]):  # junta as atualizações do mesmo evento (a mais nova por último)
+            g = grupos.setdefault(it["chave"], {**it, "upd": []})
+            g["upd"].append({"quando": it["quando"], "titulo": it["titulo"], "texto": it["descricao"][:1500]})
+            if it["quando"] >= g["quando"]:
+                g.update({k: it[k] for k in ("titulo", "descricao", "link", "quando", "status", "sev")})
+            g["regioes"] = _cloud_unicos(g["regioes"] + it["regioes"])[:30]
+            g["servicos"] = _cloud_unicos(g["servicos"] + it["servicos"])[:40]
+        inicio_min = {k: g["inicio"] if g.get("inicio") else min(u["quando"] for u in g["upd"] if u["quando"]) if any(u["quando"] for u in g["upd"]) else g["quando"] for k, g in grupos.items()}
+        ontem = (agora_sp() - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+        with _db_lock, closing(conectar()) as c, c:
+            vistos = set()
+            for k, g in grupos.items():
+                st = g["status"]
+                if st == "?":  # sem palavra-chave: Azure lista só o que está ativo; na AWS, item com mais de 24 h é histórico
+                    st = "ativo" if prov == "azure" or g["quando"] >= ontem else "resolvido"
+                vistos.add(k)
+                r = c.execute("SELECT id, status, atualizado, avisado FROM cloud_incidentes WHERE chave=?", (k,)).fetchone()
+                upd = json.dumps(g["upd"][-30:], ensure_ascii=False)
+                if not r:
+                    avisar = not primeira and st == "ativo"
+                    c.execute("INSERT INTO cloud_incidentes(chave, provedor, titulo, descricao, link, status, sev, regioes, servicos, inicio, atualizado, resolvido, visto, atualizacoes, avisado) "
+                              "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                              (k, prov, g["titulo"], g["descricao"], g["link"], st, g["sev"], json.dumps(g["regioes"], ensure_ascii=False),
+                               json.dumps(g["servicos"], ensure_ascii=False), inicio_min[k], g["quando"], (g.get("fim") or g["quando"]) if st == "resolvido" else None, agora_s, upd,
+                               st if not primeira else "base"))
+                    if avisar:
+                        _cloud_aviso({**g, "status": st}, True)
+                    continue
+                resolvido = None if st == "ativo" else ((g.get("fim") or g["quando"]) if r["status"] != "resolvido" else None)
+                c.execute("UPDATE cloud_incidentes SET titulo=?, descricao=?, link=?, status=?, sev=?, regioes=?, servicos=?, atualizado=?, visto=?, atualizacoes=?"
+                          + (", resolvido=?" if resolvido or st == "ativo" else "") + " WHERE id=?",
+                          (g["titulo"], g["descricao"], g["link"], st, g["sev"], json.dumps(g["regioes"], ensure_ascii=False), json.dumps(g["servicos"], ensure_ascii=False),
+                           max(g["quando"], r["atualizado"] or ""), agora_s, upd) + ((resolvido,) if resolvido or st == "ativo" else ()) + (r["id"],))
+                if r["status"] != st and r["avisado"] != "base":
+                    _cloud_aviso({**g, "status": st}, st == "ativo")
+            if prov == "azure" and not erros:  # sumiu do feed do Azure = resolvido
+                for r in c.execute("SELECT id, chave, titulo, regioes, servicos, sev FROM cloud_incidentes WHERE provedor='azure' AND status='ativo'").fetchall():
+                    if r["chave"] not in vistos:
+                        c.execute("UPDATE cloud_incidentes SET status='resolvido', resolvido=?, atualizado=? WHERE id=?", (agora_s, agora_s, r["id"]))
+                        _cloud_aviso({"provedor": "azure", "titulo": r["titulo"], "regioes": json.loads(r["regioes"] or "[]"),
+                                      "servicos": json.loads(r["servicos"] or "[]"), "sev": r["sev"]}, False)
+        _cloud_estado[prov] = {"ok": True, "quando": agora_s, "erro": "; ".join(erros)[:400], "itens": len(grupos), **extra}
+    batida("cloud", " · ".join(f"{CLOUD_PROVEDORES[p]} {'ok' if e['ok'] else ('desligado' if e['ok'] is None else 'falhou')}" for p, e in _cloud_estado.items()))
+
+
+def trabalhador_cloud():
+    time.sleep(8)
+    while True:
+        intervalo = 300
+        try:
+            conf = cfg()
+            intervalo = max(1, min(60, int(conf.get("cloud_intervalo_min") or 5))) * 60
+            if conf.get("cloud_ativo", "1") == "1":
+                cloud_coletar()
+            else:
+                batida("cloud", "desligado")
+        except Exception as ex:  # noqa: BLE001
+            batida("cloud", f"erro: {str(ex)[:150]}")
+        _cloud_agora.wait(intervalo)
+        _cloud_agora.clear()
+
+
+def _cloud_inc(r, conf):
+    regs, svcs = json.loads(r["regioes"] or "[]"), json.loads(r["servicos"] or "[]")
+    hr, hs = cloud_monitorado(regs, svcs, conf, r["titulo"] or "")
+    fim = r["resolvido"] or (agora_sp().strftime("%Y-%m-%d %H:%M:%S") if r["status"] == "ativo" else r["atualizado"])
+    try:
+        dur = max(0, int((datetime.fromisoformat(fim) - datetime.fromisoformat(r["inicio"] or fim)).total_seconds()))
+    except (TypeError, ValueError):
+        dur = 0
+    return {"id": r["id"], "provedor": r["provedor"], "titulo": r["titulo"], "status": r["status"], "sev": r["sev"], "regioes": regs, "servicos": svcs,
+            "inicio": r["inicio"], "atualizado": r["atualizado"], "resolvido": r["resolvido"], "link": r["link"], "dur_seg": dur,
+            "monitorado": hr + hs, "ack": {"quando": r["ack_quando"], "usuario": r["ack_usuario"] or ""} if r["ack_quando"] and r["ack_quando"] >= (r["atualizado"] or "") else None}
+
+
+def cloud_resumo():
+    """Resumo por provedor para a Home: estado do ícone e os incidentes que contam, com um trecho da última nota."""
+    conf = cfg()
+    if conf.get("cloud_ativo", "1") != "1":
+        return None
+    tem_mon = bool(_cloud_lista(conf.get("cloud_regioes")) or _cloud_lista(conf.get("cloud_servicos")))
+    with closing(conectar()) as c:
+        linhas = c.execute("SELECT * FROM cloud_incidentes WHERE status='ativo' ORDER BY atualizado DESC LIMIT 500").fetchall()
+    ordem = {"critico": 0, "degradacao": 1, "info": 2}
+    out = []
+    for p, nome in CLOUD_PROVEDORES.items():
+        ligado, f = conf.get(f"cloud_{p}", "1") == "1", _cloud_estado[p]
+        incs = []
+        for r in (x for x in linhas if x["provedor"] == p):
+            i = _cloud_inc(r, conf)
+            if i["ack"] or not (i["monitorado"] if tem_mon else i["sev"] != "info"):
+                continue
+            ups = json.loads(r["atualizacoes"] or "[]")
+            nota = (max(ups, key=lambda u: u.get("quando") or "").get("texto") if ups else "") or r["descricao"] or ""
+            nota = re.sub(r"\s+", " ", nota).strip()
+            incs.append({"id": i["id"], "titulo": i["titulo"], "sev": i["sev"], "inicio": i["inicio"], "atualizado": i["atualizado"],
+                         "monitorado": i["monitorado"], "nota": nota[:260] + ("…" if len(nota) > 260 else "")})
+        incs.sort(key=lambda x: (ordem.get(x["sev"], 3), x["inicio"] or ""))
+        if not ligado:
+            est, rot = "ds", "Desligado"
+        elif f["ok"] is False:
+            est, rot = "al", "Sem resposta"
+        elif incs:
+            est, rot = "fa", "Incidente"
+        elif f.get("degradados"):
+            est, rot = "al", "Degradado"
+        elif f["ok"] is None:
+            est, rot = "ds", "Aguardando consulta"
+        else:
+            est, rot = "ok", "Operacional"
+        out.append({"p": p, "nome": nome, "estado": est, "rotulo": rot, "total": len(incs), "incidentes": incs[:3], "degradados": f.get("degradados", [])[:3]})
+    return {"provedores": out, "monitorado": tem_mon}
+
+
+async def cloud_api(req):
+    q = req.query_params
+    conf = cfg()
+    agora_dt = agora_sp()
+    if q.get("tudo"):
+        desde = "0000"
+    else:
+        dias = int(q.get("dias")) if q.get("dias") in ("1", "7", "30") else 7
+        desde = (agora_dt - timedelta(days=dias - 1)).replace(hour=0, minute=0, second=0).strftime("%Y-%m-%d %H:%M:%S")
+    if q.get("id"):
+        with closing(conectar()) as c:
+            r = c.execute("SELECT * FROM cloud_incidentes WHERE id=?", (int(q["id"]),)).fetchone()
+        if not r:
+            return erro("Incidente não encontrado.", 404)
+        return j({"ok": True, "incidente": {**_cloud_inc(r, conf), "descricao": r["descricao"], "atualizacoes": json.loads(r["atualizacoes"] or "[]")}})
+    with closing(conectar()) as c:
+        ativos = [_cloud_inc(r, conf) for r in c.execute("SELECT * FROM cloud_incidentes WHERE status='ativo' ORDER BY atualizado DESC LIMIT 500")]
+        hist = [_cloud_inc(r, conf) for r in c.execute("SELECT * FROM cloud_incidentes WHERE status!='ativo' AND COALESCE(resolvido, atualizado) >= ? "
+                                                         "ORDER BY COALESCE(resolvido, atualizado) DESC LIMIT 2000", (desde,))]
+    ordem = {"critico": 0, "degradacao": 1, "info": 2}
+    ativos.sort(key=lambda x: (bool(x["ack"]), not x["monitorado"], ordem.get(x["sev"], 3), x["atualizado"] or ""), reverse=False)
+    prov = {}
+    for p, nome in CLOUD_PROVEDORES.items():
+        a = [x for x in ativos if x["provedor"] == p and not x["ack"]]
+        prov[p] = {"nome": nome, "ligado": conf.get(f"cloud_{p}", "1") == "1", "ativos": len(a), "monitorados": sum(1 for x in a if x["monitorado"]),
+                   "relevantes": sum(1 for x in a if x["sev"] != "info"),
+                   "fonte": _cloud_estado[p], "regioes_afetadas": _cloud_unicos([r for x in a if x["monitorado"] for r in x["regioes"]])[:6]}
+    durs = [x["dur_seg"] for x in hist if x["dur_seg"]]
+    try:
+        resumo = {x["p"]: x for x in (cloud_resumo() or {}).get("provedores", [])}
+    except Exception:  # noqa: BLE001
+        resumo = {}
+    return j({"ok": True, "resumo": resumo, "ativo": conf.get("cloud_ativo", "1") == "1", "intervalo_min": int(conf.get("cloud_intervalo_min") or 5),
+              "monitorados_cfg": bool(_cloud_lista(conf.get("cloud_regioes")) or _cloud_lista(conf.get("cloud_servicos"))),
+              "provedores": prov, "ativos": ativos, "historico": hist, "resolvidos": len(hist), "dur_media": int(sum(durs) / len(durs)) if durs else 0,
+              "desde": desde if desde != "0000" else (hist[-1]["inicio"] if hist else "")})
+
+
+async def cloud_atualizar_api(req):
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    await run_in_threadpool(cloud_coletar)
+    return j({"ok": True, "fontes": _cloud_estado})
+
+
+async def cloud_ack_api(req):
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    with _db_lock, closing(conectar()) as c, c:
+        r = c.execute("SELECT titulo FROM cloud_incidentes WHERE id=?", (int(d.get("id") or 0),)).fetchone()
+        if not r:
+            return erro("Incidente não encontrado.", 404)
+        if d.get("remover"):
+            c.execute("UPDATE cloud_incidentes SET ack_quando=NULL, ack_usuario=NULL WHERE id=?", (int(d["id"]),))
+        else:
+            c.execute("UPDATE cloud_incidentes SET ack_quando=?, ack_usuario=? WHERE id=?",
+                      (agora_sp().strftime("%Y-%m-%d %H:%M:%S"), (req.state.usuario or {}).get("usuario", ""), int(d["id"])))
+    auditar(req, "cloud", "removeu o ACK de um incidente de nuvem" if d.get("remover") else "deu ACK em um incidente de nuvem", r["titulo"][:200], {})
+    return j({"ok": True})
+
+
+async def cloud_config_api(req):
+    chaves = ("cloud_ativo", "cloud_intervalo_min", "cloud_aws", "cloud_azure", "cloud_akamai", "cloud_aws_urls", "cloud_azure_urls", "cloud_akamai_urls", "cloud_regioes", "cloud_servicos")
+    if req.method == "GET":
+        conf = cfg()
+        return j({"ok": True, "config": {k: conf.get(k, CFG_PADRAO[k]) for k in chaves}, "fontes": _cloud_estado})
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    novos = {}
+    for k in ("cloud_ativo", "cloud_aws", "cloud_azure", "cloud_akamai"):
+        if k in d:
+            novos[k] = "1" if d[k] in (True, "1", 1) else "0"
+    if "cloud_intervalo_min" in d:
+        try:
+            n = int(d["cloud_intervalo_min"])
+        except (TypeError, ValueError):
+            return erro("Intervalo inválido.")
+        if not 1 <= n <= 60:
+            return erro("O intervalo deve ficar entre 1 e 60 minutos.")
+        novos["cloud_intervalo_min"] = str(n)
+    for k in ("cloud_aws_urls", "cloud_azure_urls", "cloud_akamai_urls"):
+        if k in d:
+            urls = _cloud_lista(str(d[k]))
+            if not urls or any(not re.match(r"^https?://[^\s]+$", u) for u in urls) or len(urls) > 10:
+                return erro("Informe de 1 a 10 URLs (http/https), uma por linha.")
+            novos[k] = "\n".join(urls)
+    for k in ("cloud_regioes", "cloud_servicos"):
+        if k in d:
+            itens = _cloud_lista(str(d[k]))
+            if len(itens) > 100 or any(len(x) > 80 for x in itens):
+                return erro("Lista muito grande (máximo 100 itens de até 80 caracteres).")
+            novos[k] = "\n".join(itens)
+    cfg_salvar(novos)
+    auditar(req, "cloud", "alterou a configuração de status das nuvens", "", {k: v for k, v in novos.items() if not k.endswith("_urls")})
+    _cloud_agora.set()
+    return j({"ok": True})
 
 
 # Teste de circuito sem duplicar: com várias pessoas (e o monitor) pedindo o mesmo circuito ao mesmo tempo,
@@ -4943,6 +5393,10 @@ def _dash_dados(dias, adm):
             "banco_mb": round(DB.stat().st_size / 1048576, 1) if DB.exists() else 0,
         }
     out["bgp"] = cache_curto(("homebgp", dias), 60, lambda: _dash_bgp(ini))
+    try:
+        out["cloud"] = cloud_resumo()
+    except Exception:  # noqa: BLE001  (o card de nuvens nunca derruba a Home)
+        out["cloud"] = None
     return out
 
 
@@ -9195,7 +9649,8 @@ WEBHOOK_EVENTOS = {"comutacao": "Comutação de circuitos", "syslog_alerta": "Al
                    "dns": "DNS: criação, alteração e remoção de registros", "f5": "F5: mudanças aplicadas (criação de objetos)",
                    "login": "Segurança: logins com falha e bloqueios", "danger_zone": "Segurança: comandos barrados pela Danger Zone",
                    "backup": "Backup com falha", "coletor": "Coletor de syslog parado ou disco cheio",
-                   "link": "Links: mudança de status (Link Status DOWN / UP)"}
+                   "link": "Links: mudança de status (Link Status DOWN / UP)",
+                   "cloud": "Cloud: incidentes AWS/Azure/Akamai em regiões ou serviços monitorados"}
 _ctx_usuario = contextvars.ContextVar("phantom_usuario", default="")
 _webhook_recentes = {}  # (evento, titulo, texto) -> horário, para não repetir a mesma mensagem em 60 s
 _fila_webhook = queue.Queue(maxsize=500)
@@ -9277,7 +9732,7 @@ WEBHOOK_DISCORD_TIPO = {  # evento -> (categoria exibida, ícone, prefixos do t�
     "comutacao": ("Circuit Switchover", "🔀", ()), "login": ("Security", "🔐", ("Segurança: ",)),
     "danger_zone": ("Danger Zone", "⛔", ("Danger Zone: ",)), "backup": ("Backup", "💾", ()),
     "coletor": ("Syslog Collector", "📡", ("Syslog: ",)), "dns": ("DNS", "🌐", ("DNS: ",)), "f5": ("F5 BIG-IP", "⚖️", ("F5: ",)),
-    "teste": ("Webhook Test", "✅", ()), "ativos": ("Active Problems", "⚠️", ()),
+    "teste": ("Webhook Test", "✅", ()), "ativos": ("Active Problems", "⚠️", ()), "cloud": ("Cloud Status", "☁️", ("Cloud: ",)),
 }
 WEBHOOK_DISCORD_COR = {"erro": 0xF47067, "aviso": 0xF0A35E, "info": 0x4C8DFF, "ok": 0x3FB984}
 WEBHOOK_SYSLOG_SEV = {"Crítico": (0xE5534B, "🚨"), "Alto": (0xF0A35E, "🟠"), "Médio": (0xE3C454, "🟡"), "Baixo": (0x4C8DFF, "🔵"), "Info": (0x768390, "⚪")}
@@ -10739,6 +11194,8 @@ routes = [
     Route("/api/webhooks", webhooks_api, methods=["GET", "POST"]), Route("/api/webhooks/testar", webhooks_testar, methods=["POST"]), Route("/api/webhooks/previa", webhooks_previa, methods=["POST"]),
     Route("/api/webhooks/saida", webhooks_saida), Route("/api/webhooks/saida/reenviar", webhooks_saida_reenviar, methods=["POST"]),
     Route("/api/saude", saude_api),
+    Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]),
+    Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),
     Route("/api/syslog/graylog", syslog_graylog, methods=["GET", "POST"]), Route("/api/syslog/graylog/testar", syslog_graylog_testar, methods=["POST"]),
     Route("/api/syslog/graylog/busca", syslog_graylog_busca),
     Route("/api/syslog/regras", syslog_regras), Route("/api/syslog/regras", syslog_regra_salvar, methods=["POST"]),
@@ -10779,6 +11236,7 @@ syslog_semear()
 syslog_semear_categorias()
 webhook_tabela()
 links_tabelas()
+cloud_tabela()
 if not _SO_CLI:  # comando de linha (--resetar-mfa) não sobe os trabalhadores
     threading.Thread(target=agendador_backup, daemon=True, name="backup-diario").start()
     threading.Thread(target=trabalhador_syslog, daemon=True, name="syslog").start()
@@ -10786,6 +11244,7 @@ if not _SO_CLI:  # comando de linha (--resetar-mfa) não sobe os trabalhadores
     threading.Thread(target=syslog_supervisor, daemon=True, name="syslog-supervisor").start()
     threading.Thread(target=trabalhador_webhook, daemon=True, name="webhook").start()
     threading.Thread(target=trabalhador_links, daemon=True, name="links-monitor").start()
+    threading.Thread(target=trabalhador_cloud, daemon=True, name="cloud").start()
 app = Starlette(routes=routes, middleware=[Middleware(Autenticacao)])
 
 if __name__ == "__main__":
