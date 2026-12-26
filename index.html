@@ -469,7 +469,18 @@ a.dkpi:hover{border-color:var(--line2)}
 .cl-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.cl-chip{font-size:11.5px;color:var(--ink2);background:var(--deep);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
 .cl-mon{display:inline-block;margin-top:5px;font-size:11.5px;color:#f5b874;background:#3a2914;border-radius:999px;padding:2px 9px}
 .cl-desc{font-size:13px;line-height:1.6;color:var(--ink2);background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:12px 14px;white-space:pre-wrap}
-.cl-upd{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}.dsaude.com-cloud{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.dsaude:not(.com-cloud){display:block}
+.cl-upd{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}.dsaude.com-cloud{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.dsaude.com-rotas{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
+@media (max-width:1400px){.dsaude.com-rotas{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.dsaude.com-rotas>section:first-child{grid-column:1/-1}}
+.gl{width:50px;height:50px;overflow:visible}.gl-corpo{animation:cnFlutua 4.5s ease-in-out infinite}.gl-mer{transform-box:fill-box;transform-origin:center;animation:glGira 6s linear infinite}
+.gl-fa .gl-corpo{animation:cnFlutua 4.5s ease-in-out infinite,cnPisca 1.4s ease-in-out infinite;filter:drop-shadow(0 0 7px rgba(244,112,103,.6))}.gl-fa .gl-mer{animation-duration:2.5s}
+.gl-ok .gl-corpo{filter:drop-shadow(0 2px 6px rgba(63,185,120,.35))}.gl-al .gl-corpo{filter:drop-shadow(0 2px 6px rgba(240,163,94,.35))}.gl-ds .gl-mer,.gl-ds .gl-corpo{animation:none}.gl-ds .gl-sat{display:none}
+.gl-onda{fill:none;stroke-width:2;transform-box:fill-box;transform-origin:center;animation:glOnda 1.8s ease-out infinite}
+@keyframes glGira{0%{transform:scaleX(1)}25%{transform:scaleX(.15)}50%{transform:scaleX(-1)}75%{transform:scaleX(-.15)}100%{transform:scaleX(1)}}
+@keyframes glOnda{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.7);opacity:0}}
+@media (prefers-reduced-motion:reduce){.gl *{animation:none!important}.gl-sat{display:none}}
+.drt-t{min-width:0}.drt-n{font-size:12.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.drt-r{font-size:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.drt-s{font-size:11.5px;font-weight:600}
+.dcl-ok .drt-s{color:var(--up)}.dcl-al .drt-s{color:#f0a35e}.dcl-fa .drt-s{color:#f47067}.dcl-ds .drt-s{color:var(--muted)}.dcl-al{border-color:rgba(240,163,94,.4)}
+.drt-mais{justify-content:center}.drt-mais b{font-size:20px;color:var(--ink2)}.dsaude:not(.com-cloud){display:block}
 @media (max-width:1100px){.dsaude.com-cloud{grid-template-columns:1fr}}
 .dcl-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .dcl-t{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 8px 10px;border-radius:14px;background:var(--deep);border:1px solid var(--line);color:var(--ink);text-decoration:none;transition:border-color .15s,transform .15s}
@@ -2431,7 +2442,7 @@ const LG_MAPA_COR = {ok: '#3fb950', al: '#f0a35e', fa: '#f47067', sem: '#6e7681'
 async function lgMapa(el, prefixos) {
   if (!el || !prefixos.length) return;
   el.innerHTML = `<div class="lrow"><div><h2 style="margin:0">Mapa dos coletores</h2><div class="sub" style="margin-top:2px">Onde a internet enxerga ${prefixos.length > 1 ? 'os prefixos' : 'o prefixo'}: cada ponto é um coletor RIS, e a cor indica se os peers de tabela completa daquele local têm rota.</div></div></div><div class="vazio">Consultando a visibilidade por coletor…</div>`;
-  if (!LD_MAPAS) { try { const r = await fetch('/static/mapas.json'); LD_MAPAS = r.ok ? await r.json() : null; } catch {} }
+  await mapasCarregar();
   const d = await api('/api/lg/mapa?prefixos=' + encodeURIComponent(prefixos.slice(0, 12).join(',')));
   if (!document.contains(el)) return;
   const corpo = el.querySelector('.vazio');
@@ -3823,6 +3834,36 @@ function clDica(p, monitorado) {
   else if (p.estado === 'ok') txt = monitorado ? 'Nenhum incidente nas regiões ou serviços monitorados.' : 'Nenhum incidente com impacto.';
   return `data-dica-tit="${esc(p.nome + ' · ' + p.rotulo)}" data-dica="${esc(txt || p.rotulo)}"`;
 }
+function lgGlobo(estado) {
+  const cor = {ok: ['#7ee2a8', '#2f9e63'], fa: ['#ff8a80', '#d64541'], al: ['#ffd08a', '#e08a2c'], ds: ['#8b949e', '#4d5560']}[estado] || ['#8b949e', '#4d5560'];
+  const id = 'gl' + Math.random().toString(36).slice(2, 8);
+  return `<svg class="gl gl-${estado}" viewBox="0 0 64 64" aria-hidden="true"><defs><radialGradient id="${id}" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="${cor[0]}"/><stop offset="1" stop-color="${cor[1]}"/></radialGradient>
+      <clipPath id="${id}c"><circle cx="32" cy="32" r="19"/></clipPath></defs>
+    ${estado === 'fa' || estado === 'al' ? `<circle cx="32" cy="32" r="19" class="gl-onda" stroke="${cor[1]}"/>` : ''}
+    <circle cx="32" cy="32" r="19" fill="url(#${id})" class="gl-corpo"/>
+    <g clip-path="url(#${id}c)" stroke="#0d1117" stroke-opacity=".35" stroke-width="1.4" fill="none"><g class="gl-mer"><ellipse cx="32" cy="32" rx="7" ry="19"/><ellipse cx="32" cy="32" rx="14" ry="19"/><line x1="32" y1="13" x2="32" y2="51"/></g>
+      <line x1="13" y1="32" x2="51" y2="32"/><path d="M15 23h34M15 41h34"/></g>
+    <ellipse cx="32" cy="32" rx="27" ry="9" fill="none" stroke="${cor[0]}" stroke-opacity=".55" stroke-width="1.6" class="gl-orb" transform="rotate(-18 32 32)"/>
+    <circle r="2.6" fill="${cor[0]}" class="gl-sat"><animateMotion dur="${estado === 'fa' ? 2.2 : 4.5}s" repeatCount="indefinite" path="M59 32a27 9 0 1 1 -54 0a27 9 0 1 1 54 0" rotate="0"/></circle></svg>`;
+}
+function dashRotas(r) {
+  const MAX = 6, its = r.itens, vis = its.slice(0, its.length > MAX ? MAX - 1 : MAX), resto = its.length - vis.length;
+  const SEVT = {fa: 'Grave', al: 'Atenção'};
+  const tile = x => {
+    let txt = '';
+    if (x.prefixo) txt += `Prefixo ${x.prefixo}\n`;
+    if (x.vis != null) txt += `Visibility ${x.vis}%${x.rpki && x.rpki.length ? ' · RPKI ' + x.rpki.map(v => (LG_RPKI[v] || [v || '-'])[0]).join('/') : ''}\n`;
+    if (x.upstreams && x.upstreams.length) txt += 'Upstreams: ' + x.upstreams.map(u => `${lgNomeCurto(u.nome) || 'AS' + u.asn} ${u.pct}%`).join(' · ') + '\n';
+    (x.atuais || []).forEach(a => { txt += `\n● ${a.tipo} (agora)\n${a.detalhe}\n`; });
+    (x.eventos || []).forEach(e => { txt += `\n● ${e.tipo} · ${sdHa(e.quando)}\n${e.detalhe}\n`; });
+    if (x.estado === 'ok') txt += `\nNenhum evento de roteamento nas últimas ${r.horas} horas.`;
+    if (x.estado === 'ds') txt = 'Aguardando a primeira consulta do Looking Glass.';
+    return `<a href="#/lg?q=${encodeURIComponent(x.q)}" class="dcl-t dcl-${x.estado} drt-t" data-dica-tit="${esc(x.titulo)}${x.rotulo ? ' · ' + esc(x.rotulo) : ''}" data-dica="${esc(txt.trim())}">${lgGlobo(x.estado)}
+      <b class="drt-n">${esc(x.titulo)}</b><span class="sub drt-r">${esc(x.rotulo || '')}</span><span class="drt-s">${esc(x.estado === 'ok' && x.vis != null ? x.vis + '%' : x.status)}</span></a>`;
+  };
+  return `<section class="card dcl" style="display:flex;flex-direction:column;gap:10px"><div class="topo"><h2>Status das rotas</h2><a href="#/lg" class="sub">abrir Looking Glass →</a></div>
+    <div class="dcl-g">${vis.map(tile).join('')}${resto ? `<a href="#/lg" class="dcl-t dcl-ds drt-mais" title="${esc(its.slice(vis.length).map(x => x.titulo).join(', '))}"><b>+${resto}</b><span class="sub">item(ns)</span></a>` : ''}</div></section>`;
+}
 function dashCloud(c) {
   const tile = p => {
     return `<a href="#/cloud" class="dcl-t dcl-${p.estado}" ${clDica(p, c.monitorado)}>${clNuvem(p.estado)}<span class="dcl-n">${clProv(p.p)}</span><b>${esc(p.rotulo)}</b>${p.total ? `<span class="sub">${p.total} incidente(s)</span>` : ''}</a>`;
@@ -3846,13 +3887,13 @@ function dashDesenhar(d) {
       ${S ? dashKpi('Logins com falha', nfmt(S.login_falhas), S.login_falhas ? DASH_COR.seg : 'var(--muted)', S.login_bloqueios ? `${nfmt(S.login_bloqueios)} bloqueio(s) por excesso` : 'nenhum bloqueio', '#/admin/logs/sistema')
           : dashKpi('Comutações', nfmt(C.total), DASH_COR.com, C.falhas ? `${nfmt(C.falhas)} falharam` : 'sem falhas')}
     </div>
-    <div class="dsaude${d.cloud ? ' com-cloud' : ''}"><section class="card" style="display:flex;flex-direction:column;gap:10px">
+    <div class="dsaude${d.cloud || d.rotas ? ' com-cloud' : ''}${d.cloud && d.rotas ? ' com-rotas' : ''}"><section class="card" style="display:flex;flex-direction:column;gap:10px">
       <div class="topo"><h2>Saúde dos links</h2><a href="#/links" class="sub">abrir painel →</a></div>
       ${L.total ? `<div style="display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--deep)" role="img" aria-label="${L.ativos} em uso, ${L.standby} em standby, ${L.desligados} desligados">
         <div title="Em uso: ${L.ativos}" style="width:${pct(L.ativos)}%;background:${DASH_COR.up}"></div><div title="Standby: ${L.standby}" style="width:${pct(L.standby)}%;background:${DASH_COR.stby}"></div><div title="Desligados: ${L.desligados}" style="width:${pct(L.desligados)}%;background:${DASH_COR.down}"></div></div>
       <div style="display:flex;flex-wrap:wrap;gap:16px;font-size:13px"><span><span class="dot" style="background:${DASH_COR.up}"></span>Em uso ${nfmt(L.ativos)}</span><span><span class="dot" style="background:${DASH_COR.stby}"></span>Standby ${nfmt(L.standby)}</span><span><span class="dot" style="background:${DASH_COR.down}"></span>Desligados ${nfmt(L.desligados)}</span></div>
       ${alertas.length ? `<div class="chips">${alertas.join('')}</div>` : '<div class="sub">Todos os grupos rodando no link principal.</div>'}` : '<div class="sub">Nenhum circuito cadastrado ainda.</div>'}
-    </section>${d.cloud ? dashCloud(d.cloud) : ''}</div>
+    </section>${d.cloud ? dashCloud(d.cloud) : ''}${d.rotas ? dashRotas(d.rotas) : ''}</div>
     ${d.bgp ? sdBgp(Object.assign(d.bgp, {q: 'dias=' + d.dias}), '') : ''}
     <div class="dgrade">
       <section class="card dcard"><div class="topo"><h2>Comutações</h2><span class="sub">${nfmt(C.total)} ${per}</span></div>
@@ -4463,9 +4504,28 @@ function ldDetalhe(c) {
 }
 
 /* ---------- mapa ---------- */
+function mapaSemCostura(d, W = 1000) {  // contornos que cruzam a linha de data viram riscas horizontais: separa cada lado em um polígono
+  if (!d) return d;
+  return (d.match(/M[^M]*/g) || []).map(sp => {
+    const pts = [...sp.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(m => [+m[1], +m[2]]);
+    if (pts.length < 2 || !pts.some((p, i) => i && Math.abs(p[0] - pts[i - 1][0]) > W * 0.3)) return sp;
+    const lados = {e: [], d: []};
+    let run = [pts[0]];
+    const fecha = () => { if (run.length) { const cx = run.reduce((a, p) => a + p[0], 0) / run.length; lados[cx < W / 2 ? 'e' : 'd'].push(...run); } };
+    pts.slice(1).forEach((p, i) => { if (Math.abs(p[0] - pts[i][0]) > W * 0.3) { fecha(); run = [p]; } else run.push(p); });
+    fecha();
+    return ['e', 'd'].filter(k => lados[k].length > 2).map(k => 'M' + lados[k].map(p => p.join(',')).join('L') + 'Z').join('');
+  }).join('');
+}
+async function mapasCarregar() {
+  if (LD_MAPAS) return LD_MAPAS;
+  try { const r = await fetch('/static/mapas.json'); LD_MAPAS = r.ok ? await r.json() : null; } catch {}
+  if (LD_MAPAS) Object.values(LD_MAPAS).forEach(m => { if (m && typeof m === 'object') { m.outros = mapaSemCostura(m.outros); m.br = mapaSemCostura(m.br); } });
+  return LD_MAPAS;
+}
 async function ldMapa() {
   const el = $('#ld_mapa'); if (!el || LD.aba !== 'mapa') return;
-  if (!LD_MAPAS) { try { const r = await fetch('/static/mapas.json'); LD_MAPAS = r.ok ? await r.json() : null; } catch {} }
+  await mapasCarregar();
   if (!LD_MAPAS) { el.innerHTML = '<div class="card vazio">Não foi possível carregar o mapa (arquivo static/mapas.json).</div>'; return; }
   const pts = new Map(), sem = [], dentro = (b, k) => k[1] >= b[0] && k[1] <= b[1] && k[0] >= b[2] && k[0] <= b[3];
   ldGruposVisiveis().forEach(g => {  // cada link vai para a localidade do seu Site; sem Site, para a localidade do grupo

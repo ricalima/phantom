@@ -2967,6 +2967,66 @@ async def lg_mapa_api(req):
         return erro(f"Falha ao consultar o RIPEstat: {str(ex)[:200]}", 502)
 
 
+
+# ---- Home: card "Status das rotas" (itens monitorados do Looking Glass)
+LG_HOME_HORAS = 6
+LG_EV_GRAVE = {"Adjacency Lost", "Upstream Lost", "Origin Change", "More-Specific Announced", "Prefix Withdrawn", "Visibility Drop"}
+LG_EV_ATENCAO = {"Upstream Shift", "New Upstream", "New Adjacency", "New Prefix", "RPKI Change"}
+
+
+def lg_resumo_home():
+    objs = lg_lista_objs()
+    if not objs:
+        return None
+    desde = (agora_sp() - timedelta(hours=LG_HOME_HORAS)).strftime("%Y-%m-%d %H:%M:%S")
+    with closing(conectar()) as c:
+        est = {r["chave"]: json.loads(r["dados"]) for r in c.execute("SELECT chave, dados FROM lg_estado")}
+        evs = [dict(r) for r in c.execute("SELECT quando, asn, prefixo, tipo, detalhe, sev, chave FROM lg_eventos WHERE quando>=? ORDER BY quando DESC", (desde,))]
+    out = []
+    for o in objs:
+        d = est.get(o["chave"])
+        titulo = f"AS{o['id']}" if o["tipo"] == "asn" else str(o["id"])
+        if not d:
+            out.append({"chave": o["chave"], "q": titulo, "titulo": titulo, "rotulo": o["rotulo"], "estado": "ds", "status": "Aguardando consulta", "eventos": []})
+            continue
+        pfx = [p for p in d.get("prefixos") or [] if not p.get("erro")]
+        vis = [round(p["visib"][0] / p["visib"][1] * 100, 1) for p in pfx if p.get("visib") and p["visib"][1]]
+        vmin = min(vis) if vis else None
+        meus, vistos = [], set()
+        for e in evs:
+            if (e.get("chave") or f"AS{e['asn']}") == o["chave"] and e["sev"] != "ok" and (e["tipo"], e["detalhe"]) not in vistos:
+                vistos.add((e["tipo"], e["detalhe"]))
+                meus.append(e)
+        meus = meus[:5]
+        atuais = []  # condições que valem agora, mesmo sem evento recente
+        for p in pfx:
+            if len(p.get("origens") or []) > 1:
+                atuais.append(("MOAS", f"{p['prefixo']} com mais de uma origem"))
+            outros = [m for m in p.get("mais_especificos") or [] if m.get("origem") not in {x["asn"] for x in p.get("origens") or []}]
+            if outros:
+                atuais.append(("More-Specific", f"{outros[0]['prefixo']} anunciado por AS{outros[0]['origem']}"))
+            if str(p.get("rpki")).startswith("invalid"):
+                atuais.append(("RPKI Invalid", f"{p['prefixo']} contradiz a ROA"))
+        grave = atuais or any(e["tipo"] in LG_EV_GRAVE for e in meus) or (vmin is not None and vmin < 80)
+        atencao = meus or (vmin is not None and vmin < LG_VIS_LIMITE)
+        estado = "fa" if grave else "al" if atencao else "ok"
+        status = (atuais[0][0] if atuais else meus[0]["tipo"] if meus else (f"Visibility {vmin}%" if vmin is not None else "Sem prefixos"))
+        tot = {}
+        for p in pfx:
+            for a, n in (p.get("por_upstream") or {}).items():
+                tot[a] = tot.get(a, 0) + n
+        st = sum(tot.values()) or 1
+        nomes = {str(u["asn"]): u.get("nome", "") for u in d.get("upstreams") or []}
+        out.append({"chave": o["chave"], "q": titulo, "titulo": titulo, "rotulo": o["rotulo"] or (d.get("nome") or "")[:40], "estado": estado, "status": status, "vis": vmin,
+                    "prefixo": pfx[0]["prefixo"] if o["tipo"] == "prefixo" and pfx else "", "n_prefixos": len(pfx),
+                    "rpki": sorted({p.get("rpki") or "" for p in pfx}), "quando": d.get("quando", ""),
+                    "upstreams": [{"asn": int(a), "nome": nomes.get(str(a), ""), "pct": round(n / st * 100)} for a, n in sorted(tot.items(), key=lambda x: -x[1])[:3]],
+                    "atuais": [{"tipo": t, "detalhe": x} for t, x in atuais[:3]],
+                    "eventos": [{"quando": e["quando"], "tipo": e["tipo"], "detalhe": e["detalhe"], "sev": e["sev"]} for e in meus[:3]]})
+    ordem = {"fa": 0, "al": 1, "ds": 2, "ok": 3}
+    return {"itens": sorted(out, key=lambda x: ordem[x["estado"]]), "horas": LG_HOME_HORAS}
+
+
 # Teste de circuito sem duplicar: com várias pessoas (e o monitor) pedindo o mesmo circuito ao mesmo tempo,
 # só um teste vai ao equipamento; os outros reaproveitam o que está em andamento ou o que foi feito há menos de 20 s.
 TESTE_REUSO_SEG = 20
@@ -6374,6 +6434,10 @@ def _dash_dados(dias, adm):
         out["cloud"] = cloud_resumo()
     except Exception:  # noqa: BLE001  (o card de nuvens nunca derruba a Home)
         out["cloud"] = None
+    try:
+        out["rotas"] = lg_resumo_home()
+    except Exception:  # noqa: BLE001  (o card de rotas nunca derruba a Home)
+        out["rotas"] = None
     return out
 
 
