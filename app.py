@@ -2286,7 +2286,26 @@ def lg_coletar():
             if r["chave"] not in manter:
                 c.execute("DELETE FROM lg_estado WHERE chave=?", (r["chave"],))
     _lg_estado.update({"ok": (not erros) if asns else None, "quando": agora_sp().strftime("%Y-%m-%d %H:%M:%S"), "erro": "; ".join(erros)[:500]})
+    threading.Thread(target=lg_preaquecer, args=(objs,), daemon=True, name="lg-preaquecer").start()
     batida("looking-glass", f"{ok} item(ns) consultado(s)" + (f", {len(erros)} com erro" if erros else ""))
+
+
+def lg_preaquecer(objs):
+    """Deixa pronto o que o Dashboard pede ao abrir (histórico de 7 dias e mapa), para a página carregar na hora."""
+    with closing(conectar()) as c:
+        est = {r["chave"]: json.loads(r["dados"]) for r in c.execute("SELECT chave, dados FROM lg_estado")}
+    for o in objs:
+        d = est.get(o["chave"])
+        if not d:
+            continue
+        try:
+            lg_historico(d["asn"], 7, None, None, o["chave"] if o["tipo"] == "prefixo" else None, _forcar=True)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            lg_mapa([p["prefixo"] for p in d.get("prefixos") or [] if not p.get("erro") and p.get("prefixo")])
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def trabalhador_lg():
@@ -2485,14 +2504,28 @@ def lg_registrar(asn, ant, novo, chave=None):
         corte = (agora_sp() - timedelta(days=120)).strftime("%Y-%m-%d %H:%M:%S")
         c.execute("DELETE FROM lg_hist WHERE quando < ?", (corte,))
         c.execute("DELETE FROM lg_eventos WHERE quando < ?", (corte,))
-    _lg_hist_cache.clear()
+    for k, v in list(_lg_hist_cache.items()):
+        if k[0] == asn:
+            _lg_hist_cache[k] = (time.time() - 1000, v[1])
 
 
 def _lg_utc(dt):
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M")
 
 
-def lg_historico(asn, dias=7, de=None, ate=None, chave_obj=None):
+_lg_hist_rodando = set()
+
+
+def _lg_hist_bg(asn, dias, de, ate, chave_obj, chave):
+    try:
+        lg_historico(asn, dias, de, ate, chave_obj, _forcar=True)
+    except Exception:  # noqa: BLE001
+        pass
+    finally:
+        _lg_hist_rodando.discard(chave)
+
+
+def lg_historico(asn, dias=7, de=None, ate=None, chave_obj=None, _forcar=False):
     """Histórico do ASN em um período: últimos N dias, ou de/até (horário local, para zoom e navegação no tempo)."""
     if de and ate:
         ini_dt = datetime.fromisoformat(de).replace(tzinfo=FUSO).astimezone(timezone.utc)
@@ -2504,8 +2537,16 @@ def lg_historico(asn, dias=7, de=None, ate=None, chave_obj=None):
         ini_dt = fim_dt - timedelta(days=dias)
         chave = (asn, chave_obj, dias)
     ck = chave_obj or f"AS{asn}"
-    if chave in _lg_hist_cache and time.time() - _lg_hist_cache[chave][0] < 900:
-        return _lg_hist_cache[chave][1]
+    hit = _lg_hist_cache.get(chave)
+    if hit and not _forcar:
+        idade = time.time() - hit[0]
+        if idade < 900:
+            return hit[1]
+        if idade < 6 * 3600:  # velho: entrega na hora e atualiza por trás
+            if chave not in _lg_hist_rodando:
+                _lg_hist_rodando.add(chave)
+                threading.Thread(target=_lg_hist_bg, args=(asn, dias, de, ate, chave_obj, chave), daemon=True, name="lg-hist").start()
+            return hit[1]
     ini_l = ini_dt.astimezone(FUSO).strftime("%Y-%m-%d %H:%M:%S")
     fim_l = fim_dt.astimezone(FUSO).strftime("%Y-%m-%d %H:%M:%S")
     with closing(conectar()) as c:
@@ -2932,7 +2973,7 @@ def lg_mapa(prefixos):
     erros = []
     for pfx in prefixos[:12]:
         try:
-            if pfx in _lg_mapa_cache and time.time() - _lg_mapa_cache[pfx][0] < 600:
+            if pfx in _lg_mapa_cache and time.time() - _lg_mapa_cache[pfx][0] < 1200:
                 v = _lg_mapa_cache[pfx][1]
             else:
                 v = _lg_get("visibility", resource=pfx)

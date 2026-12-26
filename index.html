@@ -517,10 +517,12 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .lg-inst{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-color:#5a3e8a;background:linear-gradient(180deg,rgba(194,151,255,.08),var(--card))}.lg-inst>svg{color:#c297ff;flex:none}
 .lg-selt{display:flex;align-items:center;gap:8px}.lg-selt .sub{white-space:nowrap;font-size:12.5px}
 .lg-map{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line)}.lg-map svg{display:block;width:100%;height:auto;cursor:grab;touch-action:none}
-.lg-mk{cursor:default}.lg-mkt{font-size:10px;font-weight:700;fill:#c9d1d9;paint-order:stroke;stroke:#0d1117;stroke-width:3px}
+.lg-mk{cursor:default}.lg-pais text{fill:#5d6b7c;font-weight:600;letter-spacing:.02em;pointer-events:none;paint-order:stroke;stroke:#161d27;stroke-width:.25em;stroke-linejoin:round}
+.lg-oce text{fill:#2f4054;font-style:italic;letter-spacing:.12em;pointer-events:none}.lg-mkc{display:none;font-weight:500;fill:#9aa6b2}.lg-zcid .lg-mkc{display:inline}
+.lg-mlista summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--ink2);padding:4px 2px;list-style:none}.lg-mlista summary::before{content:'▸ ';color:var(--muted)}.lg-mlista[open] summary::before{content:'▾ '}.lg-mkt{font-size:10px;font-weight:700;fill:#c9d1d9;paint-order:stroke;stroke:#0d1117;stroke-width:3px}
 .lg-mkp{opacity:.45;transform-box:fill-box;transform-origin:center;animation:lgMkPulso 1.8s ease-out infinite}@keyframes lgMkPulso{0%{transform:scale(.7);opacity:.6}100%{transform:scale(2.2);opacity:0}}
 .lg-mreg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.lg-mregc{display:flex;flex-direction:column;gap:2px;background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:10px 14px}.lg-mregc b{font-size:20px}.lg-mregc .sub{font-size:12px}
-.lg-mapc{display:flex;flex-direction:column;gap:12px}.lg-mleg{display:flex;flex-wrap:wrap;gap:16px;align-items:center;font-size:12px;color:var(--ink2)}.lg-mleg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.lg-mapc{display:flex;flex-direction:column;gap:12px}.lg-mcorpo,.lg-hcorpo{display:flex;flex-direction:column;gap:14px}.lg-mleg{display:flex;flex-wrap:wrap;gap:16px;align-items:center;font-size:12px;color:var(--ink2)}.lg-mleg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 .lg-mf{flex-wrap:wrap}@media (prefers-reduced-motion:reduce){.lg-mkp{animation:none}}
 .lg-fonte{font-size:11.5px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--ink2)}
 .lg-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.lg-kpis>div{display:flex;flex-direction:column;gap:2px;background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:10px 14px}.lg-kpis b{font-size:20px}.lg-kpis small{font-size:12px;color:var(--muted);font-weight:500}.lg-kpis .sub{font-size:12px}
@@ -2251,6 +2253,7 @@ function lgAsnHtml(d, ix) {
       <tbody>${(d.prefixos || []).map((p, i) => lgLinhaPfx(p, cores, Object.assign({}, nomes), `${ix}:${i}`)).join('') || '<tr><td colspan="6" class="sub">Nenhum prefixo anunciado.</td></tr>'}</tbody></table></div>
     ${lgGrafoSec(d, cores)}</section>`;
 }
+function lgPfxUrl(p) { return String(p || '').replace(/[^0-9a-fA-F:./]/g, ''); }  // a barra do prefixo precisa ir literal (bgp.he.net dá 404 com %2F)
 function lgDetalhe(p) {
   const nomes = Object.assign({}, p.nomes || {}); (p.origens || []).forEach(o => nomes[o.asn] = o.nome);
   const ordem = Object.keys(p.por_upstream || {}).sort((a, b) => p.por_upstream[b] - p.por_upstream[a]), cores = lgCores(ordem);
@@ -2263,7 +2266,7 @@ function lgDetalhe(p) {
     <div><div class="sub" style="margin-bottom:6px">Upstream (último AS antes da origem)</div>${lgBarraUp(p.por_upstream, cores, nomes)}</div>
     <div class="bt-per" id="lgd_f"><button class="on" data-f="">Todos</button>${ordem.map(a => `<button data-f="${a}"><span class="dot" style="background:${cores[a]}"></span>AS${a}</button>`).join('')}</div>
     <div style="max-height:44vh;overflow:auto"><table class="sd-t lg-t"><thead><tr><th style="width:150px">Coletor</th><th>AS Path</th><th style="width:120px">Atualizado</th></tr></thead><tbody id="lgd_b"></tbody></table></div>
-    <div style="display:flex;justify-content:flex-end;gap:8px"><a class="btn" href="https://stat.ripe.net/resource/${encodeURIComponent(p.prefixo)}" target="_blank" rel="noopener noreferrer">RIPEstat ↗</a><a class="btn" href="https://bgp.he.net/net/${encodeURIComponent(p.prefixo)}" target="_blank" rel="noopener noreferrer">bgp.he.net ↗</a><button class="btn" data-fechar>Fechar</button></div>`);
+    <div style="display:flex;justify-content:flex-end;gap:8px"><a class="btn" href="https://stat.ripe.net/resource/${lgPfxUrl(p.prefixo)}" target="_blank" rel="noopener noreferrer">RIPEstat ↗</a><a class="btn" href="https://bgp.he.net/net/${lgPfxUrl(p.prefixo)}" target="_blank" rel="noopener noreferrer">bgp.he.net ↗</a><button class="btn" data-fechar>Fechar</button></div>`);
   $('#dlg .box').style.maxWidth = '900px';
   const desenhar = () => {
     const v = p.caminhos.filter(c => !filtro || String(c.up) === filtro);
@@ -2361,6 +2364,20 @@ function lgEventosHtml(h, max) {
     ${ev.map(e => `<tr><td class="sub">${esc(sdBgpDt(e.quando))}</td><td><span class="sd-bgp-st ${LG_TIPO_SEV[e.sev] || 'ds'}">${esc(e.tipo)}</span></td><td class="m">${esc(e.prefixo || 'ASN')}</td><td>${esc(e.detalhe)}${e.momento ? ` <button class="btn peq lg-mbt" data-lgm="${e.id}" data-orig="${h.asn}" title="Consulta os updates BGP da janela do evento e mostra cada peer que perdeu ou trocou o caminho">Momento exato</button>` : ''}</td><td><span class="lg-fonte" title="${e.fonte === 'RIPEstat' ? 'Tirado do histórico do RIPEstat' : 'Detectado pelo Phantom comparando duas consultas'}">${esc(e.fonte)}</span></td></tr>`).join('')}</tbody></table></div>`
     : '<div class="sd-ok">Nenhum evento de roteamento no período.</div>';
 }
+const LG_CACHE = (() => { try { return JSON.parse(sessionStorage.getItem('phantom_lg_cache') || '{}'); } catch { return {}; } })();
+function lgCacheSalvar() {
+  try { const ks = Object.keys(LG_CACHE); if (ks.length > 30) ks.sort((a, b) => LG_CACHE[a].t - LG_CACHE[b].t).slice(0, ks.length - 30).forEach(k => delete LG_CACHE[k]); sessionStorage.setItem('phantom_lg_cache', JSON.stringify(LG_CACHE)); }
+  catch { try { sessionStorage.removeItem('phantom_lg_cache'); } catch {} }
+}
+async function lgApiCache(url, desenhar, assinatura) {  // desenha na hora com o último dado guardado e atualiza quando a resposta nova chega (só redesenha se mudou)
+  const c = LG_CACHE[url];
+  if (c) desenhar(c.d, true);
+  const r = await api(url);
+  if (!r.ok) { if (!c) desenhar(r, false); return; }
+  const sig = x => JSON.stringify(assinatura ? assinatura(x) : x);
+  if (!c || sig(c.d) !== sig(r)) desenhar(r, false);
+  LG_CACHE[url] = {t: Date.now(), d: r}; lgCacheSalvar();
+}
 function lgIntAttr(t0, t1, L, R, W) { return `data-t0="${t0}" data-t1="${t1}" data-l="${L}" data-rr="${R}" data-w="${W}"`; }
 function lgMarca(h, X, y0, y1, t0, t1) { const m = h._marca; if (!m || m < t0 || m > t1) return ''; const x = X(m); return `<line x1="${x}" x2="${x}" y1="${y0}" y2="${y1}" class="lg-mk"/><circle cx="${x}" cy="${y0}" r="4" class="lg-mkc"/>`; }
 function lgIso(ms) { return new Date(ms - new Date(ms).getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }
@@ -2393,25 +2410,30 @@ async function lgHistBloco(el, asn, st, full) {
   const zoom = !!st.de;
   el.innerHTML = `<div class="lrow"><div><h2 style="margin:0">Histórico</h2>${zoom ? `<div class="sub" style="margin-top:2px">${esc(lgFmtMs(de))} até ${esc(lgFmtMs(ate))}</div>` : ''}</div>
     <div class="lg-hnav"><button class="btn peq" data-hn="-1" title="Período anterior">‹</button><div class="bt-per">${[['1', '24 horas'], ['7', '7 dias'], ['30', '30 dias']].map(([k, t]) => `<button class="${!zoom && String(st.dias) === k ? 'on' : ''}" data-lhd="${k}">${t}</button>`).join('')}</div>
-      <button class="btn peq" data-hn="1" title="Próximo período" ${ate >= agora - 60e3 ? 'disabled' : ''}>›</button>${zoom ? '<button class="btn peq" data-hz title="Voltar para os últimos 7 dias">Limpar zoom</button>' : ''}</div></div><div class="vazio">Montando o histórico…</div>`;
+      <button class="btn peq" data-hn="1" title="Próximo período" ${ate >= agora - 60e3 ? 'disabled' : ''}>›</button>${zoom ? '<button class="btn peq" data-hz title="Voltar para os últimos 7 dias">Limpar zoom</button>' : ''}</div></div><div class="lg-hcorpo"><div class="vazio">Montando o histórico…</div></div>`;
   el.querySelectorAll('[data-lhd]').forEach(b => b.onclick = () => ir({dias: b.dataset.lhd}));
   if (st.chave) st.instanteQ = st.chave.replace(/^P:/, '');
   el.querySelectorAll('[data-hn]').forEach(b => b.onclick = () => { const k = +b.dataset.hn, nd = de + k * len; ir({de: nd, ate: Math.min(nd + len, Date.now())}); });
   if (el.querySelector('[data-hz]')) el.querySelector('[data-hz]').onclick = () => ir({dias: '7'});
-  const h = await api(`/api/lg/historico?asn=${asn}` + (zoom ? `&de=${lgIso(de)}&ate=${lgIso(ate)}` : `&dias=${st.dias}`) + (st.chave ? '&chave=' + encodeURIComponent(st.chave) : ''));
+  const url = `/api/lg/historico?asn=${asn}` + (zoom ? `&de=${lgIso(de)}&ate=${lgIso(ate)}` : `&dias=${st.dias}`) + (st.chave ? '&chave=' + encodeURIComponent(st.chave) : '');
+  const corpoEl = el.querySelector('.lg-hcorpo');
+  const desenhar = h0 => {
   if (!document.contains(el)) return;
-  const corpo = el.querySelector('.vazio');
-  if (!h.ok) { corpo.outerHTML = `<div class="falhou">${esc(h.erro)}</div>`; return; }
+  if (!h0.ok) { corpoEl.innerHTML = `<div class="falhou">${esc(h0.erro)}</div>`; return; }
+  const h = Object.assign({}, h0);
+  if (!zoom) h.fim = lgIso(Date.now()).replace('T', ' ') + ':00';
   h._marca = st.marca;
   const meio = Object.assign({}, h, {_W: full ? 1000 : 620});
   const dica = '<span class="sub">arraste para ampliar · clique para ver o momento</span>';
-  corpo.outerHTML = `${h.erros.length ? `<div class="falhou">${esc(h.erros.join(' · '))}</div>` : ''}
+  corpoEl.innerHTML = `${h.erros.length ? `<div class="falhou">${esc(h.erros.join(' · '))}</div>` : ''}
     <div><div class="lg-ht">Visibility <span class="sub">peers RIS com rota para cada prefixo; linhas tracejadas marcam eventos</span></div>${lgGrafVis(h)}</div>
     <div class="${full ? 'lg-h1' : 'lg-h2'}"><div><div class="lg-ht">BGP Updates <span class="sub">anúncios e retiradas</span></div>${lgGrafUpd(meio)}</div>
       <div><div class="lg-ht">Upstream (caminhos) <span class="sub">${h.gravacoes} gravação(ões) do Phantom</span></div>${lgGrafUp(meio)}</div></div>
     <div class="lg-hdica">${dica}</div>
     <div><div class="lrow"><div class="lg-ht">Eventos de roteamento <span class="sub">${h.eventos.length} no período</span></div>${!full && h.eventos.length > 6 ? '<a class="sub" href="#/lg/historico" style="font-size:13px">ver todos →</a>' : ''}</div>${lgEventosHtml(h, full ? 0 : 6)}</div>`;
   lgInterativo(el, asn, st, ir);
+  };
+  lgApiCache(url, desenhar, x => [x.visib, x.updates, x.upstreams, x.eventos, x.erros]);
 }
 function lgHistDash(asn, dias, marca) { return lgHistBloco($('#lgh_' + asn), asn, marca ? {de: marca - 12 * 3600e3, ate: Math.min(marca + 12 * 3600e3, Date.now()), marca} : {dias}); }
 async function viewLgHist(st) {
@@ -2438,17 +2460,31 @@ function lgPrefixoCard(p, asn, nomeOrig, consulta, rotulo) {
     <div style="overflow-x:auto"><table class="sd-t lg-t"><thead><tr><th>Prefix</th><th>Origin</th><th>Visibility</th><th>RPKI</th><th>Upstream (caminhos)</th><th>Coletores</th></tr></thead><tbody>${lgLinhaPfx(p, cores, {}, 'p0')}</tbody></table></div>
     ${lgGrafoSec({asn, grafos: p.grafos || {}, instante: true}, cores)}</section>`;
 }
+const LG_PAISES = [  // [lat, lon, nome, nível]: 1 sempre visível, 2 com zoom médio, 3 com zoom alto
+  [-10,-52,'Brasil',1],[39,-98,'Estados Unidos',1],[58,-100,'Canadá',1],[62,95,'Rússia',1],[35,103,'China',1],[-25,134,'Austrália',1],[22,79,'Índia',1],[-36,-65,'Argentina',1],[23,-102,'México',1],[73,-40,'Groenlândia',1],[48,67,'Cazaquistão',1],[28,2,'Argélia',1],[24,45,'Arábia Saudita',1],[-3,23,'RD Congo',1],[-2,118,'Indonésia',1],[-30,24,'África do Sul',1],[46,103,'Mongólia',1],[26,30,'Egito',1],[-9,-75,'Peru',1],
+  [4,-73,'Colômbia',2],[7,-66,'Venezuela',2],[-17,-64,'Bolívia',2],[-23,-58,'Paraguai',2],[-33,-56,'Uruguai',2],[-30,-71.5,'Chile',2],[-1.5,-78.5,'Equador',2],[32,53,'Irã',2],[39,35,'Turquia',2],[37,138,'Japão',2],[9,8,'Nigéria',2],[15,30,'Sudão',2],[27,17,'Líbia',2],[31.8,-7,'Marrocos',2],[17,-4,'Mali',2],[-12,17.5,'Angola',2],[-6,35,'Tanzânia',2],[-18,35,'Moçambique',2],[-19,47,'Madagascar',2],[9,40,'Etiópia',2],[0.5,38,'Quênia',2],[-22,17,'Namíbia',2],[30,70,'Paquistão',2],[33.9,67.7,'Afeganistão',2],[33,44,'Iraque',2],[15.5,101,'Tailândia',2],[14,108,'Vietnã',2],[12.5,122,'Filipinas',2],[4,102,'Malásia',2],[36,128,'Coreia do Sul',2],[-41,174,'Nova Zelândia',2],[54,-2,'Reino Unido',2],[46.5,2.5,'França',2],[40,-3.7,'Espanha',2],[51,10,'Alemanha',2],[42.8,12.5,'Itália',2],[52,19,'Polônia',2],[49,31,'Ucrânia',2],[62,15,'Suécia',2],[64,26,'Finlândia',2],[61,9,'Noruega',2],
+  [39.5,-8,'Portugal',3],[52.2,5.5,'Holanda',3],[50.6,4.6,'Bélgica',3],[46.8,8.2,'Suíça',3],[47.6,14.1,'Áustria',3],[49.8,15.5,'Tchéquia',3],[47.1,19.5,'Hungria',3],[53.2,-8,'Irlanda',3],[56,9.5,'Dinamarca',3],[45.9,25,'Romênia',3],[42.7,25.3,'Bulgária',3],[44,21,'Sérvia',3],[39,22,'Grécia',3],[1.35,103.8,'Singapura',3],[31.4,35,'Israel',3],[24,54,'Emirados Árabes',3],[23.7,121,'Taiwan',3],[8.5,-80,'Panamá',3],[15.5,-90,'Guatemala',3],[10,-84,'Costa Rica',3]];
+const LG_OCEANOS = [[25,-45,'Oceano Atlântico'],[-38,-12,'Oceano Atlântico'],[10,-135,'Oceano Pacífico'],[-25,-120,'Oceano Pacífico'],[15,165,'Oceano Pacífico'],[-22,78,'Oceano Índico']];
+const LG_PAIS_COD = {NL: 'Holanda', GB: 'Reino Unido', CH: 'Suíça', AT: 'Áustria', JP: 'Japão', SE: 'Suécia', IT: 'Itália', US: 'Estados Unidos', DE: 'Alemanha', RU: 'Rússia', BR: 'Brasil', ES: 'Espanha', ZA: 'África do Sul', FR: 'França', RO: 'Romênia', SG: 'Singapura', UY: 'Uruguai', AE: 'Emirados Árabes', AU: 'Austrália', IN: 'Índia', HK: 'Hong Kong', KE: 'Quênia', CA: 'Canadá', AR: 'Argentina', CL: 'Chile', PL: 'Polônia', CZ: 'Tchéquia', BG: 'Bulgária', TR: 'Turquia', IL: 'Israel', NO: 'Noruega', FI: 'Finlândia', DK: 'Dinamarca', IE: 'Irlanda', BE: 'Bélgica', PT: 'Portugal', MX: 'México', CO: 'Colômbia', PE: 'Peru', NZ: 'Nova Zelândia', ID: 'Indonésia', MY: 'Malásia', TH: 'Tailândia', KR: 'Coreia do Sul', TW: 'Taiwan', EG: 'Egito', NG: 'Nigéria', UA: 'Ucrânia', HU: 'Hungria', GR: 'Grécia', RS: 'Sérvia', LU: 'Luxemburgo', IS: 'Islândia', QA: 'Catar', SA: 'Arábia Saudita'};
+let LG_MAPA_FOCO = () => {};
 const LG_MAPA_COR = {ok: '#3fb950', al: '#f0a35e', fa: '#f47067', sem: '#6e7681'};
 async function lgMapa(el, prefixos) {
   if (!el || !prefixos.length) return;
   el.innerHTML = `<div class="lrow"><div><h2 style="margin:0">Mapa dos coletores</h2><div class="sub" style="margin-top:2px">Onde a internet enxerga ${prefixos.length > 1 ? 'os prefixos' : 'o prefixo'}: cada ponto é um coletor RIS, e a cor indica se os peers de tabela completa daquele local têm rota.</div></div></div><div class="vazio">Consultando a visibilidade por coletor…</div>`;
   await mapasCarregar();
-  const d = await api('/api/lg/mapa?prefixos=' + encodeURIComponent(prefixos.slice(0, 12).join(',')));
+  const urlM = '/api/lg/mapa?prefixos=' + encodeURIComponent(prefixos.slice(0, 12).join(','));
+  let filtroAnt = '';
+  lgApiCache(urlM, d => lgMapaDesenhar(el, prefixos, d, filtroAnt, f => { filtroAnt = f; }), x => [x.coletores, x.erros]);
+}
+function lgMapaDesenhar(el, prefixos, d, filtroIni, guardaFiltro) {
   if (!document.contains(el)) return;
-  const corpo = el.querySelector('.vazio');
+  el.querySelectorAll('.lg-mcorpo').forEach(x => x.remove());
+  const vz = el.querySelector('.vazio'); if (vz) vz.remove();
+  el.insertAdjacentHTML('beforeend', '<div class="lg-mcorpo"><div class="vazio"></div></div>');
+  const corpo = el.querySelector('.lg-mcorpo .vazio');
   if (!d.ok) { corpo.outerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
   if (!LD_MAPAS) { corpo.outerHTML = '<div class="falhou">Não foi possível carregar o mapa (arquivo static/mapas.json).</div>'; return; }
-  let filtro = '';
+  let filtro = filtroIni || '';
   const estado = c => { const ps = filtro ? [filtro] : Object.keys(c.prefixos); let sv = 0, tt = 0; ps.forEach(p => { const x = c.prefixos[p]; if (x) { sv += x[0]; tt += x[1]; } }); return {st: !tt ? 'sem' : sv === tt ? 'ok' : sv === 0 ? 'fa' : 'al', sv, tt}; };
   const M = LD_MAPAS.mundo, W = 1000, H = M.H, [L0, L1, A0, A1] = M.box, mer = la => Math.log(Math.tan(Math.PI / 4 + Math.max(-75, Math.min(80, la)) * Math.PI / 360));
   const pj = (la, lo) => [(lo - L0) / (L1 - L0) * W, (mer(A1) - mer(la)) / (mer(A1) - mer(A0)) * H];
@@ -2462,15 +2498,28 @@ async function lgMapa(el, prefixos) {
     const mks = cs.map(c => { const e = estado(c), [x, y] = pos.get(c.rrc), ps = Object.entries(c.prefixos);
       const det = ps.filter(([p]) => !filtro || p === filtro).map(([p, v]) => `${p}: ${v[1] ? `${v[0]} de ${v[1]} peers${v[2].length ? ' · sem rota em ' + v[2].slice(0, 6).map(a => 'AS' + a).join(', ') + (v[2].length > 6 ? '…' : '') : ''}` : 'sem peers de tabela completa'}`).join('\n');
       return `<g class="lg-mk ${e.st}" data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}" transform="translate(${x.toFixed(1)},${y.toFixed(1)})" data-dica-tit="${esc(c.rrc)} · ${esc(c.cidade)}, ${esc(c.pais)}" data-dica="${esc(c.ixp ? c.ixp + '\n' : '')}${esc(det)}">
-        ${e.st === 'fa' || e.st === 'al' ? `<circle r="9" fill="${LG_MAPA_COR[e.st]}" class="lg-mkp"/>` : ''}<circle r="6.5" fill="${LG_MAPA_COR[e.st]}" stroke="#0d1117" stroke-width="1.6"/><text x="9" dy="3.5" class="lg-mkt">${esc(c.rrc.replace('RRC', ''))}</text></g>`; }).join('');
+        ${e.st === 'fa' || e.st === 'al' ? `<circle r="9" fill="${LG_MAPA_COR[e.st]}" class="lg-mkp"/>` : ''}<circle r="6.5" fill="${LG_MAPA_COR[e.st]}" stroke="#0d1117" stroke-width="1.6"/><text x="9" dy="3.5" class="lg-mkt">${esc(c.rrc.replace('RRC', ''))}<tspan class="lg-mkc"> ${esc(c.cidade)}</tspan></text></g>`; }).join('');
     const pct = r => r.tt ? Math.round(r.sv / r.tt * 1000) / 10 : null;
     el.querySelector('.lg-mapc').innerHTML = `<div class="lg-mreg">${['Américas', 'Europa e África', 'Ásia e Oceania'].filter(k => reg[k]).map(k => { const p = pct(reg[k]); return `<div class="lg-mregc"><span class="sub">${k}</span><b style="color:${p == null ? 'var(--muted)' : lgCorVis(p)}">${p == null ? '-' : p + '%'}</b><span class="sub">${reg[k].n} coletor(es) · ${reg[k].sv} de ${reg[k].tt} peers</span></div>`; }).join('')}</div>
-      <div class="ld-map lg-map"><svg viewBox="0 0 ${W} ${H}" data-svg><rect x="-2000" y="-2000" width="5000" height="5000" fill="#0f151d"/><path d="${M.outros}" fill="#161d27" stroke="#232c38" stroke-width="1"/><path d="${M.br}" fill="#1b2532" stroke="#33465c" stroke-width="1.2"/>${mks}</svg>
+      <div class="ld-map lg-map"><svg viewBox="0 0 ${W} ${H}" data-svg><rect x="-2000" y="-2000" width="5000" height="5000" fill="#0f151d"/><path d="${M.outros}" fill="#161d27" stroke="#2a3442" stroke-width="1" vector-effect="non-scaling-stroke"/><path d="${M.br}" fill="#1b2532" stroke="#33465c" stroke-width="1.2" vector-effect="non-scaling-stroke"/>
+        <g class="lg-oce">${LG_OCEANOS.map(([la, lo, t]) => { const [x, y] = pj(la, lo); return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle">${t}</text>`; }).join('')}</g>
+        <g class="lg-pais">${LG_PAISES.map(([la, lo, t, n]) => { const [x, y] = pj(la, lo); return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dy=".35em" data-n="${n}">${esc(t)}</text>`; }).join('')}</g>${mks}</svg>
         <div class="ld-mzoom"><button data-z="1">+</button><button data-z="-1">−</button><button data-z="0">⤢</button></div></div>
+      <details class="lg-mlista"><summary>Lista de coletores (${cs.length})</summary><div style="overflow-x:auto"><table class="sd-t lg-t"><thead><tr><th style="width:90px">Coletor</th><th>Local</th><th>Ponto de troca</th><th style="width:150px">Peers com rota</th><th>Sem rota</th></tr></thead><tbody>
+        ${cs.slice().sort((a, b) => a.regiao.localeCompare(b.regiao) || a.rrc.localeCompare(b.rrc)).map(c => { const e = estado(c), nao = [...new Set(Object.entries(c.prefixos).filter(([p]) => !filtro || p === filtro).flatMap(([, v]) => v[2]))];
+          return `<tr class="lg-tr" data-foco="${c.lat},${c.lon}" tabindex="0" role="button"><td><span class="dot" style="background:${LG_MAPA_COR[e.st]}"></span><b>${esc(c.rrc)}</b></td><td>${esc(c.cidade)}, ${esc(LG_PAIS_COD[c.pais] || c.pais)}<div class="sub" style="font-size:11.5px">${esc(c.regiao)}</div></td><td class="sub">${esc(c.ixp || '-')}</td><td>${e.tt ? `${e.sv} de ${e.tt}` : '<span class="sub">sem peers de tabela completa</span>'}</td><td class="sub">${nao.length ? nao.slice(0, 8).map(a => 'AS' + a).join(', ') + (nao.length > 8 ? ` +${nao.length - 8}` : '') : '-'}</td></tr>`; }).join('')}</tbody></table></div></details>
       <div class="lg-mleg">${[['ok', 'Todos os peers com rota'], ['al', 'Parte sem rota'], ['fa', 'Nenhum peer com rota'], ['sem', 'Sem peers de tabela completa']].map(([k, t]) => `<span><i style="background:${LG_MAPA_COR[k]}"></i>${t} <b>${cont[k]}</b></span>`).join('')}<span class="sub">atualizado ${esc(sdBgpDt(d.quando))}</span></div>`;
     const svg = el.querySelector('[data-svg]'), mk = [...svg.querySelectorAll('.lg-mk')];
     let vb = [0, 0, W, H];
-    const aplica = () => { svg.setAttribute('viewBox', vb.map(v => v.toFixed(1)).join(' ')); const k = vb[2] / W; mk.forEach(m => m.setAttribute('transform', `translate(${m.dataset.x},${m.dataset.y}) scale(${Math.max(k, .35).toFixed(3)})`)); };
+    const paises = [...svg.querySelectorAll('.lg-pais text')], oce = svg.querySelector('.lg-oce');
+    const aplica = () => {
+      svg.setAttribute('viewBox', vb.map(v => v.toFixed(1)).join(' ')); const k = vb[2] / W;
+      mk.forEach(m => m.setAttribute('transform', `translate(${m.dataset.x},${m.dataset.y}) scale(${Math.max(k, .35).toFixed(3)})`));
+      paises.forEach(t => { const n = +t.dataset.n; t.style.display = n === 1 || (n === 2 && k <= .62) || (n === 3 && k <= .34) ? '' : 'none'; t.setAttribute('font-size', (11 * k).toFixed(2)); });
+      oce.setAttribute('font-size', (12.5 * k).toFixed(2)); oce.style.display = k <= .5 ? 'none' : '';
+      svg.classList.toggle('lg-zcid', k <= .45);
+    };
+    LG_MAPA_FOCO = (lat, lon) => { const [x, y] = pj(lat, lon), nw = 170, nh = nw * H / W; vb = [x - nw / 2, y - nh / 2, nw, nh]; aplica(); };
     const zoom = (f, cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2) => { const nw = Math.max(90, Math.min(W, vb[2] / f)), nh = nw * H / W; vb = [cx - (cx - vb[0]) * nw / vb[2], cy - (cy - vb[1]) * nh / vb[3], nw, nh]; aplica(); };
     el.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { const z = +b.dataset.z; if (!z) { vb = [0, 0, W, H]; aplica(); } else zoom(z > 0 ? 1.6 : 1 / 1.6); });
     svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(); zoom(e.deltaY < 0 ? 1.25 : 0.8, vb[0] + (e.clientX - r.left) / r.width * vb[2], vb[1] + (e.clientY - r.top) / r.height * vb[3]); }, {passive: false});
@@ -2478,9 +2527,11 @@ async function lgMapa(el, prefixos) {
     svg.onpointerdown = e => { if (e.target.closest('.lg-mk')) return; arr = {x: e.clientX, y: e.clientY, vb: [...vb]}; svg.setPointerCapture(e.pointerId); };
     svg.onpointermove = e => { if (!arr) return; const r = svg.getBoundingClientRect(); vb = [arr.vb[0] - (e.clientX - arr.x) / r.width * vb[2], arr.vb[1] - (e.clientY - arr.y) / r.height * vb[3], vb[2], vb[3]]; aplica(); };
     svg.onpointerup = () => { arr = null; };
+    el.querySelectorAll('[data-foco]').forEach(tr => { const f = () => { const [la, lo] = tr.dataset.foco.split(',').map(Number); LG_MAPA_FOCO(la, lo); el.querySelector('.lg-map').scrollIntoView({block: 'center', behavior: 'smooth'}); }; tr.onclick = f; tr.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); f(); } }; });
+    aplica();
   };
-  corpo.outerHTML = `${prefixos.length > 1 ? `<div class="bt-per lg-mf"><button class="on" data-mf="">Todos os prefixos</button>${prefixos.slice(0, 12).map(p => `<button data-mf="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}${d.erros.length ? `<div class="sub">${esc(d.erros.join(' · '))}</div>` : ''}<div class="lg-mapc"></div>`;
-  el.querySelectorAll('[data-mf]').forEach(b => b.onclick = () => { filtro = b.dataset.mf; el.querySelectorAll('[data-mf]').forEach(x => x.classList.toggle('on', x === b)); desenhar(); });
+  corpo.outerHTML = `${prefixos.length > 1 ? `<div class="bt-per lg-mf"><button class="${filtro ? '' : 'on'}" data-mf="">Todos os prefixos</button>${prefixos.slice(0, 12).map(p => `<button class="${filtro === p ? 'on' : ''}" data-mf="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}${d.erros.length ? `<div class="sub">${esc(d.erros.join(' · '))}</div>` : ''}<div class="lg-mapc"></div>`;
+  el.querySelectorAll('[data-mf]').forEach(b => b.onclick = () => { filtro = b.dataset.mf; guardaFiltro(filtro); el.querySelectorAll('[data-mf]').forEach(x => x.classList.toggle('on', x === b)); desenhar(); });
   desenhar();
 }
 async function lgMostrar(alvo, tq, d, ir) {
