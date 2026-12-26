@@ -427,6 +427,13 @@ a.dkpi:hover{border-color:var(--line2)}
 .sd-tm{border-top:1px solid var(--line);margin-top:5px;padding-top:5px;font-size:12px}
 .sd-donut{display:flex;gap:18px;align-items:center;margin-top:12px}.sd-dl-l{flex:1;display:flex;flex-direction:column;gap:8px;font-size:13px;min-width:0}.sd-chip{display:inline-flex;align-items:center;gap:7px}.sd-chip i{width:9px;height:9px;border-radius:50%;display:inline-block}
 .sd-semr{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;font-size:13px}.sd-bar{height:6px;border-radius:4px;background:var(--deep);overflow:hidden;margin-top:6px}.sd-bar i{display:block;height:100%;border-radius:4px}
+.sd-tag.ok{background:#14301f;color:#7ee2a8}
+.sd-bgp{display:grid;grid-template-columns:118px minmax(0,1fr) 180px 150px 110px;gap:14px;align-items:center;padding:10px 8px;border-top:1px solid var(--line);cursor:pointer;border-radius:10px}.sd-bgp:first-child{border-top:0;margin-top:6px}.sd-bgp:hover{background:var(--deep)}
+.sd-bgp-st{display:inline-flex;align-items:center;gap:6px;justify-content:center;font-size:12px;font-weight:600;border-radius:999px;padding:4px 10px;white-space:nowrap}.sd-bgp-st.rd{background:#3a1a1a;color:#ffb3ae}.sd-bgp-st.al{background:#3a2914;color:#f5b874}.sd-bgp-st.ok{background:#14301f;color:#7ee2a8}
+.sd-bgp-sep{color:var(--muted);font-weight:400;margin:0 4px}.sd-bgp-jt{font-size:11.5px;color:#f5b874;margin-top:3px}
+.sd-bgp-tl{position:relative;height:10px;border-radius:999px;background:#1f3b2b;overflow:hidden}.sd-bgp-tl i{position:absolute;top:0;bottom:0;background:#f47067;border-radius:999px}
+.sd-bgp-t{display:flex;flex-direction:column;font-size:13px;line-height:1.3}.sd-bgp-t .sub{font-size:11.5px}
+@media (max-width:900px){.sd-bgp{grid-template-columns:1fr;gap:6px}}
 .sd-ok{padding:14px 12px;margin-top:10px;border-radius:12px;background:var(--deep);color:var(--muted);font-size:13px}
 .sd-fl{display:flex;flex-direction:column;margin-top:8px}.sd-fli{display:grid;grid-template-columns:minmax(0,1fr) auto 54px;gap:10px;align-items:center;padding:9px 8px;border-radius:10px;color:inherit;text-decoration:none}.sd-fli:hover{background:var(--deep)}
 .sd-fln{display:flex;align-items:center;gap:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sd-flq{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}.sd-flq b{font-size:17px}.sd-flq .sub{font-size:10.5px}
@@ -1814,6 +1821,7 @@ async function viewSysDash() {
           <span class="sd-acoes"><button class="btn peq" data-ig="${i}">${g.n > 1 ? 'Linhas' : 'Linha'}</button><a class="btn peq" href="#/links">Abrir no Painel</a></span></div>`).join('')}</div>
         ${IMP.length > 6 ? `<button class="btn peq" id="sd_impm" style="margin-top:8px">Ver todos (${IMP.length})</button>` : ''}`
         : `<div class="sub" style="padding:10px 0">Nada crítico ligado a circuitos ${per}.</div>`}</section>
+    ${sdBgp(d.bgp)}
     <div class="sys-cats">${(d.categorias || []).map(c => `<button class="sys-cat${c.n ? '' : ' zero'}" data-cat="${c.id}" style="--c:${esc(c.cor)}" ${c.n ? '' : 'disabled'}><span class="sys-cat-n">${nfmt(c.n)}</span><span class="sys-cat-l">${esc(c.nome)}</span></button>`).join('')}${EU.perfil === 'admin' ? '<button class="sys-cat sys-cat-mais" id="sd_cats" title="Criar, renomear, reordenar ou remover quadros">+ Personalizar</button>' : ''}</div>
     <div class="sd-sec">Volume e severidade</div>
     <div class="sd-g2">
@@ -1858,6 +1866,8 @@ async function viewSysDash() {
   document.querySelectorAll('[data-ig]').forEach(b => b.onclick = () => { const g = IMP[+b.dataset.ig]; if (g.n > 1) sdGrupoDlg(g, d); else sysLinhaDlg(g.exemplo); });
   if ($('#sd_impm')) $('#sd_impm').onclick = () => { const ab = $('#sd_impm').dataset.ab !== '1'; document.querySelectorAll('#sd_imp .sd-mais').forEach(x => x.hidden = !ab); $('#sd_impm').dataset.ab = ab ? '1' : ''; $('#sd_impm').textContent = ab ? 'Mostrar menos' : `Ver todos (${IMP.length})`; };
   document.querySelectorAll('[data-cf]').forEach(b => b.onclick = () => sysLinhaDlg(CF[+b.dataset.cf]));
+  document.querySelectorAll('[data-bgp]').forEach(b => b.onclick = () => sdBgpDlg(d.bgp.ligacoes[+b.dataset.bgp]));
+  if ($('#sd_bgpm')) $('#sd_bgpm').onclick = () => { const ab = $('#sd_bgpm').dataset.ab !== '1'; document.querySelectorAll('#sd_bgp .sd-mais').forEach(x => x.hidden = !ab); $('#sd_bgpm').dataset.ab = ab ? '1' : ''; $('#sd_bgpm').textContent = ab ? 'Mostrar menos' : `Ver todas (${d.bgp.ligacoes.length})`; };
   sdHeat($('#sd_heat'), d.heat);
   let topAba = 'regras';
   const topDes = () => { $('#sd_top').innerHTML = sdTop((d.tops || {})[topAba] || [], topAba === 'equipamentos' ? '#3fb984' : topAba === 'interfaces' ? '#f0a35e' : '#7cb7ff', 'Nada ' + per + '.'); };
@@ -2022,6 +2032,38 @@ function sdHeat(el, H) {
   el.innerHTML = `<div class="sd-heat">${H.linhas.map(l => `<span class="sd-hn m" title="${esc(l.ip)}">${esc(l.nome || l.ip)}</span>${l.v.map((v, k) => `<span class="sd-hc" data-hc="${H.dias[k]} ${H.horas[k]}:00" style="background:rgba(76,141,255,${v ? (.12 + Math.sqrt(v / mx) * .83).toFixed(2) : .05})" title="${esc(l.nome || l.ip)} · ${H.dias[k].slice(8, 10)}/${H.dias[k].slice(5, 7)} ${H.horas[k]}h · ${nfmt(v)} mensagem(ns)"></span>`).join('')}`).join('')}
     <span></span>${H.horas.map((h, k) => `<span class="sub sd-hh">${k % 3 ? '' : h + 'h'}</span>`).join('')}</div>`;
   el.querySelectorAll('[data-hc]').forEach(c => c.onclick = () => sysBalde(c.dataset.hc, 60));
+}
+const SD_BGP_EST = {down: ['Down', 'rd'], estabilizando: ['Estabilizando', 'al'], normalizado: ['Normalizado', 'ok']};
+function sdBgpNome(x) {  // "A ⇄ B" quando as duas pontas foram identificadas, senão "A → vizinho"
+  const [a, b] = x.pontas;
+  return b ? `${esc(a.equipamento || a.ip)} <span class="sd-bgp-sep">⇄</span> ${esc(b.equipamento || b.ip)}` : `${esc(a.equipamento || a.ip)} <span class="sd-bgp-sep">→</span> ${esc(a.vizinho_nome || a.vizinho)}`;
+}
+function sdBgpTempo(x) {
+  const s = (Date.now() - new Date(x.desde.replace(' ', 'T'))) / 1000;
+  return x.estado === 'down' ? `Down há ${shDur(s)}` : `Up há ${shDur(s)}`;
+}
+function sdBgp(B) {
+  if (!B) return '';
+  const L = B.ligacoes || [];
+  return `<section class="card sd-card" style="margin-top:14px"><div class="lrow"><div><h2 style="margin:0">Sessões BGP</h2><div class="sub">Pontas da mesma ligação agrupadas · Normalizado: up há mais de ${B.estavel_min} min</div></div>
+      <span style="display:flex;gap:6px;flex-wrap:wrap">${B.down ? `<span class="sd-tag rd">${B.down} down</span>` : ''}${B.estabilizando ? `<span class="sd-tag al">${B.estabilizando} estabilizando</span>` : ''}${B.normalizado ? `<span class="sd-tag ok">${B.normalizado} normalizada(s)</span>` : ''}</span></div>
+    ${L.length ? `<div id="sd_bgp">${L.map((x, i) => `<div class="sd-bgp${i >= 8 ? ' sd-mais' : ''}"${i >= 8 ? ' hidden' : ''} data-bgp="${i}">
+        <span class="sd-bgp-st ${SD_BGP_EST[x.estado][1]}">${x.estado === 'down' ? '<span class="sd-pulse"></span>' : ''}${SD_BGP_EST[x.estado][0]}</span>
+        <span style="min-width:0"><b class="m">${sdBgpNome(x)}</b>
+          <div class="sub sd-ell m" style="font-size:12px">${x.pontas.map(p => esc(p.vizinho)).join(' ⇄ ')}${x.motivo ? ' · ' + esc(x.motivo) : ' · ponta remota não identificada'}${x.pontas.some(p => p.circuito) ? ' · circuito ' + esc(x.pontas.find(p => p.circuito).circuito) : ''}</div>
+          ${x.juntos_n ? `<div class="sd-bgp-jt" title="${esc(x.juntos.join('\n'))}">Queda simultânea com ${x.juntos_n} outra(s) sessão(ões)</div>` : ''}</span>
+        <span class="sd-bgp-tl" title="Períodos down no intervalo">${x.segs.map(g => `<i style="left:${g[0]}%;width:${g[1]}%"></i>`).join('')}</span>
+        <span class="sd-bgp-t"><b>${sdBgpTempo(x)}</b><span class="sub">${x.estado === 'down' ? 'desde ' : 'normalizou '}${esc(x.desde.slice(8, 10) + '/' + x.desde.slice(5, 7) + ' ' + x.desde.slice(11, 16))}</span></span>
+        <span class="sd-bgp-t"><b>${x.quedas} queda(s)</b><span class="sub">${shDur(x.down_seg)} down</span></span></div>`).join('')}</div>
+      ${L.length > 8 ? `<button class="btn peq" id="sd_bgpm" style="margin-top:8px">Ver todas (${L.length})</button>` : ''}`
+      : '<div class="sd-ok">Nenhuma sessão BGP caiu no período.</div>'}</section>`;
+}
+function sdBgpDlg(x) {
+  dialogo(`<div><div class="aviso">BGP</div><h3 style="margin:4px 0 0">${sdBgpNome(x)}</h3><div class="sub">${SD_BGP_EST[x.estado][0]} · ${sdBgpTempo(x)} · ${x.quedas} queda(s) · ${shDur(x.down_seg)} down no período${x.motivo ? ' · ' + esc(x.motivo) : ''}</div></div>
+    <div style="max-height:58vh;overflow:auto;display:flex;flex-direction:column;gap:14px">${x.pontas.map(p => `<div><div class="lrow"><b class="m">${esc(p.equipamento || p.ip)} <span class="sub">(${esc(p.ip)})</span></b><span class="sub m">neighbor ${esc(p.vizinho)}</span></div>
+      <table class="sd-t"><thead><tr><th>Quando</th><th>Estado</th></tr></thead><tbody>${p.eventos.slice().reverse().map(e => `<tr><td class="m sub">${esc(e.quando)}</td><td><span class="sd-bgp-st ${e.estado === 'down' ? 'rd' : 'ok'}">${e.estado === 'down' ? 'Down' : 'Up'}</span></td></tr>`).join('') || '<tr><td colspan="2" class="sub">Sem eventos no período.</td></tr>'}</tbody></table></div>`).join('')}
+      ${x.juntos_n ? `<div><b>Queda simultânea (até ${2} min)</b><div class="sub m" style="margin-top:4px">${x.juntos.map(esc).join('<br>')}</div></div>` : ''}</div>
+    <div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`);
 }
 async function sdGrupoDlg(g, d) {  // todas as ocorrências de um grupo (mesmo equipamento, regra e campos)
   dialogo(`<div><div class="aviso">SYSLOG</div><h3 style="margin:4px 0 0">${esc(g.regra)} no ${esc(g.equipamento || g.ip)}</h3><div class="sub">${sysCampos(g.campos)} · ${nfmt(g.n)} ocorrência(s)${g.circuito ? ' · circuito ' + esc(g.circuito) : ''}</div></div>
@@ -4450,11 +4492,12 @@ async function viewWebhooks() {  // Administração › Webhooks: Teams, Slack, 
   if (!r.ok) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">${esc(r.erro)}</div></div>`; return; }
   $('#view').innerHTML = `<div class="wrap" style="max-width:1100px">
     <div class="topo"><div><div class="sub">Administração</div><h1 style="margin-top:4px">Envio de eventos</h1><div class="sub" style="margin-top:2px">Envio de eventos do Phantom para Teams, Slack, Discord ou qualquer sistema que receba webhook ou API REST.</div></div>
-      <button class="btn pri" id="wh_novo">+ Novo webhook</button></div>
-    <section class="card">${!r.webhooks.length ? '<div class="sub" style="padding:8px 0">Nenhum webhook cadastrado.</div>' : `<div class="tw"><table class="u"><thead><tr><th>Nome</th><th>Formato</th><th>Eventos</th><th>Situação</th><th>Último envio</th><th></th></tr></thead><tbody>
+      <button class="btn pri" id="wh_novo">+ Novo conector</button></div>
+    <section class="card">${!r.webhooks.length ? '<div class="sub" style="padding:8px 0">Nenhum conector cadastrado.</div>' : `<div class="tw"><table class="u"><thead><tr><th>Nome</th><th>Formato</th><th>Eventos</th><th>Ativo</th><th>Situação</th><th>Último envio</th><th></th></tr></thead><tbody>
       ${r.webhooks.map(w => `<tr><td><b>${esc(w.nome)}</b><div class="sub m" style="font-size:11.5px">${esc(w.url_mascara)}</div></td><td>${esc(r.formatos[w.formato] || w.formato)}</td>
         <td class="sub">${w.eventos.length ? w.eventos.map(e => esc(r.eventos[e] || e)).join('<br>') : 'nenhum'}</td>
-        <td>${!w.ativo ? '<span style="color:var(--down)">Desativado</span>' : w.destino && w.destino.estado === 'fora' ? `<span class="es-tag fa" title="${esc(w.destino.erro || '')}">Fora desde ${esc((w.destino.desde || '').slice(11, 16))}</span>` : w.destino && w.destino.estado === 'instavel' ? `<span class="es-tag al" title="${esc(w.destino.erro || '')}">Instável</span>` : '<span class="es-tag ok">OK</span>'}</td>
+        <td><button class="sw ${w.ativo ? 'on' : ''}" data-wha="${w.id}" aria-label="${w.ativo ? 'Desativar' : 'Ativar'} ${esc(w.nome)}"><span></span></button></td>
+        <td>${!w.ativo ? '<span class="es-tag ds">Desativado</span>' : w.destino && w.destino.estado === 'fora' ? `<span class="es-tag fa" title="${esc(w.destino.erro || '')}">Fora desde ${esc((w.destino.desde || '').slice(11, 16))}</span>` : w.destino && w.destino.estado === 'instavel' ? `<span class="es-tag al" title="${esc(w.destino.erro || '')}">Instável</span>` : '<span class="es-tag ok">OK</span>'}</td>
         <td class="sub">${w.estado ? `<span style="color:${w.estado.ok ? 'var(--up)' : 'var(--down)'}">${w.estado.ok ? 'OK' : 'Falhou'}</span> ${esc(w.estado.quando.slice(11, 16))}${w.estado.ok ? '' : `<div style="font-size:11.5px">${esc(w.estado.detalhe)}</div>`}` : '-'}${w.fila ? `<div><span class="es-tag pe">${w.fila} na fila</span></div>` : ''}${w.falhas_24h ? `<div><span class="es-tag fa">${w.falhas_24h} falha(s) em 24 h</span></div>` : ''}</td>
         <td style="text-align:right;white-space:nowrap"><button class="btn peq" data-wht="${w.id}">Testar</button> <button class="btn peq" data-whe="${w.id}">Editar</button></td></tr>`).join('')}</tbody></table></div>`}</section>
     ${r.webhooks.length ? `<section class="card" style="margin-top:14px"><div class="lrow" style="flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">Histórico de envios</h2><div class="sub">Cada evento é tentado conforme a entrega do destino. Eventos que não saíram ficam registrados aqui e não são reenviados automaticamente.</div></div>
@@ -4463,6 +4506,14 @@ async function viewWebhooks() {  // Administração › Webhooks: Teams, Slack, 
       <div id="es_l"></div></section>` : ''}</div>`;
   if (r.webhooks.length) whHistorico(r);
   $('#wh_novo').onclick = () => formWebhook(null, r);
+  document.querySelectorAll('[data-wha]').forEach(b => b.onclick = async () => {
+    const w = r.webhooks.find(x => x.id === +b.dataset.wha), ativo = !w.ativo;
+    b.disabled = true;
+    const x = await api('/api/webhooks', {method: 'POST', body: JSON.stringify({ativar: w.id, ativo})});
+    if (!x.ok) { b.disabled = false; toast(x.erro, true); return; }
+    toast(`Conector ${w.nome} ${ativo ? 'ativado' : 'desativado'}.`);
+    viewWebhooks();
+  });
   document.querySelectorAll('[data-whe]').forEach(b => b.onclick = () => formWebhook(r.webhooks.find(w => w.id === +b.dataset.whe), r));
   document.querySelectorAll('[data-wht]').forEach(b => b.onclick = async () => {
     b.disabled = true; b.textContent = 'Enviando…';
@@ -4533,7 +4584,7 @@ function formWebhook(w, r) {
   const E = {tentativas: 3, intervalo: 10, aviso_ativos: true, ...(w && w.entrega) || {}};
   const ev = w ? w.eventos : Object.keys(r.eventos), H = {metodo: 'POST', content_type: 'application/json', auth: 'nenhuma', header: 'Authorization', valor: '', usuario: '', senha: '', corpo: WH_MODELOS.generico.corpo, ...(w && w.http) || {}};
   const pills = (id, val, ops) => `<div class="pills" id="${id}">${ops.map(([k, n]) => `<button type="button" class="pill ${val === k ? 'sel' : ''}" data-v="${k}">${n}</button>`).join('')}</div>`;
-  dialogo(`<div><div class="aviso">WEBHOOK</div><h3 style="margin:4px 0 0">${w ? 'Editar webhook' : 'Novo webhook'}</h3></div>
+  dialogo(`<div><div class="aviso">WEBHOOK</div><h3 style="margin:4px 0 0">${w ? 'Editar conector' : 'Novo conector'}</h3></div>
     <label class="f">Nome<input class="in" id="wf_nome" value="${esc(w ? w.nome : '')}" maxlength="60" placeholder="Canal NOC no Teams"></label>
     <label class="f">URL${w ? ' <span class="sub" style="font-weight:400">(em branco mantém a atual: ' + esc(w.url_mascara) + ')</span>' : ''}<input class="in m" id="wf_url" placeholder="https://..." autocomplete="off" spellcheck="false"></label>
     <label class="f">Formato<select class="in" id="wf_fmt">${Object.entries(r.formatos).map(([k, n]) => `<option value="${k}" ${(w ? w.formato : 'teams') === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>

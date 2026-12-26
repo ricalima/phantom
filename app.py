@@ -7447,6 +7447,141 @@ def sys_flapping(c, desde, fim, circuitos, nomes, limite=200, com_eventos=False)
     return out[:limite]
 
 
+SYS_BGP_ESTAVEL_MIN = 15   # up há mais de 15 min = Normalizado
+SYS_BGP_JUNTO_SEG = 120    # quedas a até 2 min uma da outra = quedas simultâneas
+SYS_BGP_HIST_DIAS = 7      # quanto voltar para saber o estado atual de cada sessão
+
+
+def _bgp_par(a, b):
+    """As duas sessões são as pontas da mesma ligação? Devolve o motivo ou ''."""
+    import ipaddress
+    if a["ip"] == b["ip"]:
+        return ""
+    if a["viz"] == b["ip"] and b["viz"] == a["ip"]:
+        return "vizinhos apontam um para o outro"
+    try:
+        x, y = ipaddress.ip_address(a["viz"]), ipaddress.ip_address(b["viz"])
+    except ValueError:
+        x = y = None
+    if x is not None and x != y and x.version == y.version:
+        pfx = 30 if x.version == 4 else 126
+        if ipaddress.ip_network(f"{x}/{pfx}", strict=False) == ipaddress.ip_network(f"{y}/{pfx}", strict=False):
+            return f"mesma sub-rede /{31 if ipaddress.ip_network(f'{x}/31', strict=False) == ipaddress.ip_network(f'{y}/31', strict=False) and x.version == 4 else pfx}"
+    if a["viz"] == b["ip"] or b["viz"] == a["ip"]:
+        return "vizinho é o IP do outro equipamento"
+    return ""
+
+
+def sys_bgp(c, desde, fim, nomes, circuitos):
+    """Visão de BGP: uma linha por ligação (as duas pontas juntas quando identificadas), estado atual,
+    tempo down, quedas no período e quedas simultâneas entre ligações diferentes."""
+    ref = min(fim, agora_sp())
+    ini_h = (desde - timedelta(days=SYS_BGP_HIST_DIAS)).strftime("%Y-%m-%d %H:%M:%S")
+    fim_s = fim.strftime("%Y-%m-%d %H:%M:00")
+    sess = {}
+    for r in reversed(c.execute("SELECT id, quando, ip, equipamento, regra, json_extract(campos, '$.vizinho') AS viz FROM eventos "
+                                "WHERE quando >= ? AND quando < ? AND campos LIKE '%\"vizinho\"%' ORDER BY quando DESC, id DESC LIMIT 200000",
+                                (ini_h, fim_s)).fetchall()):
+        nome = r["regra"] or ""
+        est = "down" if _RX_DOWN.search(nome) else "up" if _RX_UP.search(nome) else None
+        if not est or not r["viz"]:
+            continue
+        k = (r["ip"], str(r["viz"]))
+        s = sess.get(k)
+        if not s:
+            s = sess[k] = {"ip": r["ip"], "viz": str(r["viz"]), "equipamento": r["equipamento"] or nomes.get(r["ip"], ""), "ev": []}
+        if not s["ev"] or s["ev"][-1][1] != est:  # ignora repetições (Down, Down)
+            s["ev"].append((r["quando"][:19], est, r["id"]))
+        if r["equipamento"]:
+            s["equipamento"] = r["equipamento"]
+
+    def intervalos(ev):  # períodos down [(ini, fim ou None)]
+        out, aberto = [], None
+        for q, est, _i in ev:
+            if est == "down" and aberto is None:
+                aberto = q
+            elif est == "up" and aberto is not None:
+                out.append([aberto, q]); aberto = None
+        if aberto is not None:
+            out.append([aberto, None])
+        return out
+
+    ini_s = desde.strftime("%Y-%m-%d %H:%M:%S")
+    lista = [s for s in sess.values() if s["ev"]]
+    for s in lista:
+        s["iv"] = intervalos(s["ev"])
+    # só interessa a sessão que caiu no período ou que ainda está down
+    lista = [s for s in lista if any((b is None or b >= ini_s) for _a, b in s["iv"])]
+    lista.sort(key=lambda s: (s["ip"], s["viz"]))
+    usados, ligs = set(), []
+    for i, a in enumerate(lista):
+        if i in usados:
+            continue
+        par, motivo = None, ""
+        for jx in range(i + 1, len(lista)):
+            if jx in usados:
+                continue
+            m = _bgp_par(a, lista[jx])
+            if m:
+                par, motivo = jx, m
+                break
+        pontas = [a] + ([lista[par]] if par is not None else [])
+        usados.add(i)
+        if par is not None:
+            usados.add(par)
+        ligs.append({"pontas": pontas, "motivo": motivo})
+    out = []
+    jan_s = max(1.0, (fim - desde).total_seconds())
+    for L in ligs:
+        ivs = sorted(iv for p in L["pontas"] for iv in p["iv"])  # união dos períodos down das pontas
+        uni = []
+        for a, b in ivs:
+            if uni and (uni[-1][1] is None or a <= uni[-1][1]):
+                if uni[-1][1] is not None and (b is None or b > uni[-1][1]):
+                    uni[-1][1] = b
+            else:
+                uni.append([a, b])
+        ult = uni[-1]
+        if ult[1] is None:
+            estado, desde_est = "down", ult[0]
+        else:
+            up_min = (ref - datetime.fromisoformat(ult[1])).total_seconds() / 60
+            estado, desde_est = ("estabilizando" if up_min < SYS_BGP_ESTAVEL_MIN else "normalizado"), ult[1]
+        no_per = [[max(a, ini_s), b] for a, b in uni if b is None or b >= ini_s]
+        down_seg = sum(((datetime.fromisoformat(b) if b else ref) - datetime.fromisoformat(a)).total_seconds() for a, b in no_per)
+        quedas = sum(1 for a, _b in uni if a >= ini_s)
+        segs = []
+        for a, b in no_per:
+            x0 = (datetime.fromisoformat(a) - desde).total_seconds() / jan_s
+            x1 = ((datetime.fromisoformat(b) if b else ref) - desde).total_seconds() / jan_s
+            segs.append([round(max(0, x0) * 100, 2), round(max(0.3, (min(1, x1) - max(0, x0)) * 100), 2)])
+        pts = []
+        for p in L["pontas"]:
+            ci = syslog_impacto({"ip": p["ip"], "campos": {"vizinho": p["viz"]}}, circuitos)
+            pts.append({"ip": p["ip"], "equipamento": p["equipamento"] or nomes.get(p["ip"], ""), "vizinho": p["viz"],
+                        "vizinho_nome": nomes.get(p["viz"], ""), "estado": p["ev"][-1][1], "desde": p["ev"][-1][0],
+                        "circuito": f"{ci['grupo']} · {ci['nome']}" if ci else "",
+                        "eventos": [{"quando": q, "estado": e, "id": i} for q, e, i in p["ev"] if q >= min(ini_s, ult[0])][-200:]})
+        out.append({"pontas": pts, "motivo": L["motivo"], "estado": estado, "desde": desde_est, "inicio_ultima": ult[0],
+                    "fim_ultima": ult[1], "quedas": quedas, "down_seg": round(down_seg), "segs": segs,
+                    "inicios": [a for a, _b in uni if a >= ini_s]})
+    # quedas simultâneas: ligações diferentes que caíram a até 2 min uma da outra
+    for x in out:
+        t0 = datetime.fromisoformat(x["inicio_ultima"])
+        juntos = [y for y in out if y is not x and any(abs((datetime.fromisoformat(a) - t0).total_seconds()) <= SYS_BGP_JUNTO_SEG for a in y["inicios"])]
+        x["juntos"] = [(y["pontas"][0]["equipamento"] or y["pontas"][0]["ip"]) + (" ⇄ " + (y["pontas"][1]["equipamento"] or y["pontas"][1]["ip"]) if len(y["pontas"]) > 1
+                       else " → " + (y["pontas"][0]["vizinho_nome"] or y["pontas"][0]["vizinho"])) for y in juntos][:20]
+        x["juntos_n"] = len(juntos)
+    for x in out:
+        x.pop("inicios")
+    ordem = {"down": 0, "estabilizando": 1, "normalizado": 2}
+    out.sort(key=lambda x: x["desde"], reverse=True)  # mais recente primeiro dentro de cada estado
+    out.sort(key=lambda x: ordem[x["estado"]])
+    return {"ligacoes": out[:60], "total": len(out), "down": sum(1 for x in out if x["estado"] == "down"),
+            "estabilizando": sum(1 for x in out if x["estado"] == "estabilizando"), "normalizado": sum(1 for x in out if x["estado"] == "normalizado"),
+            "quedas": sum(x["quedas"] for x in out), "estavel_min": SYS_BGP_ESTAVEL_MIN, "junto_seg": SYS_BGP_JUNTO_SEG}
+
+
 def _sys_extras(c, d, desde, fim, circuitos, nomes, total, ev_n):
     agora_dt = agora_sp()
     span = fim - desde
@@ -7566,6 +7701,7 @@ def _sys_extras(c, d, desde, fim, circuitos, nomes, total, ev_n):
             e["depois"] = {"quando": dc["quando"], "regra": dc["regra"], "sev": dc["sev"], "min": mins, "campos": dc["campos"]}
         cfgs.append(e)
     d["configs"] = cfgs
+    d["bgp"] = sys_bgp(c, desde, fim, nomes, circuitos)
     # flapping (resumo)
     fl = sys_flapping(c, desde, fim, circuitos, nomes, limite=50)
     d["flapping"] = fl[:8]
@@ -10186,6 +10322,16 @@ async def webhooks_api(req):
             c.execute("DELETE FROM webhooks WHERE id=?", (int(d["remover"]),))
         auditar(req, "webhook", "removeu um webhook", r["nome"] if r else "", {})
         return j({"ok": True})
+    if "ativar" in d:  # chave Ativo/Desativado da lista de conectores
+        ativo = 1 if d.get("ativo") else 0
+        with _db_lock, closing(conectar()) as c, c:
+            r = c.execute("SELECT nome FROM webhooks WHERE id=?", (int(d["ativar"]),)).fetchone()
+            if not r:
+                return erro("Conector não encontrado.", 404)
+            c.execute("UPDATE webhooks SET ativo=? WHERE id=?", (ativo, int(d["ativar"])))
+        _wh_dest.pop(int(d["ativar"]), None)
+        auditar(req, "webhook", ("ativou" if ativo else "desativou") + " um conector", r["nome"], {})
+        return j({"ok": True, "ativo": bool(ativo)})
     nome = str(d.get("nome") or "").strip()[:60]
     url = str(d.get("url") or "").strip()
     formato = d.get("formato") if d.get("formato") in WEBHOOK_FORMATOS else "teams"
