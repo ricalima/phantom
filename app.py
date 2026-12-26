@@ -4942,7 +4942,21 @@ def _dash_dados(dias, adm):
             "https": {"dias": tls["dias"], "fim": tls["fim"], "autoassinado": tls["autoassinado"]} if tls else None,
             "banco_mb": round(DB.stat().st_size / 1048576, 1) if DB.exists() else 0,
         }
+    out["bgp"] = cache_curto(("homebgp", dias), 60, lambda: _dash_bgp(ini))
     return out
+
+
+def _dash_bgp(ini):
+    """Sessões BGP do dashboard de syslog, no mesmo período da Home."""
+    c = syslog_db()
+    if not c:
+        return None
+    try:
+        nomes = {x["ip"]: x["equipamento"] for x in _syslog_circuitos() if x["equipamento"]}
+        with closing(c):
+            return sys_bgp(c, ini.replace(tzinfo=None), agora_sp() + timedelta(minutes=1), nomes, _syslog_circuitos())
+    except sqlite3.Error:
+        return None
 
 
 def _atividade(dias, limite=300):
@@ -7479,9 +7493,12 @@ def sys_bgp(c, desde, fim, nomes, circuitos):
     ini_h = (desde - timedelta(days=SYS_BGP_HIST_DIAS)).strftime("%Y-%m-%d %H:%M:%S")
     fim_s = fim.strftime("%Y-%m-%d %H:%M:00")
     sess = {}
-    for r in reversed(c.execute("SELECT id, quando, ip, equipamento, regra, json_extract(campos, '$.vizinho') AS viz FROM eventos "
-                                "WHERE quando >= ? AND quando < ? AND campos LIKE '%\"vizinho\"%' ORDER BY quando DESC, id DESC LIMIT 200000",
-                                (ini_h, fim_s)).fetchall()):
+    with closing(conectar()) as cp:  # regras que extraem o vizinho BGP: usa o índice (regra_id, quando) em vez de varrer tudo
+        ids = [r[0] for r in cp.execute("SELECT id FROM syslog_regras WHERE COALESCE(extrair,'') LIKE '%<vizinho>%' OR COALESCE(padrao,'') LIKE '%<vizinho>%'")]
+    filtro = f"regra_id IN ({','.join('?' * len(ids))})" if ids else "campos LIKE '%\"vizinho\"%'"
+    for r in reversed(c.execute("SELECT id, quando, ip, equipamento, regra, json_extract(campos, '$.vizinho') AS viz, substr(linha, 1, 600) AS linha FROM eventos "
+                                f"WHERE {filtro} AND quando >= ? AND quando < ? ORDER BY quando DESC, id DESC LIMIT 200000",
+                                (*ids, ini_h, fim_s)).fetchall()):
         nome = r["regra"] or ""
         est = "down" if _RX_DOWN.search(nome) else "up" if _RX_UP.search(nome) else None
         if not est or not r["viz"]:
@@ -7491,13 +7508,13 @@ def sys_bgp(c, desde, fim, nomes, circuitos):
         if not s:
             s = sess[k] = {"ip": r["ip"], "viz": str(r["viz"]), "equipamento": r["equipamento"] or nomes.get(r["ip"], ""), "ev": []}
         if not s["ev"] or s["ev"][-1][1] != est:  # ignora repetições (Down, Down)
-            s["ev"].append((r["quando"][:19], est, r["id"]))
+            s["ev"].append((r["quando"][:19], est, r["id"], r["linha"] or ""))
         if r["equipamento"]:
             s["equipamento"] = r["equipamento"]
 
     def intervalos(ev):  # períodos down [(ini, fim ou None)]
         out, aberto = [], None
-        for q, est, _i in ev:
+        for q, est, *_ in ev:
             if est == "down" and aberto is None:
                 aberto = q
             elif est == "up" and aberto is not None:
@@ -7561,7 +7578,7 @@ def sys_bgp(c, desde, fim, nomes, circuitos):
             pts.append({"ip": p["ip"], "equipamento": p["equipamento"] or nomes.get(p["ip"], ""), "vizinho": p["viz"],
                         "vizinho_nome": nomes.get(p["viz"], ""), "estado": p["ev"][-1][1], "desde": p["ev"][-1][0],
                         "circuito": f"{ci['grupo']} · {ci['nome']}" if ci else "",
-                        "eventos": [{"quando": q, "estado": e, "id": i} for q, e, i in p["ev"] if q >= min(ini_s, ult[0])][-200:]})
+                        "eventos": [{"quando": q, "estado": e, "id": i, "linha": ln} for q, e, i, ln in p["ev"] if q >= min(ini_s, ult[0])][-50:]})
         out.append({"pontas": pts, "motivo": L["motivo"], "estado": estado, "desde": desde_est, "inicio_ultima": ult[0],
                     "fim_ultima": ult[1], "quedas": quedas, "down_seg": round(down_seg), "segs": segs,
                     "inicios": [a for a, _b in uni if a >= ini_s]})

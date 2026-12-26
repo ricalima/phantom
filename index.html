@@ -430,6 +430,7 @@ a.dkpi:hover{border-color:var(--line2)}
 .sd-tag.ok{background:#14301f;color:#7ee2a8}
 .sd-bgp{display:grid;grid-template-columns:118px minmax(0,1fr) 180px 150px 110px;gap:14px;align-items:center;padding:10px 8px;border-top:1px solid var(--line);cursor:pointer;border-radius:10px}.sd-bgp:first-child{border-top:0;margin-top:6px}.sd-bgp:hover{background:var(--deep)}
 .sd-bgp-st{display:inline-flex;align-items:center;gap:6px;justify-content:center;font-size:12px;font-weight:600;border-radius:999px;padding:4px 10px;white-space:nowrap}.sd-bgp-st.rd{background:#3a1a1a;color:#ffb3ae}.sd-bgp-st.al{background:#3a2914;color:#f5b874}.sd-bgp-st.ok{background:#14301f;color:#7ee2a8}
+.sd-bgp-log{font-family:var(--mono);font-size:12px;line-height:1.5;color:var(--ink2);background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .sd-bgp-sep{color:var(--muted);font-weight:400;margin:0 4px}.sd-bgp-jt{font-size:11.5px;color:#f5b874;margin-top:3px}
 .sd-bgp-tl{position:relative;height:10px;border-radius:999px;background:#1f3b2b;overflow:hidden}.sd-bgp-tl i{position:absolute;top:0;bottom:0;background:#f47067;border-radius:999px}
 .sd-bgp-t{display:flex;flex-direction:column;font-size:13px;line-height:1.3}.sd-bgp-t .sub{font-size:11.5px}
@@ -1821,7 +1822,6 @@ async function viewSysDash() {
           <span class="sd-acoes"><button class="btn peq" data-ig="${i}">${g.n > 1 ? 'Linhas' : 'Linha'}</button><a class="btn peq" href="#/links">Abrir no Painel</a></span></div>`).join('')}</div>
         ${IMP.length > 6 ? `<button class="btn peq" id="sd_impm" style="margin-top:8px">Ver todos (${IMP.length})</button>` : ''}`
         : `<div class="sub" style="padding:10px 0">Nada crítico ligado a circuitos ${per}.</div>`}</section>
-    ${sdBgp(d.bgp)}
     <div class="sys-cats">${(d.categorias || []).map(c => `<button class="sys-cat${c.n ? '' : ' zero'}" data-cat="${c.id}" style="--c:${esc(c.cor)}" ${c.n ? '' : 'disabled'}><span class="sys-cat-n">${nfmt(c.n)}</span><span class="sys-cat-l">${esc(c.nome)}</span></button>`).join('')}${EU.perfil === 'admin' ? '<button class="sys-cat sys-cat-mais" id="sd_cats" title="Criar, renomear, reordenar ou remover quadros">+ Personalizar</button>' : ''}</div>
     <div class="sd-sec">Volume e severidade</div>
     <div class="sd-g2">
@@ -1834,6 +1834,7 @@ async function viewSysDash() {
       <div class="sd-semr"><div class="lrow"><span class="sub">Mensagens sem regra</span><b>${nfmt(d.sem_regra || 0)} <span class="sub">(${K.total ? Math.round((d.sem_regra || 0) / K.total * 100) : 0}%)</span></b></div><div class="sd-bar"><i style="width:${K.total ? Math.round((d.sem_regra || 0) / K.total * 100) : 0}%;background:#5b6675"></i></div><div class="sub" style="font-size:11.5px;margin-top:6px">Mensagens que não bateram em nenhuma regra. Ajuda a decidir quais regras novas valem a pena.</div></div></section>
     </div>
     <div class="sd-sec">Saúde da rede</div>
+    ${sdBgp(d.bgp)}
     <div class="sd-g3">
     <section class="card sd-card"><div class="lrow" style="gap:8px"><h2 style="margin:0;white-space:nowrap">Instabilidade (Flapping)</h2><span style="display:flex;gap:6px;align-items:center">${d.flapping_ativos ? `<span class="sd-tag al">${d.flapping_ativos} ativo(s)</span>` : ''}<a class="btn peq" href="#/syslog/flapping" style="white-space:nowrap">Ver flapping</a></span></div>
       <div class="sub">${(d.flap_cfg || {}).min || 3} ou mais quedas dentro de ${(d.flap_cfg || {}).janela || 60} minutos</div>
@@ -2042,10 +2043,10 @@ function sdBgpTempo(x) {
   const s = (Date.now() - new Date(x.desde.replace(' ', 'T'))) / 1000;
   return x.estado === 'down' ? `Down há ${shDur(s)}` : `Up há ${shDur(s)}`;
 }
-function sdBgp(B) {
+function sdBgp(B, estilo = 'margin-bottom:14px') {
   if (!B) return '';
   const L = B.ligacoes || [];
-  return `<section class="card sd-card" style="margin-top:14px"><div class="lrow"><div><h2 style="margin:0">Sessões BGP</h2><div class="sub">Pontas da mesma ligação agrupadas · Normalizado: up há mais de ${B.estavel_min} min</div></div>
+  return `<section class="card sd-card" style="${estilo}"><div class="lrow"><div><h2 style="margin:0">Sessões BGP</h2><div class="sub">Pontas da mesma ligação agrupadas · Normalizado: up há mais de ${B.estavel_min} min</div></div>
       <span style="display:flex;gap:6px;flex-wrap:wrap">${B.down ? `<span class="sd-tag rd">${B.down} down</span>` : ''}${B.estabilizando ? `<span class="sd-tag al">${B.estabilizando} estabilizando</span>` : ''}${B.normalizado ? `<span class="sd-tag ok">${B.normalizado} normalizada(s)</span>` : ''}</span></div>
     ${L.length ? `<div id="sd_bgp">${L.map((x, i) => `<div class="sd-bgp${i >= 8 ? ' sd-mais' : ''}"${i >= 8 ? ' hidden' : ''} data-bgp="${i}">
         <span class="sd-bgp-st ${SD_BGP_EST[x.estado][1]}">${x.estado === 'down' ? '<span class="sd-pulse"></span>' : ''}${SD_BGP_EST[x.estado][0]}</span>
@@ -2060,10 +2061,17 @@ function sdBgp(B) {
 }
 function sdBgpDlg(x) {
   dialogo(`<div><div class="aviso">BGP</div><h3 style="margin:4px 0 0">${sdBgpNome(x)}</h3><div class="sub">${SD_BGP_EST[x.estado][0]} · ${sdBgpTempo(x)} · ${x.quedas} queda(s) · ${shDur(x.down_seg)} down no período${x.motivo ? ' · ' + esc(x.motivo) : ''}</div></div>
-    <div style="max-height:58vh;overflow:auto;display:flex;flex-direction:column;gap:14px">${x.pontas.map(p => `<div><div class="lrow"><b class="m">${esc(p.equipamento || p.ip)} <span class="sub">(${esc(p.ip)})</span></b><span class="sub m">neighbor ${esc(p.vizinho)}</span></div>
-      <table class="sd-t"><thead><tr><th>Quando</th><th>Estado</th></tr></thead><tbody>${p.eventos.slice().reverse().map(e => `<tr><td class="m sub">${esc(e.quando)}</td><td><span class="sd-bgp-st ${e.estado === 'down' ? 'rd' : 'ok'}">${e.estado === 'down' ? 'Down' : 'Up'}</span></td></tr>`).join('') || '<tr><td colspan="2" class="sub">Sem eventos no período.</td></tr>'}</tbody></table></div>`).join('')}
-      ${x.juntos_n ? `<div><b>Queda simultânea (até ${2} min)</b><div class="sub m" style="margin-top:4px">${x.juntos.map(esc).join('<br>')}</div></div>` : ''}</div>
+    <div style="max-height:58vh;overflow:auto;display:flex;flex-direction:column;gap:18px">${x.pontas.map((p, pi) => `<div>
+      <div><b class="m">${esc(p.equipamento || p.ip)}</b> <span class="sub m">(${esc(p.ip)})</span></div>
+      <div class="sub" style="margin-top:2px">Neighbor BGP: <span class="m" style="color:var(--ink2)">${esc(p.vizinho)}</span>${p.vizinho_nome ? ' (' + esc(p.vizinho_nome) + ')' : ''}</div>
+      <table class="sd-t" style="margin-top:8px"><thead><tr><th>Quando</th><th>Estado</th><th></th></tr></thead><tbody>${p.eventos.slice().reverse().map((e, i) => `<tr><td class="m sub">${esc(e.quando)}</td><td><span class="sd-bgp-st ${e.estado === 'down' ? 'rd' : 'ok'}">${e.estado === 'down' ? 'Down' : 'Up'}</span></td>
+          <td style="text-align:right">${e.linha ? `<button class="btn peq" data-bgpl="${pi}-${i}">Exibir log</button>` : ''}</td></tr>
+        <tr id="bgpl_${pi}-${i}" hidden><td colspan="3"><div class="sd-bgp-log">${esc(e.linha || '')}</div></td></tr>`).join('') || '<tr><td colspan="3" class="sub">Sem eventos no período.</td></tr>'}</tbody></table></div>`).join('')}
+      ${x.juntos_n ? `<div><b>Queda simultânea (até 2 min)</b><div class="sub m" style="margin-top:4px">${x.juntos.map(esc).join('<br>')}</div></div>` : ''}</div>
     <div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`);
+  document.querySelectorAll('[data-bgpl]').forEach(b => b.onclick = () => {
+    const tr = $('#bgpl_' + b.dataset.bgpl); tr.hidden = !tr.hidden; b.textContent = tr.hidden ? 'Exibir log' : 'Ocultar log';
+  });
 }
 async function sdGrupoDlg(g, d) {  // todas as ocorrências de um grupo (mesmo equipamento, regra e campos)
   dialogo(`<div><div class="aviso">SYSLOG</div><h3 style="margin:4px 0 0">${esc(g.regra)} no ${esc(g.equipamento || g.ip)}</h3><div class="sub">${sysCampos(g.campos)} · ${nfmt(g.n)} ocorrência(s)${g.circuito ? ' · circuito ' + esc(g.circuito) : ''}</div></div>
@@ -2926,6 +2934,7 @@ function dashDesenhar(d) {
       <div style="display:flex;flex-wrap:wrap;gap:16px;font-size:13px"><span><span class="dot" style="background:${DASH_COR.up}"></span>Em uso ${nfmt(L.ativos)}</span><span><span class="dot" style="background:${DASH_COR.stby}"></span>Standby ${nfmt(L.standby)}</span><span><span class="dot" style="background:${DASH_COR.down}"></span>Desligados ${nfmt(L.desligados)}</span></div>
       ${alertas.length ? `<div class="chips">${alertas.join('')}</div>` : '<div class="sub">Todos os grupos rodando no link principal.</div>'}` : '<div class="sub">Nenhum circuito cadastrado ainda.</div>'}
     </section>
+    ${d.bgp ? sdBgp(d.bgp, '') : ''}
     <div class="dgrade">
       <section class="card dcard"><div class="topo"><h2>Comutações</h2><span class="sub">${nfmt(C.total)} ${per}</span></div>
         ${dashColunas(C.serie, d.rotulos, d.dias, DASH_COR.com, 'comutações')}
@@ -2974,6 +2983,8 @@ function dashDesenhar(d) {
           ${dashLinha('HTTPS', H.https ? (H.https.dias < 0 ? 'vencido' : `vence em ${H.https.dias} dia(s)`) + (H.https.autoassinado ? ' · autoassinado' : '') : 'sem certificado (HTTP)', !H.https ? 'aviso' : H.https.dias < 15 ? 'ruim' : H.https.dias < 45 ? 'aviso' : 'ok')}
           ${dashLinha('Banco de dados', H.banco_mb + ' MB', 'neutro')}</div></div></section>` : ''}`;
   if ($('#dash_f5at')) $('#dash_f5at').onclick = dashF5Ler;
+  document.querySelectorAll('#dash [data-bgp]').forEach(b => b.onclick = () => sdBgpDlg(d.bgp.ligacoes[+b.dataset.bgp]));
+  if ($('#sd_bgpm')) $('#sd_bgpm').onclick = () => { const ab = $('#sd_bgpm').dataset.ab !== '1'; document.querySelectorAll('#sd_bgp .sd-mais').forEach(x => x.hidden = !ab); $('#sd_bgpm').dataset.ab = ab ? '1' : ''; $('#sd_bgpm').textContent = ab ? 'Mostrar menos' : `Ver todas (${d.bgp.ligacoes.length})`; };
   dashDicas();
 }
 function dashDicas(raiz = '#dash') {  // dica estilizada ao passar o mouse (ou tocar) nas colunas dos gráficos
