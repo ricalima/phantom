@@ -341,6 +341,8 @@ def tok_hash(tok):
 
 # ---------------------------------------------------------------- configuração e TACACS+
 CFG_PADRAO = {
+    "dom_ativo": "1", "dom_intervalo_h": "12", "dom_alerta_dias": "20", "dom_lote": "80", "dom_pausa_s": "2",
+    "dom_registrobr_url": "https://registro.br/v2/ajax/avail/raw", "dom_godaddy_url": "https://api.godaddy.com",
     "lg_ativo": "1", "lg_intervalo_min": "15", "lg_asns": "", "lg_url": "https://stat.ripe.net",
     "cloud_ativo": "1", "cloud_intervalo_min": "5", "cloud_aws": "1", "cloud_azure": "1", "cloud_akamai": "1",
     "cloud_akamai_urls": "https://www.akamaistatus.com",
@@ -976,6 +978,7 @@ SAUDE_TRAB = {  # trabalhador -> (nome exibido, segundos sem batimento até cons
     "backup-diario": ("Backup diário e certificado", 1800), "dns-stats": ("Estatísticas de DNS", None),
     "cloud": ("Status das nuvens (AWS, Azure e Akamai)", 2400),
     "looking-glass": ("Looking Glass (RIPEstat)", 18000),
+    "dominios": ("Domínios (Registro.br e GoDaddy)", 8 * 86400),
 }
 
 
@@ -1556,6 +1559,38 @@ from html.parser import HTMLParser as _HTMLParser
 
 CLOUD_PROVEDORES = {"aws": "AWS", "azure": "Azure", "akamai": "Akamai"}
 _cloud_estado = {p: {"ok": None, "quando": "", "erro": "", "itens": 0} for p in CLOUD_PROVEDORES}
+_cloud_coleta = {"rodando": False, "feitos": 0, "total": 0, "quem": "", "inicio": ""}  # rodada em andamento, vista por todos
+_cloud_coleta_lock = threading.Lock()
+_uma_vez_lock = threading.Lock()
+_uma_vez_tab = {}
+
+
+def uma_vez(chave, fn, reuso=0):
+    """Mesma leitura pedida por várias pessoas ao mesmo tempo: só a primeira vai ao equipamento; as outras esperam e recebem
+    o mesmo resultado. Com reuso > 0, um resultado com menos de `reuso` segundos também é devolvido sem ler de novo."""
+    with _uma_vez_lock:
+        e = _uma_vez_tab.get(chave)
+        dono = not (e and (not e["ev"].is_set() or (reuso and e["ok"] and time.time() - e["t"] < reuso)))
+        if dono:
+            if len(_uma_vez_tab) > 200:
+                for k in [k for k, v in _uma_vez_tab.items() if v["ev"].is_set() and time.time() - v["t"] > 600]:
+                    _uma_vez_tab.pop(k, None)
+            e = _uma_vez_tab[chave] = {"ev": threading.Event(), "t": 0, "ok": False, "res": None, "exc": None}
+    if not dono:
+        e["ev"].wait(600)
+        if e["exc"] is not None:
+            raise e["exc"]
+        return e["res"]
+    try:
+        e["res"] = fn()
+        e["ok"] = True
+        return e["res"]
+    except Exception as ex:
+        e["exc"] = ex
+        raise
+    finally:
+        e["t"] = time.time()
+        e["ev"].set()
 _cloud_agora = threading.Event()
 CLOUD_AWS_SERVICOS = [
     (r"\bamazon ec2\b|\bec2 instance(?:s)?\b|\bec2 api(?:s)?\b", "Amazon EC2"), (r"\bamazon s3\b|\bs3\b", "Amazon S3"),
@@ -1756,10 +1791,24 @@ def _cloud_aviso(inc, novo):
         webhook_enfileirar("cloud", f"Cloud: {prov} incidente resolvido", inc["titulo"][:300], "info", campos)
 
 
-def cloud_coletar():
+def cloud_coletar(quem=""):
+    """Uma rodada por vez: se já houver uma em andamento (automática ou de outro usuário), não começa outra."""
+    if not _cloud_coleta_lock.acquire(blocking=False):
+        return False
+    try:
+        _cloud_coleta.update({"rodando": True, "feitos": 0, "total": len(CLOUD_PROVEDORES), "quem": quem, "inicio": agora_sp().strftime("%Y-%m-%d %H:%M:%S")})
+        _cloud_coletar()
+    finally:
+        _cloud_coleta.update({"rodando": False})
+        _cloud_coleta_lock.release()
+    return True
+
+
+def _cloud_coletar():
     conf = cfg()
     agora_s = agora_sp().strftime("%Y-%m-%d %H:%M:%S")
-    for prov in CLOUD_PROVEDORES:
+    for i_prov, prov in enumerate(CLOUD_PROVEDORES):
+        _cloud_coleta["feitos"] = i_prov
         with closing(conectar()) as c:  # primeira coleta de cada provedor é só base (não dispara evento)
             primeira = not c.execute("SELECT 1 FROM cloud_incidentes WHERE provedor=? LIMIT 1", (prov,)).fetchone()
         if conf.get(f"cloud_{prov}", "1") != "1":
@@ -1924,7 +1973,7 @@ async def cloud_api(req):
         resumo = {x["p"]: x for x in (cloud_resumo() or {}).get("provedores", [])}
     except Exception:  # noqa: BLE001
         resumo = {}
-    return j({"ok": True, "resumo": resumo, "ativo": conf.get("cloud_ativo", "1") == "1", "intervalo_min": int(conf.get("cloud_intervalo_min") or 5),
+    return j({"ok": True, "resumo": resumo, "coleta": dict(_cloud_coleta), "ativo": conf.get("cloud_ativo", "1") == "1", "intervalo_min": int(conf.get("cloud_intervalo_min") or 5),
               "monitorados_cfg": bool(_cloud_lista(conf.get("cloud_regioes")) or _cloud_lista(conf.get("cloud_servicos"))),
               "provedores": prov, "ativos": ativos, "historico": hist, "resolvidos": len(hist), "dur_media": int(sum(durs) / len(durs)) if durs else 0,
               "desde": desde if desde != "0000" else (hist[-1]["inicio"] if hist else "")})
@@ -1933,8 +1982,16 @@ async def cloud_api(req):
 async def cloud_atualizar_api(req):
     if (m := exigir_operador(req)):
         return erro(m, 403)
-    await run_in_threadpool(cloud_coletar)
-    return j({"ok": True, "fontes": _cloud_estado})
+    if not _cloud_coleta["rodando"]:
+        quem = req.state.usuario["usuario"] if req.state.usuario else ""
+        _cloud_coleta.update({"rodando": True, "feitos": 0, "total": 0, "quem": quem})  # já aparece para todos antes da thread começar
+        threading.Thread(target=cloud_coletar, args=(quem,), daemon=True, name="cloud-manual").start()
+    return j({"ok": True, "coleta": dict(_cloud_coleta)})
+
+
+async def cloud_coleta_api(req):
+    erros = "; ".join(f"{CLOUD_PROVEDORES[p]}: {e['erro']}" for p, e in _cloud_estado.items() if e.get("ok") is False and e.get("erro"))
+    return j({"ok": True, "coleta": dict(_cloud_coleta), "fonte": {"erro": erros}})
 
 
 async def cloud_ack_api(req):
@@ -1996,7 +2053,362 @@ async def cloud_config_api(req):
 # Fonte: RIPEstat Data API (pública, sem chave). Coletores RIS da RIPE espalhados pelo mundo.
 _lg_estado = {"ok": None, "quando": "", "erro": "", "chamadas": 0}
 _lg_agora = threading.Event()
+_lg_coleta = {"rodando": False, "feitos": 0, "total": 0, "quem": "", "inicio": ""}  # rodada em andamento, vista por todos
+_lg_coleta_lock = threading.Lock()
 _lg_nomes_mem = {}
+
+
+# ---------------------------------------------------------------- Domínios (Registro.br e GoDaddy)
+DOM_PROVEDORES = {"registrobr": "Registro.br", "godaddy": "GoDaddy"}
+_dom_estado = {"ok": None, "quando": "", "erro": ""}
+_dom_coleta = {"rodando": False, "feitos": 0, "total": 0, "quem": "", "inicio": ""}  # rodada em andamento, vista por todos
+_dom_coleta_lock = threading.Lock()
+_dom_agora = threading.Event()
+
+
+def dom_tabela():
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("CREATE TABLE IF NOT EXISTS dominios(id INTEGER PRIMARY KEY, dominio TEXT NOT NULL, provedor TEXT NOT NULL, criado TEXT, criado_por TEXT, "
+                  "status TEXT DEFAULT 'pendente', status_desc TEXT DEFAULT 'Aguardando consulta', expira TEXT, publicacao TEXT, nameservers TEXT, "
+                  "verificado TEXT, erro TEXT, UNIQUE(dominio, provedor))")
+
+
+def dom_normalizar(dominio, provedor):
+    d = str(dominio or "").strip().lower().rstrip(".")
+    d = re.sub(r"^https?://", "", d).split("/")[0]
+    p = re.sub(r"[^a-z]", "", str(provedor or "").strip().lower())
+    p = {"registro": "registrobr", "registrobr": "registrobr", "br": "registrobr", "godaddy": "godaddy", "gd": "godaddy"}.get(p, p)
+    if not re.fullmatch(r"(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}", d):
+        raise ValueError(f"Domínio inválido: {dominio}")
+    if p not in DOM_PROVEDORES:
+        raise ValueError(f"Provedor inválido para {d}: use registrobr ou godaddy.")
+    return d, p
+
+
+def dom_dias(expira):
+    if not expira:
+        return None
+    try:
+        t = datetime.fromisoformat(str(expira).replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=FUSO)
+        return (t - datetime.now(t.tzinfo)).days
+    except ValueError:
+        return None
+
+
+def _dom_get_json(url, headers=None):
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "Phantom-Dominios/1.0", "Accept": "application/json", **(headers or {})})
+    with urllib.request.urlopen(req, timeout=30) as r:  # usa HTTPS_PROXY do ambiente, se houver
+        return json.loads(r.read(2 * 1024 * 1024).decode("utf-8", "replace"))
+
+
+def dom_consultar_registrobr(dominio):
+    mapa = {0: ("disponivel", "Disponível"), 1: ("indisponivel", "Indisponível"), 2: ("registrado", "Registrado"), 3: ("desconhecido", "Desconhecido")}
+    base = (cfg().get("dom_registrobr_url") or CFG_PADRAO["dom_registrobr_url"]).rstrip("/")
+    d = {}
+    for tentativa in range(3):  # status 8 = limite de consultas do Registro.br: espera e tenta de novo
+        d = _dom_get_json(f"{base}/{dominio}")
+        if d.get("status") != 8:
+            break
+        time.sleep(2 + tentativa * 2)
+    st = d.get("status")
+    if st == 8:
+        raise RuntimeError("Registro.br recusou por limite de consultas (status 8). Tenta de novo na próxima rodada.")
+    status, desc = mapa.get(st, ("registrado", f"Registrado (código {st})") if d.get("expires-at") else ("desconhecido", f"Desconhecido ({st})"))
+    return {"status": status, "status_desc": desc, "expira": d.get("expires-at") or "", "publicacao": d.get("publication-status") or "",
+            "nameservers": ", ".join(d.get("hosts") or [])}
+
+
+def dom_consultar_godaddy(dominio):
+    k, s = os.environ.get("GODADDY_API_KEY", ""), os.environ.get("GODADDY_API_SECRET", "")
+    if not (k and s):
+        raise RuntimeError("Credencial da GoDaddy ausente: defina GODADDY_API_KEY e GODADDY_API_SECRET no .env.")
+    import urllib.error
+    base = (cfg().get("dom_godaddy_url") or CFG_PADRAO["dom_godaddy_url"]).rstrip("/")
+    try:
+        d = _dom_get_json(f"{base}/v1/domains/{dominio}", {"Authorization": f"sso-key {k}:{s}"})
+    except urllib.error.HTTPError as ex:
+        if ex.code == 404:
+            raise RuntimeError("A GoDaddy não encontrou o domínio nesta conta (HTTP 404).") from None
+        if ex.code in (401, 403):
+            raise RuntimeError(f"A GoDaddy recusou a credencial (HTTP {ex.code}). Confira GODADDY_API_KEY e GODADDY_API_SECRET.") from None
+        raise
+    mapa = {"ACTIVE": ("registrado", "Registrado"), "SUSPENDED": ("indisponivel", "Suspenso"), "CANCELLED": ("indisponivel", "Cancelado"), "EXPIRED": ("indisponivel", "Expirado")}
+    st = d.get("status") or ""
+    status, desc = mapa.get(st, ("desconhecido", st or "Desconhecido"))
+    ns = d.get("nameServers") or []
+    return {"status": status, "status_desc": desc, "expira": d.get("expires") or "", "publicacao": "", "nameservers": ", ".join(ns) if isinstance(ns, list) else ""}
+
+
+def dom_consultar(dominio, provedor):
+    """Consulta um domínio e grava o resultado. Pedidos iguais ao mesmo tempo viram uma consulta só."""
+    def ler():
+        try:
+            r = dom_consultar_registrobr(dominio) if provedor == "registrobr" else dom_consultar_godaddy(dominio)
+            r["erro"] = ""
+        except Exception as ex:  # noqa: BLE001
+            r = {"status": "erro", "status_desc": "Erro na consulta", "erro": f"{type(ex).__name__}: {str(ex)[:300]}" if not isinstance(ex, RuntimeError) else str(ex)[:300]}
+        r["verificado"] = agora()
+        with _db_lock, closing(conectar()) as c, c:
+            if r["status"] == "erro":  # erro não apaga o que já se sabia (vencimento, nameservers)
+                c.execute("UPDATE dominios SET status=?, status_desc=?, erro=?, verificado=? WHERE dominio=? AND provedor=?",
+                          (r["status"], r["status_desc"], r["erro"], r["verificado"], dominio, provedor))
+            else:
+                c.execute("UPDATE dominios SET status=?, status_desc=?, expira=?, publicacao=?, nameservers=?, erro='', verificado=? WHERE dominio=? AND provedor=?",
+                          (r["status"], r["status_desc"], r["expira"], r["publicacao"], r["nameservers"], r["verificado"], dominio, provedor))
+        return r
+    return uma_vez(f"dom:{provedor}:{dominio}", ler)
+
+
+def dom_coletar(quem=""):
+    """Uma rodada por vez: se já houver uma em andamento (automática ou de outro usuário), não começa outra."""
+    if not _dom_coleta_lock.acquire(blocking=False):
+        return False
+    try:
+        with closing(conectar()) as c:
+            itens = [dict(r) for r in c.execute("SELECT dominio, provedor FROM dominios ORDER BY provedor DESC, dominio")]
+        _dom_coleta.update({"rodando": True, "feitos": 0, "total": len(itens), "quem": quem, "inicio": agora()})
+        conf = cfg()
+        lote, pausa = max(1, int(conf.get("dom_lote") or 80)), max(0.0, float(conf.get("dom_pausa_s") or 2))
+        erros, n_rb = 0, 0
+        for i, it in enumerate(itens):
+            _dom_coleta["feitos"] = i
+            if it["provedor"] == "registrobr":  # Registro.br limita consultas: uma por vez e pausa a cada lote
+                if n_rb and n_rb % lote == 0:
+                    time.sleep(pausa)
+                n_rb += 1
+            if dom_consultar(it["dominio"], it["provedor"]).get("status") == "erro":
+                erros += 1
+        _dom_estado.update({"ok": not erros, "quando": agora(), "erro": f"{erros} domínio(s) com erro na consulta" if erros else ""})
+        batida("dominios", f"{len(itens)} domínio(s) consultado(s)" + (f", {erros} com erro" if erros else ""))
+    finally:
+        _dom_coleta.update({"rodando": False})
+        _dom_coleta_lock.release()
+    return True
+
+
+def trabalhador_dominios():
+    time.sleep(20)
+    while True:
+        intervalo = 12 * 3600
+        try:
+            conf = cfg()
+            intervalo = max(1, min(168, int(conf.get("dom_intervalo_h") or 12))) * 3600
+            if conf.get("dom_ativo", "1") != "1":
+                batida("dominios", "desligado")
+            else:
+                with closing(conectar()) as c:
+                    n = c.execute("SELECT COUNT(*) FROM dominios").fetchone()[0]
+                if n:
+                    dom_coletar()
+                else:
+                    batida("dominios", "nenhum domínio cadastrado")
+        except Exception as ex:  # noqa: BLE001
+            batida("dominios", f"erro: {str(ex)[:150]}")
+        _dom_agora.wait(intervalo)
+        _dom_agora.clear()
+
+
+def dom_linhas():
+    limite = int(cfg().get("dom_alerta_dias") or 20)
+    with closing(conectar()) as c:
+        rows = [dict(r) for r in c.execute("SELECT * FROM dominios ORDER BY dominio")]
+    for r in rows:
+        r["dias"] = dom_dias(r.get("expira"))
+        r["a_vencer"] = r["dias"] is not None and r["dias"] < limite
+    return rows, limite
+
+
+async def dom_api(req):
+    rows, limite = await run_in_threadpool(dom_linhas)
+    conf = cfg()
+    return j({"ok": True, "dominios": rows, "alerta_dias": limite, "ativo": conf.get("dom_ativo", "1") == "1",
+              "intervalo_h": int(conf.get("dom_intervalo_h") or 12), "fonte": _dom_estado, "coleta": dict(_dom_coleta),
+              "godaddy_ok": bool(os.environ.get("GODADDY_API_KEY") and os.environ.get("GODADDY_API_SECRET"))})
+
+
+async def dom_atualizar_api(req):
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    if not _dom_coleta["rodando"]:
+        quem = req.state.usuario["usuario"] if req.state.usuario else ""
+        _dom_coleta.update({"rodando": True, "feitos": 0, "total": 0, "quem": quem})  # já aparece para todos antes da thread começar
+        threading.Thread(target=dom_coletar, args=(quem,), daemon=True, name="dominios-manual").start()
+    return j({"ok": True, "coleta": dict(_dom_coleta)})
+
+
+async def dom_coleta_api(req):
+    return j({"ok": True, "coleta": dict(_dom_coleta), "fonte": _dom_estado})
+
+
+def _dom_inserir(itens, quem):
+    """itens: [(dominio, provedor)] já normalizados. Devolve os que entraram (ignora os que já existem)."""
+    novos = []
+    with _db_lock, closing(conectar()) as c, c:
+        for d, p in itens:
+            cur = c.execute("INSERT OR IGNORE INTO dominios(dominio, provedor, criado, criado_por) VALUES(?,?,?,?)", (d, p, agora(), quem))
+            if cur.rowcount:
+                novos.append((d, p))
+    return novos
+
+
+def _dom_consultar_bg(itens):
+    if itens:
+        threading.Thread(target=lambda: [dom_consultar(d, p) for d, p in itens], daemon=True, name="dominios-novos").start()
+
+
+async def dom_salvar_api(req):
+    """POST {dominio, provedor, id?}: cadastra (sem id) ou altera (com id) e já consulta."""
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    b = await corpo(req)
+    try:
+        d, p = dom_normalizar(b.get("dominio"), b.get("provedor"))
+    except ValueError as ex:
+        return erro(str(ex))
+    quem = req.state.usuario["usuario"]
+    did = int(b.get("id") or 0)
+    with _db_lock, closing(conectar()) as c, c:
+        dup = c.execute("SELECT id FROM dominios WHERE dominio=? AND provedor=?", (d, p)).fetchone()
+        if dup and dup["id"] != did:
+            return erro(f"{d} ({DOM_PROVEDORES[p]}) já está cadastrado.")
+        if did:
+            ant = c.execute("SELECT dominio, provedor FROM dominios WHERE id=?", (did,)).fetchone()
+            if not ant:
+                return erro("Domínio não encontrado.", 404)
+            c.execute("UPDATE dominios SET dominio=?, provedor=?, status='pendente', status_desc='Aguardando consulta', expira=NULL, publicacao=NULL, "
+                      "nameservers=NULL, verificado=NULL, erro=NULL WHERE id=?", (d, p, did))
+        else:
+            c.execute("INSERT INTO dominios(dominio, provedor, criado, criado_por) VALUES(?,?,?,?)", (d, p, agora(), quem))
+    if did:
+        auditar(req, "dominios", "alterou domínio monitorado", d, {"antes": f"{ant['dominio']} ({ant['provedor']})", "depois": f"{d} ({p})"})
+    else:
+        auditar(req, "dominios", "cadastrou domínio monitorado", d, {"provedor": p})
+    r = await run_in_threadpool(dom_consultar, d, p)
+    return j({"ok": True, "dominio": d, "provedor": p, "resultado": r})
+
+
+async def dom_remover_api(req):
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    ids = [int(x) for x in ((await corpo(req)).get("ids") or []) if str(x).isdigit()]
+    if not ids:
+        return erro("Selecione pelo menos um domínio.")
+    with _db_lock, closing(conectar()) as c, c:
+        nomes = [r["dominio"] for r in c.execute(f"SELECT dominio FROM dominios WHERE id IN ({','.join('?' * len(ids))})", ids)]
+        c.execute(f"DELETE FROM dominios WHERE id IN ({','.join('?' * len(ids))})", ids)
+    auditar(req, "dominios", "removeu domínio(s) monitorado(s)", ", ".join(nomes)[:300], {"quantidade": len(nomes)})
+    return j({"ok": True, "removidos": len(nomes)})
+
+
+async def dom_importar_api(req):
+    """POST {nome, conteudo (base64)}: planilha .xlsx com as colunas dominio e provedor, ou .txt com uma linha 'dominio|provedor'."""
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    b = await corpo(req)
+    import base64
+    try:
+        bruto = base64.b64decode(b.get("conteudo") or "")
+    except ValueError:
+        return erro("Arquivo inválido.")
+    if len(bruto) > 5 * 1024 * 1024:
+        return erro("Arquivo maior que 5 MB.")
+    nome = str(b.get("nome") or "").lower()
+    linhas = []
+    try:
+        if nome.endswith(".xlsx"):
+            from openpyxl import load_workbook
+            ws = load_workbook(io.BytesIO(bruto), read_only=True, data_only=True).active
+            it = ws.iter_rows(values_only=True)
+            cab = [str(x or "").strip().lower() for x in (next(it, None) or [])]
+            if "dominio" not in cab or "provedor" not in cab:
+                return erro("A planilha precisa das colunas dominio e provedor na primeira linha.")
+            i_d, i_p = cab.index("dominio"), cab.index("provedor")
+            for row in it:
+                if row and (row[i_d] if i_d < len(row) else None):
+                    linhas.append((row[i_d], row[i_p] if i_p < len(row) else ""))
+        else:
+            for ln in bruto.decode("utf-8-sig", "replace").splitlines():
+                ln = ln.strip()
+                if ln and not ln.startswith("#"):
+                    dd, _, pp = ln.partition("|") if "|" in ln else ln.partition(";")
+                    linhas.append((dd, pp))
+    except Exception as ex:  # noqa: BLE001
+        return erro(f"Não consegui ler o arquivo: {str(ex)[:200]}")
+    validos, invalidos = [], []
+    for dd, pp in linhas:
+        try:
+            x = dom_normalizar(dd, pp)
+            if x not in validos:
+                validos.append(x)
+        except ValueError as ex:
+            invalidos.append(str(ex))
+    novos = await run_in_threadpool(_dom_inserir, validos, req.state.usuario["usuario"])
+    _dom_consultar_bg(novos)
+    auditar(req, "dominios", "importou domínios monitorados", b.get("nome", "")[:120], {"adicionados": len(novos), "ja_existiam": len(validos) - len(novos), "invalidos": len(invalidos)})
+    return j({"ok": True, "adicionados": len(novos), "ja_existiam": len(validos) - len(novos), "invalidos": invalidos[:20], "n_invalidos": len(invalidos)})
+
+
+async def dom_exportar_api(req):
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    rows, _ = await run_in_threadpool(dom_linhas)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "dominios"
+    cab = ["dominio", "provedor", "status", "status_descricao", "expira_em", "dias_restantes", "publicacao", "nameservers", "verificado_em", "erro"]
+    ws.append(cab)
+    for c in ws[1]:
+        c.font = Font(bold=True)
+    for r in rows:
+        ws.append([r["dominio"], r["provedor"], r["status"], r["status_desc"], (r["expira"] or "")[:10], r["dias"], r["publicacao"] or "", r["nameservers"] or "",
+                   r["verificado"] or "", r["erro"] or ""])
+    for col, w in zip("ABCDEFGHIJ", (32, 12, 14, 22, 12, 14, 12, 60, 20, 40)):
+        ws.column_dimensions[col].width = w
+    out = io.BytesIO()
+    wb.save(out)
+    return Response(out.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="dominios-{agora()[:10]}.xlsx"', "Cache-Control": "no-store"})
+
+
+async def dom_config_api(req):
+    chaves = ("dom_ativo", "dom_intervalo_h", "dom_alerta_dias", "dom_lote", "dom_pausa_s")
+    conf = cfg()
+    if req.method == "GET":
+        return j({"ok": True, "config": {k: conf.get(k, CFG_PADRAO[k]) for k in chaves},
+                  "godaddy_ok": bool(os.environ.get("GODADDY_API_KEY") and os.environ.get("GODADDY_API_SECRET"))})
+    if (e := so_admin(req)):
+        return erro(e, 403)
+    b = await corpo(req)
+    novos = {"dom_ativo": "1" if b.get("dom_ativo") else "0"}
+    for k, lo, hi in (("dom_intervalo_h", 1, 168), ("dom_alerta_dias", 1, 365), ("dom_lote", 1, 500), ("dom_pausa_s", 0, 60)):
+        try:
+            v = int(str(b.get(k, conf.get(k, CFG_PADRAO[k]))).strip())
+        except ValueError:
+            return erro("Valores numéricos inválidos.")
+        if not lo <= v <= hi:
+            return erro(f"Valor fora do intervalo permitido ({lo} a {hi}).")
+        novos[k] = str(v)
+    cfg_salvar(novos)
+    _dom_agora.set()
+    auditar(req, "dominios", "alterou a configuração de domínios", "", novos)
+    return j({"ok": True})
+
+
+async def dom_api_externa(req):
+    """GET /api/x/dominios: lista para Grafana e outras ferramentas, com token de API (os mesmos do HUB de APIs)."""
+    u = usuario_da_sessao(req.cookies.get(COOKIE))
+    if not u:
+        t, err, st = api_token_valido(req)
+        if not t:
+            return j({"ok": False, "erro": err}, st)
+    rows, limite = await run_in_threadpool(dom_linhas)
+    dados = [{"dominio": r["dominio"], "provedor": r["provedor"], "status": r["status"], "status_descricao": r["status_desc"], "expira_em": r["expira"] or "",
+              "dias_restantes": r["dias"], "dias_restantantes": r["dias"], "a_vencer": r["a_vencer"], "publicacao": r["publicacao"] or "",
+              "nameservers": r["nameservers"] or "", "verificado_em": r["verificado"] or "", "erro": r["erro"] or ""} for r in rows]
+    return j({"ok": True, "total_dominios": len(dados), "alerta_dias": limite, "dados": dados})
 
 
 def lg_tabelas():
@@ -2263,11 +2675,25 @@ def lg_prefixo_mon(obj, rotulo=""):
             "prefixos_total": 1, "quando": agora_sp().strftime("%Y-%m-%d %H:%M:%S")}
 
 
-def lg_coletar():
+def lg_coletar(quem=""):
+    """Uma rodada por vez: se já houver uma em andamento (automática ou de outro usuário), não começa outra."""
+    if not _lg_coleta_lock.acquire(blocking=False):
+        return False
+    try:
+        _lg_coletar(quem)
+    finally:
+        _lg_coleta.update({"rodando": False})
+        _lg_coleta_lock.release()
+    return True
+
+
+def _lg_coletar(quem):
     conf = cfg()
     objs = lg_lista_objs(conf)
+    _lg_coleta.update({"rodando": True, "feitos": 0, "total": len(objs), "quem": quem, "inicio": agora_sp().strftime("%Y-%m-%d %H:%M:%S")})
     erros, ok = [], 0
     for o in objs:
+        _lg_coleta["feitos"] = ok + len(erros)
         try:
             d = lg_asn(o["id"], o["rotulo"]) if o["tipo"] == "asn" else lg_prefixo_mon(o["id"], o["rotulo"])
             with closing(conectar()) as c:
@@ -2339,14 +2765,21 @@ async def lg_api(req):
         d["chave"] = o["chave"]
         itens.append(d)
     return j({"ok": True, "ativo": conf.get("lg_ativo", "1") == "1", "intervalo_min": int(conf.get("lg_intervalo_min") or 15),
-              "fonte": _lg_estado, "asns": itens})
+              "fonte": _lg_estado, "coleta": dict(_lg_coleta), "asns": itens})
 
 
 async def lg_atualizar_api(req):
     if (m := exigir_operador(req)):
         return erro(m, 403)
-    await run_in_threadpool(lg_coletar)
-    return j({"ok": True, "fonte": _lg_estado})
+    if not _lg_coleta["rodando"]:
+        quem = req.state.usuario["usuario"] if req.state.usuario else ""
+        _lg_coleta.update({"rodando": True, "feitos": 0, "total": 0, "quem": quem})  # já aparece para todos antes da thread começar
+        threading.Thread(target=lg_coletar, args=(quem,), daemon=True, name="lg-manual").start()
+    return j({"ok": True, "coleta": dict(_lg_coleta)})
+
+
+async def lg_coleta_api(req):
+    return j({"ok": True, "coleta": dict(_lg_coleta), "fonte": _lg_estado})
 
 
 async def lg_consulta_api(req):
@@ -7452,7 +7885,7 @@ async def f5_status_rota(req):
     if not tok:
         return _f5_pedir_login(dev)
     try:
-        st = await run_in_threadpool(f5_ler_status, dev["host"], tok)
+        st = await run_in_threadpool(uma_vez, "f5st:" + dev["host"].lower(), lambda: f5_ler_status(dev["host"], tok))
     except F5Erro as ex:
         _f5_status[dev["id"]] = {"erro": str(ex), "lido": agora()}
         return erro(str(ex), 502)
@@ -7947,7 +8380,7 @@ async def dns_painel(req):
     if q.get("atualizar") == "1" or not c or time.time() - c["t"] > 300:
         t0 = time.time()
         try:
-            zs = dns_lista_lst(await run_in_threadpool(dns_rodar, srv["host"], ps_painel()))
+            zs = dns_lista_lst(await run_in_threadpool(uma_vez, "dnsp:" + srv["host"].lower(), lambda: dns_rodar(srv["host"], ps_painel())))
             c = DNS_PAINEL_CACHE[srv["id"]] = {"t": time.time(), "quando": agora(), "ms": int((time.time() - t0) * 1000), "zonas": zs}
         except DnsErro as ex:
             erro_srv = str(ex)
@@ -8115,7 +8548,7 @@ async def dns_statistics(req):
         return erro(str(ex))
     if q.get("coletar") == "1":
         try:
-            await run_in_threadpool(dns_stats_coletar, srv)
+            await run_in_threadpool(uma_vez, "dnss:" + srv["host"].lower(), lambda: dns_stats_coletar(srv), 30)
             DNS_STATS_ERRO.pop(srv["id"], None)
         except DnsErro as ex:
             DNS_STATS_ERRO[srv["id"]] = (agora(), str(ex))
@@ -8269,7 +8702,7 @@ async def dns_servidor_testar(req):
 async def dns_zonas(req):
     try:
         s = dns_servidor(req.query_params.get("server"))
-        z = dns_lista_lst(await run_in_threadpool(dns_rodar, s["host"], ps_zonas()))
+        z = dns_lista_lst(await run_in_threadpool(uma_vez, "dnsz:" + s["host"].lower(), lambda: dns_rodar(s["host"], ps_zonas())))
     except ValueError as ex:
         return erro(str(ex))
     except DnsErro as ex:
@@ -8302,7 +8735,7 @@ async def dns_lista(req):
             c = None
         if c and time.time() - c[0] < DNS_REG_CACHE_S:
             return j({"ok": True, "server": s["id"], "zona": zona, "registros": c[1], "completo": True, "cache": True})
-        regs = dns_lista_lst(await run_in_threadpool(dns_rodar, s["host"], ps_registros(zona, limite)))
+        regs = dns_lista_lst(await run_in_threadpool(uma_vez, f"dnsr:{s['host'].lower()}:{zona.lower()}:{limite}", lambda: dns_rodar(s["host"], ps_registros(zona, limite))))
     except ValueError as ex:
         return erro(str(ex))
     except DnsErro as ex:
@@ -12246,7 +12679,7 @@ routes = [
     Route("/api/tls", tls_status), Route("/api/tls/previa", tls_previa, methods=["POST"]),
     Route("/api/tls/aplicar", tls_aplicar, methods=["POST"]), Route("/api/tls/remover", tls_remover, methods=["POST"]),
     Route("/api/x", api_lista_externa), Route("/api/x/openapi.json", api_openapi), Route("/api/x/docs", api_docs),
-    Route("/api/x/logs/{rota}", logs_api), Route("/api/x/syslog/{rota}", syslog_api, methods=["GET", "POST"]), Route("/api/x/{slug}", api_externa, methods=["POST"]),
+    Route("/api/x/logs/{rota}", logs_api), Route("/api/x/dominios", dom_api_externa), Route("/api/x/syslog/{rota}", syslog_api, methods=["GET", "POST"]), Route("/api/x/{slug}", api_externa, methods=["POST"]),
     Route("/api/apis", apis_listar), Route("/api/apis/chamadas", apis_chamadas), Route("/api/logs-api", logs_api_config, methods=["GET", "POST"]), Route("/api/apis", apis_criar, methods=["POST"]),
     Route("/api/apis/{id:int}", apis_alterar, methods=["PUT"]), Route("/api/apis/{id:int}", apis_apagar, methods=["DELETE"]),
     Route("/api/apis/{id:int}/testar", apis_testar, methods=["POST"]), Route("/api/apis/{id:int}/ativo", apis_ativar, methods=["POST"]),
@@ -12276,10 +12709,11 @@ routes = [
     Route("/api/webhooks", webhooks_api, methods=["GET", "POST"]), Route("/api/webhooks/testar", webhooks_testar, methods=["POST"]), Route("/api/webhooks/previa", webhooks_previa, methods=["POST"]),
     Route("/api/webhooks/saida", webhooks_saida), Route("/api/webhooks/saida/reenviar", webhooks_saida_reenviar, methods=["POST"]),
     Route("/api/saude", saude_api),
-    Route("/api/lg", lg_api), Route("/api/lg/atualizar", lg_atualizar_api, methods=["POST"]), Route("/api/lg/consulta", lg_consulta_api), Route("/api/lg/historico", lg_historico_api), Route("/api/lg/asn", lg_asn_api), Route("/api/lg/mapa", lg_mapa_api), Route("/api/lg/instante", lg_instante_api),
+    Route("/api/lg", lg_api), Route("/api/lg/atualizar", lg_atualizar_api, methods=["POST"]), Route("/api/lg/coleta", lg_coleta_api), Route("/api/lg/consulta", lg_consulta_api), Route("/api/lg/historico", lg_historico_api), Route("/api/lg/asn", lg_asn_api), Route("/api/lg/mapa", lg_mapa_api), Route("/api/lg/instante", lg_instante_api),
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
-    Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]),
+    Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
+    Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]), Route("/api/cloud/coleta", cloud_coleta_api),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),
     Route("/api/syslog/graylog", syslog_graylog, methods=["GET", "POST"]), Route("/api/syslog/graylog/testar", syslog_graylog_testar, methods=["POST"]),
     Route("/api/syslog/graylog/busca", syslog_graylog_busca),
@@ -12324,6 +12758,7 @@ links_tabelas()
 cloud_tabela()
 lg_tabelas()
 lg_hist_tabelas()
+dom_tabela()
 if not _SO_CLI:  # comando de linha (--resetar-mfa) não sobe os trabalhadores
     threading.Thread(target=agendador_backup, daemon=True, name="backup-diario").start()
     threading.Thread(target=trabalhador_syslog, daemon=True, name="syslog").start()
@@ -12333,6 +12768,7 @@ if not _SO_CLI:  # comando de linha (--resetar-mfa) não sobe os trabalhadores
     threading.Thread(target=trabalhador_links, daemon=True, name="links-monitor").start()
     threading.Thread(target=trabalhador_cloud, daemon=True, name="cloud").start()
     threading.Thread(target=trabalhador_lg, daemon=True, name="looking-glass").start()
+    threading.Thread(target=trabalhador_dominios, daemon=True, name="dominios").start()
 app = Starlette(routes=routes, middleware=[Middleware(Autenticacao)])
 
 if __name__ == "__main__":

@@ -387,6 +387,7 @@ a.dkpi:hover{border-color:var(--line2)}
 .sys-tp-p{position:absolute;right:0;top:calc(100% + 6px);z-index:60;width:620px;max-width:92vw;display:grid;grid-template-columns:1fr 230px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.45)}
 .sys-tp-p[hidden]{display:none}.sys-tp-abs{padding:16px;display:flex;flex-direction:column;gap:10px;border-right:1px solid var(--line)}.sys-tp-h{font-size:13px;font-weight:600}
 .sys-tp-in{display:flex;gap:6px;margin-top:4px}.sys-tp-in .in{flex:1}.sys-tp-abs{position:relative}.sys-cal{position:absolute;left:16px;right:16px;z-index:5;background:var(--deep);border:1px solid var(--line2);border-radius:10px;padding:12px;box-shadow:0 14px 32px rgba(0,0,0,.5)}.sys-cal[hidden]{display:none}
+.ph-dt{position:relative;align-items:center}.ph-dt.ph-dtf{margin-top:0}.ph-dt>.ph-dt-v{min-width:0}.ph-dt>.btn{height:auto;align-self:stretch}.ph-dt .in.erro{border-color:var(--down)}.lg-selt .ph-dt,.lg-gbar .ph-dt{margin-top:0}.lg-selt .ph-dt>.ph-dt-v,.lg-gbar .ph-dt>.ph-dt-v{flex:none;width:176px}.ph-dt .sys-cal-f .in{flex:none}.ph-dt .sys-calp.ph-dt-dir{left:auto;right:0}.ph-dt .sys-calp.ph-dt-cima{top:auto;bottom:calc(100% + 6px)}.sys-cal-d:disabled{opacity:.3;cursor:not-allowed;background:none}
 .sys-cal-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.sys-cal-h b{font-size:14px}.sys-cal-h .btn{min-width:32px;font-size:15px;line-height:1}
 .sys-cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.sys-cal-w{text-align:center;font-size:11px;color:var(--muted);padding:4px 0;font-weight:600}
 .sys-cal-d{background:none;border:1px solid transparent;color:var(--ink2);border-radius:7px;padding:6px 0;font-size:13px;cursor:pointer;font-variant-numeric:tabular-nums}
@@ -515,6 +516,7 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .lg-mk{stroke:#c297ff;stroke-width:2}.lg-mkc{fill:#c297ff}.lg-hnav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.lg-hnav .btn[disabled]{opacity:.4;cursor:default}
 .lg-hdica{text-align:right;margin-top:-6px}.lg-hdica .sub{font-size:11.5px}.lg-h1{display:flex;flex-direction:column;gap:14px}
 .lg-inst{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-color:#5a3e8a;background:linear-gradient(180deg,rgba(194,151,255,.08),var(--card))}.lg-inst>svg{color:#c297ff;flex:none}
+.dm-k{text-align:left;cursor:pointer;font:inherit;color:inherit;border:1px solid var(--line)}.dm-k:hover{border-color:var(--line2)}.dm-k.sel{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}.dm-th{cursor:pointer;user-select:none;white-space:nowrap}.dm-th:hover{color:var(--ink)}.dm-t input[type=checkbox]{width:16px;height:16px;accent-color:var(--blue);cursor:pointer}
 .lg-selt{display:flex;align-items:center;gap:8px}.lg-selt .sub{white-space:nowrap;font-size:12.5px}
 .lg-map{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line)}.lg-map svg{display:block;width:100%;height:auto;cursor:grab;touch-action:none}
 .lg-mk{cursor:default}.lg-pais text{fill:#5d6b7c;font-weight:600;letter-spacing:.02em;pointer-events:none;paint-order:stroke;stroke:#161d27;stroke-width:.25em;stroke-linejoin:round}
@@ -722,7 +724,11 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       </div>
       <div class="grp">
         <button type="button" id="btlg" class="pai" aria-expanded="false" aria-controls="sublg"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">Looking Glass</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="sublg" hidden><a href="#/lg" data-r="lg-dash">Dashboard</a><a href="#/lg/historico" data-r="lg-hist">Histórico</a><a href="#/lg/consulta" data-r="lg-consulta">Consulta</a><a href="#/lg/config" data-r="lg-config" id="lg_cfg_lnk">Configuração</a></div>
+        <div class="subm rot" id="sublg" hidden><a href="#/lg" data-r="lg-dash">Dashboard</a><a href="#/lg/consulta" data-r="lg-consulta">Consulta</a><a href="#/lg/config" data-r="lg-config" id="lg_cfg_lnk">Configuração</a></div>
+      </div>
+      <div class="grp">
+        <button type="button" id="btdom" class="pai" aria-expanded="false" aria-controls="subdom"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">Domínios</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="subm rot" id="subdom" hidden><a href="#/dominios" data-r="dom-dash">Dashboard</a><a href="#/dominios/config" data-r="dom-config" id="dom_cfg_lnk">Configuração</a></div>
       </div>
       <div class="off" aria-disabled="true" title="Em breve"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h4a3 3 0 0 1 3 3V14"/><path d="M14 17.5h-4a3 3 0 0 1-3-3V10"/></svg><span class="rot" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">DHCP <span class="tag">EM BREVE</span></span></div>
       <div class="grp" id="navadmin" hidden>
@@ -803,6 +809,10 @@ $('#btsys').onclick = () => {
 $('#btlg').onclick = () => {
   if (menu.classList.contains('fechado')) { location.hash = '#/lg'; return; }
   abrirSub('#btlg', '#sublg', $('#sublg').hidden);
+};
+$('#btdom').onclick = () => {
+  if (menu.classList.contains('fechado')) { location.hash = '#/dominios'; return; }
+  abrirSub('#btdom', '#subdom', $('#subdom').hidden);
 };
 $('#btcloud').onclick = () => {
   if (menu.classList.contains('fechado')) { location.hash = '#/cloud'; return; }
@@ -2217,6 +2227,48 @@ function lgGrafoSec(d, cores) {
     <div class="lg-gatual">${fams.map((f, i) => `<div data-gfc="${f}"${i ? ' hidden' : ''}>${lgGrafoSvg(d.grafos[f], cores)}</div>`).join('')}</div><div class="lg-gcmp" hidden></div></div>`;
 }
 const LG_GCTX = {};
+const PH_COLETAS = {  // rodadas do servidor que todos acompanham (uma por vez)
+  lg: {url: '/api/lg/coleta', tela: () => location.hash === '#/lg' || location.hash.startsWith('#/lg?'), bt: '#lg_at', sub: '#lg_sub', recarregar: () => viewLgDash(), ok: 'Looking Glass atualizado'},
+  dom: {url: '/api/dominios/coleta', tela: () => location.hash === '#/dominios' || location.hash.startsWith('#/dominios?'), bt: '#dm_at', sub: '#dm_sub', recarregar: () => viewDominios(), ok: 'Domínios atualizados'},
+  cloud: {url: '/api/cloud/coleta', tela: () => location.hash === '#/cloud' || location.hash.startsWith('#/cloud?'), bt: '#cl_at', sub: '#cl_sub', recarregar: () => viewCloudDash(), ok: 'Status das clouds atualizado'},
+};
+const PH_ACOMP = {}, PH_VIGIA = {};
+async function phAcompanhar(k, c, meu) {  // botão e subtítulo mostram o progresso da rodada para todos os usuários
+  const o = PH_COLETAS[k];
+  if (PH_ACOMP[k]) return;
+  PH_ACOMP[k] = true;
+  const marca = c => {
+    const b = $(o.bt), n = c.total ? ` ${Math.min(c.feitos + 1, c.total)}/${c.total}` : '';
+    if (b) { b.disabled = true; b.textContent = `Atualizando${n}…`; b.title = c.quem ? `Iniciada por ${c.quem}` : 'Atualização automática'; }
+    const s = $(o.sub); if (s) s.textContent = `Atualização em andamento${n ? ' (' + n.trim() + ')' : ''}${c.quem ? ', iniciada por ' + c.quem : ''}…`;
+  };
+  try {
+    for (;;) {
+      if (!o.tela()) return;
+      if (!c.rodando) break;
+      marca(c);
+      await new Promise(r => setTimeout(r, 1500));
+      const x = await api(o.url); if (!x.ok) return; c = x.coleta;
+      if (!c.rodando) { if (meu) toast(x.fonte.erro ? 'Atualizado com erros: ' + x.fonte.erro : o.ok, !!x.fonte.erro); break; }
+    }
+  } finally { PH_ACOMP[k] = false; }
+  if (o.tela()) o.recarregar();
+}
+function phVigiar(k, d) {  // ao abrir a tela: acompanha a rodada em andamento e percebe as que outro usuário (ou a automática) começar
+  const o = PH_COLETAS[k];
+  if (d && d.coleta && d.coleta.rodando) phAcompanhar(k, d.coleta, false);
+  if (PH_VIGIA[k]) return;
+  PH_VIGIA[k] = setInterval(async () => {
+    if (!o.tela()) { clearInterval(PH_VIGIA[k]); PH_VIGIA[k] = null; return; }
+    if (PH_ACOMP[k] || document.hidden) return;
+    const x = await api(o.url); if (x.ok && x.coleta.rodando) phAcompanhar(k, x.coleta, false);
+  }, 5000);
+}
+async function phAtualizar(k) {  // botão Atualizar agora: começa a rodada, ou só acompanha a que já está indo
+  const r = await api(PH_COLETAS[k].url.replace('/coleta', '/atualizar'), {method: 'POST', body: '{}'});
+  if (!r.ok) return toast(r.erro, true);
+  phAcompanhar(k, r.coleta, true);
+}
 function lgGrafoLigar() {
   document.querySelectorAll('.lg-gwrap').forEach(w => {
     const ctx = LG_GCTX[w.id];
@@ -2430,7 +2482,9 @@ async function lgHistBloco(el, asn, st, full) {
     <div class="${full ? 'lg-h1' : 'lg-h2'}"><div><div class="lg-ht">BGP Updates <span class="sub">anúncios e retiradas</span></div>${lgGrafUpd(meio)}</div>
       <div><div class="lg-ht">Upstream (caminhos) <span class="sub">${h.gravacoes} gravação(ões) do Phantom</span></div>${lgGrafUp(meio)}</div></div>
     <div class="lg-hdica">${dica}</div>
-    <div><div class="lrow"><div class="lg-ht">Eventos de roteamento <span class="sub">${h.eventos.length} no período</span></div>${!full && h.eventos.length > 6 ? '<a class="sub" href="#/lg/historico" style="font-size:13px">ver todos →</a>' : ''}</div>${lgEventosHtml(h, full ? 0 : 6)}</div>`;
+    <div><div class="lrow"><div class="lg-ht">Eventos de roteamento <span class="sub">${h.eventos.length} no período</span></div>${!full && h.eventos.length > 6 ? `<button class="btn peq lg-evtodos">Ver todos (${h.eventos.length})</button>` : ''}</div><div class="lg-evl">${lgEventosHtml(h, full ? 0 : 6)}</div></div>`;
+  const bt = corpoEl.querySelector('.lg-evtodos');
+  if (bt) bt.onclick = () => { const todos = bt.dataset.on !== '1'; bt.dataset.on = todos ? '1' : ''; bt.textContent = todos ? 'Mostrar só os 6 mais recentes' : `Ver todos (${h.eventos.length})`; corpoEl.querySelector('.lg-evl').innerHTML = lgEventosHtml(h, todos ? 0 : 6); };
   lgInterativo(el, asn, st, ir);
   };
   lgApiCache(url, desenhar, x => [x.visib, x.updates, x.upstreams, x.eventos, x.erros]);
@@ -2592,9 +2646,10 @@ async function viewLgDash() {
     const p = new URLSearchParams(); if (v) p.set('q', v); if (t) p.set('t', t);
     location.hash = (monit ? '#/lg' : '#/lg/consulta') + (p.toString() ? '?' + p : '');
   };
-  if ($('#lg_at')) $('#lg_at').onclick = async () => { const b = $('#lg_at'); b.disabled = true; b.textContent = 'Consultando…'; const r = await api('/api/lg/atualizar', {method: 'POST', body: '{}'}); if (!r.ok) toast(r.erro, true); viewLgDash(); };
+  if ($('#lg_at')) $('#lg_at').onclick = () => phAtualizar('lg');
   d = await api('/api/lg');
   if (!$('#lg')) return;
+  if (d.ok) phVigiar('lg', d);
   if (!d.ok) { $('#lg').innerHTML = `<div class="falhou">${esc(d.erro || 'Erro ao carregar.')}</div>`; return; }
   const ultq = d.fonte.quando || d.asns.map(x => x.quando || '').sort().pop();
   $('#lg_sub').textContent = `${ultq ? 'Atualizado ' + sdBgpDt(ultq).slice(6) : 'Ainda não consultado'} · consulta a cada ${d.intervalo_min} min · coletores RIS (RIPEstat)`;
@@ -2710,12 +2765,13 @@ function clLigarLinhas(depois) {
 async function viewCloudDash() {
   $('#view').innerHTML = `<div class="wrap" style="max-width:1300px"><div class="topo"><div><div class="sub">Cloud</div><h1 style="margin-top:4px">Status das nuvens</h1><div class="sub" id="cl_sub" style="margin-top:2px">Status público da AWS, do Azure e da Akamai.</div></div>
     <span style="display:flex;gap:8px;align-items:center">${podeOperar() ? '<button class="btn" id="cl_at">↻ Atualizar agora</button>' : ''}</span></div><div id="cl"><div class="vazio">Carregando…</div></div></div>`;
-  if ($('#cl_at')) $('#cl_at').onclick = async () => { const b = $('#cl_at'); b.disabled = true; b.textContent = 'Consultando…'; const r = await api('/api/cloud/atualizar', {method: 'POST', body: '{}'}); if (!r.ok) toast(r.erro, true); viewCloudDash(); };
+  if ($('#cl_at')) $('#cl_at').onclick = () => phAtualizar('cloud');
   const d = await api('/api/cloud?dias=7');
   if (!$('#cl')) return;
   if (!d.ok) { $('#cl').innerHTML = `<div class="falhou">${esc(d.erro || 'Erro ao carregar.')}</div>`; return; }
   const P = d.provedores, ult = Object.values(P).map(p => p.fonte.quando).filter(Boolean).sort().pop();
   $('#cl_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult).slice(6) : 'Ainda não consultado'} · consulta a cada ${d.intervalo_min} min · status público da AWS, do Azure e da Akamai`;
+  phVigiar('cloud', d);
   const L = d.ativos.filter(x => !x.ack), AK = d.ativos.filter(x => x.ack), mon = L.filter(x => x.monitorado.length);
   const cartao = (k, p) => {
     let st, cor, sub;
@@ -3710,12 +3766,152 @@ async function viewSysConfig() {
   };
 }
 
+// ---------------------------------------------------------------- Domínios (Registro.br e GoDaddy)
+const DOM_PROV = {registrobr: 'Registro.br', godaddy: 'GoDaddy'};
+const DOM = {busca: '', filtro: '', ord: 'dominio', dir: 1, pagina: 1, por: 50, sel: new Set()};
+function domData(t) { return t ? t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) : '—'; }
+function domEstado(r) {  // [rótulo, classe da etiqueta]
+  if (r.status === 'erro') return ['Erro na consulta', 'fa'];
+  if (r.status === 'pendente') return ['Aguardando consulta', 'ds'];
+  if (r.status === 'disponivel') return ['Disponível', 'fa'];
+  if (r.status === 'indisponivel') return [r.status_desc || 'Indisponível', 'fa'];
+  if (r.status === 'registrado') return r.dias != null && r.dias < 0 ? ['Expirado', 'fa'] : r.a_vencer ? ['A vencer', 'al'] : ['Registrado', 'ok'];
+  return [r.status_desc || 'Desconhecido', 'ds'];
+}
+async function viewDominios() {
+  if (!$('#dm')) {
+    $('#view').innerHTML = `<div class="wrap" style="max-width:1400px"><div class="topo"><div><div class="sub">Domínios</div><h1 style="margin-top:4px">Dashboard</h1><div class="sub" id="dm_sub" style="margin-top:2px">Vencimento e situação dos domínios no Registro.br e na GoDaddy.</div></div>
+      <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><a class="btn" href="/api/dominios/exportar" download>Exportar</a>${podeOperar() ? '<button class="btn" id="dm_imp">Importar</button><button class="btn" id="dm_at">↻ Atualizar agora</button><button class="btn pri" id="dm_novo">+ Cadastrar domínio</button>' : ''}</span></div>
+      <div id="dm"><div class="vazio">Carregando…</div></div></div>`;
+    if ($('#dm_at')) $('#dm_at').onclick = () => phAtualizar('dom');
+    if ($('#dm_novo')) $('#dm_novo').onclick = () => domEditar(null);
+    if ($('#dm_imp')) $('#dm_imp').onclick = domImportar;
+  }
+  const d = await api('/api/dominios');
+  if (!$('#dm')) return;
+  if (!d.ok) { $('#dm').innerHTML = `<div class="falhou">${esc(d.erro || 'Erro ao carregar.')}</div>`; return; }
+  DOM_D = d;
+  const ult = [d.fonte.quando, ...d.dominios.map(r => r.verificado)].filter(Boolean).sort().pop();
+  if (!PH_ACOMP.dom) $('#dm_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult) : 'Ainda não consultado'} · consulta a cada ${d.intervalo_h} h · Registro.br e GoDaddy`;
+  if (!PH_ACOMP.dom && $('#dm_at')) { const b = $('#dm_at'); b.disabled = false; b.textContent = '↻ Atualizar agora'; b.removeAttribute('title'); }
+  phVigiar('dom', d);
+  domDesenhar();
+}
+let DOM_D = null;
+function domDesenhar() {
+  const d = DOM_D, L = d.dominios, op = podeOperar();
+  const n = {vencer: L.filter(r => r.a_vencer).length, registrobr: L.filter(r => r.provedor === 'registrobr').length, godaddy: L.filter(r => r.provedor === 'godaddy').length};
+  const q = norm(DOM.busca);
+  let F = L.filter(r => (!DOM.filtro || (DOM.filtro === 'vencer' ? r.a_vencer : DOM.filtro === 'erro' ? ['erro', 'disponivel', 'indisponivel'].includes(r.status) : r.provedor === DOM.filtro))
+    && (!q || norm([r.dominio, DOM_PROV[r.provedor], domEstado(r)[0], r.status_desc, r.nameservers, r.publicacao, r.erro, domData(r.expira)].join(' ')).includes(q)));
+  const val = r => DOM.ord === 'dias' ? (r.dias == null ? 1e9 : r.dias) : DOM.ord === 'status' ? domEstado(r)[0] : DOM.ord === 'expira' ? (r.expira || '9999') : String(r[DOM.ord] || '').toLowerCase();
+  F = F.slice().sort((a, b) => { const x = val(a), y = val(b); return (x < y ? -1 : x > y ? 1 : 0) * DOM.dir; });
+  const pags = Math.max(1, Math.ceil(F.length / DOM.por)); DOM.pagina = Math.min(DOM.pagina, pags);
+  const P = F.slice((DOM.pagina - 1) * DOM.por, DOM.pagina * DOM.por);
+  [...DOM.sel].forEach(id => { if (!L.some(r => r.id === id)) DOM.sel.delete(id); });
+  const kpi = (k, rot, v, cor) => `<button class="card kpi dm-k${DOM.filtro === k ? ' sel' : ''}" data-dmk="${k}"><div class="sub">${rot}</div><div class="v"${cor ? ` style="color:${cor}"` : ''}>${v}</div></button>`;
+  const th = (k, rot) => `<th class="dm-th" data-dmo="${k}">${rot}${DOM.ord === k ? (DOM.dir > 0 ? ' ▴' : ' ▾') : ''}</th>`;
+  const semGd = !d.godaddy_ok && n.godaddy;
+  $('#dm').innerHTML = `<div class="kpis">${kpi('vencer', `A vencer (menos de ${d.alerta_dias} dias)`, n.vencer, n.vencer ? 'var(--warn, #f0b05e)' : '')}${kpi('registrobr', 'Registro.br', n.registrobr)}${kpi('godaddy', 'GoDaddy', n.godaddy)}${kpi('', 'Total de domínios', L.length)}</div>
+    ${semGd ? '<div class="falhou" style="margin-top:14px">Credencial da GoDaddy ausente: defina GODADDY_API_KEY e GODADDY_API_SECRET no .env para consultar os domínios da GoDaddy.</div>' : ''}
+    <div class="busca" style="margin-top:14px"><div class="bcampo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="dm_q" placeholder="Buscar domínio, status, nameserver…" value="${esc(DOM.busca)}" spellcheck="false" autocomplete="off"></div>
+      <div class="pills" style="margin:0;align-items:center">${[['', 'Todos'], ['vencer', 'A vencer'], ['erro', 'Com problema'], ['registrobr', 'Registro.br'], ['godaddy', 'GoDaddy']].map(([k, t]) => `<button class="pill${DOM.filtro === k ? ' sel' : ''}" data-dmf="${k}">${t}</button>`).join('')}
+        <span style="margin-left:auto;display:flex;gap:8px;align-items:center">${op && DOM.sel.size ? `<button class="btn peq" id="dm_rm" style="color:#ffb3ae">Remover selecionados (${DOM.sel.size})</button>` : ''}<span class="sub">Por página</span><select class="in" id="dm_por" style="width:90px">${[50, 100, 500].map(x => `<option ${x === DOM.por ? 'selected' : ''}>${x}</option>`).join('')}</select></span></div></div>
+    <section class="card" style="padding:6px 16px 14px;margin-top:14px"><div style="overflow-x:auto">${!F.length ? `<div class="vazio">${L.length ? 'Nada com esse filtro.' : 'Nenhum domínio cadastrado.'}</div>` : `<table class="dn-t dm-t"><thead><tr>
+      ${op ? `<th style="width:34px"><input type="checkbox" id="dm_all" aria-label="Selecionar todos da página" ${P.length && P.every(r => DOM.sel.has(r.id)) ? 'checked' : ''}></th>` : ''}${th('dominio', 'Domínio')}${th('provedor', 'Provedor')}${th('status', 'Status')}${th('expira', 'Expira em')}${th('dias', 'Dias restantes')}${th('publicacao', 'Publicação')}<th>Nameservers</th>${th('verificado', 'Verificado em')}${op ? '<th></th>' : ''}</tr></thead><tbody>
+      ${P.map(r => { const [et, cl] = domEstado(r); return `<tr>${op ? `<td><input type="checkbox" data-dms="${r.id}" aria-label="Selecionar ${esc(r.dominio)}" ${DOM.sel.has(r.id) ? 'checked' : ''}></td>` : ''}
+        <td style="font-family:var(--mono);font-weight:600;white-space:nowrap">${esc(r.dominio)}</td><td>${DOM_PROV[r.provedor] || esc(r.provedor)}</td>
+        <td><span class="es-tag ${cl}"${r.erro ? ` data-dica="${esc(r.erro)}" data-dica-tit="Erro na última consulta"` : ''}>${esc(et)}</span>${r.erro && r.status !== 'erro' ? ' <span class="sub" data-dica="' + esc(r.erro) + '">⚠</span>' : ''}</td>
+        <td style="white-space:nowrap;font-variant-numeric:tabular-nums">${domData(r.expira)}</td>
+        <td style="font-variant-numeric:tabular-nums;font-weight:600;${r.dias != null && r.dias < 0 ? 'color:var(--down)' : r.a_vencer ? 'color:var(--warn, #f0b05e)' : ''}">${r.dias == null ? '—' : nfmt(r.dias)}</td>
+        <td class="sub">${r.publicacao ? esc(r.publicacao) : '—'}</td><td class="v" style="font-size:12px;max-width:340px">${r.nameservers ? esc(r.nameservers) : '<span class="sub">—</span>'}</td>
+        <td class="sub" style="white-space:nowrap">${r.verificado ? dashQuando(r.verificado) : '—'}</td>${op ? `<td><button class="btn peq" data-dme="${r.id}">Editar</button></td>` : ''}</tr>`; }).join('')}</tbody></table>`}</div>
+      <div id="dm_pg">${paginador(DOM.pagina, pags, 'dmp')}</div><div class="sub" style="margin-top:8px">${nfmt(F.length)} de ${nfmt(L.length)} domínio(s)</div></section>`;
+  const ir = () => { DOM.pagina = 1; domDesenhar(); };
+  let t; $('#dm_q').oninput = () => { clearTimeout(t); t = setTimeout(() => { DOM.busca = $('#dm_q').value; const pos = $('#dm_q').selectionStart; ir(); $('#dm_q').focus(); $('#dm_q').setSelectionRange(pos, pos); }, 250); };
+  document.querySelectorAll('[data-dmf],[data-dmk]').forEach(b => b.onclick = () => { DOM.filtro = b.dataset.dmf ?? b.dataset.dmk; ir(); });
+  document.querySelectorAll('[data-dmo]').forEach(h => h.onclick = () => { const k = h.dataset.dmo; DOM.dir = DOM.ord === k ? -DOM.dir : 1; DOM.ord = k; domDesenhar(); });
+  document.querySelectorAll('[data-dmp]').forEach(b => b.onclick = () => { DOM.pagina = +b.dataset.dmp; domDesenhar(); window.scrollTo(0, 0); });
+  $('#dm_por').onchange = () => { DOM.por = +$('#dm_por').value; ir(); };
+  document.querySelectorAll('[data-dms]').forEach(c => c.onchange = () => { c.checked ? DOM.sel.add(+c.dataset.dms) : DOM.sel.delete(+c.dataset.dms); domDesenhar(); });
+  if ($('#dm_all')) $('#dm_all').onchange = e => { P.forEach(r => e.target.checked ? DOM.sel.add(r.id) : DOM.sel.delete(r.id)); domDesenhar(); };
+  document.querySelectorAll('[data-dme]').forEach(b => b.onclick = () => domEditar(L.find(r => r.id === +b.dataset.dme)));
+  if ($('#dm_rm')) $('#dm_rm').onclick = domRemover;
+}
+function domEditar(r) {
+  dialogo(`<div><div class="aviso">DOMÍNIOS</div><h3 style="margin:4px 0 0">${r ? 'Editar domínio' : 'Cadastrar domínio'}</h3></div>
+    <label class="f">Domínio<input class="in m" id="de_d" placeholder="exemplo.com.br" value="${r ? esc(r.dominio) : ''}" spellcheck="false" autocomplete="off"></label>
+    <label class="f">Provedor<select class="in" id="de_p">${Object.entries(DOM_PROV).map(([k, n]) => `<option value="${k}" ${r && r.provedor === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <div id="de_err" class="falhou" hidden></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="de_ok">${r ? 'Salvar' : 'Cadastrar'}</button></div>`);
+  const ok = async () => {
+    const b = $('#de_ok'); b.disabled = true; b.textContent = 'Consultando…';
+    const x = await api('/api/dominios/salvar', {method: 'POST', body: JSON.stringify({id: r ? r.id : 0, dominio: $('#de_d').value, provedor: $('#de_p').value})});
+    if (!x.ok) { b.disabled = false; b.textContent = r ? 'Salvar' : 'Cadastrar'; $('#de_err').textContent = x.erro; $('#de_err').hidden = false; return; }
+    fechar(); toast(`${x.dominio}: ${x.resultado.status === 'erro' ? 'cadastrado, mas a consulta falhou' : x.resultado.status_desc}`, x.resultado.status === 'erro'); viewDominios();
+  };
+  $('#de_ok').onclick = ok; $('#de_d').onkeydown = e => { if (e.key === 'Enter') ok(); };
+}
+function domRemover() {
+  const ids = [...DOM.sel], nomes = DOM_D.dominios.filter(r => DOM.sel.has(r.id)).map(r => r.dominio);
+  dialogo(`<div><div class="aviso">CONFIRMAÇÃO</div><h3 style="margin:4px 0 0">Remover ${ids.length} domínio(s) do monitoramento?</h3></div>
+    <div class="sub" style="font-family:var(--mono);max-height:180px;overflow:auto">${nomes.map(esc).join('<br>')}</div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="dr_ok" style="background:var(--down);border-color:var(--down)">Remover</button></div>`);
+  $('#dr_ok').onclick = async () => {
+    const x = await api('/api/dominios/remover', {method: 'POST', body: JSON.stringify({ids})});
+    if (!x.ok) return toast(x.erro, true);
+    fechar(); DOM.sel.clear(); toast(`${x.removidos} domínio(s) removido(s)`); viewDominios();
+  };
+}
+function domImportar() {
+  dialogo(`<div><div class="aviso">DOMÍNIOS</div><h3 style="margin:4px 0 0">Importar domínios</h3></div>
+    <div class="sub">Planilha .xlsx com as colunas dominio e provedor, ou arquivo .txt com uma linha por domínio no formato dominio|provedor (registrobr ou godaddy). Os que já existem são ignorados.</div>
+    <input type="file" id="di_f" accept=".xlsx,.txt" class="in">
+    <div id="di_res" hidden></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button><button class="btn pri" id="di_ok">Importar</button></div>`);
+  $('#di_ok').onclick = async () => {
+    const f = $('#di_f').files[0]; if (!f) return toast('Escolha o arquivo.', true);
+    const b = $('#di_ok'); b.disabled = true; b.textContent = 'Importando…';
+    const b64 = await new Promise(res => { const rd = new FileReader(); rd.onload = () => res(String(rd.result).split(',')[1] || ''); rd.readAsDataURL(f); });
+    const x = await api('/api/dominios/importar', {method: 'POST', body: JSON.stringify({nome: f.name, conteudo: b64})});
+    b.disabled = false; b.textContent = 'Importar';
+    const R = $('#di_res'); R.hidden = false;
+    if (!x.ok) { R.className = 'falhou'; R.textContent = x.erro; return; }
+    R.className = ''; R.innerHTML = `<div class="sd-ok">Adicionados: <b>${x.adicionados}</b> · já existiam: <b>${x.ja_existiam}</b> · inválidos: <b>${x.n_invalidos}</b></div>${x.invalidos.length ? `<div class="falhou" style="font-size:12.5px;margin-top:6px">${x.invalidos.map(esc).join('<br>')}</div>` : ''}${x.adicionados ? '<div class="sub" style="margin-top:6px">Os novos domínios estão sendo consultados agora.</div>' : ''}`;
+    if (x.adicionados) { viewDominios(); setTimeout(() => { if (location.hash.startsWith('#/dominios') && $('#dlg').hidden) viewDominios(); }, 8000); }
+  };
+}
+async function viewDomConfig() {
+  if (EU.perfil !== 'admin') { location.replace('#/dominios'); return; }
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1000px"><div class="topo"><div><div class="sub">Domínios</div><h1 style="margin-top:4px">Configuração</h1><div class="sub" style="margin-top:2px">Consulta automática, aviso de vencimento e limites do Registro.br.</div></div></div><div id="dc"><div class="vazio">Carregando…</div></div></div>`;
+  const d = await api('/api/dominios/config');
+  if (!$('#dc')) return;
+  if (!d.ok) { $('#dc').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
+  const C = d.config;
+  const num = (id, rot, v, mn, mx) => `<label class="f" style="flex:1 1 200px">${rot}<input class="in m" id="${id}" type="number" min="${mn}" max="${mx}" value="${esc(v)}" inputmode="numeric"></label>`;
+  $('#dc').innerHTML = `<section class="card" style="display:flex;flex-direction:column;gap:16px">
+      <div class="lrow" style="gap:12px"><div><b>Consultar domínios automaticamente</b><div class="sub">Desligado, o Phantom só consulta quando alguém clica em Atualizar agora.</div></div><button type="button" class="sw ${C.dom_ativo === '1' ? 'on' : ''}" id="dc_at" aria-pressed="${C.dom_ativo === '1'}" aria-label="Consultar domínios automaticamente"><span></span></button></div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap">${num('dc_int', 'Intervalo de consulta (horas)', C.dom_intervalo_h, 1, 168)}${num('dc_al', 'Considerar "a vencer" com menos de (dias)', C.dom_alerta_dias, 1, 365)}</div></section>
+    <section class="card" style="display:flex;flex-direction:column;gap:14px;margin-top:14px"><h2 style="margin:0">Registro.br</h2>
+      <div style="display:flex;gap:14px;flex-wrap:wrap">${num('dc_lote', 'Domínios por lote', C.dom_lote, 1, 500)}${num('dc_pau', 'Pausa entre lotes (segundos)', C.dom_pausa_s, 0, 60)}</div>
+      <div class="sub">O Registro.br limita a quantidade de consultas. O Phantom consulta um domínio por vez e faz a pausa a cada lote.</div></section>
+    <section class="card" style="display:flex;flex-direction:column;gap:10px;margin-top:14px"><h2 style="margin:0">GoDaddy</h2>
+      <div>${d.godaddy_ok ? '<span class="es-tag ok">Credencial configurada</span>' : '<span class="es-tag fa">Credencial ausente</span>'} <span class="sub">GODADDY_API_KEY e GODADDY_API_SECRET no .env</span></div></section>
+    <div class="card" style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn ok" id="dc_salvar">Salvar configuração</button></div>`;
+  $('#dc_at').onclick = () => { const b = $('#dc_at'), on = !b.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
+  $('#dc_salvar').onclick = async () => {
+    const r = await api('/api/dominios/config', {method: 'POST', body: JSON.stringify({dom_ativo: $('#dc_at').classList.contains('on'), dom_intervalo_h: $('#dc_int').value, dom_alerta_dias: $('#dc_al').value, dom_lote: $('#dc_lote').value, dom_pausa_s: $('#dc_pau').value})});
+    if (!r.ok) return toast(r.erro, true);
+    toast('Configuração salva.');
+  };
+}
+
 // ---------------------------------------------------------------- rotas
 async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
-  const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/admin') ? 'admin' : 'home';
-  const sub = sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
+  const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/dominios') ? 'dom' : h.startsWith('/admin') ? 'admin' : 'home';
+  const sub = sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
@@ -3726,11 +3922,13 @@ async function rota() {
   $('#btsys').classList.toggle('ativo', sec === 'syslog');
   $('#btcloud').classList.toggle('ativo', sec === 'cloud');
   $('#btlg').classList.toggle('ativo', sec === 'lg');
+  $('#btdom').classList.toggle('ativo', sec === 'dom');
   $('#btlinks').classList.toggle('ativo', sec === 'links');
   if (sec === 'links') abrirSub('#btlinks', '#sublinks', true);
   if (sec === 'apis') abrirSub('#btapis', '#subapis', true);
   if (sec === 'dns') abrirSub('#btdns', '#subdns', true);
-  if (sec === 'lg') { abrirSub('#btlg', '#sublg', true); return ({'lg-dash': () => viewLgDash(), 'lg-hist': () => viewLgHist(), 'lg-consulta': () => viewLgConsulta(), 'lg-config': viewLgConfig}[sub] || viewLgDash)(); }
+  if (sec === 'lg') { abrirSub('#btlg', '#sublg', true); return ({'lg-dash': () => viewLgDash(), 'lg-hist': () => location.replace('#/lg'), 'lg-consulta': () => viewLgConsulta(), 'lg-config': viewLgConfig}[sub] || viewLgDash)(); }
+  if (sec === 'dom') { abrirSub('#btdom', '#subdom', true); return (sub === 'dom-config' ? viewDomConfig : viewDominios)(); }
   if (sec === 'cloud') { abrirSub('#btcloud', '#subcloud', true); return ({'cloud-hist': () => viewCloudHist(), 'cloud-config': viewCloudConfig}[sub] || viewCloudDash)(); }
   if (sec === 'syslog') { abrirSub('#btsys', '#subsys', true); return ({'sys-flap': viewSysFlap, 'sys-busca': viewSysBusca, 'sys-regras': viewSysRegras, 'sys-config': viewSysConfig, 'sys-api': viewSysApi}[sub] || viewSysDash)(); }
   if (sec === 'aci') { abrirSub('#btaci', '#subaci', true); const ha = h.split('?')[0]; return ({'/aci/vlan': viewAciVlan, '/aci/portas': viewAciPortas, '/aci/historico': viewAciHistorico, '/aci/config': viewAciConfig}[ha] || viewAciNova)(); }
@@ -7642,6 +7840,7 @@ async function iniciar() {
   $('#sys_cfg_lnk').hidden = EU.perfil !== 'admin';
   $('#cloud_cfg_lnk').hidden = EU.perfil !== 'admin';
   $('#lg_cfg_lnk').hidden = EU.perfil !== 'admin';
+  $('#dom_cfg_lnk').hidden = EU.perfil !== 'admin';
   $('#sys_api_lnk').hidden = EU.perfil !== 'admin';
   $('#eunome').textContent = EU.nome || EU.usuario; $('#euperfil').textContent = PERFIL[EU.perfil];
   $('#euav').textContent = (EU.nome || EU.usuario).trim().slice(0, 1).toUpperCase();
@@ -7771,6 +7970,104 @@ iniciar();
   window.addEventListener('scroll', e => { if (ab && !ab.pop.contains(e.target)) fechar(); }, true);
   window.addEventListener('resize', () => fechar()); window.addEventListener('hashchange', () => fechar());
   const varrer = raiz => (raiz.matches?.('select.in') ? [raiz] : raiz.querySelectorAll?.('select.in') || []).forEach(enfeitar);
+  varrer(document);
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && varrer(n)))).observe(document.body, {childList: true, subtree: true});
+})();
+(() => {  // campos de data e de data e hora no padrão do Phantom (campo + botão de calendário), no lugar do seletor do navegador
+  const ICO = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+  const VD = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const p2 = x => String(x).padStart(2, '0');
+  const isoD = t => `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}`;
+  const mesmo = (a, b) => a && b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  let aberto = null;
+  const fecharAberto = () => { if (aberto) { aberto.hidden = true; aberto = null; } };
+  document.addEventListener('mousedown', e => { if (aberto && !aberto.parentElement.contains(e.target)) fecharAberto(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && aberto) { e.stopPropagation(); fecharAberto(); } }, true);
+  window.addEventListener('hashchange', fecharAberto);
+  const enfeitar = inp => {
+    if (inp.dataset.phdt) return;
+    const hora = inp.type === 'datetime-local';
+    inp.dataset.phdt = '1';
+    const caixa = document.createElement('span'); caixa.className = 'sys-tp-in ph-dt' + (hora ? ' ph-dth' : '');
+    if (inp.closest('label.f') || inp.closest('.f')) caixa.classList.add('ph-dtf');
+    inp.parentNode.insertBefore(caixa, inp); caixa.appendChild(inp); inp.hidden = true; inp.tabIndex = -1;
+    const vis = document.createElement('input');
+    vis.className = 'in m ph-dt-v'; vis.spellcheck = false; vis.autocomplete = 'off';
+    vis.placeholder = hora ? 'DD/MM/AAAA HH:MM' : 'DD/MM/AAAA';
+    if (inp.getAttribute('aria-label')) vis.setAttribute('aria-label', inp.getAttribute('aria-label'));
+    const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'btn peq'; bt.title = 'Calendário'; bt.innerHTML = ICO;
+    const cal = document.createElement('div'); cal.className = 'sys-cal sys-calp'; cal.hidden = true;
+    caixa.append(vis, bt, cal);
+    const ler = () => { const v = VD.get.call(inp); if (!v) return null; const t = new Date(hora ? v : v + 'T00:00'); return isNaN(t) ? null : t; };
+    const mostrar = () => { const t = ler(); vis.classList.remove('erro'); VD.set.call(vis, t ? `${p2(t.getDate())}/${p2(t.getMonth() + 1)}/${t.getFullYear()}${hora ? ` ${p2(t.getHours())}:${p2(t.getMinutes())}` : ''}` : ''); };
+    Object.defineProperty(inp, 'value', {configurable: true, get() { return VD.get.call(this); }, set(v) { VD.set.call(this, v); mostrar(); }});
+    const limite = k => { const v = inp.getAttribute(k); if (!v) return null; const t = new Date(hora ? v : v + 'T00:00'); return isNaN(t) ? null : t; };
+    const definir = t => {
+      const v = t ? (hora ? `${isoD(t)}T${p2(t.getHours())}:${p2(t.getMinutes())}` : isoD(t)) : '';
+      const mudou = v !== VD.get.call(inp); VD.set.call(inp, v); mostrar();
+      if (mudou) { inp.dispatchEvent(new Event('input', {bubbles: true})); inp.dispatchEvent(new Event('change', {bubbles: true})); }
+    };
+    const digitado = () => {
+      const s = vis.value.trim();
+      if (!s) return definir(null);
+      let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):?(\d{2}))?$/), t = null;
+      if (m) t = new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0));
+      else if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?$/))) t = new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
+      const mn = limite('min'), mx = limite('max');
+      if (!t || isNaN(t) || (m && t.getDate() !== +(m[1].length === 4 ? m[3] : m[1])) || (mn && t < mn) || (mx && t > (hora ? mx : new Date(+mx + 864e5 - 1)))) { vis.classList.add('erro'); return false; }
+      definir(t); return true;
+    };
+    vis.onchange = digitado;
+    vis.onkeydown = e => { if (e.key === 'Enter') { if (!digitado()) e.preventDefault(); } };
+    const abrir = () => {
+      let sel = ler() || (() => { const n = new Date(); n.setSeconds(0, 0); if (!hora) n.setHours(0, 0); return n; })(), mes = new Date(sel.getFullYear(), sel.getMonth(), 1);
+      const mn = limite('min'), mx = limite('max'), dMn = mn && new Date(mn.getFullYear(), mn.getMonth(), mn.getDate()), dMx = mx && new Date(mx.getFullYear(), mx.getMonth(), mx.getDate());
+      const desenhar = () => {
+        const hoje = new Date(), ini = new Date(mes); ini.setDate(1 - ini.getDay());
+        const dias = Array.from({length: 42}, (_, i) => new Date(ini.getFullYear(), ini.getMonth(), ini.getDate() + i));
+        const nm = SYS_MESES[mes.getMonth()];
+        cal.innerHTML = `<div class="sys-cal-h"><button class="btn peq" type="button" data-m="-1" title="Mês anterior">‹</button><b>${nm[0].toUpperCase() + nm.slice(1)} de ${mes.getFullYear()}</b><button class="btn peq" type="button" data-m="1" title="Próximo mês">›</button></div>
+          <div class="sys-cal-g">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<span class="sys-cal-w">${x}</span>`).join('')}
+          ${dias.map((t, i) => { const off = (dMn && t < dMn) || (dMx && t > dMx); return `<button type="button" class="sys-cal-d${t.getMonth() !== mes.getMonth() ? ' fora' : ''}${mesmo(t, hoje) ? ' hoje' : ''}${mesmo(t, sel) ? ' sel' : ''}" data-d="${i}"${off ? ' disabled' : ''}>${t.getDate()}</button>`; }).join('')}</div>
+          ${hora ? `<div class="sys-cal-f"><span class="sub">Horário</span><input class="in m ph-dt-h" value="${p2(sel.getHours())}:${p2(sel.getMinutes())}" maxlength="5" spellcheck="false" inputmode="numeric"><button class="btn peq" type="button" data-ag>Agora</button><button class="btn peq pri" type="button" data-ok>OK</button></div>`
+                 : `<div class="sys-cal-f"><span class="sub"></span><button class="btn peq" type="button" data-ag${(dMx && new Date() > new Date(+dMx + 864e5)) || (dMn && new Date() < dMn) ? ' disabled' : ''}>Hoje</button></div>`}`;
+        cal.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mes = new Date(mes.getFullYear(), mes.getMonth() + +b.dataset.m, 1); desenhar(); });
+        cal.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
+          const t = dias[+b.dataset.d];
+          if (!hora) { definir(t); fecharAberto(); return; }
+          sel = new Date(t.getFullYear(), t.getMonth(), t.getDate(), sel.getHours(), sel.getMinutes());
+          if (t.getMonth() !== mes.getMonth()) mes = new Date(t.getFullYear(), t.getMonth(), 1);
+          desenhar();
+        });
+        const ag = cal.querySelector('[data-ag]');
+        ag.onclick = () => {
+          const n = new Date(); n.setSeconds(0, 0);
+          if (!hora) { definir(new Date(n.getFullYear(), n.getMonth(), n.getDate())); fecharAberto(); return; }
+          sel = mx && n > mx ? new Date(mx) : n; mes = new Date(sel.getFullYear(), sel.getMonth(), 1); desenhar();
+        };
+        if (hora) {
+          const h = cal.querySelector('.ph-dt-h');
+          h.oninput = () => { const d = h.value.replace(/\D/g, '').slice(0, 4); h.value = d.length > 2 ? d.slice(0, 2) + ':' + d.slice(2) : d; h.classList.remove('erro'); };
+          const ok = () => {
+            const m = h.value.trim().match(/^(\d{1,2}):?(\d{2})$/);
+            if (!m || +m[1] > 23 || +m[2] > 59) { h.classList.add('erro'); h.focus(); return; }
+            const t = new Date(sel); t.setHours(+m[1], +m[2], 0, 0);
+            if ((mx && t > mx) || (mn && t < mn)) { h.classList.add('erro'); h.focus(); return; }
+            definir(t); fecharAberto();
+          };
+          cal.querySelector('[data-ok]').onclick = ok; h.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+        }
+      };
+      desenhar();
+      fecharAberto(); cal.classList.remove('ph-dt-dir', 'ph-dt-cima'); cal.hidden = false; aberto = cal;
+      const r = cal.getBoundingClientRect();
+      if (r.right > window.innerWidth - 8) cal.classList.add('ph-dt-dir');
+      if (r.bottom > window.innerHeight - 8 && caixa.getBoundingClientRect().top > r.height + 16) cal.classList.add('ph-dt-cima');
+    };
+    bt.onclick = () => { if (aberto === cal) fecharAberto(); else abrir(); };
+    mostrar();
+  };
+  const varrer = raiz => (raiz.matches?.('input[type=date],input[type=datetime-local]') ? [raiz] : raiz.querySelectorAll?.('input[type=date],input[type=datetime-local]') || []).forEach(enfeitar);
   varrer(document);
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && varrer(n)))).observe(document.body, {childList: true, subtree: true});
 })();

@@ -100,3 +100,8 @@ PHANTOM_ACI_TLS_VERIFICAR=1
 # Conta SSH so de leitura dos equipamentos DWDM. Sem elas, o HUB usa API_SSH_USUARIO/API_SSH_SENHA.
 # DWDM_USUARIO=
 # DWDM_SENHA=
+
+# ---------------------------------------------------------------- Domínios (GoDaddy)
+# Chave de API da GoDaddy (developer.godaddy.com, ambiente de produção) para consultar os domínios da conta.
+# GODADDY_API_KEY=
+# GODADDY_API_SECRET=
