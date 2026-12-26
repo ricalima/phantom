@@ -476,6 +476,29 @@ a.dkpi:hover{border-color:var(--line2)}
 .dcl-t:hover{transform:translateY(-1px);border-color:#3b4656}.dcl-t .cn{position:static;width:54px;height:54px}.dcl-t b{font-size:13px}.dcl-t .sub{font-size:11.5px}
 .dcl-fa{border-color:rgba(244,112,103,.45);background:linear-gradient(180deg,rgba(244,112,103,.10),var(--deep))}.dcl-fa b{color:#f47067}.dcl-ok b{color:var(--up)}.dcl-al b{color:#f0a35e}.dcl-ds b{color:var(--muted)}
 .ph-dica b.dt{display:block;margin-bottom:4px;font-size:13px;color:#fff}
+.lg-as{display:flex;flex-direction:column;gap:14px}
+.lg-q{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;border:1.6px solid currentColor;font-size:11.5px;font-weight:700;margin-right:7px;line-height:1}
+.lg-aj{background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:10px 14px}.lg-aj h4{margin:0 0 4px;font-size:14px}.lg-aj p{margin:3px 0;font-size:13px;line-height:1.55;color:var(--ink2)}.lg-aj p b{color:var(--ink)}
+.lg-ajg{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+.lg-svg{width:100%;height:auto;display:block;overflow:visible}.lg-gr{stroke:var(--line);stroke-width:1}.lg-tx{fill:var(--muted);font-size:12px}
+.lg-ev{stroke-width:1.5;stroke-dasharray:4 4}.lg-ev.fa{stroke:#f47067}.lg-ev.al{stroke:#f0a35e}.lg-leg-ev{display:inline-block;width:0;height:12px;border-left:2px dashed #f47067;margin-right:6px;vertical-align:-2px}
+.lg-h2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}@media (max-width:1100px){.lg-h2{grid-template-columns:1fr}}
+.lg-ht{font-size:14px;font-weight:600;margin-bottom:6px}.lg-ht .sub{font-weight:400;font-size:12px;margin-left:6px}
+.lg-gwrap{border-top:1px solid var(--line);padding-top:14px}
+.lg-gn rect{fill:var(--deep);stroke:var(--c);stroke-opacity:.55;stroke-width:1.4;transition:stroke-opacity .15s,fill .15s}.lg-gn.o rect{fill:#122a1c;stroke-opacity:.9}.lg-gn{cursor:default}
+.lg-gn-a{font-size:14px;font-weight:700}.lg-gn-n{font-size:11.5px;fill:var(--ink2)}
+.lg-ge{fill:none;stroke-opacity:.55;transition:stroke-opacity .15s}.lg-gf.foco .lg-ge{stroke-opacity:.08}.lg-gf.foco .lg-ge.on{stroke-opacity:.95}
+.lg-gf.foco .lg-gn{opacity:.35}.lg-gf.foco .lg-gn.on{opacity:1}.lg-gn.on rect{stroke-opacity:1;fill:#1c2430}
+.lg-fonte{font-size:11.5px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--ink2)}
+.lg-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.lg-kpis>div{display:flex;flex-direction:column;gap:2px;background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:10px 14px}.lg-kpis b{font-size:20px}.lg-kpis small{font-size:12px;color:var(--muted);font-weight:500}.lg-kpis .sub{font-size:12px}
+@media (max-width:1000px){.lg-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.lg-ups{display:flex;flex-wrap:wrap;gap:8px}.lg-up{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;background:var(--deep);border:1px solid var(--line);border-radius:999px;padding:4px 12px}
+.lg-t td{vertical-align:middle}.lg-tr{cursor:pointer}.lg-tr:hover td,.lg-tr:focus-visible td{background:var(--deep)}.lg-tr:focus-visible{outline:none}
+.lg-vis{display:flex;align-items:center;gap:8px}.lg-vis .sd-bar{flex:1;min-width:70px}.lg-vis b{font-size:13px;min-width:44px;text-align:right}
+.lg-ub{display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--deep);min-width:140px}.lg-ub i{display:block;height:100%}.lg-ub i+i{border-left:2px solid var(--card)}
+.lg-ul{display:flex;flex-wrap:wrap;gap:10px;margin-top:5px;font-size:11.5px;color:var(--ink2)}.lg-al{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.lg-path{display:flex;flex-wrap:wrap;align-items:center;gap:3px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}.lg-hop{padding:1px 7px;border-radius:7px;background:var(--deep);border:1px solid var(--line)}
+.lg-hop.u{border-color:var(--c);color:var(--c)}.lg-hop.o{background:#14301f;border-color:#2f6b45;color:#7ee2a8}.lg-seta{color:var(--muted);font-size:11px}
 .cl-card .sd-kv{font-size:24px}.cl-card{position:relative;overflow:hidden}.cl-card .sd-ks{padding-right:4px}
 .cn{position:absolute;top:10px;right:10px;width:64px;height:64px;overflow:visible}
 .cn-corpo{animation:cnFlutua 4.5s ease-in-out infinite}
@@ -662,6 +685,10 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
         <button type="button" id="btcloud" class="pai" aria-expanded="false" aria-controls="subcloud"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.6 4.4 0 0 1 0-9 5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7z"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">Cloud</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="subm rot" id="subcloud" hidden><a href="#/cloud" data-r="cloud-dash">Dashboard</a><a href="#/cloud/historico" data-r="cloud-hist">Histórico</a><a href="#/cloud/config" data-r="cloud-config" id="cloud_cfg_lnk">Configuração</a></div>
       </div>
+      <div class="grp">
+        <button type="button" id="btlg" class="pai" aria-expanded="false" aria-controls="sublg"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">Looking Glass</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="subm rot" id="sublg" hidden><a href="#/lg" data-r="lg-dash">Dashboard</a><a href="#/lg/historico" data-r="lg-hist">Histórico</a><a href="#/lg/consulta" data-r="lg-consulta">Consulta</a><a href="#/lg/config" data-r="lg-config" id="lg_cfg_lnk">Configuração</a></div>
+      </div>
       <div class="off" aria-disabled="true" title="Em breve"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h4a3 3 0 0 1 3 3V14"/><path d="M14 17.5h-4a3 3 0 0 1-3-3V10"/></svg><span class="rot" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">DHCP <span class="tag">EM BREVE</span></span></div>
       <div class="grp" id="navadmin" hidden>
         <button type="button" id="btadmin" class="pai" aria-expanded="false" aria-controls="subadmin"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span class="rot" style="flex:1;text-align:left">Administração</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -737,6 +764,10 @@ $('#btlinks').onclick = () => {
 $('#btsys').onclick = () => {
   if (menu.classList.contains('fechado')) { location.hash = '#/syslog'; return; }
   abrirSub('#btsys', '#subsys', $('#subsys').hidden);
+};
+$('#btlg').onclick = () => {
+  if (menu.classList.contains('fechado')) { location.hash = '#/lg'; return; }
+  abrirSub('#btlg', '#sublg', $('#sublg').hidden);
 };
 $('#btcloud').onclick = () => {
   if (menu.classList.contains('fechado')) { location.hash = '#/cloud'; return; }
@@ -2033,6 +2064,312 @@ async function viewSysDash() {
 function shDur(s) { if (s == null) return '-'; s = Math.round(s); return s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s' : s < 86400 ? Math.floor(s / 3600) + ' h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ' min' : Math.floor(s / 86400) + ' d ' + Math.floor(s % 86400 / 3600) + ' h'; }
 const CL_SEV = {critico: ['Crítico', 'rd'], degradacao: ['Degradação', 'al'], info: ['Informativo', 'ds']};
 const CL_PROV = {aws: 'AWS', azure: 'Azure', akamai: 'Akamai'};
+const LG_CORES = ['#6cb6ff', '#f0a35e', '#7ee2a8', '#c297ff', '#ff8a80', '#4fd1e0', '#f7c948', '#adbac7'];
+let LG_OBJ = {};
+const LG_RPKI = {valid: ['Valid', 'ok'], invalid: ['Invalid', 'rd'], invalid_asn: ['Invalid ASN', 'rd'], invalid_length: ['Invalid Length', 'rd'], unknown: ['Not Found', 'ds'], '?': ['Indisponível', 'ds'], '': ['-', 'ds']};
+function lgPct(v) { return v && v[1] ? Math.round(v[0] / v[1] * 1000) / 10 : null; }
+function lgCorVis(p) { return p == null ? 'var(--muted)' : p >= 95 ? 'var(--up)' : p >= 80 ? '#f0a35e' : '#f47067'; }
+function lgUpNomes(d) { const m = {}; (d.upstreams || []).forEach(u => m[u.asn] = u.nome); return m; }
+function lgCores(ordem) { const m = {}; ordem.forEach((a, i) => m[a] = LG_CORES[i % LG_CORES.length]); return m; }
+function lgBarraUp(por, cores, nomes) {
+  const tot = Object.values(por || {}).reduce((a, b) => a + b, 0);
+  if (!tot) return '<span class="sub">sem caminhos</span>';
+  const it = Object.entries(por).sort((a, b) => b[1] - a[1]);
+  return `<div class="lg-ub">${it.map(([a, n]) => `<i style="width:${n / tot * 100}%;background:${cores[a] || '#adbac7'}" title="AS${a}${nomes[a] ? ' ' + nomes[a] : ''}: ${n} de ${tot} caminhos (${Math.round(n / tot * 100)}%)"></i>`).join('')}</div>
+    <div class="lg-ul">${it.slice(0, 3).map(([a, n]) => `<span><span class="dot" style="background:${cores[a] || '#adbac7'}"></span>${esc(nomes[a] ? nomes[a].split(/[ ,]/)[0] : 'AS' + a)} ${Math.round(n / tot * 100)}%</span>`).join('')}</div>`;
+}
+function lgAlertasPfx(p) {
+  const out = [];
+  if ((p.origens || []).length > 1) out.push(`<span class="sd-tag rd" title="Mais de um AS de origem anunciando o mesmo prefixo">MOAS: ${p.origens.map(o => 'AS' + o.asn).join(', ')}</span>`);
+  (p.mais_especificos || []).filter(m => !(p.origens || []).some(o => o.asn === m.origem)).slice(0, 2).forEach(m => out.push(`<span class="sd-tag rd" title="Bloco mais específico anunciado por outro AS">More-Specific: ${esc(m.prefixo)} AS${esc(m.origem)}</span>`));
+  if (p.anunciado === false) out.push('<span class="sd-tag rd">Prefix Withdrawn</span>');
+  if (String(p.rpki).startsWith('invalid')) out.push('<span class="sd-tag rd">RPKI Invalid</span>');
+  return out.join('');
+}
+function lgLinhaPfx(p, cores, nomes, chave) {
+  if (p.erro) return `<tr><td class="m">${esc(p.prefixo)}</td><td colspan="5"><span class="sub">${esc(p.erro)}</span></td></tr>`;
+  LG_OBJ[chave] = p;
+  nomes = Object.assign({}, p.nomes || {}, nomes);
+  const vis = lgPct(p.visib), rp = LG_RPKI[p.rpki] || [p.rpki, 'ds'];
+  return `<tr class="lg-tr" data-lgp="${esc(chave)}" tabindex="0" role="button"><td><span class="m">${esc(p.prefixo)}</span>${lgAlertasPfx(p) ? `<div class="lg-al">${lgAlertasPfx(p)}</div>` : ''}</td>
+    <td>${(p.origens || []).map(o => `AS${o.asn}`).join(', ') || '-'}</td>
+    <td><div class="lg-vis"><div class="sd-bar"><i style="width:${vis || 0}%;background:${lgCorVis(vis)}"></i></div><b style="color:${lgCorVis(vis)}">${vis == null ? '-' : vis + '%'}</b></div><span class="sub" style="font-size:11.5px">${p.visib ? p.visib[0] + ' de ' + p.visib[1] + ' peers' : ''}</span></td>
+    <td><span class="sd-bgp-st ${rp[1]}">${esc(rp[0])}</span></td>
+    <td>${lgBarraUp(p.por_upstream, cores, nomes)}</td><td class="sub">${p.coletores || 0}</td></tr>`;
+}
+function lgNomeCurto(n) { n = (n || '').trim(); if (n.includes(' - ')) n = n.split(' - ').slice(1).join(' - '); return n.length > 23 ? n.slice(0, 22).trim() + '…' : n; }
+function lgGrafoSvg(g, coresUp) {
+  const NW = 172, NH = 46, GAP = 60, COLS = 4, W = 1000, xCol = l => 8 + l * ((W - 16 - NW) / (COLS - 1));
+  const por = {}; g.nos.forEach(n => (por[n.nivel] = por[n.nivel] || []).push(n));
+  const pais = {}; g.arestas.forEach(([a, b, w]) => (pais[b] = pais[b] || []).push([a, w]));
+  const pos = {}, linhas = Math.max(...Object.values(por).map(v => v.length)), H = linhas * GAP + 24;
+  [0, 1, 2, 3].forEach(l => {
+    const v = por[l] || [];
+    if (l > 1) v.sort((a, b) => { const bc = n => { const ps = pais[n.asn] || []; const tw = ps.reduce((s, p) => s + p[1], 0) || 1; return ps.reduce((s, [p, w]) => s + (pos[p] ? pos[p].y * w : 0), 0) / tw; }; return bc(a) - bc(b); });
+    const off = (H - v.length * GAP) / 2 + (GAP - NH) / 2;
+    v.forEach((n, i) => pos[n.asn] = {x: xCol(l), y: off + i * GAP, n});
+  });
+  const mx = Math.max(1, ...g.arestas.map(e => e[2])), orig = String((por[0] || [])[0]?.asn);
+  const ars = g.arestas.map(([a, b, w]) => {
+    const A = pos[a], B = pos[b]; if (!A || !B) return '';
+    const x1 = A.x + NW, y1 = A.y + NH / 2, x2 = B.x - 7, y2 = B.y + NH / 2, cx = (x2 - x1) * .5;
+    const cor = String(a) === orig ? (coresUp[b] || '#adbac7') : '#8b949e';
+    return `<path class="lg-ge" data-a="${a}" data-b="${b}" d="M${x1},${y1} C${x1 + cx},${y1} ${x2 - cx},${y2} ${x2},${y2}" stroke="${cor}" stroke-width="${(1.1 + 5 * Math.sqrt(w / mx)).toFixed(2)}" marker-end="url(#lgseta)" style="--c:${cor}"><title>AS${a} → AS${b}: ${w} caminho(s)</title></path>`;
+  }).join('');
+  const nos = Object.values(pos).map(({x, y, n}) => {
+    const c = n.nivel === 0 ? '#7ee2a8' : n.nivel === 1 ? (coresUp[n.asn] || '#6cb6ff') : '#6cb6ff';
+    return `<g class="lg-gn${n.nivel === 0 ? ' o' : ''}" data-n="${n.asn}" data-dica-tit="AS${n.asn}" data-dica="${esc(n.nome || 'Nome não disponível')}\n${n.peso} caminho(s) passam por este AS">
+      <rect x="${x}" y="${y}" width="${NW}" height="${NH}" rx="14" style="--c:${c}"/>
+      <text x="${x + NW / 2}" y="${y + 19}" class="lg-gn-a" text-anchor="middle" style="fill:${c}">AS${n.asn}</text>
+      <text x="${x + NW / 2}" y="${y + 35}" class="lg-gn-n" text-anchor="middle">${esc(lgNomeCurto(n.nome) || '-')}</text></g>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="lg-svg lg-gf" role="img" aria-label="Propagação da rota a partir do AS de origem">
+    <defs><marker id="lgseta" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8b949e"/></marker></defs>${ars}${nos}</svg>`;
+}
+function lgGrafoSec(d, cores) {
+  const fams = ['v4', 'v6'].filter(f => d.grafos && d.grafos[f]);
+  if (!fams.length) return '';
+  const id = 'lgg' + d.asn + Math.random().toString(36).slice(2, 6);
+  return `<div class="lg-gwrap" id="${id}"><div class="lrow"><div class="lg-ht">Route Propagation <span class="sub">como os caminhos saem da origem até os trânsitos, a partir dos coletores RIS; a espessura indica a quantidade de caminhos</span></div>
+      ${fams.length > 1 ? `<div class="bt-per">${fams.map((f, i) => `<button class="${i ? '' : 'on'}" data-gf="${f}">${f === 'v4' ? 'IPv4' : 'IPv6'}</button>`).join('')}</div>` : ''}</div>
+    ${fams.map((f, i) => `<div data-gfc="${f}"${i ? ' hidden' : ''}>${lgGrafoSvg(d.grafos[f], cores)}</div>`).join('')}</div>`;
+}
+function lgGrafoLigar() {
+  document.querySelectorAll('.lg-gwrap').forEach(w => {
+    w.querySelectorAll('[data-gf]').forEach(b => b.onclick = () => { w.querySelectorAll('[data-gf]').forEach(x => x.classList.toggle('on', x === b)); w.querySelectorAll('[data-gfc]').forEach(c => c.hidden = c.dataset.gfc !== b.dataset.gf); });
+    w.querySelectorAll('.lg-gf').forEach(svg => {
+      svg.onmouseover = e => { const n = e.target.closest('[data-n]'); svg.querySelectorAll('.on').forEach(x => x.classList.remove('on')); if (!n) { svg.classList.remove('foco'); return; }
+        const a = n.dataset.n; svg.classList.add('foco'); n.classList.add('on');
+        svg.querySelectorAll(`.lg-ge[data-a="${a}"],.lg-ge[data-b="${a}"]`).forEach(p => { p.classList.add('on'); const o = p.dataset.a === a ? p.dataset.b : p.dataset.a; const no = svg.querySelector(`[data-n="${o}"]`); if (no) no.classList.add('on'); }); };
+      svg.onmouseleave = () => { svg.classList.remove('foco'); svg.querySelectorAll('.on').forEach(x => x.classList.remove('on')); };
+    });
+  });
+}
+function lgAsnHtml(d, ix) {
+  if (d.pendente) return `<section class="card lg-as"><div class="lrow"><h2 style="margin:0">AS${d.asn}${d.rotulo ? ' · ' + esc(d.rotulo) : ''}</h2><span class="sub">Aguardando a primeira consulta</span></div></section>`;
+  const nomes = lgUpNomes(d), agg = {};
+  (d.prefixos || []).forEach(p => Object.entries(p.por_upstream || {}).forEach(([a, n]) => agg[a] = (agg[a] || 0) + n));
+  const ordem = [...new Set([...(d.upstreams || []).map(u => String(u.asn)), ...Object.keys(agg).sort((a, b) => agg[b] - agg[a])])];
+  const cores = lgCores(ordem), v4 = lgPct(d.visib_v4), tot = Object.values(agg).reduce((a, b) => a + b, 0);
+  return `<section class="card lg-as">
+    <div class="lrow" style="align-items:flex-start"><div><h2 style="margin:0">AS${d.asn}${d.rotulo ? ' · ' + esc(d.rotulo) : ''}</h2><div class="sub" style="margin-top:2px">${esc(d.nome || '')}${d.registro ? ' · ' + esc(d.registro) : ''}</div></div>
+      <span class="sub" style="font-size:12px">atualizado ${esc(sdBgpDt(d.quando))}</span></div>
+    <div class="lg-kpis">
+      <div><span class="sub">Visibility IPv4</span><b style="color:${lgCorVis(v4)}">${v4 == null ? '-' : v4 + '%'}</b><span class="sub">${d.visib_v4[0]} de ${d.visib_v4[1]} peers RIS</span></div>
+      <div><span class="sub">Prefixes</span><b>${nfmt(d.v4_prefixos)} <small>IPv4</small> · ${nfmt(d.v6_prefixos)} <small>IPv6</small></b><span class="sub">${nfmt(d.v4_ips)} endereços IPv4</span></div>
+      <div><span class="sub">Upstreams</span><b>${(d.upstreams || []).length}</b><span class="sub">${d.downstreams ? d.downstreams + ' downstream(s)' : 'nenhum downstream'}</span></div>
+      <div><span class="sub">Status</span><b style="color:${d.anunciado ? 'var(--up)' : '#f47067'}">${d.anunciado ? 'Announced' : 'Not Announced'}</b><span class="sub">${d.primeira ? 'visto desde ' + esc(d.primeira.slice(0, 10).split('-').reverse().join('/')) : ''}</span></div></div>
+    <div class="lg-ups">${ordem.map(a => { const u = (d.upstreams || []).find(x => String(x.asn) === a); return `<span class="lg-up" title="${agg[a] ? `${agg[a]} de ${tot} caminhos chegam por este upstream` : 'Vizinho visto pelo RIPEstat, sem caminho no looking glass agora'}"><span class="dot" style="background:${cores[a]}"></span><b>AS${a}</b> ${esc((u && u.nome) || nomes[a] || '')}${tot ? ` <span class="sub">${Math.round((agg[a] || 0) / tot * 100)}%</span>` : ''}</span>`; }).join('')}</div>
+    <div style="overflow-x:auto"><table class="sd-t lg-t"><thead><tr><th>Prefix</th><th>Origin</th><th>Visibility</th><th>RPKI</th><th>Upstream (caminhos)</th><th>Coletores</th></tr></thead>
+      <tbody>${(d.prefixos || []).map((p, i) => lgLinhaPfx(p, cores, Object.assign({}, nomes), `${ix}:${i}`)).join('') || '<tr><td colspan="6" class="sub">Nenhum prefixo anunciado.</td></tr>'}</tbody></table></div>
+    ${lgGrafoSec(d, cores)}</section>`;
+}
+function lgDetalhe(p) {
+  const nomes = Object.assign({}, p.nomes || {}); (p.origens || []).forEach(o => nomes[o.asn] = o.nome);
+  const ordem = Object.keys(p.por_upstream || {}).sort((a, b) => p.por_upstream[b] - p.por_upstream[a]), cores = lgCores(ordem);
+  const vis = lgPct(p.visib), rp = LG_RPKI[p.rpki] || [p.rpki, 'ds'], orig = new Set((p.origens || []).map(o => String(o.asn)));
+  let filtro = '';
+  dialogo(`<div><div class="aviso">LOOKING GLASS</div><h3 style="margin:4px 0 0" class="m">${esc(p.prefixo)}</h3>
+      <div class="sub" style="margin-top:4px">Origin ${(p.origens || []).map(o => `AS${o.asn} ${esc(o.nome)}`).join(', ') || '-'}${p.primeira ? ' · visto desde ' + esc(p.primeira.slice(0, 10).split('-').reverse().join('/')) : ''}</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="sd-bgp-st ${vis >= 95 ? 'ok' : vis >= 80 ? 'al' : 'rd'}">Visibility ${vis == null ? '-' : vis + '%'}</span><span class="sd-bgp-st ${rp[1]}">RPKI ${esc(rp[0])}</span><span class="sub">${p.coletores} coletores · ${p.caminhos.length} caminhos</span>${lgAlertasPfx(p)}</div>
+    ${p.roas && p.roas.length ? `<div class="sub">ROA: ${p.roas.map(r => `${esc(r.prefixo)} AS${esc(r.origem)} max /${esc(r.max)}`).join(' · ')}</div>` : ''}
+    <div><div class="sub" style="margin-bottom:6px">Upstream (último AS antes da origem)</div>${lgBarraUp(p.por_upstream, cores, nomes)}</div>
+    <div class="bt-per" id="lgd_f"><button class="on" data-f="">Todos</button>${ordem.map(a => `<button data-f="${a}"><span class="dot" style="background:${cores[a]}"></span>AS${a}</button>`).join('')}</div>
+    <div style="max-height:44vh;overflow:auto"><table class="sd-t lg-t"><thead><tr><th style="width:150px">Coletor</th><th>AS Path</th><th style="width:120px">Atualizado</th></tr></thead><tbody id="lgd_b"></tbody></table></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px"><a class="btn" href="https://stat.ripe.net/resource/${encodeURIComponent(p.prefixo)}" target="_blank" rel="noopener noreferrer">RIPEstat ↗</a><a class="btn" href="https://bgp.he.net/net/${encodeURIComponent(p.prefixo)}" target="_blank" rel="noopener noreferrer">bgp.he.net ↗</a><button class="btn" data-fechar>Fechar</button></div>`);
+  $('#dlg .box').style.maxWidth = '900px';
+  const desenhar = () => {
+    const v = p.caminhos.filter(c => !filtro || String(c.up) === filtro);
+    $('#lgd_b').innerHTML = v.slice(0, 400).map(c => `<tr><td><b>${esc(c.rrc)}</b><div class="sub" style="font-size:11.5px">${esc(c.local)}</div></td>
+      <td><span class="lg-path">${c.path.split(' ').map(a => `<span class="lg-hop${orig.has(a) ? ' o' : String(c.up) === a ? ' u' : ''}"${String(c.up) === a ? ` style="--c:${cores[a] || '#adbac7'}"` : ''}>${a}</span>`).join('<span class="lg-seta">›</span>')}</span></td>
+      <td class="sub" style="font-size:12px">${esc(sdBgpDt(c.atualizado))}</td></tr>`).join('') + (v.length > 400 ? `<tr><td colspan="3" class="sub">Mostrando 400 de ${v.length} caminhos.</td></tr>` : '') || '<tr><td colspan="3" class="sub">Nenhum caminho.</td></tr>';
+  };
+  document.querySelectorAll('#lgd_f button').forEach(b => b.onclick = () => { filtro = b.dataset.f; document.querySelectorAll('#lgd_f button').forEach(x => x.classList.toggle('on', x === b)); desenhar(); });
+  desenhar();
+}
+function lgLigar() {
+  lgGrafoLigar();
+  document.querySelectorAll('[data-lgp]').forEach(r => { const f = () => LG_OBJ[r.dataset.lgp] && lgDetalhe(LG_OBJ[r.dataset.lgp]); r.onclick = f; r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); f(); } }; });
+}
+function lgAjuda() {
+  const s = (t, o, u) => `<div class="lg-aj"><h4>${t}</h4><p><b>O que é:</b> ${o}</p><p><b>No troubleshooting:</b> ${u}</p></div>`;
+  dialogo(`<div><div class="aviso">LOOKING GLASS</div><h3 style="margin:4px 0 0">Ajuda</h3>
+      <div class="sub" style="margin-top:4px">O Looking Glass mostra os ASNs monitorados vistos de fora: o que a internet de fato recebeu e por onde. A fonte são os coletores RIS da RIPE, roteadores espalhados pelo mundo que mantêm sessão BGP com centenas de redes (peers) e apenas escutam os anúncios.</div></div>
+    <div style="max-height:62vh;overflow:auto;display:flex;flex-direction:column;gap:12px;padding-right:4px">
+      <div class="lg-ajg">Cartões do ASN</div>
+      ${s('Visibility', 'quantos peers do RIS possuem rota para o prefixo, sobre o total. 324 de 324 significa 100%.', 'principal indicador de alcance. Uma queda indica que parte da internet perdeu a rota, ou seja, clientes de algumas operadoras ou países deixam de chegar aos serviços, mesmo com tudo funcionando internamente. Use também para validar mudanças de prefix-list ou filtros com operadoras.')}
+      ${s('Prefixes', 'blocos IPv4 e IPv6 anunciados pelo AS neste momento.', 'confirma se o que foi configurado na borda é o que chegou à internet. Um bloco ausente indica anúncio retirado ou recusado pela operadora. Um bloco desconhecido indica anúncio indevido.')}
+      ${s('Upstreams e downstreams', 'upstream é o AS pelo qual o ASN monitorado chega à internet, normalmente as operadoras de trânsito. Downstream é um AS que recebe trânsito do ASN monitorado.', 'mostra quais operadoras carregam os prefixos de fato. Uma operadora com sessão BGP configurada e ausente da lista indica sessão caída, filtrada ou sem anúncio. Um downstream inesperado indica vazamento de rota.')}
+      ${s('Status', 'indica se o AS anuncia algum prefixo e desde quando é visto.', 'confirmação básica de presença na internet.')}
+      <div class="lg-ajg">Tabela de prefixos</div>
+      ${s('Origin', 'AS que se declara dono do prefixo, último número do AS path.', 'origem diferente da esperada indica sequestro de rota (hijack) ou erro de configuração de terceiros, com risco de desvio do tráfego.')}
+      ${s('RPKI', 'validação criptográfica por ROA cadastrada no registro (Registro.br): o prefixo só pode ser anunciado por determinado AS até determinada máscara. Estados: Valid, Invalid e Not Found (sem ROA).', 'com ROA, operadoras que validam RPKI descartam anúncios falsos do bloco. Atenção ao Invalid: um anúncio mais específico que o permitido pela ROA é descartado por parte da internet.')}
+      ${s('Upstream (caminhos)', 'percentual dos caminhos observados que chegam ao prefixo por cada operadora.', 'retrata a engenharia de tráfego de entrada. Permite confirmar se prepend e local preference estão surtindo efeito e se, em um failover, o tráfego migrou para a operadora de backup e retornou depois.')}
+      ${s('Coletores', 'quantidade de pontos de coleta (RRC) em que o prefixo aparece.', 'indica o espalhamento geográfico. Prefixo visto apenas no Brasil e ausente em outras regiões aponta problema de propagação internacional.')}
+      <div class="lg-ajg">Detalhe do prefixo</div>
+      ${s('AS path', 'sequência de ASs percorrida por cada rede até a origem, lida da esquerda para a direita. Exemplo: 15692 174 4230 266480 significa Londres, Cogent, Claro e XP.', 'investiga lentidão por região, confirma prepend (o mesmo AS repetido, como 10429 10429) e revela mudanças nos trânsitos intermediários. O filtro por upstream separa a análise por operadora.')}
+      <div class="lg-ajg">Marcadores</div>
+      ${s('MOAS', 'o mesmo prefixo anunciado por mais de uma origem ao mesmo tempo.', 'pode ser sequestro ou um anúncio legítimo de terceiros, como um serviço de mitigação de DDoS durante um ataque.')}
+      ${s('More-Specific', 'outro AS anuncia uma parte menor do bloco, por exemplo um /24 dentro de um /23.', 'forma mais perigosa de sequestro: no BGP o prefixo mais específico sempre prevalece, então o tráfego daquele trecho é desviado mesmo com o bloco original 100% visível.')}
+      ${s('Prefix Withdrawn e RPKI Invalid', 'o prefixo deixou de ser anunciado, ou o anúncio contradiz a ROA.', 'em ambos os casos parte ou toda a internet deixa de alcançar o bloco.')}
+      <div class="lg-ajg">Situações comuns</div>
+      <table class="sd-t"><tbody>
+        <tr><td>Serviço inacessível para parte dos clientes</td><td>Visibility e Coletores</td></tr>
+        <tr><td>Queda de link de operadora</td><td>Upstream (caminhos): migração para o backup</td></tr>
+        <tr><td>Mudança de BGP com operadora</td><td>Prefixes, Visibility e Upstreams antes e depois</td></tr>
+        <tr><td>Suspeita de ataque ou sequestro</td><td>Origin, MOAS e More-Specific</td></tr>
+        <tr><td>Lentidão em uma região</td><td>AS paths do coletor da região</td></tr>
+        <tr><td>Ativação de mitigação de DDoS</td><td>Upstreams e Origin</td></tr></tbody></table>
+      <div class="sub">Limitações: a visão é da internet chegando ao ASN, não da saída. O RIPEstat tem alguns minutos de atraso e a consulta segue o intervalo configurado; para quedas em segundos utilize o Painel de Links.</div>
+    </div>
+    <div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`);
+  $('#dlg .box').style.maxWidth = '820px';
+}
+const LG_TIPO_SEV = {fa: 'rd', al: 'al', ok: 'ok'};
+function lgMs(s) { return s ? new Date(s.replace(' ', 'T')).getTime() : NaN; }
+function lgEixo(t0, t1, X, y, dias) {
+  const span = (t1 - t0) / 864e5;
+  const passo = span <= 0.05 ? 600e3 : span <= 0.3 ? 3600e3 : span <= 1.2 ? 3 * 3600e3 : span <= 8 ? 864e5 : 3 * 864e5, horas = passo < 864e5, out = [];
+  const d = new Date(t0); d.setSeconds(0, 0); d.setMinutes(passo < 3600e3 ? Math.ceil(d.getMinutes() / 10) * 10 : 0); if (!horas) d.setHours(0); let t = d.getTime();
+  while (t <= t1) { if (t >= t0) { const dt = new Date(t); out.push(`<line x1="${X(t)}" x2="${X(t)}" y1="8" y2="${y}" class="lg-gr"/><text x="${X(t)}" y="${y + 16}" class="lg-tx" text-anchor="middle">${horas ? String(dt.getHours()).padStart(2, '0') + ':' + String(dt.getMinutes()).padStart(2, '0') : String(dt.getDate()).padStart(2, '0') + '/' + String(dt.getMonth() + 1).padStart(2, '0')}</text>`); } t += passo; }
+  return out.join('');
+}
+function lgGrafVis(h) {
+  const W = 1000, H = 230, L = 46, R = 12, T = 10, B = 26, t0 = lgMs(h.ini), t1 = lgMs(h.fim), X = t => L + (t - t0) / (t1 - t0) * (W - L - R);
+  const pfx = Object.keys(h.visib), cores = lgCores(pfx);
+  if (!pfx.length) return '<div class="sub">Sem dados de visibilidade no período.</div>';
+  let mn = 100; pfx.forEach(p => h.visib[p].forEach(s => { if (s[2] != null) mn = Math.min(mn, s[2]); }));
+  const y0 = Math.max(0, Math.floor(Math.min(mn - 3, 90) / 5) * 5), Y = v => T + (100 - v) / (100 - y0) * (H - T - B);
+  const linhas = pfx.map(p => { let d = '', ult = null; h.visib[p].forEach(([a, b, v]) => { if (v == null) { ult = null; return; } const xa = Math.max(L, X(lgMs(a))), xb = Math.min(W - R, X(lgMs(b))); if (xb < L) return; d += (ult && Math.abs(ult[0] - xa) < 6 ? `L${xa},${Y(v)}` : `M${xa},${Y(v)}`) + `H${xb}`; ult = [xb, v]; }); return `<path d="${d}" fill="none" stroke="${cores[p]}" stroke-width="${2.4 + (pfx.length - 1 - pfx.indexOf(p)) * 2.2}" stroke-linejoin="round" stroke-linecap="round"/>`; }).join('');
+  const dicas = pfx.map(p => h.visib[p].map(([a, b, v]) => { const xa = Math.max(L, X(lgMs(a))), xb = Math.min(W - R, X(lgMs(b))); return xb > xa && v != null ? `<rect x="${xa}" y="${Y(v) - 7}" width="${xb - xa}" height="14" fill="transparent" data-dica-tit="${esc(p)}" data-dica="Visibility ${v}%\n${esc(sdBgpDt(a))} até ${esc(sdBgpDt(b))}"/>` : ''; }).join('')).join('');
+  const marc = h.eventos.filter(e => e.sev !== 'ok' && lgMs(e.quando) >= t0).map(e => { const x = X(lgMs(e.quando)); return `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" class="lg-ev ${e.sev}"/><rect x="${x - 5}" y="${T}" width="10" height="${H - B - T}" fill="transparent" data-dica-tit="${esc(e.tipo)}" data-dica="${esc(sdBgpDt(e.quando))}${e.prefixo ? ' · ' + esc(e.prefixo) : ''}\n${esc(e.detalhe)}"/>`; }).join('');
+  const ys = [y0, (y0 + 100) / 2, 100].map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="lg-gr"/><text x="${L - 6}" y="${Y(v) + 4}" class="lg-tx" text-anchor="end">${Math.round(v)}%</text>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="lg-svg" role="img" aria-label="Visibilidade dos prefixos ao longo do tempo">${ys}${lgEixo(t0, t1, X, H - B, h.dias)}${marc}${linhas}${dicas}</svg>
+    <div class="lg-ul" style="margin-top:6px">${pfx.map(p => `<span><span class="dot" style="background:${cores[p]}"></span>${esc(p)}</span>`).join('')}<span><span class="lg-leg-ev"></span>evento de roteamento</span></div>`;
+}
+function lgGrafUpd(h) {
+  if (!h.updates.length) return '<div class="sub">Sem dados de updates no período.</div>';
+  const W = h._W || 1000, H = 170, L = 46, R = 12, T = 10, B = 26, t0 = lgMs(h.ini), t1 = lgMs(h.fim), X = t => L + (t - t0) / (t1 - t0) * (W - L - R);
+  const mx = Math.max(1, ...h.updates.map(u => u[1] + u[2])), Y = v => (H - B) - v / mx * (H - B - T), bw = Math.max(2, (h.updates_passo * 1000) / (t1 - t0) * (W - L - R) - 2);
+  const bars = h.updates.map(([t, a, w]) => { const x = X(lgMs(t)); if (x < L - bw || x > W - R) return ''; return `<g data-dica-tit="${esc(sdBgpDt(t))}" data-dica="${nfmt(a)} announcements\n${nfmt(w)} withdrawals"><rect x="${x}" y="${Y(a)}" width="${bw}" height="${Y(0) - Y(a)}" fill="#6cb6ff" rx="1.5"/><rect x="${x}" y="${Y(a + w)}" width="${bw}" height="${Y(a) - Y(a + w)}" fill="#f47067" rx="1.5"/><rect x="${x}" y="${T}" width="${bw}" height="${H - B - T}" fill="transparent"/></g>`; }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="lg-svg" role="img" aria-label="Volume de updates BGP">${[0, mx / 2, mx].map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="lg-gr"/><text x="${L - 6}" y="${Y(v) + 4}" class="lg-tx" text-anchor="end">${nfmt(Math.round(v))}</text>`).join('')}${lgEixo(t0, t1, X, H - B, h.dias)}${bars}</svg>
+    <div class="lg-ul" style="margin-top:6px"><span><span class="dot" style="background:#6cb6ff"></span>Announcements</span><span><span class="dot" style="background:#f47067"></span>Withdrawals</span></div>`;
+}
+function lgGrafUp(h) {
+  if (h.upstreams.length < 2) return `<div class="sub">A divisão por upstream é gravada pelo próprio Phantom a cada consulta. ${h.upstreams.length ? 'Já existe 1 gravação; o gráfico aparece a partir da segunda.' : 'Ainda não há gravações no período.'}</div>`;
+  const W = h._W || 1000, H = 190, L = 46, R = 12, T = 10, B = 26, t0 = Math.max(lgMs(h.ini), lgMs(h.upstreams[0].t)), t1 = Math.max(lgMs(h.fim), t0 + 600e3), X = t => L + (t - t0) / (t1 - t0) * (W - L - R), Y = v => T + (100 - v) / 100 * (H - T - B);
+  const ups = [...new Set(h.upstreams.flatMap(s => Object.keys(s.up)))].sort((a, b) => (h.upstreams.at(-1).up[b] || 0) - (h.upstreams.at(-1).up[a] || 0)), cores = lgCores(ups);
+  const base = h.upstreams.map(() => 0);
+  const areas = ups.map(a => { const top = h.upstreams.map((s, i) => base[i] + (s.up[a] || 0)); const pts = h.upstreams.map((s, i) => `${X(lgMs(s.t))},${Y(top[i])}`), bot = h.upstreams.map((s, i) => `${X(lgMs(s.t))},${Y(base[i])}`).reverse(); top.forEach((v, i) => base[i] = v); return `<polygon points="${pts.concat(bot).join(' ')}" fill="${cores[a]}" fill-opacity=".75"/>`; }).join('');
+  const dicas = h.upstreams.map((s, i) => { const x = X(lgMs(s.t)), nx = i < h.upstreams.length - 1 ? X(lgMs(h.upstreams[i + 1].t)) : x + 6; return `<rect x="${x - 3}" y="${T}" width="${Math.max(6, nx - x)}" height="${H - B - T}" fill="transparent" data-dica-tit="${esc(sdBgpDt(s.t))}" data-dica="${ups.map(a => `AS${a}${h.nomes[a] ? ' ' + esc(h.nomes[a]) : ''}: ${s.up[a] || 0}%`).join('\n')}"/>`; }).join('');
+  return `${t0 > lgMs(h.ini) ? `<div class="sub" style="font-size:12px;margin:-2px 0 4px">Gravado desde ${esc(sdBgpDt(h.upstreams[0].t))}</div>` : ''}<svg viewBox="0 0 ${W} ${H}" class="lg-svg" role="img" aria-label="Divisão dos caminhos por upstream">${[0, 50, 100].map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="lg-gr"/><text x="${L - 6}" y="${Y(v) + 4}" class="lg-tx" text-anchor="end">${v}%</text>`).join('')}${lgEixo(t0, t1, X, H - B, h.dias)}${areas}${dicas}</svg>
+    <div class="lg-ul" style="margin-top:6px">${ups.map(a => `<span><span class="dot" style="background:${cores[a]}"></span>AS${a} ${esc(h.nomes[a] || '')}</span>`).join('')}</div>`;
+}
+function lgEventosHtml(h, max) {
+  const ev = max ? h.eventos.slice(0, max) : h.eventos;
+  return ev.length ? `<div style="overflow-x:auto"><table class="sd-t lg-t"><thead><tr><th style="width:120px">Quando</th><th style="width:190px">Evento</th><th style="width:150px">Prefix</th><th>Detalhe</th><th style="width:90px">Fonte</th></tr></thead><tbody>
+    ${ev.map(e => `<tr><td class="sub">${esc(sdBgpDt(e.quando))}</td><td><span class="sd-bgp-st ${LG_TIPO_SEV[e.sev] || 'ds'}">${esc(e.tipo)}</span></td><td class="m">${esc(e.prefixo || 'ASN')}</td><td>${esc(e.detalhe)}</td><td><span class="lg-fonte" title="${e.fonte === 'RIPEstat' ? 'Tirado do histórico do RIPEstat' : 'Detectado pelo Phantom comparando duas consultas'}">${esc(e.fonte)}</span></td></tr>`).join('')}</tbody></table></div>`
+    : '<div class="sd-ok">Nenhum evento de roteamento no período.</div>';
+}
+async function lgHistDash(asn, dias) {
+  const el = $('#lgh_' + asn); if (!el) return;
+  el.innerHTML = `<div class="lrow"><h2 style="margin:0">Histórico</h2><div class="bt-per">${[['1', '24 horas'], ['7', '7 dias'], ['30', '30 dias']].map(([k, t]) => `<button class="${dias === k ? 'on' : ''}" data-lhd="${k}">${t}</button>`).join('')}</div></div><div class="vazio">Montando o histórico…</div>`;
+  el.querySelectorAll('[data-lhd]').forEach(b => b.onclick = () => lgHistDash(asn, b.dataset.lhd));
+  const h = await api(`/api/lg/historico?asn=${asn}&dias=${dias}`);
+  if (!document.contains(el)) return;
+  const corpo = el.querySelector('.vazio');
+  if (!h.ok) { corpo.outerHTML = `<div class="falhou">${esc(h.erro)}</div>`; return; }
+  const meio = Object.assign({}, h, {_W: 620});
+  corpo.outerHTML = `${h.erros.length ? `<div class="falhou">${esc(h.erros.join(' · '))}</div>` : ''}
+    <div><div class="lg-ht">Visibility <span class="sub">peers RIS com rota para cada prefixo; linhas tracejadas marcam eventos</span></div>${lgGrafVis(h)}</div>
+    <div class="lg-h2"><div><div class="lg-ht">BGP Updates <span class="sub">anúncios e retiradas</span></div>${lgGrafUpd(meio)}</div>
+      <div><div class="lg-ht">Upstream (caminhos) <span class="sub">${h.gravacoes} gravação(ões) do Phantom</span></div>${lgGrafUp(meio)}</div></div>
+    <div><div class="lrow"><div class="lg-ht">Eventos de roteamento <span class="sub">${h.eventos.length} no período</span></div>${h.eventos.length > 6 ? '<a class="sub" href="#/lg/historico" style="font-size:13px">ver todos →</a>' : ''}</div>${lgEventosHtml(h, 6)}</div>`;
+}
+async function viewLgHist(st) {
+  const cfgd = await api('/api/lg'), lista = (cfgd.asns || []).filter(x => !x.pendente);
+  st = st || {asn: lista[0] && lista[0].asn, dias: '7'};
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1300px"><div class="topo"><div><div class="sub">Looking Glass</div><h1 style="margin-top:4px">Histórico</h1><div class="sub" id="lgh_sub" style="margin-top:2px">Visibilidade, updates e upstreams ao longo do tempo.</div></div></div>
+    <div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${lista.length > 1 ? `<div class="bt-per">${lista.map(x => `<button class="${x.asn === st.asn ? 'on' : ''}" data-lha="${x.asn}">AS${x.asn}${x.rotulo ? ' · ' + esc(x.rotulo) : ''}</button>`).join('')}</div>` : lista.length ? `<b>AS${lista[0].asn}${lista[0].rotulo ? ' · ' + esc(lista[0].rotulo) : ''}</b>` : ''}
+      <div class="bt-per" style="margin-left:auto">${[['1', '24 horas'], ['7', '7 dias'], ['30', '30 dias']].map(([k, t]) => `<button class="${st.dias === k ? 'on' : ''}" data-lhd="${k}">${t}</button>`).join('')}</div></div>
+    <div id="lgh" style="display:flex;flex-direction:column;gap:14px;margin-top:14px">${lista.length ? '<div class="vazio">Montando o histórico…</div>' : '<div class="card"><div class="sd-ok">Nenhum ASN monitorado com consulta concluída.</div></div>'}</div></div>`;
+  document.querySelectorAll('[data-lha]').forEach(b => b.onclick = () => viewLgHist({...st, asn: +b.dataset.lha}));
+  document.querySelectorAll('[data-lhd]').forEach(b => b.onclick = () => viewLgHist({...st, dias: b.dataset.lhd}));
+  if (!st.asn) return;
+  const h = await api(`/api/lg/historico?asn=${st.asn}&dias=${st.dias}`);
+  if (!$('#lgh')) return;
+  if (!h.ok) { $('#lgh').innerHTML = `<div class="falhou">${esc(h.erro)}</div>`; return; }
+  $('#lgh_sub').textContent = `AS${h.asn} ${h.nome} · de ${sdBgpDt(h.ini)} até ${sdBgpDt(h.fim)} · ${h.eventos.length} evento(s)`;
+  $('#lgh').innerHTML = `${h.erros.length ? `<div class="falhou">${esc(h.erros.join(' · '))}</div>` : ''}
+    <section class="card lg-as"><div class="lrow"><div><h2 style="margin:0">Visibility</h2><div class="sub">Percentual de peers RIS com rota para cada prefixo. As linhas verticais marcam eventos de roteamento.</div></div></div>${lgGrafVis(h)}</section>
+    <section class="card lg-as"><div class="lrow"><div><h2 style="margin:0">BGP Updates</h2><div class="sub">Volume de anúncios e retiradas vistos pelos coletores. Picos indicam instabilidade ou mudança de roteamento.</div></div></div>${lgGrafUpd(h)}</section>
+    <section class="card lg-as"><div class="lrow"><div><h2 style="margin:0">Upstream (caminhos)</h2><div class="sub">Divisão dos caminhos por operadora a cada consulta do Phantom (${h.gravacoes} gravação(ões) no período).</div></div></div>${lgGrafUp(h)}</section>
+    <section class="card lg-as"><div class="lrow"><h2 style="margin:0">Eventos de roteamento</h2><span class="sub">${h.eventos.length} no período</span></div>${lgEventosHtml(h)}</section>`;
+}
+async function viewLgDash() {
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1300px"><div class="topo"><div><div class="sub">Looking Glass</div><h1 style="margin-top:4px">Dashboard</h1><div class="sub" id="lg_sub" style="margin-top:2px">Como a internet enxerga os ASNs monitorados.</div></div>
+    <span style="display:flex;gap:8px;align-items:center"><button class="btn" id="lg_aj"><span class="lg-q">?</span>Ajuda</button>${podeOperar() ? '<button class="btn" id="lg_at">↻ Atualizar agora</button>' : ''}</span></div><div id="lg" style="display:flex;flex-direction:column;gap:14px"><div class="vazio">Carregando…</div></div></div>`;
+  $('#lg_aj').onclick = lgAjuda;
+  if ($('#lg_at')) $('#lg_at').onclick = async () => { const b = $('#lg_at'); b.disabled = true; b.textContent = 'Consultando…'; const r = await api('/api/lg/atualizar', {method: 'POST', body: '{}'}); if (!r.ok) toast(r.erro, true); viewLgDash(); };
+  const d = await api('/api/lg');
+  if (!$('#lg')) return;
+  if (!d.ok) { $('#lg').innerHTML = `<div class="falhou">${esc(d.erro || 'Erro ao carregar.')}</div>`; return; }
+  const ultq = d.fonte.quando || d.asns.map(x => x.quando || '').sort().pop();
+  $('#lg_sub').textContent = `${ultq ? 'Atualizado ' + sdBgpDt(ultq).slice(6) : 'Ainda não consultado'} · consulta a cada ${d.intervalo_min} min · coletores RIS (RIPEstat)`;
+  LG_OBJ = {};
+  $('#lg').innerHTML = (!d.ativo ? '<div class="card aci-proto"><span style="font-size:18px">○</span><div><b>Consulta do Looking Glass desligada</b><div class="sub">Ligue em Looking Glass › Configuração.</div></div></div>' : '')
+    + (d.fonte.ok === false ? `<div class="falhou">${esc(d.fonte.erro)}</div>` : '')
+    + (d.asns.length ? d.asns.map((x, i) => lgAsnHtml(x, 'd' + i) + (x.pendente ? '' : `<section class="card lg-as" id="lgh_${x.asn}"></section>`)).join('') : `<div class="card"><div class="sd-ok">Nenhum ASN monitorado.</div>${EU.perfil === 'admin' ? '<a class="btn peq" href="#/lg/config" style="margin-top:10px">Configurar ASNs</a>' : ''}</div>`);
+  lgLigar();
+  d.asns.filter(x => !x.pendente).forEach(x => lgHistDash(x.asn, '7'));
+}
+async function viewLgConsulta(q) {
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1300px"><div class="topo"><div><div class="sub">Looking Glass</div><h1 style="margin-top:4px">Consulta</h1><div class="sub" style="margin-top:2px">ASN, prefixo ou endereço IP, consultado na hora nos coletores RIS.</div></div></div>
+    <form class="card" id="lgc_f" style="display:flex;gap:10px;align-items:center"><input class="in m" id="lgc_q" placeholder="AS266480 · 170.82.68.0/23 · 170.82.68.10" style="flex:1;min-height:40px" value="${esc(q || '')}" spellcheck="false" autocomplete="off"><button class="btn ok" id="lgc_b">Consultar</button></form>
+    <div id="lgc" style="display:flex;flex-direction:column;gap:14px;margin-top:14px"></div></div>`;
+  $('#lgc_f').onsubmit = async e => {
+    e.preventDefault();
+    const v = $('#lgc_q').value.trim(); if (!v) return toast('Informe um ASN, prefixo ou IP.', true);
+    $('#lgc_b').disabled = true; $('#lgc').innerHTML = '<div class="vazio">Consultando o RIPEstat…</div>';
+    const r = await api('/api/lg/consulta?q=' + encodeURIComponent(v));
+    $('#lgc_b').disabled = false;
+    if (!$('#lgc')) return;
+    if (!r.ok) { $('#lgc').innerHTML = `<div class="falhou">${esc(r.erro)}</div>`; return; }
+    LG_OBJ = {};
+    const x = r.resultado;
+    if (x.tipo === 'asn') $('#lgc').innerHTML = lgAsnHtml(x, 'c');
+    else {
+      const ordem = Object.keys(x.por_upstream || {}).sort((a, b) => x.por_upstream[b] - x.por_upstream[a]);
+      $('#lgc').innerHTML = `<section class="card lg-as"><div class="lrow"><div><h2 style="margin:0" class="m">${esc(x.prefixo)}</h2><div class="sub" style="margin-top:2px">${(x.origens || []).map(o => `AS${o.asn} ${esc(o.nome)}`).join(', ') || 'Sem origem visível'}</div></div></div>
+        <div style="overflow-x:auto"><table class="sd-t lg-t"><thead><tr><th>Prefix</th><th>Origin</th><th>Visibility</th><th>RPKI</th><th>Upstream (caminhos)</th><th>Coletores</th></tr></thead><tbody>${lgLinhaPfx(x, lgCores(ordem), {}, 'c:p')}</tbody></table></div></section>`;
+    }
+    lgLigar();
+  };
+  if (q) $('#lgc_f').requestSubmit();
+}
+async function viewLgConfig() {
+  if (EU.perfil !== 'admin') { location.replace('#/lg'); return; }
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1000px"><div class="topo"><div><div class="sub">Looking Glass</div><h1 style="margin-top:4px">Configuração</h1><div class="sub" style="margin-top:2px">ASNs monitorados e intervalo de consulta.</div></div></div><div id="lgcf"><div class="vazio">Carregando…</div></div></div>`;
+  const d = await api('/api/lg/config');
+  if (!$('#lgcf')) return;
+  if (!d.ok) { $('#lgcf').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
+  const C = d.config, F = d.fonte;
+  $('#lgcf').innerHTML = `<section class="card" style="display:flex;flex-direction:column;gap:16px">
+      <div class="lrow" style="gap:12px"><div><b>Consultar o RIPEstat</b><div class="sub">${F.ok === true ? `<span class="es-tag ok">Respondendo</span> ${esc(sdBgpDt(F.quando))}` : F.ok === false ? `<span class="es-tag fa">Com erro</span> ${esc(sdBgpDt(F.quando))}` : 'Sem consulta ainda'}</div></div><button type="button" class="sw ${C.lg_ativo === '1' ? 'on' : ''}" id="lgcf_at" aria-pressed="${C.lg_ativo === '1'}" aria-label="Consultar o RIPEstat"><span></span></button></div>
+      ${F.ok === false ? `<div class="falhou">${esc(F.erro)}</div>` : ''}
+      <label class="f" style="max-width:260px">Intervalo de consulta (minutos)<input class="in m" id="lgcf_int" type="number" min="5" max="240" value="${esc(C.lg_intervalo_min)}" inputmode="numeric"></label></section>
+    <section class="card" style="display:flex;flex-direction:column;gap:14px;margin-top:14px"><h2 style="margin:0">ASNs monitorados</h2>
+      <label class="f"><span>Um por linha <span class="sub">(ASN e rótulo)</span></span><textarea class="in m" id="lgcf_asn" rows="8" placeholder="AS266480 XP Investimentos&#10;AS4230 Claro" spellcheck="false">${esc(C.lg_asns)}</textarea></label></section>
+    <section class="card" style="display:flex;flex-direction:column;gap:14px;margin-top:14px"><h2 style="margin:0">Fonte</h2>
+      <label class="f">Endereço do RIPEstat<input class="in m" id="lgcf_url" value="${esc(C.lg_url)}" spellcheck="false"></label></section>
+    <div class="card" style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn ok" id="lgcf_s">Salvar configuração</button></div>`;
+  $('#lgcf_at').onclick = () => { const b = $('#lgcf_at'), on = !b.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
+  $('#lgcf_s').onclick = async () => {
+    const r = await api('/api/lg/config', {method: 'POST', body: JSON.stringify({lg_ativo: $('#lgcf_at').classList.contains('on'), lg_intervalo_min: $('#lgcf_int').value, lg_asns: $('#lgcf_asn').value, lg_url: $('#lgcf_url').value})});
+    if (!r.ok) return toast(r.erro, true);
+    toast('Configuração salva. A próxima consulta começa em instantes.');
+  };
+}
 function clNuvem(estado) {
   const nuvem = 'M19 47h27a10.5 10.5 0 0 0 1.2-20.9A14 14 0 0 0 21.6 25 11 11 0 0 0 19 47z';
   const cor = {ok: ['#7ee2a8', '#2f9e63'], fa: ['#ff8a80', '#d64541'], al: ['#ffd08a', '#e08a2c'], ds: ['#8b949e', '#4d5560']}[estado] || ['#8b949e', '#4d5560'];
@@ -3093,8 +3430,8 @@ async function viewSysConfig() {
 async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
-  const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/admin') ? 'admin' : 'home';
-  const sub = sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
+  const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/admin') ? 'admin' : 'home';
+  const sub = sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
@@ -3104,10 +3441,12 @@ async function rota() {
   $('#btaci').classList.toggle('ativo', sec === 'aci');
   $('#btsys').classList.toggle('ativo', sec === 'syslog');
   $('#btcloud').classList.toggle('ativo', sec === 'cloud');
+  $('#btlg').classList.toggle('ativo', sec === 'lg');
   $('#btlinks').classList.toggle('ativo', sec === 'links');
   if (sec === 'links') abrirSub('#btlinks', '#sublinks', true);
   if (sec === 'apis') abrirSub('#btapis', '#subapis', true);
   if (sec === 'dns') abrirSub('#btdns', '#subdns', true);
+  if (sec === 'lg') { abrirSub('#btlg', '#sublg', true); return ({'lg-hist': () => viewLgHist(), 'lg-consulta': () => viewLgConsulta(decodeURIComponent((h.split('q=')[1] || ''))), 'lg-config': viewLgConfig}[sub] || viewLgDash)(); }
   if (sec === 'cloud') { abrirSub('#btcloud', '#subcloud', true); return ({'cloud-hist': () => viewCloudHist(), 'cloud-config': viewCloudConfig}[sub] || viewCloudDash)(); }
   if (sec === 'syslog') { abrirSub('#btsys', '#subsys', true); return ({'sys-flap': viewSysFlap, 'sys-busca': viewSysBusca, 'sys-regras': viewSysRegras, 'sys-config': viewSysConfig, 'sys-api': viewSysApi}[sub] || viewSysDash)(); }
   if (sec === 'aci') { abrirSub('#btaci', '#subaci', true); const ha = h.split('?')[0]; return ({'/aci/vlan': viewAciVlan, '/aci/portas': viewAciPortas, '/aci/historico': viewAciHistorico, '/aci/config': viewAciConfig}[ha] || viewAciNova)(); }
@@ -6969,6 +7308,7 @@ async function iniciar() {
   $('#navadmin').hidden = EU.perfil !== 'admin';
   $('#sys_cfg_lnk').hidden = EU.perfil !== 'admin';
   $('#cloud_cfg_lnk').hidden = EU.perfil !== 'admin';
+  $('#lg_cfg_lnk').hidden = EU.perfil !== 'admin';
   $('#sys_api_lnk').hidden = EU.perfil !== 'admin';
   $('#eunome').textContent = EU.nome || EU.usuario; $('#euperfil').textContent = PERFIL[EU.perfil];
   $('#euav').textContent = (EU.nome || EU.usuario).trim().slice(0, 1).toUpperCase();
