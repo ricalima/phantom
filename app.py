@@ -7017,10 +7017,19 @@ SYSLOG_FABRICA = [  # (nome, fabricante, severidade, alerta, modo, condições, 
     ("Power Supply Failure", "Cisco", "critico", 1, "todas", [("codigo", "comeca", "%PLATFORM_ENV-1-PWR")], r"(?<fonte>Power Supply \d+)"),
     ("Interface Down", "Juniper", "alto", 1, "todas", [("codigo", "igual", "SNMP_TRAP_LINK_DOWN")], r"ifName (?<interface>\S+)"),
     ("Interface Up", "Juniper", "info", 0, "todas", [("codigo", "igual", "SNMP_TRAP_LINK_UP")], r"ifName (?<interface>\S+)"),
-    ("BGP Neighbor Down", "Juniper", "critico", 1, "todas", [("codigo", "comeca", "BGP_"), ("mensagem", "regex", r"Established.*(Idle|Active|Connect)")], r"peer (?<vizinho>[0-9a-fA-F.:]+)"),
+    ("BGP Neighbor Down", "Juniper", "critico", 1, "todas", [("codigo", "contem", "BGP_NEIGHBOR_STATE_CHANGED"), ("mensagem", "regex", r"Established.*(Idle|Active|Connect)")], r"peer (?<vizinho>[0-9a-fA-F.:]+)"),
+    ("BGP Neighbor Up", "Juniper", "info", 0, "todas", [("codigo", "contem", "BGP_NEIGHBOR_STATE_CHANGED"), ("mensagem", "regex", r"changed state from \S+ to Established")], r"peer (?<vizinho>[0-9a-fA-F.:]+)"),
     ("Config Commit", "Juniper", "info", 0, "todas", [("codigo", "igual", "UI_COMMIT")], r"User '(?<usuario>[^']+)'"),
     ("Authentication Failure", "Juniper", "alto", 0, "todas", [("codigo", "igual", "SSHD_LOGIN_FAILED")], r"for user '(?<usuario>[^']+)' from host '(?<ip>[^']+)'"),
 ]
+
+
+SYSLOG_FABRICA_NOVAS = {("BGP Neighbor Up", "Juniper")}  # regras de fábrica criadas depois da primeira versão
+SYSLOG_FABRICA_TROCAS = {  # condições antigas de regras de fábrica -> trocadas pelas atuais (só se o usuário não editou)
+    # Junos novo manda RPD_BGP_NEIGHBOR_STATE_CHANGED (antes BGP_NEIGHBOR_STATE_CHANGED): "começa com BGP_" não pegava
+    ("BGP Neighbor Down", "Juniper"): [("codigo", "comeca", "BGP_"), ("mensagem", "regex", r"Established.*(Idle|Active|Connect)")],
+    ("BGP Neighbor Up", "Juniper"): [("codigo", "comeca", "BGP_"), ("mensagem", "regex", r"changed state from \S+ to Established")],
+}
 
 
 def _sx_conds_json(conds):
@@ -7156,7 +7165,20 @@ def syslog_semear():
                           [(n, f, ex, sv, a, agora(), mo, _sx_conds_json(co), ex) for n, f, sv, a, mo, co, ex in SYSLOG_FABRICA])
             return
         _syslog_renomear_fabrica(c)
+        for n, f, sv, a, mo, co, ex in SYSLOG_FABRICA:  # regra de fábrica nova em instalação existente: entra uma vez (se o usuário apagar, não volta)
+            if (n, f) not in SYSLOG_FABRICA_NOVAS:
+                continue
+            chave = f"syslog_fabrica_nova:{n}|{f}"
+            if c.execute("SELECT 1 FROM config WHERE chave=?", (chave,)).fetchone():
+                continue
+            if not c.execute("SELECT 1 FROM syslog_regras WHERE nome=? AND fabricante=?", (n, f)).fetchone():
+                c.execute("INSERT INTO syslog_regras(nome, fabricante, padrao, sev, alerta, ativo, fabrica, criado, modo, condicoes, extrair) VALUES(?,?,?,?,?,1,1,?,?,?,?)",
+                          (n, f, ex, sv, a, agora(), mo, _sx_conds_json(co), ex))
+            c.execute("INSERT INTO config(chave, valor) VALUES(?, '1') ON CONFLICT(chave) DO NOTHING", (chave,))
         fab = {(n, f): (mo, co, ex) for n, f, sv, a, mo, co, ex in SYSLOG_FABRICA}
+        for (n, f), antigas in SYSLOG_FABRICA_TROCAS.items():
+            c.execute("UPDATE syslog_regras SET condicoes=? WHERE fabrica=1 AND nome=? AND fabricante=? AND condicoes=?",
+                      (_sx_conds_json(fab[(n, f)][1]), n, f, _sx_conds_json(antigas)))
         for r in c.execute("SELECT id, nome, fabricante, padrao, fabrica FROM syslog_regras WHERE condicoes=''").fetchall():
             if r["fabrica"] and (r["nome"], r["fabricante"]) in fab:  # de fábrica: troca pelo formato novo
                 mo, co, ex = fab[(r["nome"], r["fabricante"])]
@@ -7470,7 +7492,7 @@ SYS_BGP_BALDES = 30        # pedaços da barra de histórico (estilo página de 
 def _bgp_par(a, b):
     """As duas sessões são as pontas da mesma ligação? Devolve o motivo ou ''."""
     import ipaddress
-    if a["ip"] == b["ip"]:
+    if a["ip"] == b["ip"] and (a["equipamento"] or "").lower() == (b["equipamento"] or "").lower():
         return ""
     if a["viz"] == b["ip"] and b["viz"] == a["ip"]:
         return "vizinhos apontam um para o outro"
@@ -7487,7 +7509,77 @@ def _bgp_par(a, b):
     return ""
 
 
-def sys_bgp(c, desde, fim, nomes, circuitos):
+def bgp_ack_tabela():
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("CREATE TABLE IF NOT EXISTS bgp_ack(ip TEXT NOT NULL, vizinho TEXT NOT NULL, quando TEXT NOT NULL, usuario TEXT, PRIMARY KEY(ip, vizinho))")
+        c.execute("CREATE TABLE IF NOT EXISTS silencio_ack(ip TEXT PRIMARY KEY, quando TEXT NOT NULL, usuario TEXT)")
+
+
+def silencio_acks():
+    try:
+        with closing(conectar()) as c:
+            return {r["ip"]: {"quando": r["quando"], "usuario": r["usuario"] or ""} for r in c.execute("SELECT * FROM silencio_ack")}
+    except sqlite3.Error:
+        return {}
+
+
+async def syslog_silencio_ack(req):
+    """ACK de equipamento silencioso: sai do card até voltar a mandar syslog (se parar de novo, volta). {"ip", "remover"}"""
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    ip = str(d.get("ip") or "").strip()
+    if not ip or len(ip) > 100:
+        return erro("Equipamento inválido.")
+    quando, usuario = agora_sp().strftime("%Y-%m-%d %H:%M:%S"), (req.state.usuario or {}).get("usuario", "")
+    with _db_lock, closing(conectar()) as c, c:
+        if d.get("remover"):
+            c.execute("DELETE FROM silencio_ack WHERE ip=?", (ip,))
+        else:
+            c.execute("INSERT OR REPLACE INTO silencio_ack(ip, quando, usuario) VALUES(?,?,?)", (ip, quando, usuario))
+    _cache_limpar(("sysdash",))
+    nome = str(d.get("equipamento") or "")[:100]
+    auditar(req, "syslog", "removeu o ACK de um equipamento silencioso" if d.get("remover") else "deu ACK em um equipamento silencioso",
+            f"{nome} ({ip})" if nome else ip, {})
+    return j({"ok": True})
+
+
+def bgp_acks():
+    try:
+        with closing(conectar()) as c:
+            return {(r["ip"], r["vizinho"]): {"quando": r["quando"], "usuario": r["usuario"] or ""} for r in c.execute("SELECT * FROM bgp_ack")}
+    except sqlite3.Error:
+        return {}
+
+
+def _cache_limpar(prefixos):
+    with _cache_dash_lk_g:
+        for k in [k for k in _cache_dash if isinstance(k, tuple) and k and k[0] in prefixos]:
+            _cache_dash.pop(k, None)
+
+
+async def syslog_bgp_ack(req):
+    """ACK de uma sessão BGP: some do card e da lista até a próxima queda. {"pontas": [[ip, vizinho], ...], "remover": bool}"""
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    pontas = [(str(p[0]), str(p[1])) for p in (d.get("pontas") or []) if isinstance(p, (list, tuple)) and len(p) == 2 and p[0] and p[1]][:2]
+    if not pontas:
+        return erro("Sessão inválida.")
+    quando, usuario = agora_sp().strftime("%Y-%m-%d %H:%M:%S"), (req.state.usuario or {}).get("usuario", "")
+    with _db_lock, closing(conectar()) as c, c:
+        for ip, viz in pontas:
+            if d.get("remover"):
+                c.execute("DELETE FROM bgp_ack WHERE ip=? AND vizinho=?", (ip, viz))
+            else:
+                c.execute("INSERT OR REPLACE INTO bgp_ack(ip, vizinho, quando, usuario) VALUES(?,?,?,?)", (ip, viz, quando, usuario))
+    _cache_limpar(("homebgp", "bgptudo", "sysdash"))
+    alvo = " ⇄ ".join(f"{ip} (neighbor {viz})" for ip, viz in pontas)
+    auditar(req, "syslog", "removeu o ACK de uma sessão BGP" if d.get("remover") else "deu ACK em uma sessão BGP", alvo, {})
+    return j({"ok": True, "ack": None if d.get("remover") else {"quando": quando, "usuario": usuario}})
+
+
+def sys_bgp(c, desde, fim, nomes, circuitos, limite=4, n_ev=50, com_ack=False):
     """Visão de BGP: uma linha por ligação (as duas pontas juntas quando identificadas), estado atual,
     tempo down, quedas no período e quedas simultâneas entre ligações diferentes."""
     ref = min(fim, agora_sp())
@@ -7504,7 +7596,7 @@ def sys_bgp(c, desde, fim, nomes, circuitos):
         est = "down" if _RX_DOWN.search(nome) else "up" if _RX_UP.search(nome) else None
         if not est or not r["viz"]:
             continue
-        k = (r["ip"], str(r["viz"]))
+        k = (r["ip"], (r["equipamento"] or "").lower(), str(r["viz"]))  # IP + hostname: atrás de NAT/relay vários equipamentos chegam com o mesmo IP
         s = sess.get(k)
         if not s:
             s = sess[k] = {"ip": r["ip"], "viz": str(r["viz"]), "equipamento": r["equipamento"] or nomes.get(r["ip"], ""), "ev": []}
@@ -7595,7 +7687,7 @@ def sys_bgp(c, desde, fim, nomes, circuitos):
             pts.append({"ip": p["ip"], "equipamento": p["equipamento"] or nomes.get(p["ip"], ""), "vizinho": p["viz"],
                         "vizinho_nome": nomes.get(p["viz"], ""), "estado": p["ev"][-1][1], "desde": p["ev"][-1][0],
                         "circuito": f"{ci['grupo']} · {ci['nome']}" if ci else "",
-                        "eventos": [{"quando": q, "estado": e, "id": i, "linha": ln} for q, e, i, ln in p["ev"] if q >= min(ini_s, ult[0])][-50:]})
+                        "eventos": [{"quando": q, "estado": e, "id": i, "linha": ln} for q, e, i, ln in p["ev"] if q >= min(ini_s, ult[0])][-n_ev:]})
         rede = ""
         if len(pts) == 2 and L["motivo"].startswith("mesma sub-rede"):
             import ipaddress
@@ -7603,7 +7695,8 @@ def sys_bgp(c, desde, fim, nomes, circuitos):
                 rede = str(ipaddress.ip_network(f"{pts[0]['vizinho']}/{L['motivo'].rsplit('/', 1)[1]}", strict=False))
             except ValueError:
                 rede = ""
-        out.append({"pontas": pts, "motivo": L["motivo"], "rede": rede, "estado": estado, "desde": desde_est, "inicio_ultima": ult[0],
+        ult_down = max((q for p in L["pontas"] for q, e, *_ in p["ev"] if e == "down"), default="")
+        out.append({"ultimo_down": ult_down, "pontas": pts, "motivo": L["motivo"], "rede": rede, "estado": estado, "desde": desde_est, "inicio_ultima": ult[0],
                     "fim_ultima": ult[1], "quedas": quedas, "down_seg": round(down_seg), "segs": segs, "baldes": bl,
                     "inicios": [a for a, _b in uni if a >= ini_s]})
     # quedas simultâneas: ligações diferentes que caíram a até 2 min uma da outra
@@ -7615,10 +7708,18 @@ def sys_bgp(c, desde, fim, nomes, circuitos):
         x["juntos_n"] = len(juntos)
     for x in out:
         x.pop("inicios")
+    acks = bgp_acks()  # ACK vale até a próxima queda: some só se o ACK for depois do início da última queda
+    for x in out:
+        ak = [acks[(p["ip"], p["vizinho"])] for p in x["pontas"] if (p["ip"], p["vizinho"]) in acks]
+        ak = max(ak, key=lambda a: a["quando"]) if ak else None
+        x["ack"] = ak if ak and ak["quando"] >= max(x["inicio_ultima"], x["ultimo_down"]) else None
+    com, out = [x for x in out if x["ack"]], [x for x in out if not x["ack"]]
     ordem = {"down": 0, "estabilizando": 1, "normalizado": 2}
     out.sort(key=lambda x: x["desde"], reverse=True)  # mais recente primeiro dentro de cada estado
     out.sort(key=lambda x: ordem[x["estado"]])
-    return {"ligacoes": out[:60], "total": len(out), "down": sum(1 for x in out if x["estado"] == "down"),
+    com.sort(key=lambda x: x["ack"]["quando"], reverse=True)
+    lista = out + com if com_ack else [x for x in out if x["estado"] != "normalizado"]  # card: só o que está down ou estabilizando
+    return {"ligacoes": lista[:limite], "total": len(out), "todas": len(out) + len(com), "ack": len(com), "down": sum(1 for x in out if x["estado"] == "down"),
             "estabilizando": sum(1 for x in out if x["estado"] == "estabilizando"), "normalizado": sum(1 for x in out if x["estado"] == "normalizado"),
             "quedas": sum(x["quedas"] for x in out), "estavel_min": SYS_BGP_ESTAVEL_MIN, "junto_seg": SYS_BGP_JUNTO_SEG,
             "periodo": [desde.strftime("%Y-%m-%d %H:%M:%S"), ref.strftime("%Y-%m-%d %H:%M:%S")]}
@@ -7693,8 +7794,14 @@ def _sys_extras(c, d, desde, fim, circuitos, nomes, total, ev_n):
             sil.append({"ip": e["ip"], "equipamento": nomes.get(e["ip"]) or e["host"] or "", "ultimo": e["ultimo"], "media_dia": round(e["n"] / dias),
                         "circuito": f"{ci['grupo']} · {ci['nome']}" if ci else ""})
     sil.sort(key=lambda x: x["ultimo"] or "")
+    acks = silencio_acks()  # ACK vale enquanto o equipamento não mandar nada depois dele
+    for e in sil:
+        a = acks.get(e["ip"])
+        e["ack"] = a if a and a["quando"] >= (e["ultimo"] or "") else None
+    com_ack = [e for e in sil if e["ack"]]
+    sil = [e for e in sil if not e["ack"]]
     d["ultima_msg"] = max((e["ultimo"] or "" for e in eqs.values()), default="")
-    d["equip"] = {"conhecidos": len(eqs), "ativos": len(eqs) - len(sil), "silenciosos": sil[:50], "silencio_min": SYS_SILENCIO_MIN}
+    d["equip"] = {"conhecidos": len(eqs), "ativos": len(eqs) - len(sil) - len(com_ack), "silenciosos": sil[:50], "com_ack": com_ack[:200], "silencio_min": SYS_SILENCIO_MIN}
     # afeta circuitos: agrupado por equipamento + regra + interface/vizinho + circuito
     grp = {}
     for r in c.execute("SELECT * FROM eventos WHERE quando >= ? AND quando < ? AND (sev IN ('critico','alto') OR alerta = 1) ORDER BY quando DESC, id DESC LIMIT 20000",
@@ -7903,6 +8010,51 @@ async def syslog_dashboard(req):
             return j({"ok": False, "erro": "Escolha um período entre 2 minutos e 31 dias."}, 400)
     chave = ("sysdash", horas, de and de.isoformat(), ate and ate.isoformat())
     return j(await run_in_threadpool(cache_curto, chave, 60 if de else 20, lambda: _syslog_dashboard(horas, de, ate)))
+
+
+SYS_BGP_TELA_MAX = 2000  # "Ver todas": lista completa numa tela própria
+
+
+def _syslog_bgp_tudo(desde, fim):
+    c = syslog_db()
+    if not c:
+        return {"ok": True, "bgp": None}
+    circ = _syslog_circuitos()
+    nomes = {x["ip"]: x["equipamento"] for x in circ if x["equipamento"]}
+    with closing(c):
+        return {"ok": True, "bgp": sys_bgp(c, desde, fim, nomes, circ, limite=SYS_BGP_TELA_MAX, n_ev=20, com_ack=True)}
+
+
+async def syslog_bgp(req):
+    """Todas as sessões BGP do período (tela "Ver todas"). Período: dias=1|7|30 (Home) ou minutos / de+ate (dashboard de syslog)."""
+    q = req.query_params
+    agora_dt = agora_sp()
+    try:
+        if q.get("tudo"):  # desde o evento mais antigo guardado no syslog
+            fim = agora_dt + timedelta(minutes=1)
+            desde = fim - timedelta(days=365)
+            c = syslog_db()
+            if c:
+                with closing(c):
+                    m = c.execute("SELECT MIN(quando) FROM eventos").fetchone()[0]
+                if m:
+                    desde = datetime.fromisoformat(m[:19]).replace(second=0) - timedelta(minutes=1)
+        elif q.get("dias"):
+            dias = int(q["dias"]) if q["dias"] in ("1", "7", "30") else 7
+            desde = (agora_dt - timedelta(days=dias - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+            fim = agora_dt + timedelta(minutes=1)
+        elif q.get("de") and q.get("ate"):
+            desde = datetime.strptime(q["de"], "%Y-%m-%d %H:%M")
+            fim = min(datetime.strptime(q["ate"], "%Y-%m-%d %H:%M"), agora_dt + timedelta(minutes=1))
+        else:
+            m = max(1, min(44640, int(q.get("minutos") or 360)))
+            desde, fim = agora_dt - timedelta(minutes=m), agora_dt + timedelta(minutes=1)
+    except ValueError:
+        return j({"ok": False, "erro": "Período inválido."}, 400)
+    if (fim - desde > timedelta(days=31) and not q.get("tudo")) or fim <= desde:
+        return j({"ok": False, "erro": "Escolha um período de até 31 dias."}, 400)
+    chave = ("bgptudo", desde.strftime("%Y-%m-%d %H:%M"), fim.strftime("%Y-%m-%d %H:%M"))
+    return j(await run_in_threadpool(cache_curto, chave, 30, lambda: _syslog_bgp_tudo(desde, fim)))
 
 
 def _syslog_eventos(de, ate, limite=500, regra_id=None, regras=None, regra_ids=None):
@@ -9051,6 +9203,7 @@ _webhook_estado = {}  # id -> {"quando", "ok", "detalhe"}
 
 
 def webhook_tabela():
+    bgp_ack_tabela()
     with _db_lock, closing(conectar()) as c, c:
         c.execute("CREATE TABLE IF NOT EXISTS webhook_saida(id INTEGER PRIMARY KEY, webhook_id INTEGER NOT NULL, evento TEXT, titulo TEXT, msg TEXT NOT NULL, "
                   "criado TEXT, criado_e REAL, status TEXT NOT NULL DEFAULT 'pendente', tentativas INTEGER NOT NULL DEFAULT 0, proxima REAL NOT NULL DEFAULT 0, "
@@ -10575,7 +10728,7 @@ routes = [
     Route("/api/f5/mudancas", f5_mudanca_criar, methods=["POST"]), Route("/api/f5/mudancas/{id:int}", f5_mudanca_ver),
     Route("/api/f5/mudancas/{id:int}", f5_mudanca_salvar, methods=["PUT"]), Route("/api/f5/mudancas/{id:int}", f5_mudanca_apagar, methods=["DELETE"]),
     Route("/api/f5/mudancas/{id:int}/revisar", f5_revisar, methods=["POST"]), Route("/api/f5/mudancas/{id:int}/aplicar", f5_aplicar, methods=["POST"]),
-    Route("/api/syslog/dashboard", syslog_dashboard), Route("/api/syslog/flapping", syslog_flapping), Route("/api/syslog/eventos", syslog_eventos), Route("/api/syslog/ultimas", syslog_ultimas), Route("/api/syslog/equipamentos", syslog_equipamentos), Route("/api/syslog/api", syslog_api_config, methods=["GET", "POST"]), Route("/api/syslog/busca", syslog_busca),
+    Route("/api/syslog/dashboard", syslog_dashboard), Route("/api/syslog/bgp", syslog_bgp), Route("/api/syslog/bgp/ack", syslog_bgp_ack, methods=["POST"]), Route("/api/syslog/silencio/ack", syslog_silencio_ack, methods=["POST"]), Route("/api/syslog/flapping", syslog_flapping), Route("/api/syslog/eventos", syslog_eventos), Route("/api/syslog/ultimas", syslog_ultimas), Route("/api/syslog/equipamentos", syslog_equipamentos), Route("/api/syslog/api", syslog_api_config, methods=["GET", "POST"]), Route("/api/syslog/busca", syslog_busca),
     Route("/api/links/dash", links_dash), Route("/api/links/linha", links_linha), Route("/api/links/sla", links_sla),
     Route("/api/links/exportar-status", links_exportar_status), Route("/api/links/rodada", links_rodada_api, methods=["POST"]), Route("/api/links/monitor", links_monitor_api, methods=["GET", "POST"]),
     Route("/api/links/manutencao", links_manutencao_api, methods=["GET", "POST"]),

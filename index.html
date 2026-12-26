@@ -452,12 +452,24 @@ a.dkpi:hover{border-color:var(--line2)}
 @keyframes btp{0%{left:4%;opacity:0}10%{opacity:1}90%{opacity:1}100%{left:94%;opacity:0}}
 .sd-bgp-sep{color:var(--muted);font-weight:400;margin:0 4px}.sd-bgp-jt{font-size:11.5px;color:#f5b874;margin-top:3px}
 .sd-bgp-f{border:1px solid transparent;cursor:pointer;font:inherit;font-size:11.5px;transition:opacity .15s,border-color .15s}.sd-bgp-f:hover{filter:brightness(1.2)}.sd-bgp-f.on{border-color:currentColor}.sd-bgp-f.apagado{opacity:.45}
+.sd-tag.ak{background:#262c36;color:#aeb7c4}.sd-bgp-akl{opacity:.72}
+.bgp-ack{display:flex;align-items:center;gap:10px;flex:none}.bgp-ack-b{min-width:72px;font-weight:700;letter-spacing:.04em}
+.ph-dica{position:fixed;z-index:1000;pointer-events:none;max-width:320px;padding:8px 12px;border-radius:10px;background:#161c25;border:1px solid #2d3644;color:#dfe6ee;font-size:12.5px;line-height:1.45;white-space:pre-line;box-shadow:0 10px 28px rgba(0,0,0,.5);opacity:0;transform:translateY(-3px);transition:opacity .14s ease,transform .14s ease}
+.ph-dica.cima{transform:translateY(3px)}.ph-dica.vis{opacity:1;transform:none}
+.ph-dica::before{content:"";position:absolute;left:var(--seta,50%);top:-6px;width:10px;height:10px;margin-left:-5px;background:#161c25;border-left:1px solid #2d3644;border-top:1px solid #2d3644;transform:rotate(45deg);border-top-left-radius:2px}
+.ph-dica.cima::before{top:auto;bottom:-6px;transform:rotate(225deg)}
+.bt-per{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--deep);border:1px solid var(--line)}.bt-per button{border:0;background:transparent;color:var(--ink2);font:inherit;font-size:13px;padding:6px 12px;border-radius:9px;cursor:pointer}.bt-per button:hover{color:var(--ink)}.bt-per button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 2px 6px rgba(0,0,0,.3)}
+.guia-ia{flex:none;white-space:nowrap;font-weight:600;color:#c9b6ff;border-color:#4b3f78;background:linear-gradient(180deg,#221d36,#1a1729)}.guia-ia:hover{border-color:#7c6bc4;color:#e2d8ff}
+.guia-ia-txt{margin:0;max-height:52vh;overflow:auto;padding:14px 16px;border-radius:14px;background:var(--deep);border:1px solid var(--line);font-family:var(--mono);font-size:12.5px;line-height:1.55;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere}
+.sil-ack{min-height:0;padding:4px 9px;font-size:11px;font-weight:700;letter-spacing:.04em;border-radius:9px}
+.sil-t{table-layout:fixed;width:100%}.sd-t.sil-t th,.sd-t.sil-t td{padding-left:5px;padding-right:5px;overflow-wrap:anywhere}.sil-t th:nth-child(1){width:38%}.sil-t th:nth-child(2){width:28%}.sil-t th:nth-child(3){width:auto}.sil-t th:nth-child(4){width:48px}.sil-t td:last-child{padding:0}.sd-t.sil-t th{font-size:12px;overflow-wrap:normal;white-space:normal;vertical-align:bottom;line-height:1.3}.sil-t .sil-ack{white-space:nowrap;padding:4px 8px}
+.bt-lista{max-height:64vh;overflow:auto;margin:0 -6px;padding:0 6px}
 .sd-bgp-tlw{display:flex;flex-direction:column;gap:4px}.sd-bgp-tl{position:relative;height:16px;border-radius:999px;background:#1f3b2b;overflow:hidden}
 .sd-bgp-tl i{position:absolute;top:2px;bottom:2px;background:#f47067;border-radius:4px;cursor:help;transition:filter .15s;box-shadow:0 0 0 2px var(--card)}.sd-bgp-tl i:hover{filter:brightness(1.25);box-shadow:0 0 0 2px var(--card),inset 0 0 0 2px #ffd0cc;z-index:2}
 .sd-bgp-bl{display:flex;gap:2px;height:20px}.sd-bgp-bl i{flex:1;min-width:3px;border-radius:3px;background:#24543a;cursor:help;transition:transform .12s,filter .12s}.sd-bgp-bl i:hover{transform:scaleY(1.25);filter:brightness(1.25)}
 .sd-bgp-tipm{display:flex;align-items:center;gap:7px;margin-top:5px;font-size:11.5px;color:var(--muted)}.sd-bgp-tipm i{width:10px;height:10px;border-radius:3px;flex:none}
 .sd-bgp-ax{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
-.sd-bgp-tip{position:fixed;z-index:60;pointer-events:none;background:#0d1117;border:1px solid var(--line2);border-radius:10px;padding:7px 11px;font-size:12.5px;color:var(--ink);box-shadow:0 8px 24px rgba(0,0,0,.45);white-space:nowrap}
+.sd-bgp-tip{position:fixed;z-index:999;pointer-events:none;background:#161c25;border:1px solid #2d3644;border-radius:10px;padding:8px 12px;font-size:12.5px;color:#dfe6ee;box-shadow:0 10px 28px rgba(0,0,0,.5);white-space:nowrap}
 .sd-bgp-t{display:flex;flex-direction:column;font-size:13px;line-height:1.3}.sd-bgp-t .sub{font-size:11.5px}
 @media (max-width:900px){.sd-bgp{grid-template-columns:1fr;gap:6px}}
 .sd-ok{padding:14px 12px;margin-top:10px;border-radius:12px;background:var(--deep);color:var(--muted);font-size:13px}
@@ -473,7 +485,7 @@ a.dkpi:hover{border-color:var(--line2)}
 .sd-pag{display:flex;gap:4px;align-items:center}.sd-topi{margin-bottom:11px;font-size:13px}
 .sd-heat{display:grid;grid-template-columns:minmax(90px,140px) repeat(24,minmax(0,1fr));gap:3px;align-items:center;margin-top:12px}.sd-hn{font-size:11.5px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:6px}
 .sd-hc{height:18px;border-radius:4px;cursor:pointer}.sd-hc:hover{outline:1px solid #7cb7ff}.sd-hh{font-size:10px;text-align:center}
-.sd-escala{display:inline-flex;align-items:center;gap:6px;font-size:11.5px}.sd-escala i{display:inline-block;width:60px;height:8px;border-radius:4px;background:linear-gradient(90deg,rgba(76,141,255,.1),rgba(76,141,255,.95))}
+.sd-escala{display:inline-flex;align-items:center;gap:6px;font-size:11.5px}.sd-escala i{display:inline-block;width:60px;height:8px;border-radius:4px;background:linear-gradient(90deg,rgb(92,58,18),rgb(176,112,26) 30%,rgb(240,163,58) 55%,rgb(242,120,56) 80%,rgb(232,86,58))}
 .sf-hd,.sf-row{display:grid;grid-template-columns:minmax(220px,320px) minmax(0,1fr) 330px;gap:16px;align-items:center}.sf-hd{margin-top:14px}.sf-ax{position:relative;height:16px;font-size:11px;color:var(--muted)}.sf-ax span{position:absolute;transform:translateX(-50%);white-space:nowrap}
 .sf-it{border-top:1px solid var(--line)}.sf-row{padding:11px 6px;cursor:pointer;border-radius:10px}.sf-row:hover{background:var(--deep)}.sf-it.ab .sf-row{background:var(--deep)}
 .sf-inf{min-width:0}.sf-nm{display:flex;align-items:center;gap:7px;white-space:nowrap;overflow:hidden}.sf-strip{width:100%;height:24px;display:block;background:var(--deep);border-radius:6px}
@@ -1793,7 +1805,9 @@ async function viewSysDash() {
   const z = SYS_ZOOM[SYS_ZOOM.length - 1];
   const relMin = !z && sysRelMin(), tA = !z && !relMin ? sysExpr(SYS_T.de) : null, tB = tA ? sysExpr(SYS_T.ate, true) : null;
   const jan = z || (tA && tB ? {de: sysTs(tA), ate: sysTs(tB)} : null);
-  const d = await api('/api/syslog/dashboard?minutos=' + (relMin || 360) + (jan ? '&de=' + encodeURIComponent(jan.de) + '&ate=' + encodeURIComponent(jan.ate) : ''));
+  const sdQ = 'minutos=' + (relMin || 360) + (jan ? '&de=' + encodeURIComponent(jan.de) + '&ate=' + encodeURIComponent(jan.ate) : '');
+  const d = await api('/api/syslog/dashboard?' + sdQ);
+  if (d.ok && d.bgp) d.bgp.q = sdQ;
   if (!$('#sd')) return;
   if (!d.ok) { $('#sd').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
   const K = d.kpi, E = d.estado, per = jan ? 'de ' + sysZTxt(jan.de, d.ate || jan.ate) : sysTPer();
@@ -1873,8 +1887,8 @@ async function viewSysDash() {
           <div class="sub">${e.campos.usuario ? `usuário <b style="color:var(--ink2)">${esc(e.campos.usuario)}</b>` : esc(e.regra)}${e.campos.origem ? ' · ' + esc(e.campos.origem) : ''}</div>
           ${e.depois ? `<div class="sd-cfw">⚠ ${esc(e.depois.regra)}${sysCampos(e.depois.campos) ? ' (' + sysCampos(e.depois.campos) + ')' : ''} ${e.depois.min ? e.depois.min + ' min depois' : 'logo depois'}</div>` : ''}</div></div>`).join('')}</div>`
         : `<div class="sd-ok">Nenhuma mudança de configuração ${per}.</div>`}</section>
-    <section class="card sd-card"><div class="lrow"><h2 style="margin:0">Equipamentos silenciosos</h2>${SIL.length ? `<span class="sd-tag rd">${SIL.length}</span>` : ''}</div><div class="sub">Mandavam syslog e pararam (sem mensagem há mais de ${EQ.silencio_min || 60} min)</div>
-      ${SIL.length ? `<table class="sd-t"><thead><tr><th>Equipamento</th><th>Última mensagem</th><th>Média/dia</th></tr></thead><tbody>${SIL.slice(0, 6).map(e => `<tr><td><b class="m">${esc(e.equipamento || e.ip)}</b><div class="sub" style="font-size:11px">${esc(e.ip)}${e.circuito ? ' · ' + esc(e.circuito) : ''}</div></td><td style="color:${(Date.now() - new Date(e.ultimo.replace(' ', 'T'))) > 864e5 ? '#ffb3ae' : '#f5b874'}">${sdHa(e.ultimo)}</td><td class="sub">${nfmt(e.media_dia)}</td></tr>`).join('')}</tbody></table>
+    <section class="card sd-card"><div class="lrow"><h2 style="margin:0">Equipamentos silenciosos</h2><span style="display:flex;gap:6px">${(EQ.com_ack || []).length ? `<button class="sd-tag ak sd-bgp-f" id="sil_ack">${EQ.com_ack.length} com ACK</button>` : ''}${SIL.length ? `<span class="sd-tag rd">${SIL.length}</span>` : ''}</span></div><div class="sub">Mandavam syslog e pararam (sem mensagem há mais de ${EQ.silencio_min || 60} min)</div>
+      ${SIL.length ? `<table class="sd-t sil-t"><thead><tr><th>Equipamento</th><th>Última mensagem</th><th>Média/dia</th><th></th></tr></thead><tbody>${SIL.slice(0, 6).map(e => `<tr><td><b class="m">${esc(e.equipamento || e.ip)}</b><div class="sub" style="font-size:11px">${esc(e.ip)}${e.circuito ? ' · ' + esc(e.circuito) : ''}</div></td><td style="color:${(Date.now() - new Date(e.ultimo.replace(' ', 'T'))) > 864e5 ? '#ffb3ae' : '#f5b874'}">${sdHa(e.ultimo)}</td><td class="sub">${nfmt(e.media_dia)}</td><td style="text-align:right"><button class="btn peq sil-ack" data-silack="${esc(e.ip)}" data-siln="${esc(e.equipamento || '')}" title="Oculta este equipamento até ele voltar a mandar syslog">ACK</button></td></tr>`).join('')}</tbody></table>
         ${SIL.length > 6 ? `<div class="sub" style="font-size:12px;margin-top:6px">+${SIL.length - 6} equipamento(s)</div>` : ''}<div class="sub" style="font-size:11.5px;margin-top:8px">Pode indicar equipamento fora, logging removido ou ACL bloqueando o envio.</div>`
         : `<div class="sd-ok">Todos os equipamentos conhecidos estão enviando.</div>`}</section>
     </div>
@@ -1893,6 +1907,8 @@ async function viewSysDash() {
   if ($('#sd_impm')) $('#sd_impm').onclick = () => { const ab = $('#sd_impm').dataset.ab !== '1'; document.querySelectorAll('#sd_imp .sd-mais').forEach(x => x.hidden = !ab); $('#sd_impm').dataset.ab = ab ? '1' : ''; $('#sd_impm').textContent = ab ? 'Mostrar menos' : `Ver todos (${IMP.length})`; };
   document.querySelectorAll('[data-cf]').forEach(b => b.onclick = () => sysLinhaDlg(CF[+b.dataset.cf]));
   sdBgpLigar(d.bgp);
+  document.querySelectorAll('[data-silack]').forEach(b => b.onclick = () => sdSilAck(b.dataset.silack, b.dataset.siln, false));
+  if ($('#sil_ack')) $('#sil_ack').onclick = () => sdSilAckLista(EQ.com_ack || []);
   sdHeat($('#sd_heat'), d.heat);
   let topAba = 'regras';
   const topDes = () => { $('#sd_top').innerHTML = sdTop((d.tops || {})[topAba] || [], topAba === 'equipamentos' ? '#3fb984' : topAba === 'interfaces' ? '#f0a35e' : '#7cb7ff', 'Nada ' + per + '.'); };
@@ -2050,11 +2066,18 @@ function sdTop(l, cor, vazio) {
   const mx = Math.max(...l.map(x => x.n));
   return l.slice(0, 8).map(x => `<div class="sd-topi"><div class="lrow" style="gap:10px"><span class="sd-ell" title="${esc(x.nome)}">${esc(x.nome)}</span><span style="display:flex;gap:8px;align-items:center;flex:none">${sdSpark(x.trend, cor, 60, 18, false)}<b style="font-variant-numeric:tabular-nums">${nfmt(x.n)}</b>${sdDelta(x.n, x.ant, x.ant < 10)}</span></div><div class="sd-bar"><i style="width:${Math.max(2, x.n / mx * 100)}%;background:${cor}"></i></div></div>`).join('');
 }
+const SD_HEAT_PARADAS = [[0, [92, 58, 18]], [.3, [176, 112, 26]], [.55, [240, 163, 58]], [.8, [242, 120, 56]], [1, [232, 86, 58]]];  // âmbar escuro até laranja-avermelhado
+function sdHeatCor(t) {
+  t = Math.max(0, Math.min(1, t));
+  const i = SD_HEAT_PARADAS.findIndex(p => p[0] >= t), [b, cb] = SD_HEAT_PARADAS[Math.max(1, i)], [a, ca] = SD_HEAT_PARADAS[Math.max(1, i) - 1];
+  const f = b === a ? 0 : (t - a) / (b - a);
+  return `rgb(${ca.map((x, k) => Math.round(x + (cb[k] - x) * f)).join(',')})`;
+}
 function sdHeat(el, H) {
   if (!el) return;
   if (!H || !H.linhas || !H.linhas.length) { el.innerHTML = '<div class="sub" style="padding:12px 0">Sem mensagens nas últimas 24 horas.</div>'; return; }
   const mx = Math.max(1, ...H.linhas.flatMap(l => l.v));
-  el.innerHTML = `<div class="sd-heat">${H.linhas.map(l => `<span class="sd-hn m" title="${esc(l.ip)}">${esc(l.nome || l.ip)}</span>${l.v.map((v, k) => `<span class="sd-hc" data-hc="${H.dias[k]} ${H.horas[k]}:00" style="background:rgba(76,141,255,${v ? (.12 + Math.sqrt(v / mx) * .83).toFixed(2) : .05})" title="${esc(l.nome || l.ip)} · ${H.dias[k].slice(8, 10)}/${H.dias[k].slice(5, 7)} ${H.horas[k]}h · ${nfmt(v)} mensagem(ns)"></span>`).join('')}`).join('')}
+  el.innerHTML = `<div class="sd-heat">${H.linhas.map(l => `<span class="sd-hn m" title="${esc(l.ip)}">${esc(l.nome || l.ip)}</span>${l.v.map((v, k) => `<span class="sd-hc" data-hc="${H.dias[k]} ${H.horas[k]}:00" style="background:${v ? sdHeatCor(Math.sqrt(v / mx)) : 'rgba(255,255,255,.045)'}" title="${esc(l.nome || l.ip)} · ${H.dias[k].slice(8, 10)}/${H.dias[k].slice(5, 7)} ${H.horas[k]}h · ${nfmt(v)} mensagem(ns)"></span>`).join('')}`).join('')}
     <span></span>${H.horas.map((h, k) => `<span class="sub sd-hh">${k % 3 ? '' : h + 'h'}</span>`).join('')}</div>`;
   el.querySelectorAll('[data-hc]').forEach(c => c.onclick = () => sysBalde(c.dataset.hc, 60));
 }
@@ -2067,17 +2090,69 @@ function sdBgpTempo(x) {
   const s = (Date.now() - new Date(x.desde.replace(' ', 'T'))) / 1000;
   return x.estado === 'down' ? `Down há ${shDur(s)}` : `Up há ${shDur(s)}`;
 }
-function sdBgpLigar(B) {  // clique na linha, "Ver todas" e filtro pelas etiquetas (down / estabilizando / normalizada)
-  if (!B || !$('#sd_bgp')) return;
-  let filtro = '', abertas = false;
-  const aplicar = () => {
-    document.querySelectorAll('#sd_bgp .sd-bgp').forEach(r => { r.hidden = filtro ? r.dataset.est !== filtro : (!abertas && r.classList.contains('sd-mais')); });
-    document.querySelectorAll('#sd_bgpf [data-bgpf]').forEach(b => { b.classList.toggle('on', b.dataset.bgpf === filtro); b.classList.toggle('apagado', !!filtro && b.dataset.bgpf !== filtro); });
-    const m = $('#sd_bgpm'); if (m) { m.hidden = !!filtro; m.textContent = abertas ? 'Mostrar menos' : `Ver todas (${B.ligacoes.length})`; }
-  };
+async function sdSilAck(ip, nome, remover) {  // ACK de equipamento silencioso
+  const r = await api('/api/syslog/silencio/ack', {method: 'POST', body: JSON.stringify({ip, equipamento: nome, remover})});
+  if (!r.ok) return toast(r.erro, true);
+  toast(remover ? 'ACK removido.' : 'ACK registrado. O equipamento volta a aparecer se parar de mandar syslog de novo.');
+  fechar(); rota();
+}
+function sdSilAckLista(L) {
+  dialogo(`<div><div class="aviso">SYSLOG</div><h3 style="margin:4px 0 0">Equipamentos silenciosos com ACK</h3>
+      <div class="sub" style="margin-top:4px">Ocultos do card até voltarem a mandar syslog.</div></div>
+    <table class="sd-t"><thead><tr><th>Equipamento</th><th>Última mensagem</th><th>ACK</th><th></th></tr></thead><tbody>${L.map(e => `<tr><td><b class="m">${esc(e.equipamento || e.ip)}</b><div class="sub" style="font-size:11px">${esc(e.ip)}</div></td>
+      <td class="sub">${sdHa(e.ultimo)}</td><td class="sub">${esc(e.ack.usuario || '-')} em ${esc(sdBgpDt(e.ack.quando))}</td>
+      <td style="text-align:right"><button class="btn peq" data-silrm="${esc(e.ip)}" data-siln="${esc(e.equipamento || '')}">Remover ACK</button></td></tr>`).join('')}</tbody></table>
+    <div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`);
+  $('#dlg .box').style.maxWidth = '720px';
+  document.querySelectorAll('[data-silrm]').forEach(b => b.onclick = () => sdSilAck(b.dataset.silrm, b.dataset.siln, true));
+}
+function sdBgpLigar(B) {  // card: clique na linha abre o detalhe; etiquetas e "Ver todas" abrem a tela com a lista completa
+  if (!B) return;
   document.querySelectorAll('#sd_bgp [data-bgp]').forEach(r => r.onclick = () => sdBgpDlg(B.ligacoes[+r.dataset.bgp]));
-  document.querySelectorAll('#sd_bgpf [data-bgpf]').forEach(b => b.onclick = () => { filtro = filtro === b.dataset.bgpf ? '' : b.dataset.bgpf; aplicar(); });
-  if ($('#sd_bgpm')) $('#sd_bgpm').onclick = () => { abertas = !abertas; aplicar(); };
+  document.querySelectorAll('#sd_bgpf [data-bgpf]').forEach(b => b.onclick = () => sdBgpTela(B, b.dataset.bgpf));
+  if ($('#sd_bgpm')) $('#sd_bgpm').onclick = () => sdBgpTela(B, '');
+}
+function sdBgpLinhaHtml(x, i, per) {  // uma linha da lista (card e tela "Ver todas")
+  return `<div class="sd-bgp${x.ack ? ' sd-bgp-akl' : ''}" data-bgp="${i}" data-est="${x.estado}">
+        <span class="sd-bgp-st ${SD_BGP_EST[x.estado][1]}">${x.estado === 'down' ? '<span class="sd-pulse"></span>' : ''}${SD_BGP_EST[x.estado][0]}</span>
+        <span style="min-width:0">${sdBgpMini(x)}
+          ${x.juntos_n ? `<div class="sd-bgp-jt" title="${esc(x.juntos.join('\n'))}">Queda simultânea com ${x.juntos_n} outra(s) sessão(ões)</div>` : ''}</span>
+        ${sdBgpLinha(x, per)}
+        <span class="sd-bgp-t"><b>${sdBgpTempo(x)}</b><span class="sub">${x.estado === 'down' ? 'desde ' : 'normalizou '}${esc(sdBgpDt(x.desde))}</span></span>
+        <span class="sd-bgp-t"><b>${x.quedas} queda(s)</b><span class="sub">${shDur(x.down_seg)} down</span></span></div>`;
+}
+const SD_BGP_TELA_MAX = 300;  // linhas desenhadas de uma vez na tela "Ver todas"
+async function sdBgpTela(B, filtro, cache) {  // tela "Ver todas": lista completa do período, com filtro por estado e busca
+  const st = cache || {filtro: filtro || '', busca: '', dados: null, q: B.q || 'minutos=360'};
+  const abrir = () => {
+    const T = st.dados, L = T.ligacoes || [], b = norm(st.busca);
+    const vis = L.map((x, i) => [x, i]).filter(([x]) => (st.filtro === 'ack' ? !!x.ack : !x.ack && (!st.filtro || x.estado === st.filtro))
+      && (!b || norm(x.pontas.map(p => [p.equipamento, p.ip, p.vizinho, p.vizinho_nome, p.circuito].join(' ')).join(' ') + ' ' + (x.rede || '')).includes(b)));
+    const tag = (k, cls, txt) => T[k] ? `<button class="sd-tag ${cls} sd-bgp-f${st.filtro === k ? ' on' : st.filtro ? ' apagado' : ''}" data-tbf="${k}">${T[k]} ${txt}</button>` : '';
+    $('#bt_lista').innerHTML = vis.length ? vis.slice(0, SD_BGP_TELA_MAX).map(([x, i]) => sdBgpLinhaHtml(x, i, T.periodo)).join('')
+      + (vis.length > SD_BGP_TELA_MAX ? `<div class="sub" style="padding:12px 8px">Mostrando ${SD_BGP_TELA_MAX} de ${nfmt(vis.length)}. Use a busca ou o filtro para refinar.</div>` : '')
+      : '<div class="sd-ok">Nenhuma sessão com esse filtro.</div>';
+    $('#bt_tags').innerHTML = tag('down', 'rd', 'down') + tag('estabilizando', 'al', 'estabilizando') + tag('normalizado', 'ok', 'normalizada(s)') + tag('ack', 'ak', 'com ACK');
+    $('#bt_n').textContent = st.filtro === 'ack' ? `${nfmt(vis.length)} ligação(ões) com ACK` : `${nfmt(vis.length)} de ${nfmt(T.total)} ligação(ões)`;
+    document.querySelectorAll('#bt_tags [data-tbf]').forEach(t => t.onclick = () => { st.filtro = st.filtro === t.dataset.tbf ? '' : t.dataset.tbf; abrir(); });
+    document.querySelectorAll('#bt_lista [data-bgp]').forEach(r => r.onclick = () => sdBgpDlg(L[+r.dataset.bgp], rl => { if (rl) st.dados = null; sdBgpTela(B, '', st); }));
+  };
+  dialogo(`<div class="lrow" style="align-items:flex-start;gap:12px;flex-wrap:wrap"><div><div class="aviso">BGP</div><h3 style="margin:4px 0 0">Sessões BGP</h3>
+      <div class="sub" id="bt_sub">Pontas da mesma ligação agrupadas · Normalizado: up há mais de ${B.estavel_min} min</div></div><span style="display:flex;gap:6px;flex-wrap:wrap" id="bt_tags"></span></div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="bt-per" id="bt_per">${[['dias=1', 'Hoje'], ['dias=7', '7 dias'], ['dias=30', '30 dias'], ['tudo=1', 'Tudo']].map(([q, t]) => `<button class="${st.q === q ? 'on' : ''}" data-btq="${q}">${t}</button>`).join('')}</div><input class="in" id="bt_busca" placeholder="Buscar equipamento, IP, neighbor ou circuito" style="flex:1;min-width:240px;min-height:38px" value="${esc(st.busca)}"><span class="sub" id="bt_n"></span></div>
+    <div id="bt_lista" class="bt-lista"><div class="sub" style="padding:12px">Carregando…</div></div>
+    <div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`);
+  $('#dlg .box').style.maxWidth = '1240px';
+  $('#bt_busca').oninput = e => { st.busca = e.target.value; abrir(); };
+  document.querySelectorAll('#bt_per [data-btq]').forEach(b => b.onclick = () => { if (st.q === b.dataset.btq) return; st.q = b.dataset.btq; st.dados = null; sdBgpTela(B, '', st); });
+  if (!st.dados) {
+    const r = await api('/api/syslog/bgp?' + st.q);
+    if (!$('#bt_lista')) return;
+    if (!r.ok || !r.bgp) { $('#bt_lista').innerHTML = `<div class="falhou">${esc(r.erro || 'Sem dados de syslog.')}</div>`; return; }
+    st.dados = r.bgp;
+  }
+  $('#bt_sub').textContent = `${sdBgpDt(st.dados.periodo[0])} até agora · pontas da mesma ligação agrupadas · Normalizado: up há mais de ${st.dados.estavel_min} min`;
+  abrir();
 }
 function sdBgpDt(t) { return t ? t.slice(8, 10) + '/' + t.slice(5, 7) + ' ' + t.slice(11, 16) : ''; }
 function sdBgpLinha(x, per) {  // histórico em blocos (estilo página de status): cada bloco é um pedaço do período
@@ -2085,7 +2160,7 @@ function sdBgpLinha(x, per) {  // histórico em blocos (estilo página de status
   const cor = b => !b[0] && !b[1] ? '' : b[0] >= .5 ? '#f47067' : b[0] >= .1 || b[1] > 1 ? '#f0855e' : '#f0b05e';
   const motivo = b => !b[0] && !b[1] ? 'Verde: sem queda neste período' : b[0] >= .5 ? 'Vermelho: down em mais da metade do período'
     : b[0] >= .1 || b[1] > 1 ? 'Laranja: várias quedas ou down entre 10% e 50% do período' : 'Amarelo: uma queda curta (menos de 10% do período)';
-  const curto = (a, b) => a.slice(0, 10) === b.slice(0, 10) ? `${sdBgpDt(a)} – ${b.slice(11, 16)}` : `${sdBgpDt(a)} – ${sdBgpDt(b)}`;
+  const curto = (a, b) => a.slice(0, 10) === b.slice(0, 10) ? `${sdBgpDt(a)} até ${b.slice(11, 16)}` : `${sdBgpDt(a)} até ${sdBgpDt(b)}`;
   return `<span class="sd-bgp-tlw"><span class="sd-bgp-bl">${(x.baldes || []).map(b => `<i${cor(b) ? ` style="background:${cor(b)}"` : ''} data-tip="${esc(curto(b[3], b[4]) + ' · ' + (b[2] ? `${b[1]} queda(s) · ${shDur(b[2])} down` : 'sem queda'))}" data-mot="${esc(motivo(b))}" data-cor="${cor(b) || '#3fb984'}"></i>`).join('')}</span>
     <span class="sd-bgp-ax"><span>${esc(sdBgpDt(per[0]))}</span><span>agora</span></span></span>`;
 }
@@ -2101,16 +2176,10 @@ function sdBgp(B, estilo = 'margin-bottom:14px') {
   if (!B) return '';
   const L = B.ligacoes || [];
   return `<section class="card sd-card" style="${estilo}"><div class="lrow"><div><h2 style="margin:0">Sessões BGP</h2><div class="sub">Pontas da mesma ligação agrupadas · Normalizado: up há mais de ${B.estavel_min} min</div></div>
-      <span style="display:flex;gap:6px;flex-wrap:wrap" id="sd_bgpf">${B.down ? `<button class="sd-tag rd sd-bgp-f" data-bgpf="down">${B.down} down</button>` : ''}${B.estabilizando ? `<button class="sd-tag al sd-bgp-f" data-bgpf="estabilizando">${B.estabilizando} estabilizando</button>` : ''}${B.normalizado ? `<button class="sd-tag ok sd-bgp-f" data-bgpf="normalizado">${B.normalizado} normalizada(s)</button>` : ''}</span></div>
-    ${L.length ? `<div id="sd_bgp">${L.map((x, i) => `<div class="sd-bgp${i >= 8 ? ' sd-mais' : ''}"${i >= 8 ? ' hidden' : ''} data-bgp="${i}" data-est="${x.estado}">
-        <span class="sd-bgp-st ${SD_BGP_EST[x.estado][1]}">${x.estado === 'down' ? '<span class="sd-pulse"></span>' : ''}${SD_BGP_EST[x.estado][0]}</span>
-        <span style="min-width:0">${sdBgpMini(x)}
-          ${x.juntos_n ? `<div class="sd-bgp-jt" title="${esc(x.juntos.join('\n'))}">Queda simultânea com ${x.juntos_n} outra(s) sessão(ões)</div>` : ''}</span>
-        ${sdBgpLinha(x, B.periodo)}
-        <span class="sd-bgp-t"><b>${sdBgpTempo(x)}</b><span class="sub">${x.estado === 'down' ? 'desde ' : 'normalizou '}${esc(x.desde.slice(8, 10) + '/' + x.desde.slice(5, 7) + ' ' + x.desde.slice(11, 16))}</span></span>
-        <span class="sd-bgp-t"><b>${x.quedas} queda(s)</b><span class="sub">${shDur(x.down_seg)} down</span></span></div>`).join('')}</div>
-      ${L.length > 8 ? `<button class="btn peq" id="sd_bgpm" style="margin-top:8px">Ver todas (${L.length})</button>` : ''}`
-      : '<div class="sd-ok">Nenhuma sessão BGP caiu no período.</div>'}</section>`;
+      <span style="display:flex;gap:6px;flex-wrap:wrap" id="sd_bgpf">${B.down ? `<button class="sd-tag rd sd-bgp-f" data-bgpf="down">${B.down} down</button>` : ''}${B.estabilizando ? `<button class="sd-tag al sd-bgp-f" data-bgpf="estabilizando">${B.estabilizando} estabilizando</button>` : ''}${B.normalizado ? `<button class="sd-tag ok sd-bgp-f" data-bgpf="normalizado">${B.normalizado} normalizada(s)</button>` : ''}${B.ack ? `<button class="sd-tag ak sd-bgp-f" data-bgpf="ack">${B.ack} com ACK</button>` : ''}</span></div>
+    ${L.length ? `<div id="sd_bgp">${L.slice(0, 4).map((x, i) => sdBgpLinhaHtml(x, i, B.periodo)).join('')}</div>
+      ` : `<div class="sd-ok">Nenhuma sessão BGP down ou estabilizando no momento.</div>`}
+    <button class="btn peq" id="sd_bgpm" style="margin-top:8px">Ver todas${B.todas ? ` (${nfmt(B.todas)})` : ''}</button></section>`;
 }
 function sdBgpMini(x) {  // as duas pontas em miniatura: caixinha em cima, nome e IP embaixo, ligação no meio
   const [a, b] = x.pontas, cor = {down: '#f47067', estabilizando: '#f0a35e', normalizado: '#3fb984'}[x.estado];
@@ -2137,8 +2206,10 @@ function sdBgpTopo(x) {  // as duas pontas com a ligação entre elas
     ${b ? ponta(sdCaixa(b.estado === 'down' ? '#f47067' : '#3fb984'), b.equipamento || b.ip, b.ip, a.vizinho, 'left:-6px') : ponta(SD_NUVEM, a.vizinho_nome || a.vizinho, 'ponta remota', '', '')}
   </div>`;
 }
-function sdBgpDlg(x) {
-  dialogo(`<div><div class="aviso">BGP</div><h3 style="margin:4px 0 0">${sdBgpNome(x)}</h3><div class="sub">${sdBgpTempo(x)} · ${x.quedas} queda(s) · ${shDur(x.down_seg)} down no período</div></div>
+function sdBgpDlg(x, voltar) {
+  dialogo(`<div class="lrow" style="align-items:flex-start;gap:12px"><div style="min-width:0"><div class="aviso">BGP</div><h3 style="margin:4px 0 0">${sdBgpNome(x)}</h3><div class="sub">${sdBgpTempo(x)} · ${x.quedas} queda(s) · ${shDur(x.down_seg)} down no período</div></div>
+      <div class="bgp-ack">${x.ack ? `<span class="sub" style="font-size:12px;text-align:right">ACK por ${esc(x.ack.usuario || '-')}<br>em ${esc(sdBgpDt(x.ack.quando))}</span><button class="btn peq" id="bgp_ack" data-rm="1">Remover ACK</button>`
+        : `<button class="btn peq bgp-ack-b" id="bgp_ack" title="Oculta esta sessão do card e da lista até a próxima queda">ACK</button>`}</div></div>
     ${sdBgpTopo(x)}
     <div style="max-height:58vh;overflow:auto;display:flex;flex-direction:column;gap:18px">${x.pontas.map((p, pi) => `<div>
       <div><b class="m">${esc(p.equipamento || p.ip)}</b> <span class="sub m">(${esc(p.ip)})</span></div>
@@ -2147,8 +2218,18 @@ function sdBgpDlg(x) {
           <td style="text-align:right">${e.linha ? `<button class="btn peq" data-bgpl="${pi}-${i}">Exibir log</button>` : ''}</td></tr>
         <tr id="bgpl_${pi}-${i}" hidden><td colspan="3"><div class="sd-bgp-log">${esc(e.linha || '')}</div></td></tr>`).join('') || '<tr><td colspan="3" class="sub">Sem eventos no período.</td></tr>'}</tbody></table></div>`).join('')}
       ${x.juntos_n ? `<div><b>Queda simultânea (até 2 min)</b><div class="sub m" style="margin-top:4px">${x.juntos.map(esc).join('<br>')}</div></div>` : ''}</div>
-    <div style="display:flex;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button></div>`);
+    <div style="display:flex;justify-content:flex-end;gap:8px">${voltar ? '<button class="btn" id="bgp_volta">Voltar à lista</button>' : ''}<button class="btn" data-fechar>Fechar</button></div>`);
   $('#dlg .box').style.maxWidth = '640px';
+  if (voltar) $('#bgp_volta').onclick = () => voltar();
+  $('#bgp_ack').onclick = async () => {
+    const rm = !!$('#bgp_ack').dataset.rm;
+    $('#bgp_ack').disabled = true;
+    const r = await api('/api/syslog/bgp/ack', {method: 'POST', body: JSON.stringify({pontas: x.pontas.map(p => [p.ip, p.vizinho]), remover: rm})});
+    if (!r.ok) { $('#bgp_ack').disabled = false; toast(r.erro, true); return; }
+    toast(rm ? 'ACK removido.' : 'ACK registrado. A sessão volta a aparecer se cair novamente.');
+    rota();
+    if (voltar) voltar(true); else fechar();
+  };
   document.querySelectorAll('[data-bgpl]').forEach(b => b.onclick = () => {
     const tr = $('#bgpl_' + b.dataset.bgpl); tr.hidden = !tr.hidden; b.textContent = tr.hidden ? 'Exibir log' : 'Ocultar log';
   });
@@ -3014,7 +3095,7 @@ function dashDesenhar(d) {
       <div style="display:flex;flex-wrap:wrap;gap:16px;font-size:13px"><span><span class="dot" style="background:${DASH_COR.up}"></span>Em uso ${nfmt(L.ativos)}</span><span><span class="dot" style="background:${DASH_COR.stby}"></span>Standby ${nfmt(L.standby)}</span><span><span class="dot" style="background:${DASH_COR.down}"></span>Desligados ${nfmt(L.desligados)}</span></div>
       ${alertas.length ? `<div class="chips">${alertas.join('')}</div>` : '<div class="sub">Todos os grupos rodando no link principal.</div>'}` : '<div class="sub">Nenhum circuito cadastrado ainda.</div>'}
     </section>
-    ${d.bgp ? sdBgp(d.bgp, '') : ''}
+    ${d.bgp ? sdBgp(Object.assign(d.bgp, {q: 'dias=' + d.dias}), '') : ''}
     <div class="dgrade">
       <section class="card dcard"><div class="topo"><h2>Comutações</h2><span class="sub">${nfmt(C.total)} ${per}</span></div>
         ${dashColunas(C.serie, d.rotulos, d.dias, DASH_COR.com, 'comutações')}
@@ -4156,6 +4237,70 @@ function desenharForm() {
   </div>`;
   ligarForm();
 }
+function guiaIaTexto(c) {  // texto para colar em uma IA: dados do link, regras do teste do Phantom e o que pedir
+  const fab = c.fabricante === 'juniper' ? 'Juniper (Junos)' : 'Cisco (IOS/IOS-XE)';
+  const grupo = (EST.grupos.find(g => g.id === c.grupo_id) || {}).nome || F.gn || '';
+  const lin = (r, v) => v ? `- ${r}: ${v}` : '';
+  const seq = (a) => (a || []).length ? a.map((x, i) => `  ${i + 1}. ${sub(x, c)}`).join('\n') : '  (vazio)';
+  const lista = v => String(v || '').split('\n').map(x => x.trim()).filter(Boolean);
+  const tipoN = {interface: 'Interface up', bgp: 'Vizinho BGP estabelecido', personalizado: 'Personalizado', '': 'Sem teste'}[c.teste_tipo || ''];
+  return [
+    'Você vai me ajudar a configurar o "Teste do link" de um circuito no Phantom, uma plataforma interna de failover de links de rede.',
+    'O teste roda por SSH no equipamento quando alguém clica em "Testar" no painel e mostra se o link está OK ou com falha.',
+    'Só são permitidos comandos de leitura (show, ping, traceroute); comandos de configuração são bloqueados pela Danger Zone.',
+    '',
+    '## Dados do link',
+    lin('Nome', c.nome), lin('Grupo', grupo), lin('Tipo', c.tipo), lin('Site', c.site), lin('Operadora', c.operadora), lin('Velocidade', c.velocidade),
+    `- Fabricante: ${fab}`, lin('Nome do equipamento', c.equipamento), lin('Interface', c.interface), `- Papel no grupo: ${c.papel === 'standby' ? 'Standby' : 'Ativo'}`,
+    lin('Vizinho BGP', c.vizinho),
+    '',
+    '## Comandos de failover já cadastrados (contexto)',
+    'Ao desligar o link:', seq(c.cmds_desligar), 'Ao religar o link:', seq(c.cmds_religar),
+    '',
+    '## Tipos de teste disponíveis e como o Phantom avalia cada um',
+    '1. Interface up',
+    c.fabricante === 'juniper'
+      ? '   Comando padrão: show interfaces {interface} terse. OK quando a linha da interface tem Admin "up" e Link "up".'
+      : '   Comando padrão: show interfaces {interface}. OK quando a linha "<interface> is up, line protocol is up" aparece.',
+    '2. Vizinho BGP estabelecido (exige o campo Vizinho BGP)',
+    c.fabricante === 'juniper'
+      ? '   Comando padrão: show bgp neighbor {vizinho}. OK quando a saída tem "State: Established".'
+      : '   Comando padrão: show ip bgp summary. OK quando a linha que começa com o IP do vizinho termina com um número (prefixos recebidos). Se o vizinho estiver em VRF, o comando precisa ser trocado (ex.: show ip bgp vpnv4 vrf NOME summary).',
+    '3. Personalizado',
+    '   - Comando(s): um por linha. Variáveis aceitas: {interface}, {vizinho}, {nome}, {designacao}, {operadora}.',
+    '   - Deve conter: um texto por linha; TODOS precisam aparecer em alguma linha da saída (sem diferenciar maiúsculas/minúsculas).',
+    '   - Não deve conter: um texto por linha; NENHUM pode aparecer na saída.',
+    '   - Mostrar no resumo (opcional): a primeira linha da saída que tiver esse texto aparece no painel como resumo.',
+    '   O teste é OK quando todos os "Deve conter" aparecem e nenhum "Não deve conter" aparece.',
+    '4. Sem teste: o botão Testar não aparece no painel.',
+    '',
+    '## Configuração atual do teste',
+    `- Tipo: ${tipoN}`, lin('Comando(s)', lista(c.teste_cmd).join(' | ')), lin('Deve conter', lista(c.teste_contem).join(' | ')),
+    lin('Não deve conter', lista(c.teste_nao_contem).join(' | ')), lin('Mostrar no resumo', c.teste_resumo),
+    '',
+    '## O que eu preciso',
+    'Pergunte qual condição eu quero validar neste link, caso não esteja claro. Se precisar, peça que eu cole a saída real do comando no equipamento para escolher os textos exatos.',
+    'No final, responda exatamente o que devo preencher em cada campo da tela, neste formato:',
+    'Tipo de teste: ...',
+    'Vizinho BGP: ...',
+    'Comando(s): ...',
+    'Deve conter: ...',
+    'Não deve conter: ...',
+    'Mostrar no resumo: ...',
+    'Use somente comandos de leitura compatíveis com ' + fab + '.',
+  ].filter(x => x !== '').join('\n').replace(/\n(## )/g, '\n\n$1');
+}
+function guiaIa() {
+  lerCampos();
+  const txt = guiaIaTexto(F.c);
+  dialogo(`<div><div class="aviso">TESTE DO LINK</div><h3 style="margin:4px 0 0">Guia IA</h3>
+      <div class="sub" style="margin-top:4px">Copie o texto e cole na IA de sua preferência. Ela orienta o preenchimento do teste deste link. O IP de gerência e a designação não entram no texto.</div></div>
+    <pre class="guia-ia-txt" id="giatx"></pre>
+    <div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" data-fechar>Fechar</button><button class="btn pri" id="giacp">Copiar texto</button></div>`);
+  $('#dlg .box').style.maxWidth = '820px';
+  $('#giatx').textContent = txt;
+  $('#giacp').onclick = () => copiar(txt, 'Texto copiado. Cole na IA.');
+}
 function testeCmdPadrao(c) {
   if (c.teste_tipo === 'interface') return c.fabricante === 'juniper' ? 'show interfaces {interface} terse' : 'show interfaces {interface}';
   if (c.teste_tipo === 'bgp') return c.fabricante === 'juniper' ? 'show bgp neighbor {vizinho}' : 'show ip bgp summary';
@@ -4166,7 +4311,8 @@ function testeFormHtml(c) {
   const t = c.teste_tipo || '', ops = [['interface', 'Interface up', 'A interface tem que estar up (status e protocolo).'], ['bgp', 'Vizinho BGP estabelecido', 'O vizinho tem que estar Established.'],
     ['personalizado', 'Personalizado', 'Você escreve o comando e o que deve (ou não) aparecer.'], ['', 'Sem teste', 'O botão Testar não aparece no painel.']];
   return `<section class="card" style="display:flex;flex-direction:column;gap:14px" id="tstbox">
-    <div><h2>Teste do link</h2><div class="sub" style="margin-top:4px">Roda só quando alguém clica em <b>↻ Testar</b> no painel. Só comandos de leitura (show, ping, traceroute); a Danger Zone continua valendo.</div></div>
+    <div class="lrow" style="align-items:flex-start;gap:12px"><div><h2>Teste do link</h2><div class="sub" style="margin-top:4px">Roda só quando alguém clica em <b>↻ Testar</b> no painel. Só comandos de leitura (show, ping, traceroute); a Danger Zone continua valendo.</div></div>
+      <button type="button" class="btn peq guia-ia" id="guiaia" title="Gera um texto com os dados deste link e as regras do teste para colar em uma IA">✦ Guia IA</button></div>
     <div class="topc">${ops.map(([k, n, d]) => `<button type="button" class="${t === k ? 'sel' : ''}" data-ttipo="${k}" aria-pressed="${t === k}"><span class="rd"></span><span><b>${n}</b><span class="sub" style="display:block;margin-top:3px">${d}</span></span></button>`).join('')}</div>
     ${t ? `<div class="g2">
       <label class="f"><span>Vizinho BGP ${t === 'bgp' ? '<span style="color:var(--down)">*</span>' : '<span class="sub">(opcional)</span>'}</span><input class="in m" data-k="vizinho" value="${esc(c.vizinho)}" placeholder="ex.: 200.1.1.2" autocapitalize="off" autocorrect="off" spellcheck="false">
@@ -4226,6 +4372,7 @@ function ligarForm() {
   const gop = $('#gopers'); if (gop) gop.onclick = e => { e.preventDefault(); lerCampos(); gerenciarLista('operadoras', () => desenharForm()); };
   const gti = $('#gtipos'); if (gti) gti.onclick = e => { e.preventDefault(); lerCampos(); gerenciarLista('tipos', () => desenharForm()); };
   v.querySelectorAll('[data-k]').forEach(i => i.oninput = () => { F.c[i.dataset.k] = i.value; $('.prev').textContent = seqAtual().map(x => sub(x, F.c)).join('\n') || '(vazio)'; if ($('#tprev')) $('#tprev').textContent = testePrevia(F.c) || '(escreva o comando)'; });
+  if ($('#guiaia')) $('#guiaia').onclick = guiaIa;
   v.querySelectorAll('[data-ttipo]').forEach(b => b.onclick = () => { lerCampos(); F.c.teste_tipo = b.dataset.ttipo; desenharForm(); $('#tstbox').scrollIntoView({block: 'nearest'}); });
   if ($('#ttnow')) $('#ttnow').onclick = async () => {
     lerCampos(); const b = $('#ttnow'); b.disabled = true; b.textContent = 'Testando…';
@@ -6632,6 +6779,34 @@ async function iniciar() {
 }
 window.addEventListener('unhandledrejection', e => { if (e.reason && e.reason.message === 'login') e.preventDefault(); });
 iniciar();
+(function () {  // descrição ao passar o mouse: troca o balão nativo do navegador (title) por um balão do Phantom
+  const t = document.createElement('div'); t.className = 'ph-dica'; t.hidden = true; document.body.appendChild(t);
+  let alvo = null, tm = 0;
+  const esconder = () => { clearTimeout(tm); t.hidden = true; t.classList.remove('vis'); alvo = null; };
+  const mostrar = el => {
+    const txt = el.dataset.dica; if (!txt || !document.contains(el)) return;
+    t.textContent = txt; t.hidden = false;
+    const r = el.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
+    let top = r.bottom + 8, cima = false;
+    if (top + h > innerHeight - 8) { top = r.top - h - 8; cima = true; }
+    const left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    t.style.left = left + 'px'; t.style.top = top + 'px';
+    t.style.setProperty('--seta', Math.max(12, Math.min(w - 12, r.left + r.width / 2 - left)) + 'px');
+    t.classList.toggle('cima', cima); requestAnimationFrame(() => t.classList.add('vis'));
+  };
+  document.addEventListener('mouseover', e => {
+    const el = e.target.closest && e.target.closest('[title],[data-dica]');
+    if (el === alvo) return;
+    esconder();
+    if (!el || el.tagName.toLowerCase() === 'title' || el.closest('.sd-bgp-bl')) return;
+    const tt = el.getAttribute('title');
+    if (tt !== null) { if (tt) el.dataset.dica = tt; el.removeAttribute('title'); }
+    if (!el.dataset.dica) return;
+    alvo = el; tm = setTimeout(() => alvo === el && mostrar(el), 280);
+  });
+  document.addEventListener('mouseout', e => { if (alvo && !(e.relatedTarget && alvo.contains(e.relatedTarget))) esconder(); });
+  ['scroll', 'mousedown', 'keydown', 'hashchange'].forEach(ev => addEventListener(ev, esconder, true));
+})();
 
 // ---------------------------------------------------------------- easter egg do fantasminha
 (function () {
