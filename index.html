@@ -401,6 +401,7 @@ a.dkpi:hover{border-color:var(--line2)}
 .es-tag.ok{background:#12301f;color:#8ee0b5}.es-tag.pe,.es-tag.al{background:#3a2914;color:#f5b874}.es-tag.fa{background:#3a1a1a;color:#ffb3ae}.es-tag.ds{background:var(--deep);color:var(--muted)}.es-tag.sh-big{font-size:12.5px;padding:5px 12px}
 .sh-kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}.sh-kv>div{background:var(--deep);border-radius:12px;padding:9px 11px;display:flex;flex-direction:column;gap:2px}.sh-kv .sub{font-size:11.5px}.sh-kv b{font-size:14px}
 .sh-av{margin-top:10px;font-size:12.5px;color:#f5b874;background:#2a2114;border-radius:10px;padding:8px 11px}.sh-fila{margin-top:10px;font-size:13px}
+.wh-ent{display:flex;flex-direction:column;gap:10px;background:var(--deep);border:1px solid var(--line);border-radius:14px;padding:14px}
 .wh-http{display:flex;flex-direction:column;gap:12px;background:var(--deep);border:1px solid var(--line);border-radius:14px;padding:14px}
 .wh-l{font-size:13px;color:var(--ink2);margin-bottom:6px}.wh-corpo{min-height:230px;font-size:12.5px;line-height:1.45;resize:vertical;white-space:pre;font-family:ui-monospace,Consolas,monospace}
 .wh-vars{display:flex;flex-wrap:wrap;gap:5px}.wh-var{background:var(--card);border:1px solid var(--line2);color:#9cc7ff;border-radius:8px;padding:3px 8px;font:12px ui-monospace,Consolas,monospace;cursor:pointer}.wh-var:hover{border-color:#4c8dff}
@@ -1957,7 +1958,7 @@ async function viewSaude() {
   $('#sh').innerHTML = `<div class="sd-kpis" style="grid-template-columns:repeat(4,minmax(0,1fr))">
       ${sdKpi('Em execução há', shDur(P.uptime_s), 'var(--ink)', '', 'desde ' + esc(P.inicio.slice(8, 10) + '/' + P.inicio.slice(5, 7) + ' ' + P.inicio.slice(11, 16)), '')}
       ${sdKpi('Sessões ativas', P.sessoes ?? '-', 'var(--ink)', '', `processo ${P.pid} · Python ${esc(P.python)} · ${P.threads} threads`, '')}
-      ${sdKpi('Envio de eventos', nfmt(S.pendente), S.pendente ? '#f0a35e' : 'var(--ink)', S.falhas_24h ? `<span class="sd-dl up">${S.falhas_24h} falha(s) em 24 h</span>` : '<span class="sd-dl dn">sem falhas em 24 h</span>', S.pendente ? 'pendente(s) · mais antigo há ' + shDur(S.mais_antigo_s) : 'nenhum evento pendente', '')}
+      ${sdKpi('Envio de eventos', nfmt(S.pendente), S.pendente ? '#f0a35e' : 'var(--ink)', S.falhas_24h ? `<span class="sd-dl up">${S.falhas_24h} falha(s) em 24 h</span>` : '<span class="sd-dl dn">sem falhas em 24 h</span>', (S.fora && S.fora.length ? 'destino(s) fora: ' + S.fora.map(esc).join(', ') + ' · ' : '') + (S.pendente ? 'pendente(s) · mais antigo há ' + shDur(S.mais_antigo_s) : 'nenhum evento pendente'), '')}
       ${sdKpi('Disco livre', D.livre ? sysBytes(D.livre) : '-', D.total && D.livre / D.total < .1 ? '#f47067' : 'var(--ink)', '', D.total ? `${pct(D.usado, D.total)}% usado de ${sysBytes(D.total)}` : '', '')}</div>
     <div class="sd-g2" style="margin-top:14px">
       <section class="card sd-card"><h2 style="margin:0">Processos internos</h2><div class="sub">Cada processo registra um batimento a cada ciclo. Sem batimento além do esperado, aparece como atrasado.</div>
@@ -4453,11 +4454,11 @@ async function viewWebhooks() {  // Administração › Webhooks: Teams, Slack, 
     <section class="card">${!r.webhooks.length ? '<div class="sub" style="padding:8px 0">Nenhum webhook cadastrado.</div>' : `<div class="tw"><table class="u"><thead><tr><th>Nome</th><th>Formato</th><th>Eventos</th><th>Situação</th><th>Último envio</th><th></th></tr></thead><tbody>
       ${r.webhooks.map(w => `<tr><td><b>${esc(w.nome)}</b><div class="sub m" style="font-size:11.5px">${esc(w.url_mascara)}</div></td><td>${esc(r.formatos[w.formato] || w.formato)}</td>
         <td class="sub">${w.eventos.length ? w.eventos.map(e => esc(r.eventos[e] || e)).join('<br>') : 'nenhum'}</td>
-        <td>${w.ativo ? '<span style="color:var(--up)">Ativo</span>' : '<span style="color:var(--down)">Desativado</span>'}</td>
+        <td>${!w.ativo ? '<span style="color:var(--down)">Desativado</span>' : w.destino && w.destino.estado === 'fora' ? `<span class="es-tag fa" title="${esc(w.destino.erro || '')}">Fora desde ${esc((w.destino.desde || '').slice(11, 16))}</span>` : w.destino && w.destino.estado === 'instavel' ? `<span class="es-tag al" title="${esc(w.destino.erro || '')}">Instável</span>` : '<span class="es-tag ok">OK</span>'}</td>
         <td class="sub">${w.estado ? `<span style="color:${w.estado.ok ? 'var(--up)' : 'var(--down)'}">${w.estado.ok ? 'OK' : 'Falhou'}</span> ${esc(w.estado.quando.slice(11, 16))}${w.estado.ok ? '' : `<div style="font-size:11.5px">${esc(w.estado.detalhe)}</div>`}` : '-'}${w.fila ? `<div><span class="es-tag pe">${w.fila} na fila</span></div>` : ''}${w.falhas_24h ? `<div><span class="es-tag fa">${w.falhas_24h} falha(s) em 24 h</span></div>` : ''}</td>
         <td style="text-align:right;white-space:nowrap"><button class="btn peq" data-wht="${w.id}">Testar</button> <button class="btn peq" data-whe="${w.id}">Editar</button></td></tr>`).join('')}</tbody></table></div>`}</section>
-    ${r.webhooks.length ? `<section class="card" style="margin-top:14px"><div class="lrow" style="flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">Histórico de envios</h2><div class="sub">Cada evento fica gravado até ser entregue. Falhas temporárias são repetidas automaticamente por até 24 horas.</div></div>
-      <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap" id="es_f"><button class="sd-fs on" data-es="">Todos</button><button class="sd-fs" data-es="pendente">Pendentes</button><button class="sd-fs" data-es="enviado">Enviados</button><button class="sd-fs" data-es="falhou">Falharam</button>
+    ${r.webhooks.length ? `<section class="card" style="margin-top:14px"><div class="lrow" style="flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">Histórico de envios</h2><div class="sub">Cada evento é tentado conforme a entrega do destino. Eventos que não saíram ficam registrados aqui e não são reenviados automaticamente.</div></div>
+      <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap" id="es_f"><button class="sd-fs on" data-es="">Todos</button><button class="sd-fs" data-es="pendente">Pendentes</button><button class="sd-fs" data-es="enviado">Enviados</button><button class="sd-fs" data-es="falhou">Falharam</button><button class="sd-fs" data-es="nao_enviado">Não enviados</button>
         <select class="in" id="es_w" style="min-height:34px;width:190px"><option value="">Todos os destinos</option>${r.webhooks.map(w => `<option value="${w.id}">${esc(w.nome)}</option>`).join('')}</select><button class="btn peq" id="es_at" title="Atualizar">↻</button></span></div>
       <div id="es_l"></div></section>` : ''}</div>`;
   if (r.webhooks.length) whHistorico(r);
@@ -4482,6 +4483,7 @@ const WH_MODELOS = {
   dynatrace: {nome: 'Dynatrace (Events API v2)', ct: 'application/json', header: 'Authorization', valor: 'Api-Token ${env:PHANTOM_WH_DYNATRACE}', corpo: `{
   "eventType": "\${dt_event_type}",
   "title": "\${titulo}",
+  "startTime": \${quando_epoch_ms},
   "timeout": 360,
   "properties": {
     "origem": "Phantom",
@@ -4505,19 +4507,19 @@ const WH_VARS = [['titulo', 'Título do evento'], ['texto', 'Descrição'], ['ev
 async function whHistorico(r) {
   const F = {status: '', wid: ''};
   const nome = id => (r.webhooks.find(w => w.id === id) || {}).nome || '#' + id;
-  const tag = st => `<span class="es-tag ${({pendente: 'pe', enviado: 'ok', falhou: 'fa', descartado: 'ds'})[st] || ''}">${({pendente: 'Pendente', enviado: 'Enviado', falhou: 'Falhou', descartado: 'Descartado'})[st] || esc(st)}</span>`;
+  const tag = st => `<span class="es-tag ${({pendente: 'pe', enviado: 'ok', falhou: 'fa', descartado: 'ds', nao_enviado: 'ds'})[st] || ''}">${({pendente: 'Pendente', enviado: 'Enviado', falhou: 'Falhou', descartado: 'Descartado', nao_enviado: 'Não enviado'})[st] || esc(st)}</span>`;
   const carregar = async () => {
     if (!$('#es_l')) return;
     const x = await api('/api/webhooks/saida?' + new URLSearchParams({status: F.status, webhook_id: F.wid}));
     if (!$('#es_l')) return;
     if (!x.ok) { $('#es_l').innerHTML = `<div class="falhou">${esc(x.erro)}</div>`; return; }
     const ct = x.contagem || {};
-    document.querySelectorAll('[data-es]').forEach(b => { const k = b.dataset.es; b.innerHTML = ({'': 'Todos', pendente: 'Pendentes', enviado: 'Enviados', falhou: 'Falharam'})[k] + (k ? ` <span>${nfmt(ct[k] || 0)}</span>` : ''); });
+    document.querySelectorAll('[data-es]').forEach(b => { const k = b.dataset.es; b.innerHTML = ({'': 'Todos', pendente: 'Pendentes', enviado: 'Enviados', falhou: 'Falharam', nao_enviado: 'Não enviados'})[k] + (k ? ` <span>${nfmt(ct[k] || 0)}</span>` : ''); });
     $('#es_l').innerHTML = (ct.falhou ? `<div class="lrow" style="margin-top:10px"><span class="sub" style="font-size:12.5px">${nfmt(ct.falhou)} evento(s) com falha${F.wid ? ' neste destino' : ''}.</span><button class="btn peq" id="es_rall">Reenviar falhas</button></div>` : '')
       + (!x.itens.length ? '<div class="sub" style="padding:12px 0">Nenhum envio registrado.</div>' : `<div class="tw"><table class="sd-t"><thead><tr><th>Quando</th><th>Destino</th><th>Evento</th><th>Situação</th><th>Tentativas</th><th>Detalhe</th><th></th></tr></thead><tbody>
       ${x.itens.map(e => `<tr><td class="m sub" style="white-space:nowrap">${esc(e.criado.slice(5, 16).replace('-', '/'))}</td><td>${esc(nome(e.webhook_id))}</td><td>${esc(e.titulo)}</td><td>${tag(e.status)}</td><td class="sub">${e.tentativas}</td>
         <td class="sub" style="font-size:12px;max-width:340px">${esc(e.detalhe || '')}${e.proxima_txt ? `<div>Próxima tentativa às ${esc(e.proxima_txt)}</div>` : ''}</td>
-        <td style="text-align:right">${e.status === 'falhou' || e.status === 'descartado' ? `<button class="btn peq" data-esr="${e.id}">Reenviar</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`);
+        <td style="text-align:right">${['falhou', 'descartado', 'nao_enviado'].includes(e.status) ? `<button class="btn peq" data-esr="${e.id}">Reenviar</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`);
     document.querySelectorAll('[data-esr]').forEach(b => b.onclick = async () => { const y = await api('/api/webhooks/saida/reenviar', {method: 'POST', body: JSON.stringify({id: +b.dataset.esr})}); toast(y.ok ? 'Evento enviado para a fila.' : y.erro, !y.ok); carregar(); });
     if ($('#es_rall')) $('#es_rall').onclick = async () => { const y = await api('/api/webhooks/saida/reenviar', {method: 'POST', body: JSON.stringify({webhook_id: +F.wid || 0})}); toast(y.ok ? `${y.n} evento(s) enviados para a fila.` : y.erro, !y.ok); carregar(); };
   };
@@ -4528,6 +4530,7 @@ async function whHistorico(r) {
   const t = setInterval(() => { if (!$('#es_l')) return clearInterval(t); carregar(); }, 10000);
 }
 function formWebhook(w, r) {
+  const E = {tentativas: 3, intervalo: 10, aviso_ativos: true, ...(w && w.entrega) || {}};
   const ev = w ? w.eventos : Object.keys(r.eventos), H = {metodo: 'POST', content_type: 'application/json', auth: 'nenhuma', header: 'Authorization', valor: '', usuario: '', senha: '', corpo: WH_MODELOS.generico.corpo, ...(w && w.http) || {}};
   const pills = (id, val, ops) => `<div class="pills" id="${id}">${ops.map(([k, n]) => `<button type="button" class="pill ${val === k ? 'sel' : ''}" data-v="${k}">${n}</button>`).join('')}</div>`;
   dialogo(`<div><div class="aviso">WEBHOOK</div><h3 style="margin:4px 0 0">${w ? 'Editar webhook' : 'Novo webhook'}</h3></div>
@@ -4550,6 +4553,10 @@ function formWebhook(w, r) {
       <div class="lrow" style="gap:8px;flex-wrap:wrap"><span class="sub" style="font-size:12px">Os valores entram já escapados para JSON. A prévia usa um evento de exemplo.</span><span style="display:flex;gap:6px"><select class="in" id="wf_pev" style="min-height:34px;width:200px"><option value="link">Link Status DOWN</option><option value="syslog_alerta">Syslog: BGP Neighbor Down</option><option value="comutacao">Comutação de circuito</option><option value="login">Usuário bloqueado</option></select><button type="button" class="btn peq" id="wf_prev">Pré-visualizar</button></span></div>
       <pre id="wf_pv" class="wh-pv" hidden></pre>
     </div>
+    <div class="wh-ent"><div class="lrow"><b style="font-size:14px">Entrega</b></div>
+      <div class="g2"><label class="f">Tentativas<input class="in m" id="wf_tn" type="number" min="1" max="10" value="${E.tentativas}" inputmode="numeric"></label>
+        <label class="f">Intervalo entre tentativas (segundos)<input class="in m" id="wf_ti" type="number" min="1" max="3600" value="${E.intervalo}" inputmode="numeric"></label></div>
+      <label style="display:flex;align-items:center;gap:10px;font-size:14px"><input type="checkbox" id="wf_av" ${E.aviso_ativos ? 'checked' : ''} style="width:18px;height:18px">Avisar problemas ativos quando o destino voltar</label></div>
     <div><div style="font-size:13px;color:var(--ink2);margin-bottom:6px">Eventos</div>${Object.entries(r.eventos).map(([k, n]) => `<label style="display:flex;align-items:center;gap:10px;font-size:14px;min-height:36px"><input type="checkbox" data-wev="${k}" ${ev.includes(k) ? 'checked' : ''} style="width:18px;height:18px">${esc(n)}</label>`).join('')}</div>
     <label style="display:flex;align-items:center;gap:10px;font-size:14px"><input type="checkbox" id="wf_at" ${!w || w.ativo ? 'checked' : ''} style="width:18px;height:18px">Ativo</label>
     <div id="wf_err" class="falhou" hidden></div>
@@ -4580,7 +4587,8 @@ function formWebhook(w, r) {
   };
   $('#wf_ok').onclick = async () => {
     const x = await api('/api/webhooks', {method: 'POST', body: JSON.stringify({id: w ? w.id : 0, nome: $('#wf_nome').value.trim(), url: $('#wf_url').value.trim(), formato: $('#wf_fmt').value,
-      eventos: [...document.querySelectorAll('[data-wev]')].filter(c => c.checked).map(c => c.dataset.wev), ativo: $('#wf_at').checked, http: $('#wf_fmt').value === 'http' ? cfg() : {}})});
+      eventos: [...document.querySelectorAll('[data-wev]')].filter(c => c.checked).map(c => c.dataset.wev), ativo: $('#wf_at').checked, http: $('#wf_fmt').value === 'http' ? cfg() : {},
+      entrega: {tentativas: Math.round(+$('#wf_tn').value), intervalo: Math.round(+$('#wf_ti').value), aviso_ativos: $('#wf_av').checked}})});
     if (!x.ok) { $('#wf_err').textContent = x.erro; $('#wf_err').hidden = false; return; }
     fechar(); toast('Webhook salvo.'); viewWebhooks();
   };

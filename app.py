@@ -1024,6 +1024,7 @@ def saude_dados():
         "trabalhadores": trab,
         "filas": {"syslog": {"n": _fila_syslog.qsize(), "max": _fila_syslog.maxsize}, "webhook": {"n": _fila_webhook.qsize(), "max": _fila_webhook.maxsize}},
         "saida": {"pendente": cont.get("pendente", 0), "enviado": cont.get("enviado", 0), "falhou": cont.get("falhou", 0), "falhas_24h": f24,
+                  "nao_enviado": cont.get("nao_enviado", 0), "fora": [w["nome"] for w in webhook_lista(True) if wh_dest_estado(w["id"])["estado"] == "fora"],
                   "mais_antigo_s": round(time.time() - mais_velho) if mais_velho else None,
                   "entregadores": sum(1 for t in _wh_entregadores.values() if t.is_alive())},
         "monitor": mon,
@@ -8880,8 +8881,11 @@ def webhook_tabela():
         c.execute("CREATE INDEX IF NOT EXISTS ix_whs_criado ON webhook_saida(criado_e)")
         c.execute("CREATE TABLE IF NOT EXISTS webhooks(id INTEGER PRIMARY KEY, nome TEXT NOT NULL, url TEXT NOT NULL, formato TEXT NOT NULL DEFAULT 'teams', "
                   "eventos TEXT NOT NULL DEFAULT '[]', ativo INTEGER NOT NULL DEFAULT 1, criado TEXT)")
-        if "http" not in [r[1] for r in c.execute("PRAGMA table_info(webhooks)")]:
+        cols = [r[1] for r in c.execute("PRAGMA table_info(webhooks)")]
+        if "http" not in cols:
             c.execute("ALTER TABLE webhooks ADD COLUMN http TEXT NOT NULL DEFAULT '{}'")  # requisição HTTP personalizada
+        if "entrega" not in cols:
+            c.execute("ALTER TABLE webhooks ADD COLUMN entrega TEXT NOT NULL DEFAULT '{}'")  # tentativas, intervalo, aviso de problemas ativos
 
 
 def webhook_lista(ativos=False):
@@ -8896,6 +8900,10 @@ def webhook_lista(ativos=False):
             r["http"] = json.loads(r.get("http") or "{}")
         except ValueError:
             r["http"] = {}
+        try:
+            r["entrega"] = wh_entrega_cfg(json.loads(r.get("entrega") or "{}"))
+        except ValueError:
+            r["entrega"] = wh_entrega_cfg({})
     return rs
 
 
@@ -8938,7 +8946,7 @@ WEBHOOK_DISCORD_TIPO = {  # evento -> (categoria exibida, ícone, prefixos do t�
     "comutacao": ("Circuit Switchover", "🔀", ()), "login": ("Security", "🔐", ("Segurança: ",)),
     "danger_zone": ("Danger Zone", "⛔", ("Danger Zone: ",)), "backup": ("Backup", "💾", ()),
     "coletor": ("Syslog Collector", "📡", ("Syslog: ",)), "dns": ("DNS", "🌐", ("DNS: ",)), "f5": ("F5 BIG-IP", "⚖️", ("F5: ",)),
-    "teste": ("Webhook Test", "✅", ()),
+    "teste": ("Webhook Test", "✅", ()), "ativos": ("Active Problems", "⚠️", ()),
 }
 WEBHOOK_DISCORD_COR = {"erro": 0xF47067, "aviso": 0xF0A35E, "info": 0x4C8DFF, "ok": 0x3FB984}
 WEBHOOK_SYSLOG_SEV = {"Crítico": (0xE5534B, "🚨"), "Alto": (0xF0A35E, "🟠"), "Médio": (0xE3C454, "🟡"), "Baixo": (0x4C8DFF, "🔵"), "Info": (0x768390, "⚪")}
@@ -9186,8 +9194,12 @@ def webhook_enviar(w, m):
     return ok, det
 
 
+SYSLOG_GRUPO_MAX = 20  # mensagens por ciclo (cada uma é um grupo equipamento + regra); o resto vai num resumo
+
+
 def _webhook_syslog_alertas():
-    """Alertas novos das regras de syslog (eventos com alerta=1) desde o último ciclo -> fila dos webhooks."""
+    """Alertas novos das regras de syslog desde o último ciclo (a cada 30 s), agrupados por equipamento + regra:
+    12 "Interface Down" do mesmo roteador viram 1 mensagem com o contador, em vez de 12."""
     if not any("syslog_alerta" in w["eventos"] for w in webhook_lista(True)):
         return
     sc = syslog_db()
@@ -9200,26 +9212,48 @@ def _webhook_syslog_alertas():
             if not ultimo or ultimo > maior:  # primeira vez (ou banco recriado): começa de agora, sem mandar o histórico
                 cfg_salvar({"webhook_syslog_cursor": str(maior)})
                 return
-            rs = [dict(r) for r in sc.execute("SELECT * FROM eventos WHERE id > ? AND alerta=1 ORDER BY id LIMIT 21", (ultimo,))]
+            rs = [dict(r) for r in sc.execute("SELECT * FROM eventos WHERE id > ? AND id <= ? AND alerta=1 ORDER BY id LIMIT 5000", (ultimo, maior))]
         except sqlite3.Error:
             return
+    cfg_salvar({"webhook_syslog_cursor": str(maior)})
     if not rs:
-        cfg_salvar({"webhook_syslog_cursor": str(maior)})
         return
-    for e in rs[:20]:
+    grupos = {}
+    for e in rs:
+        g = grupos.setdefault((e["ip"], e["regra_id"] or e["regra"]), [])
+        g.append(e)
+    ordem = {"critico": 0, "alto": 1, "medio": 2, "baixo": 3}
+    lista = sorted(grupos.values(), key=lambda g: (min(ordem.get(x["sev"], 4) for x in g), -len(g)))
+    sevn = {"critico": "Crítico", "alto": "Alto", "medio": "Médio", "baixo": "Baixo"}
+    for g in lista[:SYSLOG_GRUPO_MAX]:
+        e, n = g[-1], len(g)  # o mais recente representa o grupo
         try:
             campos = json.loads(e.get("campos") or "{}")
         except ValueError:
             campos = {}
-        webhook_enfileirar("syslog_alerta", f"Syslog: {e['regra']}", f"{e['equipamento'] or e['ip']} às {e['quando'][11:]}.",
-                           "erro" if e["sev"] in ("critico", "alto") else "aviso" if e["sev"] == "medio" else "info",
-                           {"Equipamento": e["equipamento"] or "", "IP": e["ip"], "Regra": e["regra"], "Severidade": {"critico": "Crítico", "alto": "Alto", "medio": "Médio", "baixo": "Baixo"}.get(e["sev"], "Info"),
+        objs = []
+        for x in g:  # interfaces / vizinhos diferentes dentro do grupo
+            try:
+                cx = json.loads(x.get("campos") or "{}")
+            except ValueError:
+                cx = {}
+            o = cx.get("interface") or cx.get("vizinho")
+            if o and o not in objs:
+                objs.append(str(o))
+        if len(objs) > 1:
+            campos.pop("interface", None)
+            campos.pop("vizinho", None)
+        sev = min((x["sev"] for x in g), key=lambda v: ordem.get(v, 4))
+        quando = e["quando"][11:]
+        texto = f"{e['equipamento'] or e['ip']} às {quando}." if n == 1 else f"{e['equipamento'] or e['ip']}: {n} ocorrências entre {g[0]['quando'][11:]} e {quando}."
+        webhook_enfileirar("syslog_alerta", f"Syslog: {e['regra']}" + (f" (× {n})" if n > 1 else ""), texto,
+                           "erro" if sev in ("critico", "alto") else "aviso" if sev == "medio" else "info",
+                           {"Equipamento": e["equipamento"] or "", "IP": e["ip"], "Regra": e["regra"], "Severidade": sevn.get(sev, "Info"),
+                            **({"Ocorrências": str(n)} if n > 1 else {}), **({"Objetos": ", ".join(objs[:15]) + (f" +{len(objs) - 15}" if len(objs) > 15 else "")} if len(objs) > 1 else {}),
                             **{str(k): str(v) for k, v in campos.items()}, "Mensagem": (e.get("linha") or "")[:300]})
-    if len(rs) > 20:  # rajada: resume o resto numa mensagem só
-        with closing(syslog_db()) as sc2:
-            resto = sc2.execute("SELECT COUNT(*) FROM eventos WHERE id > ? AND alerta=1", (rs[19]["id"],)).fetchone()[0]
-        webhook_enfileirar("syslog_alerta", "Syslog: rajada de alertas", f"Mais {resto} alerta(s) de regras de syslog. Veja o dashboard do Phantom.", "aviso")
-    cfg_salvar({"webhook_syslog_cursor": str(maior)})
+    if len(lista) > SYSLOG_GRUPO_MAX:  # muitos equipamentos/regras diferentes: resume o resto numa mensagem só
+        resto = lista[SYSLOG_GRUPO_MAX:]
+        webhook_enfileirar("syslog_alerta", "Syslog: rajada de alertas", f"Mais {sum(len(g) for g in resto)} alerta(s) em {len(resto)} grupo(s) de equipamento e regra. Veja o dashboard do Phantom.", "aviso")
 
 
 _webhook_coletor = {"parado": False, "disco": 0.0, "aviso_disco": None}
@@ -9869,11 +9903,32 @@ async def objetos_modelo(req):
     return j({"ok": True})
 
 
-# Caixa de saída: cada evento é gravado no banco antes de sair; um entregador por destino envia em ordem,
-# tenta de novo com espera crescente (timeout / 5xx / sem conexão) e sobrevive a reinícios do Phantom.
-WH_ESPERAS = [10, 30, 60, 300, 900, 1800, 3600]  # segundos entre as tentativas
-WH_MAX_TENTATIVAS, WH_MAX_IDADE = 10, 24 * 3600
+# Caixa de saída no modelo do Zabbix: cada evento é gravado no banco e o entregador do destino faz poucas tentativas
+# (padrão 3, a cada 10 s). Esgotou: fica como "Falhou" no Histórico e nunca é reenviado sozinho, então não existe fila
+# represada nem rajada de mensagens velhas. Se um evento falha em todas as tentativas, o destino fica "Fora": os eventos
+# seguintes não são tentados um a um (viram "Não enviado"); uma vez por minuto o mais recente é usado como sondagem.
+# Quando o destino volta, recebe uma única mensagem com os problemas que continuam ativos (opcional por destino).
+WH_SONDA_SEG = 60
+WH_INSTAVEL_SEG = 600  # falha nos últimos 10 min = Instável
 _wh_entregadores, _wh_entregadores_lk = {}, threading.Lock()
+_wh_dest = {}  # webhook_id -> {"estado": ok/instavel/fora, "desde", "ultima_falha", "ultimo_ok", "sonda", "erro"}
+
+
+def wh_entrega_cfg(e):
+    e = e or {}
+    try:
+        tent = max(1, min(10, int(e.get("tentativas", 3))))
+        intv = max(1, min(3600, int(e.get("intervalo", 10))))
+    except (TypeError, ValueError):
+        tent, intv = 3, 10
+    return {"tentativas": tent, "intervalo": intv, "aviso_ativos": bool(e.get("aviso_ativos", True))}
+
+
+def wh_dest_estado(wid):
+    d = _wh_dest.setdefault(wid, {"estado": "ok", "desde": None, "ultima_falha": 0, "ultimo_ok": 0, "sonda": 0, "erro": ""})
+    if d["estado"] == "instavel" and time.time() - d["ultima_falha"] > WH_INSTAVEL_SEG:
+        d["estado"] = "ok"
+    return d
 
 
 def wh_saida_gravar(m):
@@ -9906,6 +9961,95 @@ def _wh_falha_definitiva(det):
     return det.startswith("HTTP 4") or not (det.startswith("HTTP") or det.startswith("sem conexão"))
 
 
+def _wh_marcar(ids, status, detalhe, tentativas=None):
+    if not ids:
+        return
+    with _db_lock, closing(conectar()) as c, c:
+        for i in ids:
+            if tentativas is None:
+                c.execute("UPDATE webhook_saida SET status=?, detalhe=?, ultimo=?, proxima=0 WHERE id=?", (status, detalhe[:300], agora(), i))
+            else:
+                c.execute("UPDATE webhook_saida SET status=?, detalhe=?, ultimo=?, proxima=0, tentativas=? WHERE id=?", (status, detalhe[:300], agora(), tentativas, i))
+
+
+def _wh_tentar(w, m, tentativas, intervalo):
+    """Até N tentativas com intervalo fixo. Devolve (ok, detalhe, tentativas_feitas, definitiva)."""
+    det, n = "", 0
+    for n in range(1, tentativas + 1):
+        ok, det = webhook_enviar(w, m)
+        if ok:
+            return True, det, n, False
+        if _wh_falha_definitiva(det):
+            return False, det, n, True
+        if n < tentativas:
+            time.sleep(intervalo)
+    return False, det, n, False
+
+
+def _links_down_desde(c, cid):
+    r = c.execute("SELECT MIN(epoch) FROM circuito_hist WHERE circuito_id=? AND ok=0 AND epoch > "
+                  "COALESCE((SELECT MAX(epoch) FROM circuito_hist WHERE circuito_id=? AND ok=1), 0)", (cid, cid)).fetchone()
+    return r[0] if r and r[0] else None
+
+
+def wh_problemas_ativos(w):
+    """Problemas que continuam ativos agora, só dos tipos que o destino assina (Link Status e coletor de syslog)."""
+    out = []
+    if "link" in w["eventos"]:
+        agora_e = time.time()
+        with closing(conectar()) as c:
+            manut = {r[0] for r in c.execute("SELECT circuito_id FROM links_manutencao WHERE circuito_id IS NOT NULL AND inicio <= ? AND ate > ?", (agora_e, agora_e))}
+            gman = {r[0] for r in c.execute("SELECT grupo_id FROM links_manutencao WHERE grupo_id IS NOT NULL AND inicio <= ? AND ate > ?", (agora_e, agora_e))}
+            for r in c.execute("SELECT c.*, g.nome AS grupo_nome FROM circuitos c JOIN grupos g ON g.id = c.grupo_id WHERE c.teste_ok = 0 AND c.ligado = 1"):
+                if r["id"] in manut or r["grupo_id"] in gman:
+                    continue
+                desde = _links_down_desde(c, r["id"])
+                out.append({"tipo": "link", "titulo": f"Link Status DOWN: {r['nome']}", "circuito": r["nome"], "site": r["grupo_nome"],
+                            "operadora": r["operadora"] or "", "resultado": r["teste_txt"] or "", "desde_e": desde,
+                            "desde": datetime.fromtimestamp(desde, FUSO).strftime("%Y-%m-%d %H:%M:%S") if desde else (r["teste_quando"] or "")})
+    if "coletor" in w["eventos"] and _webhook_coletor.get("parado"):
+        out.append({"tipo": "coletor", "titulo": "Syslog: coletor parado", "desde": "", "desde_e": None})
+    return out
+
+
+def wh_aviso_ativos(w, fora_desde, registrar_falha=True):
+    """Quando o destino volta: uma mensagem só com os problemas ativos (APIs recebem um evento por problema, com o horário real).
+    Devolve None (nada a avisar), True (entregue) ou False (destino ainda fora)."""
+    if not w["entrega"]["aviso_ativos"]:
+        return None
+    probs = wh_problemas_ativos(w)
+    if not probs:
+        return None
+    dur = _dur_txt(time.time() - fora_desde) if fora_desde else ""
+    msgs = []
+    if w["formato"] in ("http", "json"):
+        for p in probs:
+            if p["tipo"] == "link":
+                msgs.append({"evento": "link", "titulo": p["titulo"], "texto": f"{p['circuito']} ({p['site']}) continua sem responder: {p['resultado']}.", "sev": "erro",
+                             "campos": {"Site": p["site"], "Circuito": p["circuito"], "Operadora": p["operadora"], "Resultado": p["resultado"], "DOWN desde": p["desde"],
+                                        "Origem": "aviso de problemas ativos"}, "quando": p["desde"] or agora()})
+            else:
+                msgs.append({"evento": "coletor", "titulo": p["titulo"], "texto": "O coletor de syslog do Phantom continua parado.", "sev": "erro", "campos": {}, "quando": agora()})
+    else:
+        linhas = [f"{p['circuito']} ({p['site']}): DOWN desde {p['desde'][8:10]}/{p['desde'][5:7]} {p['desde'][11:16]}" if p["tipo"] == "link" else "Coletor de syslog parado"
+                  for p in probs]
+        msgs.append({"evento": "ativos", "titulo": "Envio retomado: problemas ativos",
+                     "texto": (f"O destino ficou indisponível por {dur}. " if dur else "") + f"{len(probs)} problema(s) continuam ativos agora. "
+                              "O que aconteceu enquanto o destino estava fora está no Histórico de envios do Phantom.",
+                     "sev": "aviso", "campos": {"Problemas ativos": "\n".join(linhas[:20]) + (f"\n+{len(linhas) - 20}" if len(linhas) > 20 else "")}, "quando": agora()})
+    tudo_ok = True
+    for m in msgs:
+        ok, det = webhook_enviar(w, m)
+        tudo_ok = tudo_ok and ok
+        if not ok and not registrar_falha:
+            return False
+        with _db_lock, closing(conectar()) as c, c:
+            c.execute("INSERT INTO webhook_saida(webhook_id, evento, titulo, msg, criado, criado_e, status, tentativas, ultimo, detalhe) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                      (w["id"], m["evento"], m["titulo"][:300], json.dumps(m, ensure_ascii=False), agora(), time.time(), "enviado" if ok else "falhou", 1, agora(),
+                       ("aviso de problemas ativos · " + det)[:300]))
+    return tudo_ok
+
+
 def _wh_entregador(wid):
     ocioso = 0
     while True:
@@ -9916,33 +10060,59 @@ def _wh_entregador(wid):
                     c.execute("UPDATE webhook_saida SET status='descartado', detalhe='destino removido ou desativado', ultimo=? WHERE webhook_id=? AND status='pendente'",
                               (agora(), wid))
                 return
+            ent, st = w["entrega"], wh_dest_estado(wid)
             with closing(conectar()) as c:
-                r = c.execute("SELECT * FROM webhook_saida WHERE webhook_id=? AND status='pendente' ORDER BY id LIMIT 1", (wid,)).fetchone()
-            if not r:
+                pend = [dict(r) for r in c.execute("SELECT id, msg, criado_e FROM webhook_saida WHERE webhook_id=? AND status='pendente' ORDER BY id", (wid,))]
+            if st["estado"] == "fora":
+                if time.time() - st["sonda"] < WH_SONDA_SEG:  # espera a próxima sondagem (os novos aguardam até lá, no máximo 1 min)
+                    time.sleep(2)
+                    continue
+                st["sonda"] = time.time()
+                if not pend:  # nada para mandar: a sondagem é o próprio aviso de problemas ativos (sem mensagem de teste)
+                    res = wh_aviso_ativos(w, st["desde"], registrar_falha=False) if ent["aviso_ativos"] else None
+                    if res:
+                        st.update(estado="instavel", desde=None, ultimo_ok=time.time(), erro="")
+                    elif res is False:
+                        st.update(ultima_falha=time.time())
+                    else:
+                        ocioso += 1
+                        if ocioso >= 30:
+                            return
+                    continue
+                antigos, sonda_ev = pend[:-1], pend[-1]  # só o mais recente vira sondagem; os anteriores não são tentados
+                _wh_marcar([x["id"] for x in antigos], "nao_enviado", f"Não enviado: destino indisponível ({st['erro'][:120]})", 0)
+                ok, det = webhook_enviar(w, json.loads(sonda_ev["msg"]))
+                if ok:
+                    _wh_marcar([sonda_ev["id"]], "enviado", det, 1)
+                    fora_desde = st["desde"]
+                    st.update(estado="instavel", desde=None, ultimo_ok=time.time(), erro="")
+                    wh_aviso_ativos(w, fora_desde)
+                else:
+                    _wh_marcar([sonda_ev["id"]], "nao_enviado", f"Não enviado: destino indisponível ({det[:120]})", 1)
+                    st.update(erro=det, ultima_falha=time.time())
+                continue
+            if not pend:
                 ocioso += 1
                 if ocioso >= 30:  # 1 min sem nada: encerra (o despachante cria outro quando chegar evento)
                     return
                 time.sleep(2)
                 continue
             ocioso = 0
-            if time.time() - (r["criado_e"] or 0) > WH_MAX_IDADE:
-                with _db_lock, closing(conectar()) as c, c:
-                    c.execute("UPDATE webhook_saida SET status='falhou', detalhe=?, ultimo=? WHERE id=?", ("expirou após 24 h sem conseguir entregar", agora(), r["id"]))
+            r = pend[0]
+            limite = ent["tentativas"] * (ent["intervalo"] + 20) + 300
+            if time.time() - (r["criado_e"] or 0) > limite:  # ficou parado (ex.: Phantom desligado): não entrega evento velho
+                _wh_marcar([r["id"]], "nao_enviado", "Não enviado: evento antigo (o Phantom estava parado)", 0)
                 continue
-            espera = (r["proxima"] or 0) - time.time()
-            if espera > 0:  # aguardando a próxima tentativa (mantém a ordem dos eventos deste destino)
-                time.sleep(min(2.0, espera))
-                continue
-            ok, det = webhook_enviar(w, json.loads(r["msg"]))
-            tent = r["tentativas"] + 1
+            ok, det, n, definitiva = _wh_tentar(w, json.loads(r["msg"]), ent["tentativas"], ent["intervalo"])
             if ok:
-                novo, prox = "enviado", 0
-            elif _wh_falha_definitiva(det) or tent >= WH_MAX_TENTATIVAS:
-                novo, prox = "falhou", 0
+                _wh_marcar([r["id"]], "enviado", det, n)
+                st.update(ultimo_ok=time.time(), erro="")
+            elif definitiva:
+                _wh_marcar([r["id"]], "falhou", det, n)
+                st.update(erro=det, ultima_falha=time.time(), estado="instavel")
             else:
-                novo, prox = "pendente", time.time() + WH_ESPERAS[min(tent - 1, len(WH_ESPERAS) - 1)]
-            with _db_lock, closing(conectar()) as c, c:
-                c.execute("UPDATE webhook_saida SET status=?, tentativas=?, proxima=?, ultimo=?, detalhe=? WHERE id=?", (novo, tent, prox, agora(), det[:300], r["id"]))
+                _wh_marcar([r["id"]], "falhou", f"{det} (após {n} tentativa(s))", n)
+                st.update(estado="fora", desde=time.time(), erro=det, ultima_falha=time.time(), sonda=time.time())
         except Exception as ex:  # noqa: BLE001
             print(f"entrega webhook {wid}: {ex}", flush=True)
             time.sleep(5)
@@ -9951,7 +10121,7 @@ def _wh_entregador(wid):
 def wh_saida_manutencao():
     """Retenção: enviados/descartados 7 dias, falhas 30 dias, no máximo 20.000 linhas."""
     with _db_lock, closing(conectar()) as c, c:
-        c.execute("DELETE FROM webhook_saida WHERE status IN ('enviado','descartado') AND criado_e < ?", (time.time() - 7 * 86400,))
+        c.execute("DELETE FROM webhook_saida WHERE status IN ('enviado','descartado','nao_enviado') AND criado_e < ?", (time.time() - 7 * 86400,))
         c.execute("DELETE FROM webhook_saida WHERE status='falhou' AND criado_e < ?", (time.time() - 30 * 86400,))
         c.execute("DELETE FROM webhook_saida WHERE id IN (SELECT id FROM webhook_saida WHERE status != 'pendente' ORDER BY id DESC LIMIT -1 OFFSET 20000)")
 
@@ -9973,11 +10143,14 @@ def trabalhador_webhook():
                 with closing(conectar()) as c:
                     for (wid,) in c.execute("SELECT DISTINCT webhook_id FROM webhook_saida WHERE status='pendente'"):
                         wh_garantir_entregador(wid)
+                for wid, st in list(_wh_dest.items()):  # destino fora: continua sondando (aviso de problemas ativos)
+                    if st.get("estado") == "fora":
+                        wh_garantir_entregador(wid)
             if time.time() >= prox_limpa:
                 prox_limpa = time.time() + 3600
                 wh_saida_manutencao()
             if time.time() >= prox_syslog:
-                prox_syslog = time.time() + 15
+                prox_syslog = time.time() + 30
                 _webhook_syslog_alertas()
             if time.time() >= prox_vigia:
                 prox_vigia = time.time() + 60
@@ -9998,6 +10171,9 @@ async def webhooks_api(req):
                                                     (time.time() - 86400,))}
         for w in ws:
             w["fila"], w["falhas_24h"] = fila.get(w["id"], 0), falhas.get(w["id"], 0)
+            st = wh_dest_estado(w["id"])
+            w["destino"] = {"estado": st["estado"], "erro": st["erro"][:200],
+                            "desde": datetime.fromtimestamp(st["desde"], FUSO).strftime("%Y-%m-%d %H:%M:%S") if st.get("desde") else None}
             u = w.pop("url")
             w["url_mascara"] = re.sub(r"^(https?://[^/]+).*$", r"\1/…", u)
             w["estado"] = _webhook_estado.get(w["id"])
@@ -10021,6 +10197,16 @@ async def webhooks_api(req):
         http, msg = wh_http_validar(d.get("http") or {})
         if msg:
             return erro(msg)
+    ent = d.get("entrega") or {}
+    try:
+        tent, intv = int(ent.get("tentativas", 3)), int(ent.get("intervalo", 10))
+    except (TypeError, ValueError):
+        return erro("Tentativas e intervalo precisam ser números.")
+    if not 1 <= tent <= 10:
+        return erro("Tentativas: informe um valor entre 1 e 10.")
+    if not 1 <= intv <= 3600:
+        return erro("Intervalo entre tentativas: informe um valor entre 1 e 3600 segundos.")
+    entrega = {"tentativas": tent, "intervalo": intv, "aviso_ativos": bool(ent.get("aviso_ativos", True))}
     wid = int(d.get("id") or 0)
     if url and not re.fullmatch(r"https?://\S{4,2000}", url):
         return erro("URL inválida. Use o endereço completo do webhook (https://...).")
@@ -10029,14 +10215,15 @@ async def webhooks_api(req):
     with _db_lock, closing(conectar()) as c, c:
         if wid:
             if url:
-                c.execute("UPDATE webhooks SET nome=?, url=?, formato=?, eventos=?, ativo=?, http=? WHERE id=?",
-                          (nome, url, formato, json.dumps(eventos), 1 if d.get("ativo", True) else 0, json.dumps(http, ensure_ascii=False), wid))
+                c.execute("UPDATE webhooks SET nome=?, url=?, formato=?, eventos=?, ativo=?, http=?, entrega=? WHERE id=?",
+                          (nome, url, formato, json.dumps(eventos), 1 if d.get("ativo", True) else 0, json.dumps(http, ensure_ascii=False), json.dumps(entrega), wid))
             else:  # URL em branco na edição = mantém a atual
-                c.execute("UPDATE webhooks SET nome=?, formato=?, eventos=?, ativo=?, http=? WHERE id=?",
-                          (nome, formato, json.dumps(eventos), 1 if d.get("ativo", True) else 0, json.dumps(http, ensure_ascii=False), wid))
+                c.execute("UPDATE webhooks SET nome=?, formato=?, eventos=?, ativo=?, http=?, entrega=? WHERE id=?",
+                          (nome, formato, json.dumps(eventos), 1 if d.get("ativo", True) else 0, json.dumps(http, ensure_ascii=False), json.dumps(entrega), wid))
         else:
-            wid = c.execute("INSERT INTO webhooks(nome, url, formato, eventos, ativo, criado, http) VALUES(?,?,?,?,?,?,?)",
-                            (nome, url, formato, json.dumps(eventos), 1 if d.get("ativo", True) else 0, agora(), json.dumps(http, ensure_ascii=False))).lastrowid
+            wid = c.execute("INSERT INTO webhooks(nome, url, formato, eventos, ativo, criado, http, entrega) VALUES(?,?,?,?,?,?,?,?)",
+                            (nome, url, formato, json.dumps(eventos), 1 if d.get("ativo", True) else 0, agora(), json.dumps(http, ensure_ascii=False), json.dumps(entrega))).lastrowid
+    _wh_dest.pop(wid, None)  # configuração nova: recomeça como OK
     auditar(req, "webhook", "salvou um webhook", nome, {"formato": formato, "eventos": eventos, **({"metodo": http["metodo"], "auth": http["auth"]} if http else {})})
     return j({"ok": True, "id": wid})
 
@@ -10046,7 +10233,7 @@ async def webhooks_saida(req):
         return erro(m, 403)
     q = req.query_params
     onde, args = [], []
-    if q.get("status") in ("pendente", "enviado", "falhou", "descartado"):
+    if q.get("status") in ("pendente", "enviado", "falhou", "descartado", "nao_enviado"):
         onde.append("status=?"); args.append(q["status"])
     if q.get("webhook_id", "").isdigit():
         onde.append("webhook_id=?"); args.append(int(q["webhook_id"]))
@@ -10067,7 +10254,7 @@ async def webhooks_saida_reenviar(req):
     d = await corpo(req)
     with _db_lock, closing(conectar()) as c, c:
         if d.get("id"):
-            cur = c.execute("UPDATE webhook_saida SET status='pendente', tentativas=0, proxima=?, criado_e=?, detalhe='reenvio solicitado' WHERE id=? AND status IN ('falhou','descartado')",
+            cur = c.execute("UPDATE webhook_saida SET status='pendente', tentativas=0, proxima=?, criado_e=?, detalhe='reenvio solicitado' WHERE id=? AND status IN ('falhou','descartado','nao_enviado')",
                             (time.time(), time.time(), int(d["id"])))
         else:
             wid = int(d.get("webhook_id") or 0)
@@ -10119,6 +10306,11 @@ async def webhooks_testar(req):
         ok, det = await run_in_threadpool(todos)
         return j({"ok": ok, "detalhe": det, **({} if ok else {"erro": f"O webhook recusou parte das mensagens ({det})."})})
     ok, det = await run_in_threadpool(webhook_enviar, w, m)
+    st = wh_dest_estado(w["id"])
+    if ok and st["estado"] == "fora":
+        fora_desde = st["desde"]
+        st.update(estado="instavel", desde=None, ultimo_ok=time.time(), erro="")
+        threading.Thread(target=wh_aviso_ativos, args=(w, fora_desde), daemon=True, name=f"aviso-{w['id']}").start()
     return j({"ok": ok, "detalhe": det, **({} if ok else {"erro": f"O webhook não aceitou a mensagem ({det})."})})
 
 
