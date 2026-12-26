@@ -7464,6 +7464,7 @@ def sys_flapping(c, desde, fim, circuitos, nomes, limite=200, com_eventos=False)
 SYS_BGP_ESTAVEL_MIN = 15   # up há mais de 15 min = Normalizado
 SYS_BGP_JUNTO_SEG = 120    # quedas a até 2 min uma da outra = quedas simultâneas
 SYS_BGP_HIST_DIAS = 7      # quanto voltar para saber o estado atual de cada sessão
+SYS_BGP_BALDES = 30        # pedaços da barra de histórico (estilo página de status)
 
 
 def _bgp_par(a, b):
@@ -7571,7 +7572,23 @@ def sys_bgp(c, desde, fim, nomes, circuitos):
         for a, b in no_per:
             x0 = (datetime.fromisoformat(a) - desde).total_seconds() / jan_s
             x1 = ((datetime.fromisoformat(b) if b else ref) - desde).total_seconds() / jan_s
-            segs.append([round(max(0, x0) * 100, 2), round(max(0.3, (min(1, x1) - max(0, x0)) * 100), 2)])
+            segs.append([round(max(0, x0) * 100, 2), round(max(0.3, (min(1, x1) - max(0, x0)) * 100), 2), a, b])
+        # baldes (estilo página de status): o período dividido em SYS_BGP_BALDES pedaços, com tempo down e quedas de cada um
+        nb, t0b = SYS_BGP_BALDES, desde
+        passo = (ref - desde).total_seconds() / nb if ref > desde else 1
+        baldes = [[0.0, 0] for _ in range(nb)]
+        for a, b in no_per:
+            ta, tb = datetime.fromisoformat(a), (datetime.fromisoformat(b) if b else ref)
+            for k in range(max(0, int((ta - t0b).total_seconds() // passo)), min(nb, int((tb - t0b).total_seconds() // passo) + 1)):
+                bi, bf = t0b + timedelta(seconds=k * passo), t0b + timedelta(seconds=(k + 1) * passo)
+                baldes[k][0] += max(0.0, (min(tb, bf) - max(ta, bi)).total_seconds())
+        for a, _b in uni:
+            if a >= ini_s:
+                k = int((datetime.fromisoformat(a) - t0b).total_seconds() // passo)
+                if 0 <= k < nb:
+                    baldes[k][1] += 1
+        bl = [[round(min(1.0, v / passo), 3), q, round(v), (t0b + timedelta(seconds=k * passo)).strftime("%Y-%m-%d %H:%M:%S"),
+               (t0b + timedelta(seconds=(k + 1) * passo)).strftime("%Y-%m-%d %H:%M:%S")] for k, (v, q) in enumerate(baldes)]
         pts = []
         for p in L["pontas"]:
             ci = syslog_impacto({"ip": p["ip"], "campos": {"vizinho": p["viz"]}}, circuitos)
@@ -7579,8 +7596,15 @@ def sys_bgp(c, desde, fim, nomes, circuitos):
                         "vizinho_nome": nomes.get(p["viz"], ""), "estado": p["ev"][-1][1], "desde": p["ev"][-1][0],
                         "circuito": f"{ci['grupo']} · {ci['nome']}" if ci else "",
                         "eventos": [{"quando": q, "estado": e, "id": i, "linha": ln} for q, e, i, ln in p["ev"] if q >= min(ini_s, ult[0])][-50:]})
-        out.append({"pontas": pts, "motivo": L["motivo"], "estado": estado, "desde": desde_est, "inicio_ultima": ult[0],
-                    "fim_ultima": ult[1], "quedas": quedas, "down_seg": round(down_seg), "segs": segs,
+        rede = ""
+        if len(pts) == 2 and L["motivo"].startswith("mesma sub-rede"):
+            import ipaddress
+            try:
+                rede = str(ipaddress.ip_network(f"{pts[0]['vizinho']}/{L['motivo'].rsplit('/', 1)[1]}", strict=False))
+            except ValueError:
+                rede = ""
+        out.append({"pontas": pts, "motivo": L["motivo"], "rede": rede, "estado": estado, "desde": desde_est, "inicio_ultima": ult[0],
+                    "fim_ultima": ult[1], "quedas": quedas, "down_seg": round(down_seg), "segs": segs, "baldes": bl,
                     "inicios": [a for a, _b in uni if a >= ini_s]})
     # quedas simultâneas: ligações diferentes que caíram a até 2 min uma da outra
     for x in out:
@@ -7596,7 +7620,8 @@ def sys_bgp(c, desde, fim, nomes, circuitos):
     out.sort(key=lambda x: ordem[x["estado"]])
     return {"ligacoes": out[:60], "total": len(out), "down": sum(1 for x in out if x["estado"] == "down"),
             "estabilizando": sum(1 for x in out if x["estado"] == "estabilizando"), "normalizado": sum(1 for x in out if x["estado"] == "normalizado"),
-            "quedas": sum(x["quedas"] for x in out), "estavel_min": SYS_BGP_ESTAVEL_MIN, "junto_seg": SYS_BGP_JUNTO_SEG}
+            "quedas": sum(x["quedas"] for x in out), "estavel_min": SYS_BGP_ESTAVEL_MIN, "junto_seg": SYS_BGP_JUNTO_SEG,
+            "periodo": [desde.strftime("%Y-%m-%d %H:%M:%S"), ref.strftime("%Y-%m-%d %H:%M:%S")]}
 
 
 def _sys_extras(c, d, desde, fim, circuitos, nomes, total, ev_n):
