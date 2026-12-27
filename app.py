@@ -9745,7 +9745,7 @@ def sys_bgp(c, desde, fim, nomes, circuitos, limite=4, n_ev=50, com_ack=False):
     out = []
     jan_s = max(1.0, (fim - desde).total_seconds())
     for L in ligs:
-        ivs = sorted(iv for p in L["pontas"] for iv in p["iv"])  # união dos períodos down das pontas
+        ivs = sorted((iv for p in L["pontas"] for iv in p["iv"]), key=lambda iv: (iv[0], iv[1] or "9999"))  # união dos períodos down das pontas (ainda down = sem fim)
         uni = []
         for a, b in ivs:
             if uni and (uni[-1][1] is None or a <= uni[-1][1]):
