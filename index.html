@@ -360,8 +360,8 @@ select.in.sx-nat{display:none}
 .hero{display:flex;flex-wrap:wrap;align-items:center;gap:24px;padding:28px}
 .tool{text-decoration:none;color:var(--ink);display:flex;flex-direction:column;gap:12px}
 .tool.dash{border-style:dashed;border-color:var(--line2)}
-.dkpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
-@media (max-width:1100px){.dkpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.dkpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.dkpis.d7{grid-template-columns:repeat(7,minmax(0,1fr))}
+@media (max-width:1100px){.dkpis{grid-template-columns:repeat(3,minmax(0,1fr))}.dkpis.d7{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (max-width:560px){.dkpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .dkpis.chk{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:760px){.dkpis.chk{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -2261,7 +2261,7 @@ function phVigiar(k, d) {  // ao abrir a tela: acompanha a rodada em andamento e
   if (PH_VIGIA[k]) return;
   PH_VIGIA[k] = setInterval(async () => {
     if (!o.tela()) { clearInterval(PH_VIGIA[k]); PH_VIGIA[k] = null; return; }
-    if (PH_ACOMP[k] || document.hidden) return;
+    if (PH_ACOMP[k] || document.hidden || $('#app').hidden) return;
     const x = await api(o.url); if (x.ok && x.coleta.rodando) phAcompanhar(k, x.coleta, false);
   }, 5000);
 }
@@ -3780,6 +3780,8 @@ function domEstado(r) {  // [rótulo, classe da etiqueta]
   return [r.status_desc || 'Desconhecido', 'ds'];
 }
 async function viewDominios() {
+  const fq = new URLSearchParams(location.hash.split('?')[1] || '').get('f');
+  if (fq !== null && ['vencer', 'd50', 'd20', 'registrobr', 'godaddy', ''].includes(fq)) { DOM.filtro = fq; DOM.pagina = 1; history.replaceState(null, '', '#/dominios'); }
   if (!$('#dm')) {
     $('#view').innerHTML = `<div class="wrap" style="max-width:1400px"><div class="topo"><div><div class="sub">Domínios</div><h1 style="margin-top:4px">Dashboard</h1><div class="sub" id="dm_sub" style="margin-top:2px">Vencimento e situação dos domínios no Registro.br e na GoDaddy.</div></div>
       <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><a class="btn" href="/api/dominios/exportar" download>Exportar</a>${podeOperar() ? '<button class="btn" id="dm_imp">Importar</button><button class="btn" id="dm_at">↻ Atualizar agora</button><button class="btn pri" id="dm_novo">+ Cadastrar domínio</button>' : ''}</span></div>
@@ -4035,6 +4037,10 @@ function dashBarras(lst, cor, vazio, fmt = nfmt) {  // ranking horizontal
       <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px" title="${esc(x.nome)}">${esc(x.nome)}</span><b style="font-size:13px;font-variant-numeric:tabular-nums">${fmt(x.n)}</b>
       <div style="grid-column:1/-1;height:6px;border-radius:3px;background:var(--deep)"><div style="width:${Math.max(3, x.n / max * 100)}%;height:6px;border-radius:3px;background:${cor}"></div></div></div>`).join('');
 }
+function dashDominios(m) {  // KPI da Home: domínios a vencer, com a lista no balão
+  const lista = m.lista.map(x => `${x.dominio}: ${x.dias < 0 ? 'expirado' : x.dias + ' dia(s)'}`).join('\n') + (m.a_vencer > m.lista.length ? `\n+${m.a_vencer - m.lista.length} domínio(s)` : '');
+  return `<a class="card dkpi" href="#/dominios?f=vencer"${m.a_vencer ? ` data-dica-tit="Domínios a vencer" data-dica="${esc(lista)}"` : ''}><div class="sub">Domínios a vencer</div><div class="v" style="color:${m.a_vencer ? 'var(--down)' : 'var(--muted)'}">${nfmt(m.a_vencer)}</div><div class="sub" style="font-size:12px">menos de ${m.alerta_dias} dias · ${nfmt(m.total)} domínio(s)</div></a>`;
+}
 function dashKpi(rot, v, cor, extra = '', link = '') {
   const tag = link ? 'a' : 'div';
   return `<${tag} class="card dkpi"${link ? ` href="${link}"` : ''}><div class="sub">${rot}</div><div class="v" style="color:${cor}">${v}</div>${extra ? `<div class="sub" style="font-size:12px">${extra}</div>` : ''}</${tag}>`;
@@ -4062,7 +4068,7 @@ async function viewHome(semF5) {
   if (!$('#dash')) return;  // saiu da Home enquanto carregava
   if (!d.ok) { $('#dash').innerHTML = `<div class="card falhou">${esc(d.erro || 'Não consegui ler o dashboard.')}</div>`; return; }
   dashDesenhar(d);
-  DASH_T = setInterval(() => { if (!$('#dash') || document.hidden) return; viewHome(); }, 60000);
+  DASH_T = setInterval(() => { if (!$('#dash') || document.hidden || $('#app').hidden) return; viewHome(); }, 60000);
   // F5: lê o status ao abrir a Home e depois a cada 5 minutos (o resto do dashboard é a cada minuto)
   if (!semF5 && d.f5.devices && (entrando || Date.now() - DASH_F5 > 300000)) dashF5Ler();
 }
@@ -4169,7 +4175,7 @@ function dashDesenhar(d) {
   const pct = v => L.total ? (v / L.total * 100) : 0;
   const alertas = [...L.fora.map(g => `<span class="tag" style="background:#3a1414;color:#ffa198">SEM LINK · ${esc(g)}</span>`), ...L.em_backup.map(g => `<span class="tag" style="background:#3b2a0e;color:#f0c674">NO BACKUP · ${esc(g)}</span>`)];
   $('#dash').innerHTML = `
-    <div class="dkpis">
+    <div class="dkpis${d.dominios ? ' d7' : ''}">
       ${dashKpi('Links', nfmt(L.total), 'var(--ink)', `${nfmt(L.grupos)} grupos`, '#/links')}
       ${dashKpi('Em uso', nfmt(L.ativos), DASH_COR.up, L.total ? Math.round(pct(L.ativos)) + '% dos links' : '', '#/links')}
       ${dashKpi('Standby', nfmt(L.standby), DASH_COR.stby, 'prontos para assumir', '#/links')}
@@ -4177,6 +4183,7 @@ function dashDesenhar(d) {
       ${dashKpi('Chamadas de API', nfmt(A.chamadas), DASH_COR.api, A.chamadas ? `${A.falhas ? `<span style="color:var(--down)">${nfmt(A.falhas)} com erro</span>` : 'sem erros'}${A.tempo_medio_ms != null ? ' · ' + (A.tempo_medio_ms / 1000).toFixed(1) + ' s em média' : ''}` : 'nenhuma ' + per, '#/apis/chamadas?dias=' + d.dias)}
       ${S ? dashKpi('Logins com falha', nfmt(S.login_falhas), S.login_falhas ? DASH_COR.seg : 'var(--muted)', S.login_bloqueios ? `${nfmt(S.login_bloqueios)} bloqueio(s) por excesso` : 'nenhum bloqueio', '#/admin/logs/sistema')
           : dashKpi('Comutações', nfmt(C.total), DASH_COR.com, C.falhas ? `${nfmt(C.falhas)} falharam` : 'sem falhas')}
+      ${d.dominios ? dashDominios(d.dominios) : ''}
     </div>
     <div class="dsaude${d.cloud || d.rotas ? ' com-cloud' : ''}${d.cloud && d.rotas ? ' com-rotas' : ''}"><section class="card" style="display:flex;flex-direction:column;gap:10px">
       <div class="topo"><h2>Saúde dos links</h2><a href="#/links" class="sub">abrir painel →</a></div>
@@ -4974,7 +4981,7 @@ function ldAgendarRecarga() {  // acompanha o monitoramento do servidor sem reca
   const seg = (LDX.monitor || {}).seg || 60;
   LD_REC = setInterval(async () => {
     if (!location.hash.startsWith('#/links/dashboard')) return clearInterval(LD_REC);
-    if (LD_RODANDO || !$('#dlg').hidden) return;
+    if (LD_RODANDO || !$('#dlg').hidden || $('#app').hidden) return;
     await carregar(); await ldCarregarExtra();
     if ((LDX.monitor || {}).rodando && LD.aba !== 'sla') return ldAcompanharRodada(null);
     if (LD.aba !== 'sla') ldRedesenhar(true);
@@ -5924,7 +5931,7 @@ async function whHistorico(r) {
   $('#es_w').onchange = () => { F.wid = $('#es_w').value; carregar(); };
   $('#es_at').onclick = carregar;
   carregar();
-  const t = setInterval(() => { if (!$('#es_l')) return clearInterval(t); carregar(); }, 10000);
+  const t = setInterval(() => { if (!$('#es_l')) return clearInterval(t); if (!$('#app').hidden) carregar(); }, 10000);
 }
 function formWebhook(w, r) {
   const E = {tentativas: 3, intervalo: 10, aviso_ativos: true, ...(w && w.entrega) || {}};
@@ -7795,7 +7802,9 @@ function desenharSis() {
 // ---------------------------------------------------------------- login
 let TACACS_LOGIN = false;
 function telaEntrar(setup) {
-  fechar(); $('#app').hidden = true; const el = $('#entrar'); el.hidden = false;
+  const el = $('#entrar');
+  if (!el.hidden && (($('#fent') && !!$('#ese2') === !!setup) || $('#fmfa'))) return;  // login (ou o 2º fator) já na tela: não redesenha, apagaria o que está sendo digitado
+  fechar(); $('#app').hidden = true; el.hidden = false;
   el.innerHTML = `<div class="entrar"><form class="card" id="fent" autocomplete="on">
     <div style="display:flex;flex-direction:column;align-items:center;gap:14px;padding:6px 0 4px"><span class="fant">${fantSvg(96)}</span>${svg(WORD, 220, 'Phantom')}</div>
     ${setup ? '<div><h2>Primeiro acesso</h2><div class="sub" style="margin-top:4px">Crie o usuário administrador. Depois você cadastra os outros em Administração › Usuários.</div></div>' : `<div class="sub" style="text-align:center">${TACACS_LOGIN ? 'Entre com o seu usuário de rede (TACACS) ou local' : 'Entre com o seu usuário local'}</div>`}

@@ -7042,6 +7042,13 @@ def _dash_dados(dias, adm):
     except Exception:  # noqa: BLE001  (o card de nuvens nunca derruba a Home)
         out["cloud"] = None
     try:
+        rows, limite = dom_linhas()
+        av = sorted((r for r in rows if r["a_vencer"]), key=lambda r: r["dias"])
+        out["dominios"] = {"total": len(rows), "a_vencer": len(av), "alerta_dias": limite,
+                           "lista": [{"dominio": r["dominio"], "dias": r["dias"]} for r in av[:12]]} if rows else None
+    except Exception:  # noqa: BLE001  (o card de domínios nunca derruba a Home)
+        out["dominios"] = None
+    try:
         out["rotas"] = lg_resumo_home()
     except Exception:  # noqa: BLE001  (o card de rotas nunca derruba a Home)
         out["rotas"] = None
