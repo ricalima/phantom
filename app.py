@@ -335,6 +335,18 @@ def limpa_falha(chave):
     _falhas.pop(chave, None)
 
 
+LOGIN_AVISO_APOS = 3  # o Envio de eventos só avisa a partir da 4ª senha errada seguida (ou quando o login é bloqueado)
+_seguidas = {}  # usuário -> (erros seguidos, último erro)
+
+
+def falha_seguida(chave):
+    """Conta erros seguidos de login do mesmo usuário (zera depois de 1 hora sem erro ou num login certo)."""
+    n, t = _seguidas.get(chave, (0, 0))
+    n = (0 if time.time() - t > 3600 else n) + 1
+    _seguidas[chave] = (n, time.time())
+    return n
+
+
 def tok_hash(tok):
     return hashlib.sha256(tok.encode()).hexdigest()
 
@@ -605,7 +617,7 @@ def trabalhador_syslog():
             _syslog_estado["descartadas"] += 1
 
 
-def auditar(req, categoria, acao, alvo="", detalhe=None, resultado="ok", usuario=None, origem=None, sev=None):
+def auditar(req, categoria, acao, alvo="", detalhe=None, resultado="ok", usuario=None, origem=None, sev=None, avisar=True):
     """Registra no log do sistema e manda para o syslog. Nunca derruba a requisição."""
     try:
         u = getattr(req.state, "usuario", None) if req is not None else None
@@ -617,7 +629,7 @@ def auditar(req, categoria, acao, alvo="", detalhe=None, resultado="ok", usuario
             c.execute("INSERT INTO auditoria(quando, usuario, origem, ip, categoria, acao, alvo, detalhe, resultado) VALUES(?,?,?,?,?,?,?,?,?)",
                       (agora(), usuario, origem, ip, categoria, acao, alvo, det[:20000], resultado))
         sev = sev or ("aviso" if resultado != "ok" else "info")
-        if resultado != "ok" and categoria == "acesso":
+        if resultado != "ok" and categoria == "acesso" and avisar:
             webhook_enfileirar("login", "Segurança: " + acao[0].upper() + acao[1:], f"{acao[0].upper() + acao[1:]}: {alvo or usuario}.", "aviso",
                                {"Usuário": alvo or usuario, "IP de origem": ip, "Origem": origem, **({"Detalhe": det[:300]} if det else {})})
         elif resultado != "ok" and (categoria == "backup" or (categoria == "integracoes" and "backup" in acao)):
@@ -4111,13 +4123,17 @@ async def login_mfa(req):
         if p["erros"] >= MFA_PEND_ERROS:
             with _mfa_lock:
                 _mfa_pend.pop(d.get("pend"), None)
-        auditar(req, "acesso", "código MFA errado", u["usuario"], resultado="falhou", usuario=u["usuario"], origem="tacacs", sev="aviso")
+        n = falha_seguida("mfa:" + u["usuario"].lower())
+        auditar(req, "acesso", "código MFA errado" + (f" ({n} tentativas seguidas)" if n > 1 else ""), u["usuario"], None, resultado="falhou", usuario=u["usuario"], origem="tacacs",
+                sev="aviso", avisar=bloqueado(chave) or n == LOGIN_AVISO_APOS + 1)
         return erro("Código incorreto. Confira o código no aplicativo (ele muda a cada 30 segundos)."
                     if p["erros"] < MFA_PEND_ERROS else "Muitos códigos errados. Entre de novo com usuário e senha.", 401)
     with _mfa_lock:
         _mfa_pend.pop(d.get("pend"), None)
     limpa_falha(chave)
     limpa_falha("ip:" + (req.client.host if req.client else "?"))
+    _seguidas.pop("login:" + u["usuario"].lower(), None)
+    _seguidas.pop("mfa:" + u["usuario"].lower(), None)
     auditar(req, "acesso", "entrou", f"perfil {u['perfil']} · MFA", usuario=u["usuario"], origem="tacacs")
     return cookie_resp({"ok": True, "usuario": pub_usuario(u)}, tok=abrir_sessao(u, req))
 
@@ -4197,7 +4213,7 @@ async def login(req):
     ip = req.client.host if req.client else "?"
     chaves = ("login:" + usuario.lower(), "ip:" + ip)
     if any(bloqueado(k) for k in chaves):
-        auditar(req, "acesso", "login bloqueado (muitas tentativas)", usuario, resultado="falhou", usuario=usuario or "?", sev="aviso")
+        auditar(req, "acesso", "login bloqueado (muitas tentativas)", usuario, resultado="falhou", usuario=usuario or "?", sev="aviso", avisar=False)
         return erro(f"Muitas tentativas erradas. Aguarde {politica('login_bloqueio_min')} minuto(s).", 429)
     senha = d.get("senha", "")
     with closing(conectar()) as c:
@@ -4220,14 +4236,19 @@ async def login(req):
     if not ok or not u["ativo"]:
         for k in chaves:
             registra_falha(k)
-        auditar(req, "acesso", "login falhou" if not ok else "login recusado (usuário desativado)", usuario, resultado="falhou",
-                usuario=usuario or "?", origem=(u or {}).get("origem") or ("tacacs" if tacacs_ligado(conf) else "local"), sev="aviso")
+        n = falha_seguida("login:" + (usuario.lower() or ip))
+        bloqueou = any(bloqueado(k) for k in chaves)
+        auditar(req, "acesso", ("login falhou" if not ok else "login recusado (usuário desativado)") + (f" ({n} tentativas seguidas)" if n > 1 else "")
+                + (" e foi bloqueado" if bloqueou else ""), usuario, None, resultado="falhou", usuario=usuario or "?",
+                origem=(u or {}).get("origem") or ("tacacs" if tacacs_ligado(conf) else "local"), sev="aviso",
+                avisar=bloqueou or n == LOGIN_AVISO_APOS + 1)
         return erro("Usuário ou senha incorretos." if not ok else "Usuário desativado.", 401)
     if mfa_exigido(u):  # senha ok no ISE: falta o código do autenticador (a falha da senha já foi limpa só no fim)
         auditar(req, "acesso", "senha ok, aguardando MFA", usuario, usuario=usuario, origem="tacacs")
         return j(mfa_iniciar(u))
     for k in chaves:
         limpa_falha(k)
+    _seguidas.pop("login:" + usuario.lower(), None)
     auditar(req, "acesso", "entrou", f"perfil {u['perfil']}", usuario=u["usuario"], origem=u.get("origem", "local"))
     return cookie_resp({"ok": True, "usuario": pub_usuario(u)}, tok=abrir_sessao(u, req))
 
