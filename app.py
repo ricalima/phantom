@@ -343,6 +343,7 @@ def tok_hash(tok):
 CFG_PADRAO = {
     "dom_ativo": "1", "dom_intervalo_h": "12", "dom_alerta_dias": "20", "dom_lote": "80", "dom_pausa_s": "2",
     "dom_registrobr_url": "https://registro.br/v2/ajax/avail/raw", "dom_godaddy_url": "https://api.godaddy.com",
+    "dom_namecheap_url": "https://api.namecheap.com/xml.response",
     "lg_ativo": "1", "lg_intervalo_min": "15", "lg_asns": "", "lg_url": "https://stat.ripe.net",
     "cloud_ativo": "1", "cloud_intervalo_min": "5", "cloud_aws": "1", "cloud_azure": "1", "cloud_akamai": "1",
     "cloud_akamai_urls": "https://www.akamaistatus.com",
@@ -978,7 +979,7 @@ SAUDE_TRAB = {  # trabalhador -> (nome exibido, segundos sem batimento até cons
     "backup-diario": ("Backup diário e certificado", 1800), "dns-stats": ("Estatísticas de DNS", None),
     "cloud": ("Status das nuvens (AWS, Azure e Akamai)", 2400),
     "looking-glass": ("Looking Glass (RIPEstat)", 18000),
-    "dominios": ("Domínios (Registro.br e GoDaddy)", 8 * 86400),
+    "dominios": ("Domínios (Registro.br, GoDaddy e Namecheap)", 8 * 86400),
 }
 
 
@@ -2099,8 +2100,8 @@ _lg_coleta_lock = threading.Lock()
 _lg_nomes_mem = {}
 
 
-# ---------------------------------------------------------------- Domínios (Registro.br e GoDaddy)
-DOM_PROVEDORES = {"registrobr": "Registro.br", "godaddy": "GoDaddy"}
+# ---------------------------------------------------------------- Domínios (Registro.br, GoDaddy e Namecheap)
+DOM_PROVEDORES = {"registrobr": "Registro.br", "godaddy": "GoDaddy", "namecheap": "Namecheap"}
 _dom_estado = {"ok": None, "quando": "", "erro": ""}
 _dom_coleta = {"rodando": False, "feitos": 0, "total": 0, "quem": "", "inicio": ""}  # rodada em andamento, vista por todos
 _dom_coleta_lock = threading.Lock()
@@ -2173,11 +2174,11 @@ def dom_normalizar(dominio, provedor):
     d = str(dominio or "").strip().lower().rstrip(".")
     d = re.sub(r"^https?://", "", d).split("/")[0]
     p = re.sub(r"[^a-z]", "", str(provedor or "").strip().lower())
-    p = {"registro": "registrobr", "registrobr": "registrobr", "br": "registrobr", "godaddy": "godaddy", "gd": "godaddy"}.get(p, p)
+    p = {"registro": "registrobr", "registrobr": "registrobr", "br": "registrobr", "godaddy": "godaddy", "gd": "godaddy", "namecheap": "namecheap", "nc": "namecheap"}.get(p, p)
     if not re.fullmatch(r"(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}", d):
         raise ValueError(f"Domínio inválido: {dominio}")
     if p not in DOM_PROVEDORES:
-        raise ValueError(f"Provedor inválido para {d}: use registrobr ou godaddy.")
+        raise ValueError(f"Provedor inválido para {d}: use registrobr, godaddy ou namecheap.")
     return d, p
 
 
@@ -2241,14 +2242,110 @@ def dom_consultar_godaddy(dominio):
     return r
 
 
+NC_NS = "{http://api.namecheap.com/xml.response}"
+NC_ERROS = {  # códigos de erro mais comuns da Namecheap, com uma explicação do que fazer
+    "1011150": "IP não liberado na Namecheap: cadastre o IP público de saída do Phantom em Profile › Tools › Namecheap API Access e confira NAMECHEAP_CLIENT_IP no .env.",
+    "1011102": "A Namecheap recusou a chave (NAMECHEAP_API_KEY inválida ou API desligada na conta).",
+    "1011104": "A Namecheap recusou o usuário da API (NAMECHEAP_API_USER).",
+    "1010101": "A Namecheap recusou o usuário da API (NAMECHEAP_API_USER).",
+    "1050900": "A Namecheap não conseguiu validar o IP informado em NAMECHEAP_CLIENT_IP.",
+    "500000": "Limite de chamadas da API da Namecheap atingido. A próxima rodada tenta de novo.",
+}
+_nc_lock = threading.Lock()
+_nc_ultimo = [0.0]
+_nc_lista = {"t": 0.0, "dados": {}}
+
+
+def nc_credenciais():
+    u = os.environ.get("NAMECHEAP_API_USER", "").strip()
+    return {"user": u, "key": os.environ.get("NAMECHEAP_API_KEY", "").strip(), "username": os.environ.get("NAMECHEAP_USERNAME", "").strip() or u,
+            "ip": os.environ.get("NAMECHEAP_CLIENT_IP", "").strip()}
+
+
+def nc_ok():
+    c = nc_credenciais()
+    return bool(c["user"] and c["key"] and c["ip"])
+
+
+def nc_chamar(comando, **params):
+    """Uma chamada à API XML da Namecheap. Respeita o limite (50 por minuto): no máximo uma chamada a cada 1,3 s."""
+    import urllib.parse
+    import urllib.request
+    import xml.etree.ElementTree as ET
+    c = nc_credenciais()
+    if not (c["user"] and c["key"] and c["ip"]):
+        raise RuntimeError("Credencial da Namecheap ausente: defina NAMECHEAP_API_USER, NAMECHEAP_API_KEY e NAMECHEAP_CLIENT_IP no .env.")
+    base = cfg().get("dom_namecheap_url") or CFG_PADRAO["dom_namecheap_url"]
+    q = {"ApiUser": c["user"], "ApiKey": c["key"], "UserName": c["username"], "ClientIp": c["ip"], "Command": comando, **{k: str(v) for k, v in params.items()}}
+    with _nc_lock:
+        espera = 1.3 - (time.time() - _nc_ultimo[0])
+        if espera > 0:
+            time.sleep(espera)
+        _nc_ultimo[0] = time.time()
+    req = urllib.request.Request(base + "?" + urllib.parse.urlencode(q), headers={"User-Agent": "Phantom-Dominios/1.0", "Accept": "application/xml"})
+    with saida_abrir(req, 30) as r:
+        raiz = ET.fromstring(r.read(5 * 1024 * 1024))
+    if (raiz.get("Status") or "").upper() != "OK":
+        erros = [(e.get("Number") or "", (e.text or "").strip()) for e in raiz.iter(NC_NS + "Error")]
+        num, txt = erros[0] if erros else ("", "erro sem descrição")
+        raise RuntimeError(NC_ERROS.get(num) or f"Namecheap recusou a consulta ({num}): {txt[:200]}")
+    return raiz
+
+
+def nc_data(t):
+    """'02/15/2022' (MM/DD/YYYY) -> '2022-02-15T00:00:00'."""
+    try:
+        return datetime.strptime(str(t or "").strip(), "%m/%d/%Y").strftime("%Y-%m-%dT00:00:00")
+    except ValueError:
+        return ""
+
+
+def nc_lista(forcar=False):
+    """Todos os domínios da conta (getList, 100 por página), guardados por 10 minutos: uma rodada inteira usa poucas chamadas."""
+    if not forcar and _nc_lista["dados"] and time.time() - _nc_lista["t"] < 600:
+        return _nc_lista["dados"]
+
+    def ler():
+        dados, pag = {}, 1
+        while True:
+            raiz = nc_chamar("namecheap.domains.getList", PageSize=100, Page=pag, SortBy="NAME")
+            for d in raiz.iter(NC_NS + "Domain"):
+                nome = (d.get("Name") or "").lower()
+                if nome:
+                    dados[nome] = {k: d.get(k) or "" for k in ("Expires", "IsExpired", "IsLocked", "AutoRenew", "IsOurDNS")}
+            total = int(next((p.findtext(NC_NS + "TotalItems") for p in raiz.iter(NC_NS + "Paging")), "0") or 0)
+            if pag * 100 >= total or pag >= 100:
+                break
+            pag += 1
+        _nc_lista.update({"t": time.time(), "dados": dados})
+        return dados
+    return uma_vez("nc:lista", ler)
+
+
+def dom_consultar_namecheap(dominio):
+    d = nc_lista().get(dominio)
+    if d is None:
+        raise RuntimeError("A Namecheap não encontrou o domínio nesta conta.")
+    expirado = d["IsExpired"].lower() == "true"
+    r = {"status": "indisponivel" if expirado else "registrado", "status_desc": "Expirado" if expirado else "Registrado",
+         "expira": nc_data(d["Expires"]), "publicacao": "", "nameservers": "", "auto_renew": "Sim" if d["AutoRenew"].lower() == "true" else "Não"}
+    sld, _, tld = dominio.partition(".")
+    try:  # nameservers: uma chamada por domínio; se falhar, o resto do resultado continua valendo
+        raiz = nc_chamar("namecheap.domains.dns.getList", SLD=sld, TLD=tld)
+        r["nameservers"] = ", ".join((n.text or "").strip().lower() for n in raiz.iter(NC_NS + "Nameserver") if (n.text or "").strip())
+    except Exception:  # noqa: BLE001
+        pass
+    return r
+
+
 def dom_consultar(dominio, provedor):
     """Consulta um domínio e grava o resultado. Pedidos iguais ao mesmo tempo viram uma consulta só."""
     def ler():
         try:
-            r = dom_consultar_registrobr(dominio) if provedor == "registrobr" else dom_consultar_godaddy(dominio)
+            r = {"registrobr": dom_consultar_registrobr, "godaddy": dom_consultar_godaddy, "namecheap": dom_consultar_namecheap}[provedor](dominio)
             r["erro"] = ""
         except Exception as ex:  # noqa: BLE001
-            host = "api.godaddy.com" if provedor == "godaddy" else "registro.br"
+            host = {"godaddy": "api.godaddy.com", "namecheap": "api.namecheap.com"}.get(provedor, "registro.br")
             r = {"status": "erro", "status_desc": "Erro na consulta", "erro": erro_saida(ex, host) if not isinstance(ex, RuntimeError) else str(ex)[:300]}
         r["verificado"] = agora()
         with _db_lock, closing(conectar()) as c, c:
@@ -2272,6 +2369,7 @@ def dom_coletar(quem=""):
         with closing(conectar()) as c:
             itens = [dict(r) for r in c.execute("SELECT dominio, provedor FROM dominios ORDER BY provedor DESC, dominio")]
         _dom_coleta.update({"rodando": True, "feitos": 0, "total": len(itens), "quem": quem, "inicio": agora()})
+        _nc_lista["t"] = 0.0  # rodada nova: lista da Namecheap lida de novo
         conf = cfg()
         lote, pausa = max(1, int(conf.get("dom_lote") or 80)), max(0.0, float(conf.get("dom_pausa_s") or 2))
         erros, n_rb = 0, 0
@@ -2328,7 +2426,7 @@ async def dom_api(req):
     conf = cfg()
     return j({"ok": True, "dominios": rows, "alerta_dias": limite, "ativo": conf.get("dom_ativo", "1") == "1",
               "intervalo_h": int(conf.get("dom_intervalo_h") or 12), "fonte": _dom_estado, "coleta": dict(_dom_coleta),
-              "godaddy_ok": bool(os.environ.get("GODADDY_API_KEY") and os.environ.get("GODADDY_API_SECRET"))})
+              "godaddy_ok": bool(os.environ.get("GODADDY_API_KEY") and os.environ.get("GODADDY_API_SECRET")), "namecheap_ok": nc_ok()})
 
 
 async def dom_atualizar_api(req):
@@ -2509,7 +2607,7 @@ async def dom_config_api(req):
     conf = cfg()
     if req.method == "GET":
         return j({"ok": True, "config": {k: conf.get(k, CFG_PADRAO[k]) for k in chaves},
-                  "godaddy_ok": bool(os.environ.get("GODADDY_API_KEY") and os.environ.get("GODADDY_API_SECRET"))})
+                  "godaddy_ok": bool(os.environ.get("GODADDY_API_KEY") and os.environ.get("GODADDY_API_SECRET")), "namecheap_ok": nc_ok()})
     if (e := so_admin(req)):
         return erro(e, 403)
     b = await corpo(req)

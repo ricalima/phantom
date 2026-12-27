@@ -516,7 +516,7 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .lg-mk{stroke:#c297ff;stroke-width:2}.lg-mkc{fill:#c297ff}.lg-hnav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.lg-hnav .btn[disabled]{opacity:.4;cursor:default}
 .lg-hdica{text-align:right;margin-top:-6px}.lg-hdica .sub{font-size:11.5px}.lg-h1{display:flex;flex-direction:column;gap:14px}
 .lg-inst{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-color:#5a3e8a;background:linear-gradient(180deg,rgba(194,151,255,.08),var(--card))}.lg-inst>svg{color:#c297ff;flex:none}
-.dm-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}@media(max-width:1100px){.dm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}.dm-custo{display:flex;gap:16px;margin-top:4px}.dm-custo>div{display:flex;flex-direction:column;gap:2px}.dm-custo b{font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}.dm-fr th{padding:4px 6px 8px;border-bottom:1px solid var(--line2)}.dm-fr .in{padding:6px 8px;font-size:12.5px;height:auto;min-width:80px;border-radius:8px}.dm-t td{white-space:nowrap}.dm-t td.v{white-space:normal}
+.dm-kpis{grid-template-columns:repeat(6,minmax(0,1fr))}@media(max-width:1250px){.dm-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:700px){.dm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}.dm-custo{display:flex;flex-wrap:wrap;column-gap:14px;row-gap:4px;margin-top:4px}.dm-custo>div{display:flex;flex-direction:column;gap:2px}.dm-custo b{font-size:15.5px;font-variant-numeric:tabular-nums;white-space:nowrap}.dm-fr th{padding:4px 6px 8px;border-bottom:1px solid var(--line2)}.dm-fr .in{padding:6px 8px;font-size:12.5px;height:auto;min-width:80px;border-radius:8px}.dm-t td{white-space:nowrap}.dm-t td.v{white-space:normal}
 .dm-k{display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;gap:2px;text-align:left;cursor:pointer;font:inherit;color:inherit;border:1px solid var(--line)}.dm-k:hover{border-color:var(--line2)}.dm-k.sel{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}.dm-th{cursor:pointer;user-select:none;white-space:nowrap}.dm-th:hover{color:var(--ink)}.dm-t input[type=checkbox]{width:16px;height:16px;accent-color:var(--blue);cursor:pointer}
 .lg-selt{display:flex;align-items:center;gap:8px}.lg-selt .sub{white-space:nowrap;font-size:12.5px}
 .lg-map{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line)}.lg-map svg{display:block;width:100%;height:auto;cursor:grab;touch-action:none}
@@ -3767,8 +3767,8 @@ async function viewSysConfig() {
   };
 }
 
-// ---------------------------------------------------------------- Domínios (Registro.br e GoDaddy)
-const DOM_PROV = {registrobr: 'Registro.br', godaddy: 'GoDaddy'};
+// ---------------------------------------------------------------- Domínios (Registro.br, GoDaddy e Namecheap)
+const DOM_PROV = {registrobr: 'Registro.br', godaddy: 'GoDaddy', namecheap: 'Namecheap'};
 const DOM = {busca: '', filtro: '', ord: 'dominio', dir: 1, pagina: 1, por: 50, sel: new Set()};
 function domData(t) { return t ? t.slice(8, 10) + '/' + t.slice(5, 7) + '/' + t.slice(0, 4) : '—'; }
 function domEstado(r) {  // [rótulo, classe da etiqueta]
@@ -3795,7 +3795,7 @@ async function viewDominios() {
   if (!d.ok) { $('#dm').innerHTML = `<div class="falhou">${esc(d.erro || 'Erro ao carregar.')}</div>`; return; }
   DOM_D = d;
   const ult = [d.fonte.quando, ...d.dominios.map(r => r.verificado)].filter(Boolean).sort().pop();
-  if (!PH_ACOMP.dom) $('#dm_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult) : 'Ainda não consultado'} · consulta a cada ${d.intervalo_h} h · Registro.br e GoDaddy`;
+  if (!PH_ACOMP.dom) $('#dm_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult) : 'Ainda não consultado'} · consulta a cada ${d.intervalo_h} h · Registro.br, GoDaddy e Namecheap`;
   if (!PH_ACOMP.dom && $('#dm_at')) { const b = $('#dm_at'); b.disabled = false; b.textContent = '↻ Atualizar agora'; b.removeAttribute('title'); }
   phVigiar('dom', d);
   domDesenhar();
@@ -3811,7 +3811,7 @@ const DOM_COLS = [  // [chave, título, valor para filtro e ordenação]
 function domDesenhar() {
   const d = DOM_D, L = d.dominios, op = podeOperar();
   DOM.cf = DOM.cf || {};
-  const n = {vencer: L.filter(r => r.a_vencer).length, registrobr: L.filter(r => r.provedor === 'registrobr').length, godaddy: L.filter(r => r.provedor === 'godaddy').length};
+  const n = {vencer: L.filter(r => r.a_vencer).length, registrobr: L.filter(r => r.provedor === 'registrobr').length, godaddy: L.filter(r => r.provedor === 'godaddy').length, namecheap: L.filter(r => r.provedor === 'namecheap').length};
   const custo = m => L.filter(r => r.preco != null && (r.moeda || 'BRL') === m).reduce((a, r) => a + r.preco, 0);
   const q = norm(DOM.busca), fil = Object.entries(DOM.cf).filter(([, v]) => v);
   let F = L.filter(r => (!DOM.filtro || (DOM.filtro === 'vencer' ? r.a_vencer : DOM.filtro === 'd50' ? r.dias != null && r.dias < 50 : DOM.filtro === 'd20' ? r.dias != null && r.dias < 20 : r.provedor === DOM.filtro))
@@ -3824,11 +3824,12 @@ function domDesenhar() {
   [...DOM.sel].forEach(id => { if (!L.some(r => r.id === id)) DOM.sel.delete(id); });
   const kpi = (k, rot, v, cor) => `<button class="card kpi dm-k${DOM.filtro === k ? ' sel' : ''}" data-dmk="${k}"><div class="sub">${rot}</div><div class="v"${cor ? ` style="color:${cor}"` : ''}>${v}</div></button>`;
   const opts = k => [...new Set(L.map(r => DOM_COLS.find(c => c[0] === k)[2](r)).filter(Boolean))].sort();
-  const semGd = !d.godaddy_ok && n.godaddy;
+  const semGd = !d.godaddy_ok && n.godaddy, semNc = !d.namecheap_ok && n.namecheap;
   const foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.dmcf : null, pos = foco ? document.activeElement.selectionStart : 0;
-  $('#dm').innerHTML = `<div class="kpis dm-kpis">${kpi('vencer', `Domínios a vencer (menos de ${d.alerta_dias} dias)`, n.vencer, n.vencer ? 'var(--down)' : '')}${kpi('registrobr', 'Domínios Registro.br', n.registrobr)}${kpi('godaddy', 'Domínios GoDaddy', n.godaddy)}${kpi('', 'Total de domínios', L.length)}
+  $('#dm').innerHTML = `<div class="kpis dm-kpis">${kpi('vencer', `Domínios a vencer (menos de ${d.alerta_dias} dias)`, n.vencer, n.vencer ? 'var(--down)' : '')}${kpi('registrobr', 'Domínios Registro.br', n.registrobr)}${kpi('godaddy', 'Domínios GoDaddy', n.godaddy)}${kpi('namecheap', 'Domínios Namecheap', n.namecheap)}${kpi('', 'Total de domínios', L.length)}
       <div class="card kpi"><div class="sub">Custo de renovação</div><div class="dm-custo"><div><span class="sub">BRL</span><b>${domMoeda(custo('BRL'), 'BRL')}</b></div><div><span class="sub">USD</span><b>${domMoeda(custo('USD'), 'USD')}</b></div></div></div></div>
     ${semGd ? '<div class="falhou" style="margin-top:14px">Credencial da GoDaddy ausente: defina GODADDY_API_KEY e GODADDY_API_SECRET no .env para consultar os domínios da GoDaddy.</div>' : ''}
+    ${semNc ? '<div class="falhou" style="margin-top:14px">Credencial da Namecheap ausente: defina NAMECHEAP_API_USER, NAMECHEAP_API_KEY e NAMECHEAP_CLIENT_IP no .env para consultar os domínios da Namecheap.</div>' : ''}
     <div class="busca" style="margin-top:14px"><div class="bcampo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="dm_q" placeholder="Busca global, qualquer coluna" value="${esc(DOM.busca)}" spellcheck="false" autocomplete="off"></div>
       <div class="pills" style="margin:0;align-items:center">${[['', 'Todos'], ['d50', 'Menos de 50 dias'], ['d20', 'Menos de 20 dias']].map(([k, t]) => `<button class="pill${DOM.filtro === k ? ' sel' : ''}" data-dmf="${k}">${t}</button>`).join('')}
         ${fil.length ? '<button class="btn peq" id="dm_lcf">Limpar filtros das colunas</button>' : ''}
@@ -3909,7 +3910,7 @@ function domRemover() {
 }
 function domImportar() {
   dialogo(`<div><div class="aviso">DOMÍNIOS</div><h3 style="margin:4px 0 0">Importar domínios</h3></div>
-    <div class="sub">Planilha .xlsx (colunas dominio e provedor, e opcionalmente status, auto_renew, notas, owner, conta, moeda e renewal_price) ou arquivo .txt com uma linha por domínio: dominio|provedor|auto_renew|notas|owner|conta|renewal_price|status. Nos domínios que já existem, os campos preenchidos no arquivo são atualizados.</div>
+    <div class="sub">Planilha .xlsx (colunas dominio e provedor, e opcionalmente status, auto_renew, notas, owner, conta, moeda e renewal_price) ou arquivo .txt com uma linha por domínio: dominio|provedor|auto_renew|notas|owner|conta|renewal_price|status (provedor: registrobr, godaddy ou namecheap). Nos domínios que já existem, os campos preenchidos no arquivo são atualizados.</div>
     <input type="file" id="di_f" accept=".xlsx,.txt" class="in">
     <div id="di_res" hidden></div>
     <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Fechar</button><button class="btn pri" id="di_ok">Importar</button></div>`);
@@ -3941,6 +3942,9 @@ async function viewDomConfig() {
       <div class="sub">O Registro.br limita a quantidade de consultas. O Phantom consulta um domínio por vez e faz a pausa a cada lote.</div></section>
     <section class="card" style="display:flex;flex-direction:column;gap:10px;margin-top:14px"><h2 style="margin:0">GoDaddy</h2>
       <div>${d.godaddy_ok ? '<span class="es-tag ok">Credencial configurada</span>' : '<span class="es-tag fa">Credencial ausente</span>'} <span class="sub">GODADDY_API_KEY e GODADDY_API_SECRET no .env</span></div></section>
+    <section class="card" style="display:flex;flex-direction:column;gap:10px;margin-top:14px"><h2 style="margin:0">Namecheap</h2>
+      <div>${d.namecheap_ok ? '<span class="es-tag ok">Credencial configurada</span>' : '<span class="es-tag fa">Credencial ausente</span>'} <span class="sub">NAMECHEAP_API_USER, NAMECHEAP_API_KEY e NAMECHEAP_CLIENT_IP no .env</span></div>
+      <div class="sub">O IP informado em NAMECHEAP_CLIENT_IP precisa estar liberado em Profile › Tools › Namecheap API Access. A API aceita até 50 consultas por minuto; o Phantom respeita esse limite.</div></section>
     <div class="card" style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn ok" id="dc_salvar">Salvar configuração</button></div>`;
   $('#dc_at').onclick = () => { const b = $('#dc_at'), on = !b.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
   $('#dc_salvar').onclick = async () => {
