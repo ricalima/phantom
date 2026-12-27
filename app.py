@@ -356,6 +356,7 @@ CFG_PADRAO = {
     "dom_ativo": "1", "dom_intervalo_h": "12", "dom_alerta_dias": "20", "dom_lote": "80", "dom_pausa_s": "2",
     "dom_registrobr_url": "https://registro.br/v2/ajax/avail/raw", "dom_godaddy_url": "https://api.godaddy.com",
     "dom_namecheap_url": "https://api.namecheap.com/xml.response",
+    "ferr_rdap_url": "https://rdap.org",
     "lg_ativo": "1", "lg_intervalo_min": "15", "lg_asns": "", "lg_url": "https://stat.ripe.net",
     "cloud_ativo": "1", "cloud_intervalo_min": "5", "cloud_aws": "1", "cloud_azure": "1", "cloud_akamai": "1",
     "cloud_akamai_urls": "https://www.akamaistatus.com",
@@ -2110,6 +2111,1141 @@ _lg_agora = threading.Event()
 _lg_coleta = {"rodando": False, "feitos": 0, "total": 0, "quem": "", "inicio": ""}  # rodada em andamento, vista por todos
 _lg_coleta_lock = threading.Lock()
 _lg_nomes_mem = {}
+
+
+# ---------------------------------------------------------------- Ferramentas de rede (ping, traceroute, DNS e whois, a partir do servidor do Phantom)
+FERR_MAX_USUARIO, FERR_MAX_TOTAL = 2, 6
+_ferr_jobs = {}
+_ferr_lock = threading.Lock()
+
+
+def ferr_alvo(v):
+    """Aceita só IP (v4/v6) ou nome DNS. Nada que comece com '-' ou tenha espaço: nunca vira opção do comando."""
+    import ipaddress
+    v = str(v or "").strip().rstrip(".")
+    try:
+        return str(ipaddress.ip_address(v))
+    except ValueError:
+        pass
+    if re.fullmatch(r"(?=.{1,253}$)([A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9])?", v):
+        return v.lower()
+    raise ValueError("Destino inválido: informe um IP ou um nome (exemplo: 8.8.8.8 ou www.xpi.com.br).")
+
+
+FERR_CONTINUO_SEG = 3600  # ping e TCPing contínuos param sozinhos depois de 1 hora
+FERR_ABANDONO_SEG = 90  # execução que ninguém consulta há esse tempo (aba fechada, navegador travado) para sozinha
+_ferr_vigia = {"rodando": False}
+
+
+def ferr_parar_job(job, motivo="Interrompido pelo usuário."):
+    job["parar"] = True
+    p = job.get("proc")
+    if p and p.poll() is None:
+        if os.name != "nt":
+            import signal
+            p.send_signal(signal.SIGINT)  # o ping imprime as estatísticas ao receber Ctrl+C
+            threading.Timer(3, lambda: p.poll() is None and p.kill()).start()
+        else:
+            p.kill()
+            job["linhas"].append(motivo)
+
+
+def _ferr_vigiar():
+    while True:
+        time.sleep(10)
+        try:
+            for job in list(_ferr_jobs.values()):
+                if not job["fim"] and not job.get("parar") and time.time() - job.get("visto", job["inicio"]) > FERR_ABANDONO_SEG:
+                    job["abandonado"] = True
+                    ferr_parar_job(job, "Parado automaticamente: a tela que iniciou a execução foi fechada.")
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def ferr_vigia_iniciar():
+    with _ferr_lock:
+        if _ferr_vigia["rodando"]:
+            return
+        _ferr_vigia["rodando"] = True
+    threading.Thread(target=_ferr_vigiar, daemon=True, name="ferramentas-vigia").start()
+
+
+def _ferr_cmd(tipo, alvo, qtd, continuo=False):
+    import shutil
+    win = os.name == "nt"
+    if tipo == "ping":
+        if win:
+            return ["ping", "-t", "-w", "2000", alvo] if continuo else ["ping", "-n", str(qtd), "-w", "2000", alvo]
+        if not shutil.which("ping"):
+            raise RuntimeError("O comando ping não está instalado neste servidor (no Docker, refaça a imagem: ela instala iputils-ping).")
+        return ["ping", "-O", "-W", "2", alvo] if continuo else ["ping", "-O", "-c", str(qtd), "-W", "2", alvo]  # -O mostra os pacotes sem resposta
+    if win:
+        return ["tracert", "-d", "-h", "30", "-w", "1500", alvo]
+    if not shutil.which("traceroute"):
+        raise RuntimeError("O comando traceroute não está instalado neste servidor (no Docker, refaça a imagem: ela instala traceroute).")
+    return ["traceroute", "-n", "-m", "30", "-w", "2", "-q", "1", alvo]
+
+
+def _ferr_rodar(jid, cmd, limite):
+    import subprocess
+    job = _ferr_jobs[jid]
+    try:
+        kw = {"creationflags": 0x08000000} if os.name == "nt" else {}  # Windows: sem abrir janela de console
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **kw)
+        job["proc"] = p
+        threading.Timer(limite, lambda: p.poll() is None and p.kill()).start()
+        enc = "oem" if os.name == "nt" else "utf-8"
+        for bruta in iter(p.stdout.readline, b""):
+            ln = bruta.decode(enc, "replace").rstrip("\r\n")
+            if ln.strip() or (job["linhas"] and job["linhas"][-1].strip()):
+                job["linhas"].append(ln[:500])
+            if len(job["linhas"]) > 4000:
+                p.kill()
+                break
+        job["rc"] = p.wait()
+    except FileNotFoundError:
+        job["linhas"].append(f"Comando {cmd[0]} não encontrado neste servidor.")
+        job["rc"] = -1
+    except Exception as ex:  # noqa: BLE001
+        job["linhas"].append(f"Erro: {str(ex)[:200]}")
+        job["rc"] = -1
+    finally:
+        job["fim"] = True
+        job["fim_em"] = time.time()
+
+
+def _ferr_tcping(jid, alvo, porta, qtd, continuo=False):
+    """Abre a conexão TCP (handshake) várias vezes e mede o tempo, como o tcping."""
+    import socket
+    job = _ferr_jobs[jid]
+    tempos, env = [], 0
+    try:
+        try:
+            ip = socket.getaddrinfo(alvo, porta, type=socket.SOCK_STREAM)[0][4][0]
+        except OSError:
+            job["linhas"].append(f"Não consegui resolver {alvo}.")
+            job["rc"] = 1
+            return
+        job["linhas"].append(f"TCPing {alvo}{f' ({ip})' if ip != alvo else ''} porta {porta}/tcp")
+        fim_em = time.time() + FERR_CONTINUO_SEG
+        i = -1
+        while True:
+            i += 1
+            if not continuo and i >= qtd:
+                break
+            if continuo and time.time() > fim_em:
+                job["linhas"].append("Tempo máximo do modo contínuo atingido (1 hora).")
+                break
+            if job.get("parar"):
+                job["linhas"].append("Interrompido pelo usuário.")
+                break
+            env += 1
+            t0 = time.perf_counter()
+            try:
+                with socket.create_connection((ip, porta), timeout=2):
+                    ms = (time.perf_counter() - t0) * 1000
+                tempos.append(ms)
+                job["linhas"].append(f"Resposta de {ip}:{porta}: porta aberta, tempo={f'{ms:.2f}'.replace('.', ',')} ms")
+            except ConnectionRefusedError:
+                job["linhas"].append(f"Resposta de {ip}:{porta}: conexão recusada (porta fechada)")
+            except (socket.timeout, TimeoutError):
+                job["linhas"].append(f"Sem resposta de {ip}:{porta} (tempo esgotado em 2 s)")
+            except OSError as ex:
+                job["linhas"].append(f"Falha em {ip}:{porta}: {ex.strerror or ex}")
+            job["resumo"] = {"env": env, "rec": len(tempos), **({"min": round(min(tempos), 2), "med": round(sum(tempos) / len(tempos), 2), "max": round(max(tempos), 2)} if tempos else {})}
+            if continuo or i < qtd - 1:
+                resto = 1 - (time.perf_counter() - t0)
+                if resto > 0:
+                    time.sleep(resto)
+        job["rc"] = 0 if tempos else 1
+    finally:
+        job["fim"] = True
+        job["fim_em"] = time.time()
+
+
+async def ferr_executar_api(req):
+    """POST {ferramenta: ping|traceroute, alvo, quantidade}: começa a execução e devolve o id para acompanhar a saída."""
+    b = await corpo(req)
+    tipo = b.get("ferramenta")
+    if tipo not in ("ping", "traceroute", "tcping", "mtu"):
+        return erro("Ferramenta inválida.")
+    try:
+        alvo = ferr_alvo(b.get("alvo"))
+        qtd = max(1, min(50 if tipo == "tcping" else 20, int(b.get("quantidade") or 4)))
+        porta = int(b.get("porta") or 0)
+        if tipo == "tcping" and not 1 <= porta <= 65535:
+            raise ValueError("Porta inválida: use um número de 1 a 65535.")
+        continuo = bool(b.get("continuo"))
+        maximo = 9000 if str(b.get("maximo")) == "9000" else 1500
+        if tipo == "mtu":
+            _ferr_cmd("ping", alvo, 1)  # confere se o ping existe
+            cmd = ["mtu", alvo, str(maximo)]
+        else:
+            cmd = _ferr_cmd(tipo, alvo, qtd, continuo) if tipo != "tcping" else ["tcping", alvo, str(porta)] + (["-t"] if continuo else ["-n", str(qtd)])
+    except (ValueError, RuntimeError) as ex:
+        return erro(str(ex))
+    quem = req.state.usuario["usuario"]
+    with _ferr_lock:
+        for k in [k for k, v in _ferr_jobs.items() if v["fim"] and time.time() - v.get("fim_em", 0) > 600]:
+            _ferr_jobs.pop(k, None)
+        ativos = [v for v in _ferr_jobs.values() if not v["fim"]]
+        if sum(1 for v in ativos if v["usuario"] == quem) >= FERR_MAX_USUARIO:
+            return erro("Você já tem execuções em andamento. Aguarde terminar.", 429)
+        if len(ativos) >= FERR_MAX_TOTAL:
+            return erro("Muitas execuções em andamento no Phantom agora. Tente de novo em instantes.", 429)
+        jid = secrets.token_hex(8)
+        _ferr_jobs[jid] = {"usuario": quem, "tipo": tipo, "alvo": alvo, "linhas": [], "fim": False, "rc": None, "inicio": time.time()}
+    if tipo == "mtu":
+        threading.Thread(target=_ferr_mtu, args=(jid, alvo, maximo), daemon=True, name="mtu").start()
+    elif tipo == "tcping":
+        threading.Thread(target=_ferr_tcping, args=(jid, alvo, porta, qtd, continuo), daemon=True, name="tcping").start()
+    else:
+        limite = FERR_CONTINUO_SEG if continuo else 60 if tipo == "ping" else 150
+        threading.Thread(target=_ferr_rodar, args=(jid, cmd, limite), daemon=True, name="ferramenta").start()
+    ferr_vigia_iniciar()
+    auditar(req, "ferramentas", f"executou {tipo}" + (" contínuo" if continuo else ""), f"{alvo}:{porta}" if tipo == "tcping" else alvo,
+            ({"continuo": True} if continuo else {"quantidade": qtd}) if tipo in ("ping", "tcping") else None)
+    return j({"ok": True, "id": jid, "comando": " ".join(cmd)})
+
+
+async def ferr_job_api(req):
+    jid = req.path_params["jid"]
+    job = _ferr_jobs.get(jid)
+    if not job or job["usuario"] != req.state.usuario["usuario"]:
+        return erro("Execução não encontrada.", 404)
+    job["visto"] = time.time()
+    desde = max(0, int(req.query_params.get("desde") or 0))
+    return j({"ok": True, "abandonado": job.get("abandonado", False), "linhas": job["linhas"][desde:], "total": len(job["linhas"]), "fim": job["fim"], "rc": job["rc"], "resumo": job.get("resumo"),
+              "segundos": round((job.get("fim_em") or time.time()) - job["inicio"], 1)})
+
+
+async def ferr_parar_api(req):
+    job = _ferr_jobs.get(req.path_params["jid"])
+    if not job or job["usuario"] != req.state.usuario["usuario"]:
+        return erro("Execução não encontrada.", 404)
+    ferr_parar_job(job)
+    return j({"ok": True})
+
+
+# --- MTR (traceroute contínuo, como o WinMTR): sonda cada salto com TTL crescente, sem parar, e acumula perda e latência
+MTR_MAX_SALTOS, MTR_MAX_SEG = 30, 600
+_rdns = {}
+
+
+def _icmp_soma(b):
+    if len(b) % 2:
+        b += b"\0"
+    s = sum(int.from_bytes(b[i:i + 2], "big") for i in range(0, len(b), 2))
+    s = (s >> 16) + (s & 0xFFFF)
+    s += s >> 16
+    return ~s & 0xFFFF
+
+
+def mtr_sonda(destino, ttl, timeout=1.0):
+    """Um eco ICMP com TTL limitado. Devolve (ip que respondeu, rtt em ms, chegou_no_destino) ou (None, None, False) sem resposta."""
+    import socket
+    import struct
+    if os.name == "nt":  # Windows: IcmpSendEcho (iphlpapi), não precisa de administrador
+        import ctypes
+        from ctypes import wintypes
+
+        class IPOPT(ctypes.Structure):
+            _fields_ = [("Ttl", ctypes.c_ubyte), ("Tos", ctypes.c_ubyte), ("Flags", ctypes.c_ubyte), ("OptionsSize", ctypes.c_ubyte), ("OptionsData", ctypes.c_void_p)]
+
+        class ECHO(ctypes.Structure):
+            _fields_ = [("Address", ctypes.c_ulong), ("Status", ctypes.c_ulong), ("RoundTripTime", ctypes.c_ulong), ("DataSize", ctypes.c_ushort),
+                        ("Reserved", ctypes.c_ushort), ("Data", ctypes.c_void_p), ("Options", IPOPT)]
+        icmp = ctypes.WinDLL("iphlpapi.dll")
+        icmp.IcmpCreateFile.restype = wintypes.HANDLE
+        icmp.IcmpSendEcho.argtypes = [wintypes.HANDLE, ctypes.c_ulong, ctypes.c_void_p, wintypes.WORD, ctypes.POINTER(IPOPT), ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD]
+        icmp.IcmpCloseHandle.argtypes = [wintypes.HANDLE]
+        h = icmp.IcmpCreateFile()
+        try:
+            dados = b"Phantom MTR " * 3
+            buf = ctypes.create_string_buffer(ctypes.sizeof(ECHO) + len(dados) + 64)
+            opt = IPOPT(Ttl=ttl)
+            dst = struct.unpack("<L", socket.inet_aton(destino))[0]
+            t0 = time.perf_counter()
+            n = icmp.IcmpSendEcho(h, dst, dados, len(dados), ctypes.byref(opt), buf, len(buf), int(timeout * 1000))
+            if not n:
+                return None, None, False
+            rep = ECHO.from_buffer(buf)
+            if rep.Status not in (0, 11013, 11014, 11003, 11002):  # sucesso, TTL expirado (trânsito/remontagem), host/rede inalcançável
+                return None, None, False
+            ip = socket.inet_ntoa(struct.pack("<L", rep.Address))
+            rtt = rep.RoundTripTime if rep.RoundTripTime else round((time.perf_counter() - t0) * 1000, 1)
+            return ip, float(rtt), rep.Status == 0
+        finally:
+            icmp.IcmpCloseHandle(h)
+    import select
+    seq = secrets.randbits(16)
+    ident = secrets.randbits(16)
+    try:  # Linux sem privilégio: socket ICMP de datagrama (o Docker libera pelo ping_group_range); erros de TTL chegam pela fila de erros
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_ICMP)
+        cru = False
+    except PermissionError:
+        s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)  # como root
+        cru = True
+    try:
+        s.setsockopt(socket.IPPROTO_IP, socket.IP_TTL, ttl)
+        if not cru:
+            s.setsockopt(socket.IPPROTO_IP, 11, 1)  # IP_RECVERR
+        cab = struct.pack("!BBHHH", 8, 0, 0, ident, seq) + b"Phantom MTR!"
+        if cru:
+            cab = cab[:2] + struct.pack("!H", _icmp_soma(cab)) + cab[4:]
+        t0 = time.perf_counter()
+        s.sendto(cab, (destino, 0))
+        while True:
+            resta = timeout - (time.perf_counter() - t0)
+            if resta <= 0:
+                return None, None, False
+            r, _, x = select.select([s], [], [s], resta)
+            if not r and not x:
+                return None, None, False
+            rtt = round((time.perf_counter() - t0) * 1000, 2)
+            if not cru:
+                try:
+                    _, anc, _, _ = s.recvmsg(512, socket.CMSG_SPACE(512), socket.MSG_ERRQUEUE | socket.MSG_DONTWAIT)
+                    for nivel, tipo, dado in anc:
+                        if nivel == socket.IPPROTO_IP and tipo == 11 and len(dado) >= 24 and dado[4] == 2:  # origem ICMP
+                            return socket.inet_ntoa(dado[20:24]), rtt, False
+                    continue
+                except BlockingIOError:
+                    pass
+                try:
+                    pkt, (ip, _) = s.recvfrom(512)
+                except OSError:
+                    continue
+                if pkt[:1] == b"\0" and struct.unpack("!H", pkt[6:8])[0] == seq:
+                    return ip, rtt, True
+                continue
+            pkt, (ip, _) = s.recvfrom(1500)
+            ihl = (pkt[0] & 0xF) * 4
+            tp = pkt[ihl]
+            if tp == 0 and struct.unpack("!HH", pkt[ihl + 4:ihl + 8]) == (ident, seq):
+                return ip, rtt, True
+            if tp in (11, 3) and len(pkt) >= ihl + 8 + 28:
+                orig = pkt[ihl + 8:]
+                oihl = (orig[0] & 0xF) * 4
+                if struct.unpack("!HH", orig[oihl + 4:oihl + 8]) == (ident, seq):
+                    return ip, rtt, False
+    finally:
+        s.close()
+
+
+def _mtr_nome(ip):
+    import socket
+    v = _rdns.get(ip)
+    if v and time.time() - v[1] < 3600:
+        return
+    _rdns[ip] = ("", time.time())
+    try:
+        _rdns[ip] = (socket.gethostbyaddr(ip)[0], time.time())
+    except OSError:
+        pass
+
+
+def _mtr_rodar(jid, destino, intervalo):
+    from concurrent.futures import ThreadPoolExecutor
+    job = _ferr_jobs[jid]
+    saltos = job["saltos"]
+    limite = MTR_MAX_SALTOS
+    fim_em = time.time() + MTR_MAX_SEG
+    try:
+        with ThreadPoolExecutor(max_workers=MTR_MAX_SALTOS, thread_name_prefix="mtr") as pool, ThreadPoolExecutor(max_workers=4) as dns:
+            while not job["parar"] and time.time() < fim_em:
+                t0 = time.time()
+                res = list(pool.map(lambda t: mtr_sonda(destino, t), range(1, limite + 1)))
+                for ttl, (ip, rtt, chegou) in enumerate(res, 1):
+                    while len(saltos) < ttl:
+                        saltos.append({"ip": "", "ips": [], "env": 0, "rec": 0, "ult": None, "min": None, "max": None, "soma": 0.0})
+                    h = saltos[ttl - 1]
+                    h["env"] += 1
+                    if ip:
+                        h["rec"] += 1
+                        h["ult"] = rtt
+                        h["soma"] += rtt
+                        h["min"] = rtt if h["min"] is None else min(h["min"], rtt)
+                        h["max"] = rtt if h["max"] is None else max(h["max"], rtt)
+                        if ip not in h["ips"]:
+                            h["ips"].append(ip)
+                            if job["nomes"]:
+                                dns.submit(_mtr_nome, ip)
+                        h["ip"] = ip
+                    else:
+                        h["ult"] = None
+                    if chegou and ttl < limite:
+                        limite = ttl  # chegou ao destino: não precisa sondar além
+                        del saltos[ttl:]
+                        break
+                job["ciclos"] += 1
+                job["parar"] or time.sleep(max(0.0, intervalo - (time.time() - t0)))
+    except Exception as ex:  # noqa: BLE001
+        job["erro"] = f"{type(ex).__name__}: {str(ex)[:200]}"
+    finally:
+        job["fim"] = True
+        job["fim_em"] = time.time()
+
+
+async def ferr_mtr_api(req):
+    """POST {alvo, intervalo, nomes}: começa um MTR. Roda até clicar em Parar (no máximo 10 minutos)."""
+    import socket
+    b = await corpo(req)
+    try:
+        alvo = ferr_alvo(b.get("alvo"))
+    except ValueError as ex:
+        return erro(str(ex))
+    try:
+        destino = (await run_in_threadpool(socket.getaddrinfo, alvo, None, socket.AF_INET))[0][4][0]
+    except OSError:
+        return erro(f"Não consegui resolver {alvo} para um endereço IPv4.")
+    intervalo = min(10.0, max(1.0, float(b.get("intervalo") or 1)))
+    quem = req.state.usuario["usuario"]
+    with _ferr_lock:
+        ativos = [v for v in _ferr_jobs.values() if not v["fim"]]
+        if sum(1 for v in ativos if v["usuario"] == quem) >= FERR_MAX_USUARIO:
+            return erro("Você já tem execuções em andamento. Pare uma antes de começar outra.", 429)
+        if len(ativos) >= FERR_MAX_TOTAL:
+            return erro("Muitas execuções em andamento no Phantom agora. Tente de novo em instantes.", 429)
+        jid = secrets.token_hex(8)
+        _ferr_jobs[jid] = {"usuario": quem, "tipo": "mtr", "alvo": alvo, "destino": destino, "linhas": [], "saltos": [], "ciclos": 0, "parar": False,
+                           "nomes": bool(b.get("nomes", True)), "erro": "", "fim": False, "rc": None, "inicio": time.time()}
+    threading.Thread(target=_mtr_rodar, args=(jid, destino, intervalo), daemon=True, name="mtr").start()
+    ferr_vigia_iniciar()
+    auditar(req, "ferramentas", "executou MTR", alvo, {"destino": destino, "intervalo_s": intervalo})
+    return j({"ok": True, "id": jid, "destino": destino})
+
+
+async def ferr_mtr_job_api(req):
+    job = _ferr_jobs.get(req.path_params["jid"])
+    if not job or job["usuario"] != req.state.usuario["usuario"] or job["tipo"] != "mtr":
+        return erro("Execução não encontrada.", 404)
+    if req.method == "POST":
+        job["parar"] = True
+        return j({"ok": True})
+    job["visto"] = time.time()
+    saltos = [{"n": i, "ip": h["ip"], "nome": (_rdns.get(h["ip"]) or ("",))[0] if h["ip"] else "", "outros": [x for x in h["ips"] if x != h["ip"]][:4],
+               "env": h["env"], "rec": h["rec"], "perda": round((h["env"] - h["rec"]) * 100 / h["env"], 1) if h["env"] else 0,
+               "ult": h["ult"], "min": h["min"], "max": h["max"], "med": round(h["soma"] / h["rec"], 2) if h["rec"] else None}
+              for i, h in enumerate(job["saltos"], 1)]
+    return j({"ok": True, "alvo": job["alvo"], "destino": job["destino"], "ciclos": job["ciclos"], "fim": job["fim"], "erro": job["erro"], "abandonado": job.get("abandonado", False),
+              "segundos": round((job.get("fim_em") or time.time()) - job["inicio"]), "saltos": saltos})
+
+
+# --- Multiping: vários destinos ao mesmo tempo, eco ICMP a cada intervalo (mesma sonda do MTR)
+MPING_MAX = 50
+MPING_HIST = 60
+
+
+def _mping_rodar(jid, intervalo):
+    from concurrent.futures import ThreadPoolExecutor
+    job = _ferr_jobs[jid]
+    vivos = [a for a in job["alvos"] if a["ip"]]
+    fim_em = time.time() + FERR_CONTINUO_SEG
+    try:
+        with ThreadPoolExecutor(max_workers=max(1, min(MPING_MAX, len(vivos))), thread_name_prefix="mping") as pool:
+            while vivos and not job["parar"] and time.time() < fim_em:
+                t0 = time.time()
+                res = list(pool.map(lambda a: mtr_sonda(a["ip"], 64, 1.0), vivos))
+                agora_t = time.time()
+                for a, (ip, rtt, chegou) in zip(vivos, res):
+                    a["env"] += 1
+                    ok = bool(ip and chegou)
+                    if ok:
+                        a["rec"] += 1
+                        a["soma"] += rtt
+                        a["min"] = rtt if a["min"] is None else min(a["min"], rtt)
+                        a["max"] = rtt if a["max"] is None else max(a["max"], rtt)
+                        a["ult"] = rtt
+                        a["falhas"] = 0
+                    else:
+                        a["ult"] = None
+                        a["falhas"] += 1
+                    estado = "up" if ok else "down"
+                    if estado != a["estado"]:
+                        if a["estado"]:
+                            a["trocas"] += 1
+                        a["estado"], a["desde"] = estado, agora_t
+                    a["hist"].append(round(rtt, 2) if ok else None)
+                    del a["hist"][:-MPING_HIST]
+                job["ciclos"] += 1
+                job["parar"] or time.sleep(max(0.0, intervalo - (time.time() - t0)))
+    except Exception as ex:  # noqa: BLE001
+        job["erro"] = f"{type(ex).__name__}: {str(ex)[:200]}"
+    finally:
+        job["fim"] = True
+        job["fim_em"] = time.time()
+
+
+async def ferr_mping_api(req):
+    """POST {alvos (texto, um por linha: destino e nome opcional), intervalo}: começa um multiping. Roda até clicar em Parar (no máximo 1 hora)."""
+    import socket
+    from concurrent.futures import ThreadPoolExecutor
+    b = await corpo(req)
+    itens, vistos = [], set()
+    for linha in str(b.get("alvos") or "").splitlines():
+        partes = linha.strip().split(None, 1)
+        if not partes or partes[0].startswith("#"):
+            continue
+        try:
+            alvo = ferr_alvo(partes[0])
+        except ValueError:
+            return erro(f"Destino inválido: {partes[0][:60]}")
+        if alvo in vistos:
+            continue
+        vistos.add(alvo)
+        itens.append((alvo, (partes[1] if len(partes) > 1 else "").strip()[:60]))
+    if not itens:
+        return erro("Informe pelo menos um destino.")
+    if len(itens) > MPING_MAX:
+        return erro(f"No máximo {MPING_MAX} destinos por multiping.")
+    intervalo = min(10.0, max(1.0, float(b.get("intervalo") or 1)))
+
+    def resolver(alvo):
+        try:
+            return socket.getaddrinfo(alvo, None, socket.AF_INET)[0][4][0]
+        except OSError:
+            return ""
+
+    def resolver_todos():
+        with ThreadPoolExecutor(max_workers=min(16, len(itens))) as pool:
+            return list(pool.map(resolver, [a for a, _ in itens]))
+    ips = await run_in_threadpool(resolver_todos)
+    quem = req.state.usuario["usuario"]
+    with _ferr_lock:
+        for k in [k for k, v in _ferr_jobs.items() if v["fim"] and time.time() - v.get("fim_em", 0) > 600]:
+            _ferr_jobs.pop(k, None)
+        ativos = [v for v in _ferr_jobs.values() if not v["fim"]]
+        if sum(1 for v in ativos if v["usuario"] == quem) >= FERR_MAX_USUARIO:
+            return erro("Você já tem execuções em andamento. Pare uma antes de começar outra.", 429)
+        if len(ativos) >= FERR_MAX_TOTAL:
+            return erro("Muitas execuções em andamento no Phantom agora. Tente de novo em instantes.", 429)
+        jid = secrets.token_hex(8)
+        alvos = [{"alvo": a, "nome": n, "ip": ip, "env": 0, "rec": 0, "soma": 0.0, "min": None, "max": None, "ult": None, "falhas": 0,
+                  "estado": "", "desde": None, "trocas": 0, "hist": []} for (a, n), ip in zip(itens, ips)]
+        _ferr_jobs[jid] = {"usuario": quem, "tipo": "multiping", "alvo": f"{len(alvos)} destino(s)", "alvos": alvos, "linhas": [], "ciclos": 0,
+                           "parar": False, "erro": "", "fim": False, "rc": None, "inicio": time.time()}
+    threading.Thread(target=_mping_rodar, args=(jid, intervalo), daemon=True, name="multiping").start()
+    ferr_vigia_iniciar()
+    auditar(req, "ferramentas", "executou multiping", f"{len(alvos)} destino(s)", {"destinos": [a["alvo"] for a in alvos], "intervalo_s": intervalo})
+    return j({"ok": True, "id": jid})
+
+
+async def ferr_mping_job_api(req):
+    job = _ferr_jobs.get(req.path_params["jid"])
+    if not job or job["usuario"] != req.state.usuario["usuario"] or job["tipo"] != "multiping":
+        return erro("Execução não encontrada.", 404)
+    if req.method == "POST":
+        job["parar"] = True
+        return j({"ok": True})
+    job["visto"] = time.time()
+    agora_t = job.get("fim_em") or time.time()
+    alvos = [{"alvo": a["alvo"], "nome": a["nome"], "ip": a["ip"], "estado": a["estado"] if a["ip"] else "erro", "env": a["env"], "rec": a["rec"],
+              "perda": round((a["env"] - a["rec"]) * 100 / a["env"], 1) if a["env"] else 0, "ult": a["ult"], "min": a["min"], "max": a["max"],
+              "med": round(a["soma"] / a["rec"], 2) if a["rec"] else None, "falhas": a["falhas"], "trocas": a["trocas"],
+              "desde_s": round(agora_t - a["desde"]) if a["desde"] else None, "hist": a["hist"]} for a in job["alvos"]]
+    return j({"ok": True, "ciclos": job["ciclos"], "fim": job["fim"], "erro": job["erro"], "abandonado": job.get("abandonado", False), "segundos": round(agora_t - job["inicio"]), "alvos": alvos})
+
+
+# --- MTU do caminho: pings com "não fragmentar" e tamanho variável, em busca binária
+def _ferr_mtu(jid, alvo, maximo):
+    import subprocess
+    job = _ferr_jobs[jid]
+    win = os.name == "nt"
+    kw = {"creationflags": 0x08000000} if win else {}
+
+    def passa(carga):
+        if job.get("parar"):
+            raise InterruptedError
+        cmd = ["ping", "-f", "-l", str(carga), "-n", "1", "-w", "1500", alvo] if win else ["ping", "-M", "do", "-s", str(carga), "-c", "1", "-W", "2", alvo]
+        try:
+            r = subprocess.run(cmd, capture_output=True, timeout=8, **kw)
+        except subprocess.TimeoutExpired:
+            return False
+        txt = r.stdout.decode("oem" if win else "utf-8", "replace")
+        ok = ("TTL=" in txt.upper()) if win else r.returncode == 0
+        job["linhas"].append(f"{carga + 28:>5} bytes (carga {carga}): {'passou' if ok else 'não passou'}")
+        return ok
+    try:
+        job["linhas"].append(f"MTU do caminho até {alvo} (pacotes com o bit Don't Fragment)")
+        if not passa(0):
+            job["linhas"].append("O destino não respondeu nem ao ping pequeno: não dá para medir o MTU (host fora do ar ou ICMP bloqueado).")
+            job["rc"] = 1
+            return
+        lo, hi = 548, maximo - 28  # MTU 576 até o máximo escolhido
+        if passa(hi):
+            lo = hi
+        else:
+            if not passa(lo):
+                job["linhas"].append("Nem 576 bytes passaram com Don't Fragment: algum equipamento no caminho descarta esse tipo de pacote.")
+                job["rc"] = 1
+                return
+            while hi - lo > 1:
+                meio = (lo + hi) // 2
+                if passa(meio):
+                    lo = meio
+                else:
+                    hi = meio
+        job["resumo"] = {"mtu": lo + 28, "carga": lo}
+        job["linhas"].append(f"MTU do caminho: {lo + 28} bytes (maior carga de ping sem fragmentar: {lo}).")
+        job["rc"] = 0
+    except InterruptedError:
+        job["linhas"].append("Interrompido pelo usuário.")
+    except FileNotFoundError:
+        job["linhas"].append("Comando ping não encontrado neste servidor.")
+        job["rc"] = 1
+    finally:
+        job["fim"] = True
+        job["fim_em"] = time.time()
+
+
+# --- teste HTTP/HTTPS com os tempos separados (DNS, TCP, TLS, primeiro byte)
+def ferr_http(url, metodo="GET", ignorar_cert=False):
+    import http.client
+    import socket
+    import ssl
+    import urllib.parse
+    url = url.strip()
+    if not re.match(r"(?i)^https?://", url):
+        url = "https://" + url
+    saltos = []
+    for _ in range(6):
+        u = urllib.parse.urlsplit(url)
+        if u.scheme.lower() not in ("http", "https"):
+            raise ValueError("Use um endereço http:// ou https://.")
+        host = ferr_alvo(u.hostname or "")
+        porta = u.port or (443 if u.scheme.lower() == "https" else 80)
+        caminho = (u.path or "/") + (f"?{u.query}" if u.query else "")
+        h = {"url": url, "metodo": metodo}
+        t0 = time.perf_counter()
+        try:
+            ip = socket.getaddrinfo(host, porta, type=socket.SOCK_STREAM)[0][4][0]
+        except OSError as ex:
+            h["erro"] = f"Não consegui resolver {host}: {ex.strerror or ex}"
+            saltos.append(h)
+            break
+        t_dns = time.perf_counter()
+        h.update(ip=ip, dns_ms=round((t_dns - t0) * 1000, 1))
+        try:
+            sock = socket.create_connection((ip, porta), timeout=10)
+        except OSError as ex:
+            h["erro"] = f"Conexão TCP com {ip}:{porta} falhou: {'tempo esgotado' if isinstance(ex, TimeoutError) else ex.strerror or ex}"
+            saltos.append(h)
+            break
+        t_tcp = time.perf_counter()
+        h["tcp_ms"] = round((t_tcp - t_dns) * 1000, 1)
+        try:
+            if u.scheme.lower() == "https":
+                ctx = ssl.create_default_context() if not ignorar_cert else ssl._create_unverified_context()
+                if not ignorar_cert and os.environ.get("PHANTOM_SAIDA_CA"):
+                    ctx = saida_ssl_ctx()
+                try:
+                    sock = ctx.wrap_socket(sock, server_hostname=host)
+                except ssl.SSLCertVerificationError as ex:
+                    h["erro"] = f"Certificado não confiável: {ex.verify_message or ex}. Marque Ignorar certificado para testar mesmo assim."
+                    saltos.append(h)
+                    sock.close()
+                    break
+                t_tls = time.perf_counter()
+                h.update(tls_ms=round((t_tls - t_tcp) * 1000, 1), tls=sock.version(), cifra=(sock.cipher() or ("",))[0])
+            else:
+                t_tls = t_tcp
+            conn = http.client.HTTPConnection(host, porta, timeout=15) if u.scheme.lower() == "http" else http.client.HTTPSConnection(host, porta, timeout=15)
+            conn.sock = sock
+            conn.request(metodo, caminho, headers={"User-Agent": "Phantom-Ferramentas/1.0", "Accept": "*/*", "Connection": "close"})
+            resp = conn.getresponse()
+            t_pb = time.perf_counter()
+            corpo_b = b"" if metodo == "HEAD" else resp.read(1024 * 1024)
+            t_fim = time.perf_counter()
+            h.update(status=resp.status, motivo=resp.reason, http=f"HTTP/{resp.version / 10:.1f}", primeiro_byte_ms=round((t_pb - t_tls) * 1000, 1),
+                     download_ms=round((t_fim - t_pb) * 1000, 1), total_ms=round((t_fim - t0) * 1000, 1), bytes=len(corpo_b),
+                     cabecalhos=[[k, v[:300]] for k, v in resp.getheaders()][:60])
+            conn.close()
+        except (OSError, http.client.HTTPException) as ex:
+            h["erro"] = f"Falha na conversa HTTP: {ex}"
+            saltos.append(h)
+            break
+        saltos.append(h)
+        loc = resp.getheader("Location")
+        if resp.status in (301, 302, 303, 307, 308) and loc:
+            url = urllib.parse.urljoin(url, loc)
+            if resp.status == 303:
+                metodo = "GET"
+            continue
+        break
+    return saltos
+
+
+# --- certificado SSL/TLS de um host:porta
+def _cert_info(der):
+    import ssl
+    import tempfile
+    f = tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False)
+    try:
+        f.write(ssl.DER_cert_to_PEM_cert(der))
+        f.close()
+        d = ssl._ssl._test_decode_cert(f.name)
+    finally:
+        try:
+            os.unlink(f.name)
+        except OSError:
+            pass
+    nome = lambda t: ", ".join(f"{k}={v}" for rdn in t for k, v in rdn)  # noqa: E731
+    cn = lambda t: next((v for rdn in t for k, v in rdn if k == "commonName"), "")  # noqa: E731
+    fim = datetime.strptime(d["notAfter"], "%b %d %H:%M:%S %Y %Z")
+    ini = datetime.strptime(d["notBefore"], "%b %d %H:%M:%S %Y %Z")
+    import hashlib
+    return {"cn": cn(d.get("subject", ())), "assunto": nome(d.get("subject", ())), "emissor": nome(d.get("issuer", ())), "emissor_cn": cn(d.get("issuer", ())),
+            "inicio": ini.strftime("%Y-%m-%d %H:%M"), "fim": fim.strftime("%Y-%m-%d %H:%M"), "dias": (fim - datetime.utcnow()).days,
+            "san": [v for _, v in d.get("subjectAltName", ())][:100], "serial": d.get("serialNumber", ""),
+            "sha256": hashlib.sha256(der).hexdigest().upper(), "autoassinado": d.get("subject") == d.get("issuer")}
+
+
+def ferr_cert(host, porta, sni=""):
+    import socket
+    import ssl
+    sni = sni or host
+    ctx = ssl._create_unverified_context()
+    with socket.create_connection((host, porta), timeout=10) as raw:
+        with ctx.wrap_socket(raw, server_hostname=sni) as s:
+            cadeia = [_cert_info(c) for c in s.get_unverified_chain()]
+            versao, cifra = s.version(), s.cipher()
+    confia, motivo = True, ""
+    try:
+        vctx = saida_ssl_ctx() if os.environ.get("PHANTOM_SAIDA_CA") else ssl.create_default_context()
+        with socket.create_connection((host, porta), timeout=10) as raw, vctx.wrap_socket(raw, server_hostname=sni):
+            pass
+    except ssl.SSLCertVerificationError as ex:
+        confia, motivo = False, ex.verify_message or str(ex)
+    except (OSError, ssl.SSLError) as ex:
+        confia, motivo = False, str(ex)[:200]
+    return {"host": host, "porta": porta, "sni": sni, "tls": versao, "cifra": cifra[0] if cifra else "", "bits": cifra[2] if cifra else None,
+            "confiavel": confia, "motivo": motivo, "cadeia": cadeia}
+
+
+# --- NTP (SNTP): diferença de horário, atraso e stratum
+def ferr_ntp(servidor):
+    import socket
+    import struct
+    EPOCA = 2208988800
+    pkt = bytearray(48)
+    pkt[0] = 0x23  # LI 0, versão 4, modo cliente
+    t1 = time.time()
+    pkt[40:48] = struct.pack("!II", int(t1) + EPOCA, int((t1 % 1) * 2 ** 32))
+    with socket.socket(socket.AF_INET6 if ":" in servidor else socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.settimeout(4)
+        s.sendto(bytes(pkt), (servidor, 123))
+        d, end = s.recvfrom(512)
+    t4 = time.time()
+    ts = lambda o: struct.unpack("!I", d[o:o + 4])[0] - EPOCA + struct.unpack("!I", d[o + 4:o + 8])[0] / 2 ** 32  # noqa: E731
+    t2, t3 = ts(32), ts(40)
+    stratum = d[1]
+    ref = d[12:16]
+    ref_id = ref.decode("ascii", "replace").strip("\0") if stratum <= 1 else socket.inet_ntoa(ref)
+    return {"servidor": servidor, "ip": end[0], "stratum": stratum, "referencia": ref_id, "offset_ms": round(((t2 - t1) + (t3 - t4)) / 2 * 1000, 2),
+            "atraso_ms": round(((t4 - t1) - (t3 - t2)) * 1000, 2), "hora_servidor": datetime.fromtimestamp(t3, FUSO).strftime("%d/%m/%Y %H:%M:%S"),
+            "versao": (d[0] >> 3) & 7, "leap": d[0] >> 6}
+
+
+# --- banner do serviço (a primeira coisa que o serviço envia ao conectar)
+def ferr_banner(host, porta):
+    import socket
+    t0 = time.perf_counter()
+    with socket.create_connection((host, porta), timeout=8) as s:
+        ms = round((time.perf_counter() - t0) * 1000, 1)
+        s.settimeout(4)
+        dados = b""
+        try:
+            while len(dados) < 2048:
+                parte = s.recv(2048 - len(dados))
+                if not parte:
+                    break
+                dados += parte
+                s.settimeout(0.6)  # depois da primeira parte, espera pouco pelo resto
+        except (TimeoutError, socket.timeout):
+            pass
+    txt = dados.decode("utf-8", "replace")
+    txt = "".join(c if c.isprintable() or c in "\r\n\t" else "·" for c in txt)
+    return {"host": host, "porta": porta, "conexao_ms": ms, "banner": txt, "bytes": len(dados)}
+
+
+# --- propagação DNS: o mesmo nome em vários servidores, comparando as respostas
+DNS_PUBLICOS = [("8.8.8.8", "Google"), ("1.1.1.1", "Cloudflare"), ("9.9.9.9", "Quad9"), ("208.67.222.222", "OpenDNS")]
+
+
+def ferr_propagacao(nome, tipo):
+    from concurrent.futures import ThreadPoolExecutor
+    srvs = [(ip, "Sistema") for ip in dns_servidores_sistema()]
+    with closing(conectar()) as c:
+        srvs += [(r["host"], r["nome"]) for r in c.execute("SELECT nome, host FROM dns_servidores ORDER BY nome") if re.fullmatch(r"[\d.]+|[0-9a-fA-F:]+", r["host"] or "")]
+    srvs += DNS_PUBLICOS
+    aut = []
+    if srvs:  # servidores autoritativos da zona: procura NS subindo pelos rótulos do nome
+        partes = nome.strip(".").split(".")
+        for i in range(len(partes) - 1):
+            zona = ".".join(partes[i:])
+            try:
+                r = dns_consultar(zona, "NS", srvs[0][0], 3)
+            except OSError:
+                break
+            nss = [x["valor"].rstrip(".") for x in r["registros"] if x["tipo"] == "NS" and x["secao"] == "resposta"]
+            if nss:
+                for ns in nss[:4]:
+                    try:
+                        ips = [x["valor"] for x in dns_consultar(ns, "A", srvs[0][0], 3)["registros"] if x["tipo"] == "A"]
+                        if ips:
+                            aut.append((ips[0], f"Autoritativo {ns}"))
+                    except OSError:
+                        pass
+                break
+    vistos, lista = set(), []
+    for ip, rot in srvs + aut:
+        if ip not in vistos:
+            vistos.add(ip)
+            lista.append((ip, rot))
+
+    def um(item):
+        ip, rot = item
+        try:
+            r = dns_consultar(nome, tipo, ip, 3)
+            vals = sorted(x["valor"] for x in r["registros"] if x["secao"] == "resposta" and x["tipo"] == tipo)
+            ttl = min((x["ttl"] for x in r["registros"] if x["secao"] == "resposta" and x["tipo"] == tipo), default=None)
+            return {"servidor": ip, "rotulo": rot, "rcode": r["rcode"], "valores": vals, "ttl": ttl, "ms": r["ms"], "autoritativa": r["autoritativa"]}
+        except (OSError, TimeoutError) as ex:
+            return {"servidor": ip, "rotulo": rot, "erro": "sem resposta" if isinstance(ex, TimeoutError) else str(ex)[:120]}
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        res = list(pool.map(um, lista))
+    grupos = {}
+    for r in res:
+        if "erro" not in r:
+            grupos.setdefault((r["rcode"], tuple(r["valores"])), []).append(r["servidor"])
+    maior = max(grupos.values(), key=len) if grupos else []
+    for r in res:
+        r["diverge"] = "erro" not in r and r["servidor"] not in maior and len(grupos) > 1
+    return {"nome": nome, "tipo": tipo, "resultados": res, "respostas_diferentes": len(grupos)}
+
+
+# --- IP público de saída
+def ferr_ip_publico():
+    import urllib.request
+    out = {}
+    for rot, url in (("https", "https://checkip.amazonaws.com"), ("https2", "https://api.ipify.org")):
+        try:
+            with saida_abrir(urllib.request.Request(url, headers={"User-Agent": "Phantom-Ferramentas/1.0"}), 10) as r:
+                v = r.read(100).decode("ascii", "replace").strip()
+            if re.fullmatch(r"[\d.]+|[0-9a-fA-F:]+", v):
+                out[rot] = v
+        except Exception as ex:  # noqa: BLE001
+            out[rot + "_erro"] = erro_saida(ex, url.split("/")[2])
+    try:
+        r = dns_consultar("myip.opendns.com", "A", "208.67.222.222", 4)
+        out["dns"] = next((x["valor"] for x in r["registros"] if x["tipo"] == "A"), "")
+    except (OSError, TimeoutError) as ex:
+        out["dns_erro"] = "OpenDNS não respondeu na porta 53" if isinstance(ex, TimeoutError) else str(ex)[:120]
+    out["proxy"] = bool(urllib.request.getproxies_environment().get("https"))
+    return out
+
+
+# --- fabricante pelo MAC (OUI)
+_oui_cache = {}
+
+
+def ferr_mac(texto):
+    import urllib.error
+    import urllib.request
+    macs = []
+    for linha in re.split(r"[\r\n,;]+", texto or ""):
+        h = re.sub(r"[:\-. ]", "", linha.strip()).upper()
+        if re.fullmatch(r"[0-9A-F]{6}|[0-9A-F]{12}", h):  # MAC completo ou só o OUI (3 primeiros octetos)
+            if h not in macs:
+                macs.append(h)
+            continue
+        for t in re.findall(r"[0-9A-Fa-f]{2}(?:[:\-. ]?[0-9A-Fa-f]{2}){5}|[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}", linha):
+            h = re.sub(r"[^0-9A-Fa-f]", "", t).upper()
+            if len(h) == 12 and h not in macs:
+                macs.append(h)
+    res = []
+    for i, h in enumerate(macs[:20]):
+        mac = ":".join(h[k:k + 2] for k in range(0, 12, 2)) if len(h) == 12 else ""
+        oui = h[:6]
+        local = bool(int(h[1], 16) & 2)
+        r = {"mac": mac, "oui": ":".join(oui[k:k + 2] for k in range(0, 6, 2)), "local": local, "multicast": bool(int(h[1], 16) & 1)}
+        if local:
+            r["fabricante"] = ""
+            r["obs"] = "Endereço administrado localmente (MAC aleatório ou virtual): não tem fabricante registrado."
+        elif oui in _oui_cache:
+            r["fabricante"] = _oui_cache[oui]
+        else:
+            if i:
+                time.sleep(1.1)  # o serviço gratuito aceita cerca de 1 consulta por segundo
+            try:
+                with saida_abrir(urllib.request.Request(f"https://api.macvendors.com/{oui}", headers={"User-Agent": "Phantom-Ferramentas/1.0"}), 10) as rr:
+                    r["fabricante"] = _oui_cache[oui] = rr.read(300).decode("utf-8", "replace").strip()
+            except urllib.error.HTTPError as ex:
+                if ex.code == 404:
+                    r["fabricante"] = _oui_cache[oui] = ""
+                    r["obs"] = "Prefixo não encontrado na base da IEEE."
+                else:
+                    r["erro"] = f"Serviço de consulta respondeu HTTP {ex.code}."
+            except Exception as ex:  # noqa: BLE001
+                r["erro"] = erro_saida(ex, "api.macvendors.com")
+        res.append(r)
+    return {"macs": res, "ignorados": max(0, len(macs) - 20)}
+
+
+async def ferr_util_api(req):
+    """POST {ferramenta, ...}: ferramentas de consulta rápida (respondem na hora)."""
+    b = await corpo(req)
+    f = b.get("ferramenta")
+    try:
+        if f == "http":
+            metodo = "HEAD" if b.get("metodo") == "HEAD" else "GET"
+            r = {"saltos": await run_in_threadpool(ferr_http, str(b.get("url") or ""), metodo, bool(b.get("ignorar_cert")))}
+            alvo = str(b.get("url") or "")[:200]
+        elif f in ("cert", "banner"):
+            host, porta = ferr_alvo(b.get("host")), int(b.get("porta") or (443 if f == "cert" else 25))
+            if not 1 <= porta <= 65535:
+                raise ValueError("Porta inválida: use um número de 1 a 65535.")
+            r = await run_in_threadpool(ferr_cert, host, porta, ferr_alvo(b["sni"]) if b.get("sni") else "") if f == "cert" else await run_in_threadpool(ferr_banner, host, porta)
+            alvo = f"{host}:{porta}"
+        elif f == "ntp":
+            alvo = ferr_alvo(b.get("servidor") or "")
+            r = await run_in_threadpool(ferr_ntp, alvo)
+        elif f == "propagacao":
+            tipo = str(b.get("tipo") or "A").upper()
+            if tipo not in DNS_TIPOS:
+                raise ValueError("Tipo de registro inválido.")
+            alvo = ferr_alvo(b.get("nome"))
+            r = await run_in_threadpool(ferr_propagacao, alvo, tipo)
+            alvo += " " + tipo
+        elif f == "ip_publico":
+            alvo, r = "", await run_in_threadpool(ferr_ip_publico)
+        elif f == "mac":
+            r = await run_in_threadpool(ferr_mac, str(b.get("texto") or "")[:5000])
+            if not r["macs"]:
+                raise ValueError("Nenhum endereço MAC reconhecido. Exemplos: 00:1A:2B:3C:4D:5E, 001a.2b3c.4d5e ou 00-1A-2B-3C-4D-5E.")
+            alvo = ", ".join(m["mac"] for m in r["macs"])[:200]
+        else:
+            return erro("Ferramenta inválida.")
+    except ValueError as ex:
+        return erro(str(ex))
+    except (TimeoutError, OSError) as ex:
+        return erro("Sem resposta (tempo esgotado)." if isinstance(ex, TimeoutError) else f"Falha: {getattr(ex, 'strerror', None) or ex}")
+    auditar(req, "ferramentas", {"http": "testou HTTP", "cert": "consultou certificado", "banner": "leu banner", "ntp": "consultou NTP", "propagacao": "consultou propagação DNS",
+                                 "ip_publico": "consultou o IP público", "mac": "consultou fabricante de MAC"}[f], alvo)
+    return j({"ok": True, **r})
+
+
+# --- consulta DNS (cliente próprio, sem biblioteca extra)
+DNS_TIPOS = {"A": 1, "NS": 2, "CNAME": 5, "SOA": 6, "PTR": 12, "MX": 15, "TXT": 16, "AAAA": 28, "SRV": 33, "CAA": 257}
+DNS_RCODE = {0: "NOERROR", 1: "FORMERR", 2: "SERVFAIL", 3: "NXDOMAIN", 4: "NOTIMP", 5: "REFUSED"}
+_dns_sis = {"t": 0, "v": []}
+
+
+def dns_servidores_sistema():
+    """Servidores DNS configurados no sistema operacional do Phantom (guardado por 10 min)."""
+    if time.time() - _dns_sis["t"] < 600:
+        return _dns_sis["v"]
+    v = []
+    try:
+        if os.name == "nt":
+            import subprocess
+            out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                                  "Get-DnsClientServerAddress -AddressFamily IPv4 | Where-Object {$_.ServerAddresses} | ForEach-Object {$_.ServerAddresses}"],
+                                 capture_output=True, timeout=15, creationflags=0x08000000).stdout.decode("oem", "replace")
+            v = [x.strip() for x in out.split() if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", x.strip())]
+        else:
+            with open("/etc/resolv.conf", encoding="utf-8") as f:
+                v = [ln.split()[1] for ln in f if ln.startswith("nameserver") and len(ln.split()) > 1]
+    except Exception:  # noqa: BLE001
+        v = []
+    _dns_sis.update({"t": time.time(), "v": list(dict.fromkeys(v))[:4]})
+    return _dns_sis["v"]
+
+
+def _dns_nome(buf, i):
+    partes, pulou, fim = [], False, i
+    for _ in range(128):
+        n = buf[i]
+        if n == 0:
+            i += 1
+            break
+        if n & 0xC0 == 0xC0:
+            if not pulou:
+                fim = i + 2
+            i, pulou = ((n & 0x3F) << 8) | buf[i + 1], True
+            continue
+        partes.append(buf[i + 1:i + 1 + n].decode("latin-1"))
+        i += 1 + n
+    return ".".join(partes) + ".", (fim if pulou else i)
+
+
+def dns_consultar(nome, tipo, servidor, timeout=4.0):
+    import ipaddress
+    import socket
+    import struct
+    q = DNS_TIPOS[tipo]
+    if tipo == "PTR":
+        try:
+            nome = ipaddress.ip_address(nome).reverse_pointer
+        except ValueError:
+            pass
+    tid = secrets.randbits(16)
+    pkt = struct.pack(">HHHHHH", tid, 0x0100, 1, 0, 0, 0) + b"".join(bytes([len(p)]) + p.encode("idna") for p in nome.strip(".").split(".") if p) + b"\0" + struct.pack(">HH", q, 1)
+    t0 = time.time()
+    fam = socket.AF_INET6 if ":" in servidor else socket.AF_INET
+    with socket.socket(fam, socket.SOCK_DGRAM) as s:
+        s.settimeout(timeout)
+        s.sendto(pkt, (servidor, 53))
+        while True:
+            buf, _ = s.recvfrom(65535)
+            if len(buf) >= 12 and struct.unpack(">H", buf[:2])[0] == tid:
+                break
+    if struct.unpack(">H", buf[2:4])[0] & 0x0200:  # truncada: repete por TCP
+        with socket.create_connection((servidor, 53), timeout=timeout) as s:
+            s.sendall(struct.pack(">H", len(pkt)) + pkt)
+            ln = struct.unpack(">H", s.recv(2))[0]
+            buf = b""
+            while len(buf) < ln:
+                parte = s.recv(ln - len(buf))
+                if not parte:
+                    break
+                buf += parte
+    ms = round((time.time() - t0) * 1000, 1)
+    _, flags, qd, an, ns, ar = struct.unpack(">HHHHHH", buf[:12])
+    i = 12
+    for _ in range(qd):
+        _, i = _dns_nome(buf, i)
+        i += 4
+    inv = {v: k for k, v in DNS_TIPOS.items()}
+    secoes = []
+    for sec, n in (("resposta", an), ("autoridade", ns)):
+        for _ in range(n):
+            rn, i = _dns_nome(buf, i)
+            rt, _, ttl, rl = struct.unpack(">HHIH", buf[i:i + 10])
+            i += 10
+            d, ini = buf[i:i + rl], i
+            i += rl
+            try:
+                if rt == 1:
+                    val = socket.inet_ntop(socket.AF_INET, d)
+                elif rt == 28:
+                    val = socket.inet_ntop(socket.AF_INET6, d)
+                elif rt in (2, 5, 12):
+                    val = _dns_nome(buf, ini)[0]
+                elif rt == 15:
+                    val = f"{struct.unpack('>H', d[:2])[0]} {_dns_nome(buf, ini + 2)[0]}"
+                elif rt == 16:
+                    k, txt = 0, []
+                    while k < len(d):
+                        txt.append(d[k + 1:k + 1 + d[k]].decode("utf-8", "replace"))
+                        k += 1 + d[k]
+                    val = "".join(txt)
+                elif rt == 33:
+                    pr, pe, po = struct.unpack(">HHH", d[:6])
+                    val = f"{pr} {pe} {po} {_dns_nome(buf, ini + 6)[0]}"
+                elif rt == 6:
+                    mn, k = _dns_nome(buf, ini)
+                    rn2, k = _dns_nome(buf, k)
+                    ser, ref, ret, exp, mi = struct.unpack(">IIIII", buf[k:k + 20])
+                    val = f"{mn} {rn2} serial {ser} refresh {ref} retry {ret} expire {exp} minimum {mi}"
+                elif rt == 257:
+                    tl = d[1]
+                    val = f"{d[0]} {d[2:2 + tl].decode('latin-1')} \"{d[2 + tl:].decode('utf-8', 'replace')}\""
+                else:
+                    val = d.hex()
+            except Exception:  # noqa: BLE001
+                val = d.hex()
+            secoes.append({"secao": sec, "nome": rn, "tipo": inv.get(rt, str(rt)), "ttl": ttl, "valor": val})
+    return {"rcode": DNS_RCODE.get(flags & 0xF, str(flags & 0xF)), "autoritativa": bool(flags & 0x0400), "ms": ms, "consulta": nome, "registros": secoes}
+
+
+async def ferr_dns_api(req):
+    if req.method == "GET":
+        with closing(conectar()) as c:
+            cad = [{"nome": r["nome"], "host": r["host"]} for r in c.execute("SELECT nome, host FROM dns_servidores ORDER BY nome")]
+        return j({"ok": True, "sistema": await run_in_threadpool(dns_servidores_sistema), "cadastrados": cad, "tipos": list(DNS_TIPOS)})
+    b = await corpo(req)
+    tipo = str(b.get("tipo") or "A").upper()
+    if tipo not in DNS_TIPOS:
+        return erro("Tipo de registro inválido.")
+    try:
+        nome = ferr_alvo(b.get("nome"))
+        servidor = ferr_alvo(b.get("servidor") or (await run_in_threadpool(dns_servidores_sistema) or [""])[0])
+    except ValueError as ex:
+        return erro(str(ex))
+    if not re.fullmatch(r"[\d.]+|[0-9a-f:]+", servidor):
+        import socket
+        try:
+            servidor = (await run_in_threadpool(socket.gethostbyname, servidor))
+        except OSError:
+            return erro(f"Não consegui resolver o nome do servidor DNS {servidor}.")
+    try:
+        r = await run_in_threadpool(dns_consultar, nome, tipo, servidor)
+    except TimeoutError:
+        return erro(f"O servidor {servidor} não respondeu (sem resposta em 4 segundos na porta 53).")
+    except OSError as ex:
+        return erro(f"Falha ao consultar {servidor}: {ex}")
+    auditar(req, "ferramentas", "consultou DNS", f"{nome} {tipo} @{servidor}")
+    return j({"ok": True, "servidor": servidor, "tipo": tipo, **r})
+
+
+# --- whois por RDAP (HTTPS)
+def _rdap_vcard(ent):
+    for item in (ent.get("vcardArray") or [None, []])[1]:
+        if item and item[0] == "fn" and item[3]:
+            return str(item[3])
+    return ent.get("handle") or ""
+
+
+def ferr_rdap(q):
+    import ipaddress
+    import urllib.error
+    import urllib.request
+    q = q.strip()
+    m = re.fullmatch(r"(?i)(?:AS)?(\d{1,10})", q)
+    try:
+        ipaddress.ip_network(q, strict=False)
+        tipo, cam = "ip", "ip/" + q
+    except ValueError:
+        if m:
+            tipo, cam = "asn", "autnum/" + m.group(1)
+        else:
+            tipo, cam = "dominio", "domain/" + ferr_alvo(q)
+    base = (cfg().get("ferr_rdap_url") or CFG_PADRAO["ferr_rdap_url"]).rstrip("/")
+    req = urllib.request.Request(f"{base}/{cam}", headers={"Accept": "application/rdap+json, application/json", "User-Agent": "Phantom-Ferramentas/1.0"})
+    try:
+        with saida_abrir(req, 25) as r:
+            final = r.geturl()
+            d = json.loads(r.read(3 * 1024 * 1024).decode("utf-8", "replace"))
+    except urllib.error.HTTPError as ex:
+        if ex.code == 404:
+            raise RuntimeError("Nada encontrado no RDAP para essa consulta (domínio não registrado ou sem servidor RDAP).") from None
+        raise RuntimeError(f"O RDAP respondeu HTTP {ex.code}.") from None
+    ev = {e.get("eventAction"): (e.get("eventDate") or "")[:19].replace("T", " ") for e in d.get("events") or []}
+    ents = []
+    for e in d.get("entities") or []:
+        ents.append({"papeis": ", ".join(e.get("roles") or []), "nome": _rdap_vcard(e), "handle": e.get("handle") or ""})
+    res = {"tipo": tipo, "consulta": q, "servidor": final.split("/")[2] if final else "", "handle": d.get("handle") or "",
+           "nome": d.get("ldhName") or d.get("name") or "", "status": d.get("status") or [], "eventos": ev, "entidades": ents[:12],
+           "nameservers": [n.get("ldhName", "").lower() for n in d.get("nameservers") or []],
+           "inicio": d.get("startAddress") or "", "fim": d.get("endAddress") or "", "pais": d.get("country") or "",
+           "dnssec": (d.get("secureDNS") or {}).get("delegationSigned"), "bruto": d}
+    return res
+
+
+async def ferr_whois_api(req):
+    q = str((await corpo(req)).get("consulta") or "").strip()
+    if not q:
+        return erro("Informe um domínio, IP, prefixo ou ASN.")
+    try:
+        r = await run_in_threadpool(ferr_rdap, q)
+    except (ValueError, RuntimeError) as ex:
+        return erro(str(ex))
+    except Exception as ex:  # noqa: BLE001
+        return erro(erro_saida(ex, "rdap.org"))
+    auditar(req, "ferramentas", "consultou whois", q)
+    return j({"ok": True, **r})
 
 
 # ---------------------------------------------------------------- Domínios (Registro.br, GoDaddy e Namecheap)
@@ -12971,6 +14107,7 @@ routes = [
     Route("/api/lg", lg_api), Route("/api/lg/atualizar", lg_atualizar_api, methods=["POST"]), Route("/api/lg/coleta", lg_coleta_api), Route("/api/lg/consulta", lg_consulta_api), Route("/api/lg/historico", lg_historico_api), Route("/api/lg/asn", lg_asn_api), Route("/api/lg/mapa", lg_mapa_api), Route("/api/lg/instante", lg_instante_api),
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
+    Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]),
     Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
     Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]), Route("/api/cloud/coleta", cloud_coleta_api),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),
