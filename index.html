@@ -603,7 +603,15 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .swfab-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(620px,1fr));gap:14px}
 .swfab{display:flex;flex-direction:column}.swfab-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}
 .swfab-r{font-size:12px;margin-bottom:7px}
-.swfab-sp{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.swfab-sp .swc{width:160px}
+.swfab-sp,.swfab-bd{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.swfab-sp .swc,.swfab-bd .swc{width:160px}
+.swfab-nv{border-radius:12px;padding:10px 12px 12px;background:rgba(255,255,255,.015);border:1px solid var(--line)}
+.swfab-bd-nv{background:rgba(163,113,247,.06);border-color:rgba(163,113,247,.28)}.swfab-bd-nv .swfab-r{color:#c9a7ff}
+.swfab-sp-nv{background:rgba(56,139,253,.05);border-color:rgba(56,139,253,.22)}.swfab-sp-nv .swfab-r{color:#8cc0ff}
+.swfab-nv .swfab-r{text-align:center;font-weight:600;letter-spacing:.02em}
+.swfab-tr{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.swfab-tr-nv{background:rgba(63,185,80,.04);border-color:rgba(63,185,80,.2)}.swfab-tr-nv .swfab-r{color:#8ee0b5}
+.swc-tor{align-self:flex-start;font-size:10.5px;font-weight:700;letter-spacing:.04em;padding:1px 7px;border-radius:99px}.swc-tor.oob{background:#2a2140;color:#c9a7ff}.swc-tor.inb{background:#12301f;color:#8ee0b5}
+.swc-oc{background:linear-gradient(90deg,#3d6fb3,#58a6ff)}
 .swfab-lig{width:0;height:14px;border-left:2px dotted var(--line2);margin:6px auto}
 .swfab-lf{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
 .swc{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:11px;background:var(--deep);border:1px solid var(--line2);cursor:pointer;transition:border-color .12s,background .12s,transform .12s;min-width:0}
@@ -2631,7 +2639,8 @@ function swBuscaLigar(inp) {
   inp.onblur = () => setTimeout(() => { if (document.activeElement !== inp) fechar(); }, 120);
   inp._swPintar = pintar;  // a lista chega depois: quem carrega chama para atualizar
 }
-const swPapel = s => s.role === 'spine' ? 'spine' : /BDR|BORDER|-BE-|-BL-/i.test(s.nome) ? 'border' : 'leaf';
+const swPapel = s => s.role === 'spine' ? 'spine' : /-TOR-|-TOR\d|TOR$/i.test(s.nome) ? 'tor' : /BDR|BORDER|-BE-|-BL-/i.test(s.nome) ? 'border' : 'leaf';
+const swTorTipo = s => /-OOB-/i.test(s.nome) ? 'OOB' : /-INB-/i.test(s.nome) ? 'INB' : '';  // TOR de out of band ou in band
 function swMiniSvg(papel) {  // desenho pequeno do equipamento no card da tela de escolha
   const c = papel === 'spine'
     ? Array.from({length: 9}, (_, i) => `<rect x="${4 + i * 4.3}" y="5" width="3.4" height="5" rx="1" fill="#3a4352"/><rect x="${4 + i * 4.3}" y="12" width="3.4" height="5" rx="1" fill="#3a4352"/>`).join('')
@@ -2643,32 +2652,30 @@ function swEscolhaDesenhar(L) {
   const E = ACISW.esc, X = ACISW.extra || {}, q = norm(($('#sw_q') || {}).value || '');
   const info = s => { const x = X[s.fid] || {}, st = (x.saude || {})[s.node], p = (x.portas || {})[s.node]; return {st: s.estado !== 'active' ? 'RED' : st || '', p}; };
   const prob = s => { const i = info(s); return s.estado !== 'active' || i.st === 'RED' || i.st === 'YELLOW'; };
-  const passa = s => (!q || norm(`${s.nome} ${s.node} ${s.fabric} ${s.modelo}`).includes(q)) && (!E.role || swPapel(s) === E.role) && (!E.prob || prob(s)) && (!E.ocup || ((info(s).p || {}).pct || 0) >= 75);
+  const passa = s => (!q || norm(`${s.nome} ${s.node} ${s.fabric} ${s.modelo}`).includes(q)) && (!E.role || swPapel(s) === E.role) && (!E.prob || prob(s));
   const V = L.filter(passa);
   const cor = {GREEN: '#3fb950', YELLOW: '#f5b874', RED: '#f85149'};
   const card = s => {
     const i = info(s), p = i.p, pct = p ? p.pct : null;
-    const bc = pct == null ? '' : pct >= 90 ? 'dz-fa' : pct >= 75 ? 'dz-al' : 'dz-ok';
     const dica = `${s.nome} · node ${s.node} · ${s.modelo}${s.estado !== 'active' ? ' · ' + s.estado : i.st ? ' · ' + i.st : ''}${p ? ` · ${p.pct.toFixed(1)}% ocupado (${p.livres} de ${p.total} livres)` : ''}`;
     return `<div class="swc" data-swf="${esc(s.fid)}" data-swn="${esc(s.node)}" data-dica="${esc(dica)}" tabindex="0">
       <div class="swc-t">${swMiniSvg(swPapel(s))}<span class="swc-st" style="background:${cor[i.st] || '#3a4352'}"></span></div>
-      <b class="swc-n">${esc(s.nome.replace(/^SW-/, ''))}</b>
-      <span class="swc-m">${esc((s.modelo || '').replace(/^N9K-C/, ''))}${pct != null ? ` · ${pct.toFixed(0)}%` : ''}</span>
-      <div class="dz-bar" style="height:5px">${pct != null ? `<i class="${bc}" style="width:${Math.min(100, pct)}%"></i>` : ''}</div></div>`;
+      <b class="swc-n">${esc(s.nome.replace(/^SW-/, ''))}</b>${swPapel(s) === 'tor' && swTorTipo(s) ? `<span class="swc-tor ${swTorTipo(s).toLowerCase()}" data-dica="${swTorTipo(s) === 'OOB' ? 'Out of band' : 'In band'}">${swTorTipo(s)}</span>` : ''}
+      <span class="swc-m">${esc((s.modelo || '').replace(/^N9K-C/, ''))}${E.ocup && pct != null ? ` · ${pct.toFixed(0)}%` : ''}</span>
+      ${E.ocup ? `<div class="dz-bar" style="height:5px">${pct != null ? `<i class="swc-oc" style="width:${Math.min(100, pct)}%"></i>` : ''}</div>` : ''}</div>`;
   };
   const fabs = [...new Set(L.map(s => s.fid))];
   const chip = (k, v, rot) => `<button class="swf-chip${(k === 'role' ? E.role === v : E[k]) ? ' on' : ''}" data-swe="${k}" data-swv="${v}">${rot}</button>`;
   const caixas = fabs.map(fid => {
     const todos = L.filter(s => s.fid === fid), vis = V.filter(s => s.fid === fid); if (!vis.length) return '';
     const nR = todos.filter(s => info(s).st === 'RED').length, nY = todos.filter(s => info(s).st === 'YELLOW').length;
-    const sp = vis.filter(s => swPapel(s) === 'spine'), lf = vis.filter(s => swPapel(s) !== 'spine');
+    const bd = vis.filter(s => swPapel(s) === 'border'), sp = vis.filter(s => swPapel(s) === 'spine'), lf = vis.filter(s => swPapel(s) === 'leaf'), tr = vis.filter(s => swPapel(s) === 'tor');
+    const niveis = [['Border leaves', bd, 'swfab-bd'], ['Spines', sp, 'swfab-sp'], ['Leafs', lf, 'swfab-lf'], ['TORs (OOB / INB)', tr, 'swfab-tr']].filter(n => n[1].length);
     const tag = nR || nY ? `<span class="es-tag ${nR ? 'fa' : 'al'}">${[nR ? nR + ' RED' : '', nY ? nY + ' YELLOW' : ''].filter(Boolean).join(' · ')}</span>` : X[fid] ? '<span class="es-tag ok">GREEN</span>' : '';
     return `<section class="card swfab"><div class="swfab-h"><div><b>${esc(todos[0].fabric)}</b><div class="sub" style="font-size:12px;margin-top:2px">${nfmt(todos.length)} switches</div></div>${tag}</div>
-      ${sp.length ? `<div class="sub swfab-r">Spines</div><div class="swfab-sp">${sp.map(card).join('')}</div>` : ''}
-      ${sp.length && lf.length ? '<div class="swfab-lig"></div>' : ''}
-      ${lf.length ? `<div class="sub swfab-r">Leafs e borders</div><div class="swfab-lf">${lf.map(card).join('')}</div>` : ''}</section>`;
+      ${niveis.map(([rot, lst, cls], ni) => `${ni ? '<div class="swfab-lig"></div>' : ''}<div class="swfab-nv ${cls}-nv"><div class="sub swfab-r">${rot}</div><div class="${cls}">${lst.map(card).join('')}</div></div>`).join('')}</section>`;
   }).join('');
-  A.innerHTML = `<div class="swf-bar">${chip('role', '', 'Todos')}${chip('role', 'spine', 'Spines')}${chip('role', 'leaf', 'Leafs')}${chip('role', 'border', 'Borders')}<span style="width:10px"></span>${chip('prob', '1', '<span class="swc-st" style="background:#f85149;position:static"></span>Com problema')}${chip('ocup', '1', 'Ocupação ≥ 75%')}<span class="sub" style="margin-left:auto;font-size:12.5px">${nfmt(V.length)}${V.length !== L.length ? ` de ${nfmt(L.length)}` : ''} switches · ${fabs.length} fabric${fabs.length === 1 ? '' : 's'}</span></div>
+  A.innerHTML = `<div class="swf-bar">${chip('role', '', 'Todos')}${chip('role', 'spine', 'Spines')}${chip('role', 'leaf', 'Leafs')}${chip('role', 'border', 'Borders')}${chip('role', 'tor', 'TORs')}<span style="width:10px"></span>${chip('prob', '1', '<span class="swc-st" style="background:#f85149;position:static"></span>Com problema')}${chip('ocup', '1', 'Ocupação')}<span class="sub" style="margin-left:auto;font-size:12.5px">${nfmt(V.length)}${V.length !== L.length ? ` de ${nfmt(L.length)}` : ''} switches · ${fabs.length} fabric${fabs.length === 1 ? '' : 's'}</span></div>
     ${caixas ? `<div class="swfab-g">${caixas}</div>` : '<section class="card"><div class="vazio">Nenhum switch com esse filtro.</div></section>'}`;
   A.querySelectorAll('[data-swe]').forEach(b => b.onclick = () => { const k = b.dataset.swe; if (k === 'role') E.role = b.dataset.swv; else E[k] = !E[k]; swEscolhaDesenhar(L); });
   A.querySelectorAll('.swc').forEach(el => { const ir = () => { location.hash = `#/aci/switch/${encodeURIComponent(el.dataset.swf)}/${encodeURIComponent(el.dataset.swn)}`; }; el.onclick = ir; el.onkeydown = e => { if (e.key === 'Enter') ir(); }; });
