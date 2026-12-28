@@ -605,6 +605,11 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .sw-op{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13px}
 .sw-op:hover,.sw-op.on{background:rgba(56,139,253,.12)}.sw-op .sub{font-size:12px}
 .sw-tc{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px;background:var(--deep);text-align:center}
+.sw-tc{cursor:pointer;transition:border-color .15s,background .15s}.sw-tc:hover{border-color:#3d6fb3;background:rgba(56,139,253,.06)}
+.sw-pidl{cursor:pointer;border-radius:6px;padding-left:6px;padding-right:6px}.sw-pidl:hover{background:rgba(56,139,253,.08)}
+.sw-pt.sw-pula{transform-box:fill-box;transform-origin:center;animation:swPula .42s cubic-bezier(.3,.7,.4,1) 6}
+.sw-pt.sw-pula rect.sw-c{stroke:#58a6ff;stroke-width:2.5}
+@keyframes swPula{0%,100%{transform:translateY(0)}40%{transform:translateY(-9px)}70%{transform:translateY(0)}85%{transform:translateY(-2px)}}
 .sw-tc .q{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
 .sw-dt td{padding:7px 0;border-top:1px solid var(--line);vertical-align:top}.sw-dt td:first-child{width:140px;color:var(--muted);font-size:13px}.sw-dt td:last-child{font-family:var(--mono);font-size:13px;word-break:break-all}
 .sw-fabs{display:flex;flex-direction:column;gap:14px}.sw-fab-g{display:flex;flex-wrap:wrap;gap:8px}
@@ -2336,7 +2341,7 @@ function swPainel(d) {
   const led = {GREEN: '#3fb950', YELLOW: '#f5b874', RED: '#f85149'}[st] || '#30363d';
   const porta = (x, y, p, w, h) => {
     const on = p.interface === sel;
-    let o = `<g class="sw-pt" data-swp="${esc(p.interface)}" data-dica="${esc(p.nao_config ? `${p.interface} · não configurada no APIC` : `${p.interface} · ${p.admin === 'down' ? 'admin down' : p.oper}${p.fcot ? ' · ' + p.fcot.pid : p.forma === 'rj45' ? ' · RJ45' : ' · sem transceiver'}${p.descricao && p.descricao !== 'NA' ? ' · ' + p.descricao : ''}${swErro(p) ? ' · com erros' : ''}`)}">`;
+    let o = `<g class="sw-pt" data-swp="${esc(p.interface)}" data-swcat="${p.nao_config ? '' : p.fcot ? esc(p.fcot.categoria) : p.forma !== 'rj45' && !swTemTrx(p) ? 'vazia' : ''}" data-swpid="${p.fcot ? esc(p.fcot.pid) : ''}" data-dica="${esc(p.nao_config ? `${p.interface} · não configurada no APIC` : `${p.interface} · ${p.admin === 'down' ? 'admin down' : p.oper}${p.fcot ? ' · ' + p.fcot.pid : p.forma === 'rj45' ? ' · RJ45' : ' · sem transceiver'}${p.descricao && p.descricao !== 'NA' ? ' · ' + p.descricao : ''}${swErro(p) ? ' · com erros' : ''}`)}">`;
     if (on) o += `<rect x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="8" fill="none" stroke="#58a6ff" stroke-width="2.5"/>`;
     const lbl = p.sub ? p.num + '/' + p.sub : p.num;
     if (p.nao_config) {
@@ -2494,7 +2499,7 @@ function swDesenhar() {
   P.forEach(p => { if (p.nao_config) { cnt.nc++; return; } if (!swTemTrx(p)) cnt.vazio++; else cnt[swEst(p)]++; if (swErro(p)) cnt.erro++; });
   const nPeq = P.filter(p => p.forma === 'sfp').length, nRj = P.filter(p => p.forma === 'rj45').length, nRjC = P.filter(p => p.forma === 'rj45' && !p.nao_config).length, nLar = P.filter(p => p.forma === 'qsfp').length;
   const comp = [nRj ? `${nRj} RJ45` : '', nPeq ? `${nPeq} SFP` : '', nLar ? `${nLar} QSFP` : ''].filter(Boolean).join(' + ');
-  const painel = `<section class="card" style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px"><b style="font-size:14.5px">Painel frontal · ${P.length} portas${comp ? ` (${comp})` : ''}${cnt.nc ? `<span class="sub" style="font-weight:400;font-size:12.5px"> · ${P.length - cnt.nc} configuradas no APIC</span>` : ''}${d.catalogo ? '' : '<span class="sub" style="font-weight:400;font-size:12.5px"> · modelo fora do catálogo, layout deduzido</span>'}</b>
+  const painel = `<section class="card sw-painel" style="margin-top:12px;scroll-margin-top:calc(var(--tb-b, 80px) + 12px)"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px"><b style="font-size:14.5px">Painel frontal · ${P.length} portas${comp ? ` (${comp})` : ''}${cnt.nc ? `<span class="sub" style="font-weight:400;font-size:12.5px"> · ${P.length - cnt.nc} configuradas no APIC</span>` : ''}${d.catalogo ? '' : '<span class="sub" style="font-weight:400;font-size:12.5px"> · modelo fora do catálogo, layout deduzido</span>'}</b>
     <div style="display:flex;gap:16px;flex-wrap:wrap"><span class="sw-lg"><i style="background:${SW_COR.up}"></i>Up ${cnt.up}</span><span class="sw-lg"><i style="background:${SW_COR.down}"></i>Down ${cnt.down}</span><span class="sw-lg"><i style="background:${SW_COR.adm}"></i>Admin down ${cnt.adm}</span><span class="sw-lg"><i style="background:#0b0f14;border:1px dashed #3a4352"></i>Sem transceiver ${cnt.vazio}</span><span class="sw-lg"><i style="background:#10141b;border:1px dashed #454d59"></i>Não configurada ${cnt.nc}</span><span class="sw-lg"><i style="background:#f5b874;border-radius:50%;width:10px;height:10px"></i>Com erros ${cnt.erro}</span></div></div>
     ${P.length ? `<div style="overflow-x:auto">${swPainel(d)}</div>` : '<div class="vazio">Nenhuma interface retornada para esse switch.</div>'}</section>`;
   const p = P.find(x => x.interface === ACISW.sel);
@@ -2518,16 +2523,24 @@ function swDesenhar() {
   const comTrx = P.filter(x => x.fcot);
   const cc = {}; comTrx.forEach(x => { cc[x.fcot.categoria] = (cc[x.fcot.categoria] || 0) + 1; });
   const pc = {}; comTrx.forEach(x => { pc[x.fcot.pid] = (pc[x.fcot.pid] || 0) + 1; });
-  const cards = SW_CAT.map(([k, nome, ex]) => `<div class="card sw-tc">${swTrxSvg(k)}<b style="font-size:13.5px">${nome}</b><div class="sub" style="font-size:12px">${ex}</div><div class="q">${nfmt(cc[k] || 0)}</div></div>`).join('')
-    + (cc.outro ? `<div class="card sw-tc">${swTrxSvg('outro')}<b style="font-size:13.5px">Outros</b><div class="sub" style="font-size:12px">tipo não identificado</div><div class="q">${nfmt(cc.outro)}</div></div>` : '')
-    + `<div class="card sw-tc">${swTrxSvg(null)}<b style="font-size:13.5px">Sem transceiver</b><div class="sub" style="font-size:12px">sfpAbsent</div><div class="q" style="color:var(--muted)">${nfmt(vaz)}</div></div>`;
+  const cards = SW_CAT.map(([k, nome, ex]) => `<div class="card sw-tc" data-swmc="${k}" data-dica="Mostrar no painel">${swTrxSvg(k)}<b style="font-size:13.5px">${nome}</b><div class="sub" style="font-size:12px">${ex}</div><div class="q">${nfmt(cc[k] || 0)}</div></div>`).join('')
+    + (cc.outro ? `<div class="card sw-tc" data-swmc="outro" data-dica="Mostrar no painel">${swTrxSvg('outro')}<b style="font-size:13.5px">Outros</b><div class="sub" style="font-size:12px">tipo não identificado</div><div class="q">${nfmt(cc.outro)}</div></div>` : '')
+    + `<div class="card sw-tc" data-swmc="vazia" data-dica="Mostrar no painel">${swTrxSvg(null)}<b style="font-size:13.5px">Sem transceiver</b><div class="sub" style="font-size:12px">sfpAbsent</div><div class="q" style="color:var(--muted)">${nfmt(vaz)}</div></div>`;
   const nCards = SW_CAT.length + (cc.outro ? 1 : 0) + 1;
   const trx = `<section class="card" style="min-width:0"><div style="display:flex;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px"><b style="font-size:14.5px">Transceivers deste switch</b><span class="sub" style="font-size:12.5px">${nfmt(comTrx.length)} inseridos · ${nfmt(vaz)} portas vazias${nRjC ? ` · ${nRjC} portas RJ45 (cobre)` : ''}</span></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${cards}</div>
-    ${Object.keys(pc).length ? `<div style="margin-top:14px"><div class="sub" style="font-size:12.5px;margin-bottom:4px">Por modelo (Cisco PID)</div>${Object.entries(pc).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="dz-l"><span class="n" style="color:var(--ink);font-family:var(--mono)">${esc(k)}</span><span class="x">${nfmt(v)}</span></div>`).join('')}</div>` : ''}</section>`;
+    ${Object.keys(pc).length ? `<div style="margin-top:14px"><div class="sub" style="font-size:12.5px;margin-bottom:4px">Por modelo (Cisco PID)</div>${Object.entries(pc).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="dz-l sw-pidl" data-swmp="${esc(k)}" data-dica="Mostrar no painel"><span class="n" style="color:var(--ink);font-family:var(--mono)">${esc(k)}</span><span class="x">${nfmt(v)}</span></div>`).join('')}</div>` : ''}</section>`;
   A.innerHTML = `${erros.length ? `<div class="falhou" style="margin-bottom:12px">${erros.map(([k, v]) => `<b>${({inv: 'Inventário', saude: 'System Health', if: 'Interfaces', trx: 'Transceivers'})[k]}:</b> ${esc(v)}`).join('<br>')}</div>` : ''}${cab}${painel}
     <div class="dz-g dz-meio" style="grid-template-columns:1.1fr 1.4fr;margin-top:12px">${det}${trx}</div>`;
   A.querySelectorAll('[data-swp]').forEach(g => g.onclick = () => { ACISW.sel = ACISW.sel === g.dataset.swp ? '' : g.dataset.swp; swDesenhar(); });
+  const pular = sel => {  // as portas do tipo clicado dão uns pulos no painel e param; clicar de novo repete
+    const gs = [...A.querySelectorAll('[data-swp]')].filter(sel);
+    gs.forEach(g => { g.classList.remove('sw-pula'); void g.getBoundingClientRect(); g.classList.add('sw-pula'); g.addEventListener('animationend', () => g.classList.remove('sw-pula'), {once: true}); });
+    if (gs.length) { const pn = A.querySelector('.sw-painel'); if (pn && pn.getBoundingClientRect().top < 0) pn.scrollIntoView({behavior: 'smooth', block: 'start'}); }
+    else toast('Nenhuma porta desse tipo neste switch.');
+  };
+  A.querySelectorAll('[data-swmc]').forEach(c => c.onclick = () => pular(g => g.dataset.swcat === c.dataset.swmc));
+  A.querySelectorAll('[data-swmp]').forEach(c => c.onclick = () => pular(g => g.dataset.swpid === c.dataset.swmp));
   if ($('#sw_cp') && p) $('#sw_cp').onclick = () => copiar(`${n.node_nome} ${p.interface}\n` + [...A.querySelectorAll('.sw-dt tr')].map(tr => `${tr.children[0].textContent}: ${tr.children[1].textContent}`).join('\n'), 'Detalhes copiados.');
 }
 const swLink = (fid, node, porta) => `#/aci/switch/${encodeURIComponent(fid)}/${encodeURIComponent(node)}${porta ? '?porta=' + encodeURIComponent(porta) : ''}`;
