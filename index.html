@@ -493,7 +493,7 @@ a.dkpi:hover{border-color:var(--line2)}
 .sd-bgp-f{border:1px solid transparent;cursor:pointer;font:inherit;font-size:11.5px;transition:opacity .15s,border-color .15s}.sd-bgp-f:hover{filter:brightness(1.2)}.sd-bgp-f.on{border-color:currentColor}.sd-bgp-f.apagado{opacity:.45}
 .sd-tag.ak{background:#262c36;color:#aeb7c4}.sd-bgp-akl{opacity:.72}
 .bgp-ack{display:flex;align-items:center;gap:10px;flex:none}.bgp-ack-b{min-width:72px;font-weight:700;letter-spacing:.04em}
-.ph-dica{position:fixed;z-index:1000;pointer-events:none;max-width:320px;padding:8px 12px;border-radius:10px;background:#161c25;border:1px solid #2d3644;color:#dfe6ee;font-size:12.5px;line-height:1.45;white-space:pre-line;box-shadow:0 10px 28px rgba(0,0,0,.5);opacity:0;transform:translateY(-3px);transition:opacity .14s ease,transform .14s ease}
+.ph-dica{position:fixed;z-index:1000;pointer-events:none;max-width:320px;padding:8px 12px;border-radius:10px;background:#161c25;border:1px solid #2d3644;color:#dfe6ee;font-size:12.5px;line-height:1.45;white-space:pre-line;box-shadow:0 10px 28px rgba(0,0,0,.5);overflow-wrap:anywhere;opacity:0;transform:translateY(-3px);transition:opacity .14s ease,transform .14s ease}
 .ph-dica.cima{transform:translateY(3px)}.ph-dica.vis{opacity:1;transform:none}
 .ph-dica::before{content:"";position:absolute;left:var(--seta,50%);top:-6px;width:10px;height:10px;margin-left:-5px;background:#161c25;border-left:1px solid #2d3644;border-top:1px solid #2d3644;transform:rotate(45deg);border-top-left-radius:2px}
 .ph-dica.cima::before{top:auto;bottom:-6px;transform:rotate(225deg)}
@@ -2057,7 +2057,7 @@ function aciIfDesenhar() {
   let L = T.filter(t => (!ACIF.fab || t.fid === ACIF.fab) && passa(t) && (!q || norm(Object.values(t).join(' ')).includes(q)));
   if (ACIF.ord) L = L.slice().sort((a, b) => { const x = a[ACIF.ord], y = b[ACIF.ord]; const c = x !== '' && y !== '' && !isNaN(+x) && !isNaN(+y) ? x - y : String(x).localeCompare(String(y), 'pt-BR', {numeric: true}); return c * ACIF.dir; });
   const st = (v, ruim) => `<span class="es-tag ${v === 'up' ? 'ok' : ruim ? 'fa' : ''}">${esc(v)}</span>`;
-  const longo = (v, w) => `<td class="m" style="max-width:${w}px;overflow:hidden;text-overflow:ellipsis">${esc(v)}</td>`;
+  const longo = (v, w) => `<td class="m" data-dica="${esc(v)}" data-dica-corte style="max-width:${w}px;overflow:hidden;text-overflow:ellipsis">${esc(v)}</td>`;
   const num = v => `<td class="m" style="text-align:right${+v > 0 ? ';color:#ffb3ae;font-weight:600' : ''}">${esc(nfmt(+v || 0))}</td>`;
   const falhas = d.fabrics.filter(f => f.erro), carreg = d.fabrics.filter(f => f.carregando);
   const V = L.slice(0, ACIF_MAX);
@@ -2068,7 +2068,7 @@ function aciIfDesenhar() {
       <input class="in" id="ax_q" style="flex:1 1 320px" placeholder="Busca: device, interface, descrição, VLAN, MAC, vizinho…" value="${esc(ACIF.busca)}" autocomplete="off" spellcheck="false"></div>
     <section class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
       <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACIF_COLS.map(([k, t]) => `<th data-axo="${k}">${t}${ACIF.ord === k ? (ACIF.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>
-        ${V.length ? V.map(t => `<tr data-axf="${esc(t.fid)}" data-axi="${t.i}"><td>${esc(t.fabric)}</td><td>${esc(t.device)}</td><td>${esc(t.node)}</td><td class="m">${esc(t.interface)}</td><td style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${esc(t.descricao)}</td>${longo(t.mac, 170)}<td>${st(t.admin, false)}</td><td>${st(t.oper, aciIfDown(t))}</td><td>${esc(t.modo)}</td>${longo(t.vlan, 200)}${longo(t.policy, 240)}<td class="m">${esc(t.trx)}</td><td>${esc(t.velocidade)}</td>${ACIF_CONT.map(k => num(t[k])).join('')}${longo(t.lldp, 220)}${longo(t.cdp, 220)}</tr>`).join('')
+        ${V.length ? V.map(t => `<tr data-axf="${esc(t.fid)}" data-axi="${t.i}"><td>${esc(t.fabric)}</td><td>${esc(t.device)}</td><td>${esc(t.node)}</td><td class="m">${esc(t.interface)}</td><td data-dica="${esc(t.descricao)}" data-dica-corte style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${esc(t.descricao)}</td>${longo(t.mac, 170)}<td>${st(t.admin, false)}</td><td>${st(t.oper, aciIfDown(t))}</td><td>${esc(t.modo)}</td>${longo(t.vlan, 200)}${longo(t.policy, 240)}<td class="m">${esc(t.trx)}</td><td>${esc(t.velocidade)}</td>${ACIF_CONT.map(k => num(t[k])).join('')}${longo(t.lldp, 220)}${longo(t.cdp, 220)}</tr>`).join('')
           : `<tr><td colspan="${ACIF_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhuma interface${q || ACIF.k || ACIF.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
       <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${L.length > ACIF_MAX ? ` · mostrando as primeiras ${nfmt(ACIF_MAX)}, use a busca ou os filtros para achar o resto` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
   A.querySelectorAll('[data-axk]').forEach(b => b.onclick = () => { ACIF.k = ACIF.k === b.dataset.axk ? '' : b.dataset.axk; aciIfDesenhar(); });
@@ -2239,7 +2239,7 @@ function aciDashDesenhar() {
   };
   const probs = ok.flatMap(f => f.problemas.map(p => ({...p, fabric: f.nome}))).sort((a, b) => (a.sev === b.sev ? 0 : a.sev === 'critico' ? -1 : 1) || (ACID_ORIGEM[a.origem] ?? 9) - (ACID_ORIGEM[b.origem] ?? 9) || a.fabric.localeCompare(b.fabric));
   const lim = (ok[0] || {}).limites || {cpu_alerta: 80, cpu_critico: 90, mem_alerta: 80, mem_critico: 90};
-  const barras = (lst, a, c) => lst.length ? lst.map(x => { const cor = x.v >= c ? 'fa' : x.v >= a ? 'al' : 'ok'; return `<div class="dz-r"><span data-dica="${esc(x.device)}">${esc(x.device)}</span><div class="dz-bar" style="height:8px"><i class="dz-${cor}" style="width:${Math.min(100, x.v)}%"></i></div><span>${x.v.toFixed(1)}%</span></div>`; }).join('') : '<div class="sub">Sem dados.</div>';
+  const barras = (lst, a, c) => lst.length ? lst.map(x => { const cor = x.v >= c ? 'fa' : x.v >= a ? 'al' : 'ok'; return `<div class="dz-r"><span data-dica="${esc(x.device)}" data-dica-corte>${esc(x.device)}</span><div class="dz-bar" style="height:8px"><i class="dz-${cor}" style="width:${Math.min(100, x.v)}%"></i></div><span>${x.v.toFixed(1)}%</span></div>`; }).join('') : '<div class="sub">Sem dados.</div>';
   const top = campo => ok.flatMap(f => f[campo]).sort((a, b) => b.v - a.v).slice(0, 5);
   const topIf = ok.flatMap(f => f.top_ifs).sort((a, b) => (+b.crc - +a.crc) || (+b.rx_err - +a.rx_err)).slice(0, 5);
   const topT = ok.flatMap(f => f.top_temp).sort((a, b) => (b.major ? b.atual / b.major : b.atual / 100) - (a.major ? a.atual / a.major : a.atual / 100)).slice(0, 5);
@@ -2270,7 +2270,7 @@ function aciDashDesenhar() {
     </div>
     <div class="dz-g dz-baixo" style="grid-template-columns:1.2fr 1fr 1fr;margin-top:12px">
       <section class="card" style="min-width:0"><div class="dz-h"><b>Interfaces com mais erros</b><span class="sub" style="font-size:12px">CRC e RX/TX Errors</span></div>
-        ${topIf.length ? `<table class="dz-t"><thead><tr><th>Device</th><th>Interface</th><th>Description</th><th style="text-align:right">CRC</th><th style="text-align:right">RX Err</th></tr></thead><tbody>${topIf.map(x => `<tr><td>${esc(x.device)}</td><td class="m">${esc(x.interface)}</td><td style="max-width:180px;overflow:hidden;text-overflow:ellipsis">${esc(x.descricao)}</td><td style="text-align:right;${+x.crc > 0 ? 'color:#ffb3ae;font-weight:600' : ''}">${nfmt(+x.crc)}</td><td style="text-align:right">${nfmt(+x.rx_err)}</td></tr>`).join('')}</tbody></table>` : '<div class="sub">Nenhuma interface com erros.</div>'}</section>
+        ${topIf.length ? `<table class="dz-t"><thead><tr><th>Device</th><th>Interface</th><th>Description</th><th style="text-align:right">CRC</th><th style="text-align:right">RX Err</th></tr></thead><tbody>${topIf.map(x => `<tr><td>${esc(x.device)}</td><td class="m">${esc(x.interface)}</td><td data-dica="${esc(x.descricao)}" data-dica-corte style="max-width:180px;overflow:hidden;text-overflow:ellipsis">${esc(x.descricao)}</td><td style="text-align:right;${+x.crc > 0 ? 'color:#ffb3ae;font-weight:600' : ''}">${nfmt(+x.crc)}</td><td style="text-align:right">${nfmt(+x.rx_err)}</td></tr>`).join('')}</tbody></table>` : '<div class="sub">Nenhuma interface com erros.</div>'}</section>
       <section class="card" style="min-width:0"><div class="dz-h"><b>Temperaturas mais altas</b><span class="sub" style="font-size:12px">pelo limite Major</span></div>
         ${topT.length ? topT.map(t => { const p = t.major ? Math.round(t.atual / t.major * 100) : 0; const cor = t.status === 'MAJOR' ? 'fa' : t.status === 'MINOR' ? 'al' : 'ok'; return `<div class="dz-r" style="grid-template-columns:minmax(0,190px) 1fr 70px"><span data-dica="${esc(t.device)} · ${esc(t.sensor)}${t.major ? ' · Major ' + nfmt(t.major) + ' °C' : ''}">${esc(t.device)} <span class="sub" style="font-size:11.5px">${esc(t.sensor)}</span></span><div class="dz-bar" style="height:8px"><i class="dz-${cor}" style="width:${Math.min(100, p || 0)}%"></i></div><span>${nfmt(t.atual)} °C</span></div>`; }).join('') : '<div class="sub">Sem dados.</div>'}</section>
       <section class="card" style="min-width:0"><div class="dz-h"><b>Versões</b><span class="sub" style="font-size:12px">consistência do firmware</span></div>
@@ -9758,7 +9758,7 @@ iniciar();
   const esconder = () => { clearTimeout(tm); t.hidden = true; t.classList.remove('vis'); alvo = null; };
   const mostrar = el => {
     const txt = el.dataset.dica; if (!txt || !document.contains(el)) return;
-    t.innerHTML = (el.dataset.dicaTit ? `<b class="dt">${esc(el.dataset.dicaTit)}</b>` : '') + esc(txt); t.style.maxWidth = el.dataset.dicaTit ? '380px' : ''; t.hidden = false;
+    t.innerHTML = (el.dataset.dicaTit ? `<b class="dt">${esc(el.dataset.dicaTit)}</b>` : '') + esc(txt); t.style.maxWidth = el.dataset.dicaTit ? '380px' : el.dataset.dicaCorte !== undefined ? '520px' : ''; t.hidden = false;
     const r = el.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
     t.classList.toggle('dir', el.dataset.dicaLado === 'dir');
     if (el.dataset.dicaLado === 'dir') {
@@ -9780,6 +9780,7 @@ iniciar();
     const tt = el.getAttribute('title');
     if (tt !== null) { if (tt) el.dataset.dica = tt; el.removeAttribute('title'); }
     if (!el.dataset.dica) return;
+    if (el.dataset.dicaCorte !== undefined && el.scrollWidth <= el.clientWidth) return;  // texto cortado com reticências: só mostra o balão quando não coube
     alvo = el; tm = setTimeout(() => alvo === el && mostrar(el), 280);
   });
   document.addEventListener('mouseout', e => { if (alvo && !(e.relatedTarget && alvo.contains(e.relatedTarget))) esconder(); });
