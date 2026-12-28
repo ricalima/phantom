@@ -2563,7 +2563,7 @@ function swDesenhar() {
     + (cc.outro ? `<div class="card sw-tc" data-swmc="outro" data-dica="Mostrar no painel">${swTrxSvg('outro')}<b style="font-size:13.5px">Outros</b><div class="sub" style="font-size:12px">tipo não identificado</div><div class="q">${nfmt(cc.outro)}</div></div>` : '')
     + `<div class="card sw-tc" data-swmc="vazia" data-dica="Mostrar no painel">${swTrxSvg(null)}<b style="font-size:13.5px">Sem transceiver</b><div class="sub" style="font-size:12px">sfpAbsent</div><div class="q" style="color:var(--muted)">${nfmt(vaz)}</div></div>`;
   const nCards = SW_CAT.length + (cc.outro ? 1 : 0) + 1;
-  const trx = `<section class="card" style="min-width:0"><div style="display:flex;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px"><b style="font-size:14.5px">Transceivers deste switch</b><span class="sub" style="font-size:12.5px">${nfmt(comTrx.length)} inseridos · ${nfmt(vaz)} portas vazias${nRjC ? ` · ${nRjC} portas RJ45 (cobre)` : ''}</span></div>
+  const trx = `<section class="card" style="min-width:0"><div style="display:flex;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px"><b style="font-size:14.5px">Transceivers deste switch</b><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn peq" data-swesp="disp" data-dica="Admin down, Oper down e descrição LIVRE">Transceiver disponível <span class="at-n">${nfmt(comTrx.filter(aciTrxDisp).length)}</span></button><button class="btn peq" data-swesp="poss" data-dica="Oper down, Admin up ou down e descrição sem LIVRE">Possivelmente disponível <span class="at-n">${nfmt(comTrx.filter(aciTrxPoss).length)}</span></button></span><span class="sub" style="font-size:12.5px">${nfmt(comTrx.length)} inseridos · ${nfmt(vaz)} portas vazias${nRjC ? ` · ${nRjC} portas RJ45 (cobre)` : ''}</span></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${cards}</div>
     ${Object.keys(pc).length ? `<div style="margin-top:14px"><div class="sub" style="font-size:12.5px;margin-bottom:4px">Por modelo (Cisco PID)</div>${Object.entries(pc).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="dz-l sw-pidl" data-swmp="${esc(k)}" data-dica="Mostrar no painel"><span class="n" style="color:var(--ink);font-family:var(--mono)">${esc(k)}</span><span class="x">${nfmt(v)}</span></div>`).join('')}</div>` : ''}</section>`;
   A.innerHTML = `${erros.length ? `<div class="falhou" style="margin-bottom:12px">${erros.map(([k, v]) => `<b>${({inv: 'Inventário', saude: 'System Health', if: 'Interfaces', trx: 'Transceivers'})[k]}:</b> ${esc(v)}`).join('<br>')}</div>` : ''}${cab}${painel}
@@ -2577,6 +2577,11 @@ function swDesenhar() {
   };
   A.querySelectorAll('[data-swmc]').forEach(c => c.onclick = () => pular(g => g.dataset.swcat === c.dataset.swmc));
   A.querySelectorAll('[data-swmp]').forEach(c => c.onclick = () => pular(g => g.dataset.swpid === c.dataset.swmp));
+  A.querySelectorAll('[data-swesp]').forEach(c => c.onclick = () => {  // mesmas regras dos botões da tela Transceivers
+    const fn = c.dataset.swesp === 'disp' ? aciTrxDisp : aciTrxPoss;
+    const ifs = new Set(P.filter(x => x.fcot && !x.nao_config && fn(x)).map(x => x.interface));
+    pular(g => ifs.has(g.dataset.swp));
+  });
   if ($('#sw_cp') && p) $('#sw_cp').onclick = () => copiar(`${n.node_nome} ${p.interface}\n` + [...A.querySelectorAll('.sw-dt tr')].map(tr => `${tr.children[0].textContent}: ${tr.children[1].textContent}`).join('\n'), 'Detalhes copiados.');
 }
 const swLink = (fid, node, porta) => `#/aci/switch/${encodeURIComponent(fid)}/${encodeURIComponent(node)}${porta ? '?porta=' + encodeURIComponent(porta) : ''}`;
