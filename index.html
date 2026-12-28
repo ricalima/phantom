@@ -2312,6 +2312,11 @@ function swTrxSvg(cat, w = 150) {
   return `<svg viewBox="0 0 150 70" width="${w}" height="${Math.round(w * 70 / 150)}"><rect x="6" y="${y}" width="${L}" height="${H}" rx="5" fill="#aeb6c2" stroke="#6e7681"/><rect x="10" y="${y + 4}" width="${L - 30}" height="${H - 8}" rx="3" fill="#c7ced8"/><rect x="${L - 8}" y="${y - 4}" width="12" height="${H + 8}" rx="3" fill="${bail}" stroke="#30363d"/>${ponta}</svg>`;
 }
 function swUptime(u) { const m = /^(\d+):(\d+):(\d+)/.exec(u || ''); return m ? `${+m[1]}d ${+m[2]}h ${+m[3]}m` : (u || 'NA'); }
+// Frente desenhada como o equipamento real para modelos com layout próprio: metades (de cima e de baixo), cada uma com blocos [primeira porta, última porta]
+const SW_FRENTE = {
+  'N9K-C93360YC-FX2': {titulo: 'NEXUS 93360YC-FX2', metades: [[[1, 16], [17, 32], [33, 48], [97, 102]], [[49, 64], [65, 80], [81, 96], [103, 108]]]},
+  'N9K-C93216TC-FX2': {titulo: 'NEXUS 93216TC-FX2', metades: [[[1, 16], [17, 32], [33, 48], [97, 102]], [[49, 64], [65, 80], [81, 96], [103, 108]]]},
+};
 function swPainel(d) {
   const P = d.portas, sel = ACISW.sel;
   const DIM = {sfp: [36, 5], rj45: [36, 5], qsfp: [62, 8]};
@@ -2347,6 +2352,42 @@ function swPainel(d) {
     if (swErro(p)) o += `<circle cx="${x + w - 3}" cy="${y + 3}" r="5" fill="#f5b874" stroke="#151a22" stroke-width="2" pointer-events="none"/>`;
     return o + '</g>';
   };
+  const fr = SW_FRENTE[d.modelo];
+  const porNum = Object.fromEntries(P.filter(p => p.modulo === 1 && !p.sub).map(p => [p.num, p]));
+  if (fr && fr.metades.every(m => m.every(([a, b]) => { for (let n = a; n <= b; n++) if (!porNum[n]) return false; return true; }))) {
+    // uma peça só, como o chassi real: duas metades empilhadas, blocos de 16 portas SFP e as QSFP à direita
+    const ph = 30, gapV = 5, metH = 14 + ph * 2 + gapV, sep = 16;
+    let o = '', W = 0;
+    fr.metades.forEach((blocos, mi) => {
+      const yTopo = 22 + mi * (metH + sep);
+      let x = 34;
+      blocos.forEach(([a, b], bi) => {
+        const larga = porNum[a].forma === 'qsfp', w = larga ? 62 : 38, gap = larga ? 14 : 7;
+        if (bi) x += larga ? 30 : 16;
+        const x0 = x, cols = Math.ceil((b - a + 1) / 2);
+        for (let c = 0; c < cols; c++) {
+          const n1 = a + c * 2, n2 = n1 + 1;
+          o += `<text x="${x + w / 2}" y="${yTopo + 9}" fill="#8b949e" font-size="8" font-weight="600" text-anchor="middle" font-family="Inter,system-ui">${n1}▲▼${n2}</text>`;
+          o += porta(x, yTopo + 14, porNum[n1], w, ph);
+          if (n2 <= b) o += porta(x, yTopo + 14 + ph + gapV, porNum[n2], w, ph);
+          x += w + gap;
+        }
+        o = `<rect x="${x0 - 5}" y="${yTopo + 11}" width="${x - gap - x0 + 10}" height="${ph * 2 + gapV + 6}" rx="5" fill="#0d1117" stroke="#2f3744"/>` + o;
+      });
+      W = Math.max(W, x + 24);
+    });
+    const H = 22 + fr.metades.length * (metH + sep) + 34;
+    const st = d.saude ? d.saude.status : '';
+    const ledSts = {GREEN: '#3fb950', YELLOW: '#f5b874', RED: '#f85149'}[st] || '#30363d';
+    const amb = d.saude && [...d.saude.psu, ...d.saude.fan].some(v => v !== 'NA' && v !== 'ok') ? '#f5b874' : d.saude ? '#3fb950' : '#30363d';
+    const yR = H - 30;
+    const rod = `<text x="34" y="${yR + 16}" fill="#c9d1d9" font-size="13" font-weight="700" letter-spacing=".5" font-family="Inter,system-ui">${esc(fr.titulo)}</text>
+      ${[['BCN', '#30363d'], ['STS', ledSts], ['ENV', amb]].map(([t, c], i) => `<text x="${222 + i * 44}" y="${yR + 4}" fill="#8b949e" font-size="8.5" font-weight="600" text-anchor="middle" font-family="Inter,system-ui">${t}</text><rect x="${215 + i * 44}" y="${yR + 8}" width="14" height="12" rx="2" fill="${c}" stroke="#0b0f14"/>`).join('')}
+      <text x="${W - 28}" y="${yR + 16}" fill="#6e7681" font-size="10" text-anchor="end" font-family="Inter,system-ui">Node ${esc(d.node.node)} · ${esc(d.node.role)} · linha de cima: ímpares · linha de baixo: pares</text>`;
+    return `<svg viewBox="0 0 ${W} ${H}" style="display:block;width:100%;max-width:${W}px"><defs><linearGradient id="swch2r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262d38"/><stop offset="1" stop-color="#171c24"/></linearGradient></defs>
+      <rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="12" fill="url(#swch2r)" stroke="#36404f" stroke-width="2"/>
+      <text x="12" y="20" fill="#8b949e" font-size="8" font-weight="700" font-family="Inter,system-ui">cisco</text>${o}${rod}</svg>`;
+  }
   const ROT = {sfp: 'SFP', rj45: 'RJ45', qsfp: 'QSFP'};
   return linhas.map((gs, li) => {
     const H = 200, y1 = 46, ph = 34, y2 = y1 + ph + 26;
