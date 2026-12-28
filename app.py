@@ -353,7 +353,7 @@ def tok_hash(tok):
 
 # ---------------------------------------------------------------- configuração e TACACS+
 CFG_PADRAO = {
-    "dom_ativo": "1", "dom_intervalo_h": "12", "dom_alerta_dias": "20", "dom_lote": "80", "dom_pausa_s": "2",
+    "dom_ativo": "1", "dom_intervalo_h": "12", "dom_modo": "intervalo", "dom_dias": "1,2,3,4,5", "dom_horas": "08:00", "dom_alerta_dias": "20", "dom_lote": "80", "dom_pausa_s": "2",
     "dom_registrobr_url": "https://registro.br/v2/ajax/avail/raw", "dom_godaddy_url": "https://api.godaddy.com",
     "dom_namecheap_url": "https://api.namecheap.com/xml.response",
     "ferr_rdap_url": "https://rdap.org",
@@ -3859,7 +3859,8 @@ def _ferr_mtu(jid, alvo, maximo):
 
 
 # --- teste HTTP/HTTPS com os tempos separados (DNS, TCP, TLS, primeiro byte)
-def ferr_http(url, metodo="GET", ignorar_cert=False):
+def ferr_http(url, metodo="GET", ignorar_cert=False, cabecalhos=None, corpo=None, seguir=True, timeout=15, ip_fixo="", ler_corpo=False):
+    """Teste HTTP; com cabeçalhos, corpo, ip_fixo e ler_corpo serve também à ferramenta cURL."""
     import http.client
     import socket
     import ssl
@@ -3868,7 +3869,8 @@ def ferr_http(url, metodo="GET", ignorar_cert=False):
     if not re.match(r"(?i)^https?://", url):
         url = "https://" + url
     saltos = []
-    for _ in range(6):
+    host0 = (urllib.parse.urlsplit(url).hostname or "").lower()
+    for _ in range(6 if seguir else 1):
         u = urllib.parse.urlsplit(url)
         if u.scheme.lower() not in ("http", "https"):
             raise ValueError("Use um endereço http:// ou https://.")
@@ -3878,7 +3880,7 @@ def ferr_http(url, metodo="GET", ignorar_cert=False):
         h = {"url": url, "metodo": metodo}
         t0 = time.perf_counter()
         try:
-            ip = socket.getaddrinfo(host, porta, type=socket.SOCK_STREAM)[0][4][0]
+            ip = ip_fixo if ip_fixo and host == host0 else socket.getaddrinfo(host, porta, type=socket.SOCK_STREAM)[0][4][0]
         except OSError as ex:
             h["erro"] = f"Não consegui resolver {host}: {ex.strerror or ex}"
             saltos.append(h)
@@ -3886,7 +3888,7 @@ def ferr_http(url, metodo="GET", ignorar_cert=False):
         t_dns = time.perf_counter()
         h.update(ip=ip, dns_ms=round((t_dns - t0) * 1000, 1))
         try:
-            sock = socket.create_connection((ip, porta), timeout=10)
+            sock = socket.create_connection((ip, porta), timeout=min(10, timeout))
         except OSError as ex:
             h["erro"] = f"Conexão TCP com {ip}:{porta} falhou: {'tempo esgotado' if isinstance(ex, TimeoutError) else ex.strerror or ex}"
             saltos.append(h)
@@ -3909,12 +3911,29 @@ def ferr_http(url, metodo="GET", ignorar_cert=False):
                 h.update(tls_ms=round((t_tls - t_tcp) * 1000, 1), tls=sock.version(), cifra=(sock.cipher() or ("",))[0])
             else:
                 t_tls = t_tcp
-            conn = http.client.HTTPConnection(host, porta, timeout=15) if u.scheme.lower() == "http" else http.client.HTTPSConnection(host, porta, timeout=15)
+            conn = http.client.HTTPConnection(host, porta, timeout=timeout) if u.scheme.lower() == "http" else http.client.HTTPSConnection(host, porta, timeout=timeout)
             conn.sock = sock
-            conn.request(metodo, caminho, headers={"User-Agent": "Phantom-Ferramentas/1.0", "Accept": "*/*", "Connection": "close"})
+            sock.settimeout(timeout)
+            env = {"User-Agent": "Phantom-Ferramentas/1.0", "Accept": "*/*", "Connection": "close"}
+            for k, v in (cabecalhos or []):
+                env = {a: b for a, b in env.items() if a.lower() != k.lower()}
+                env[k] = v
+            if cabecalhos is not None:
+                h["enviados"] = [[k, ("(oculto)" if k.lower() in ("authorization", "proxy-authorization", "cookie", "x-api-key") else v[:300])] for k, v in env.items()]
+            conn.request(metodo, caminho, body=corpo, headers=env)
             resp = conn.getresponse()
             t_pb = time.perf_counter()
             corpo_b = b"" if metodo == "HEAD" else resp.read(1024 * 1024)
+            if ler_corpo and corpo_b:
+                bin_ = b"\x00" in corpo_b[:4096]
+                h["corpo_bin"] = bin_
+                if not bin_:
+                    cs = (re.search(r"charset=([\w-]+)", resp.getheader("Content-Type") or "") or [None, "utf-8"])[1]
+                    try:
+                        txt = corpo_b[:256 * 1024].decode(cs, "replace")
+                    except LookupError:
+                        txt = corpo_b[:256 * 1024].decode("utf-8", "replace")
+                    h["corpo"], h["corpo_cortado"] = txt, len(corpo_b) > 256 * 1024
             t_fim = time.perf_counter()
             h.update(status=resp.status, motivo=resp.reason, http=f"HTTP/{resp.version / 10:.1f}", primeiro_byte_ms=round((t_pb - t_tls) * 1000, 1),
                      download_ms=round((t_fim - t_pb) * 1000, 1), total_ms=round((t_fim - t0) * 1000, 1), bytes=len(corpo_b),
@@ -3926,10 +3945,10 @@ def ferr_http(url, metodo="GET", ignorar_cert=False):
             break
         saltos.append(h)
         loc = resp.getheader("Location")
-        if resp.status in (301, 302, 303, 307, 308) and loc:
+        if seguir and resp.status in (301, 302, 303, 307, 308) and loc:
             url = urllib.parse.urljoin(url, loc)
-            if resp.status == 303:
-                metodo = "GET"
+            if resp.status == 303 or (resp.status in (301, 302) and metodo not in ("GET", "HEAD")):
+                metodo, corpo = "GET", None
             continue
         break
     return saltos
@@ -4189,6 +4208,37 @@ async def ferr_util_api(req):
             metodo = "HEAD" if b.get("metodo") == "HEAD" else "GET"
             r = {"saltos": await run_in_threadpool(ferr_http, str(b.get("url") or ""), metodo, bool(b.get("ignorar_cert")))}
             alvo = str(b.get("url") or "")[:200]
+        elif f == "curl":
+            metodo = str(b.get("metodo") or "GET").upper()
+            if metodo not in ("GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"):
+                raise ValueError("Método inválido.")
+            if metodo in ("POST", "PUT", "PATCH", "DELETE") and (m := exigir_operador(req)):
+                return erro(f"{m} Os métodos POST, PUT, PATCH e DELETE exigem perfil de operador.", 403)
+            cabs = []
+            for ln in str(b.get("cabecalhos") or "").splitlines()[:50]:
+                if not ln.strip():
+                    continue
+                k, sep, v = ln.partition(":")
+                k, v = k.strip(), v.strip()
+                if not sep or not re.fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}", k) or re.search(r"[\r\n\x00]", v) or len(v) > 8000:
+                    raise ValueError(f"Cabeçalho inválido: {ln.strip()[:80]}. Use o formato Nome: valor, um por linha.")
+                cabs.append((k, v))
+            corpo_txt = b.get("corpo")
+            corpo_b = str(corpo_txt).encode() if corpo_txt not in (None, "") else None
+            if corpo_b and len(corpo_b) > 1024 * 1024:
+                raise ValueError("Corpo maior que 1 MB.")
+            if corpo_b and metodo in ("GET", "HEAD"):
+                raise ValueError("Para enviar corpo, use POST, PUT, PATCH ou DELETE.")
+            try:
+                timeout = max(1, min(60, int(b.get("timeout") or 15)))
+            except ValueError:
+                raise ValueError("Timeout inválido.") from None
+            ip_fixo = ferr_alvo(b["ip"]) if str(b.get("ip") or "").strip() else ""
+            if ip_fixo and not re.fullmatch(r"[0-9a-f.:]+", ip_fixo):
+                raise ValueError("Em Resolver para, informe um IP.")
+            r = {"saltos": await run_in_threadpool(ferr_http, str(b.get("url") or ""), metodo, bool(b.get("ignorar_cert")), cabs, corpo_b,
+                                                   bool(b.get("seguir", True)), timeout, ip_fixo, True)}
+            alvo = f"{metodo} {str(b.get('url') or '')[:200]}" + (f" via {ip_fixo}" if ip_fixo else "")
         elif f in ("cert", "banner"):
             host, porta = ferr_alvo(b.get("host")), int(b.get("porta") or (443 if f == "cert" else 25))
             if not 1 <= porta <= 65535:
@@ -4247,7 +4297,7 @@ async def ferr_util_api(req):
         return erro(str(ex))
     except (TimeoutError, OSError) as ex:
         return erro((str(ex) or "Sem resposta (tempo esgotado).") if isinstance(ex, TimeoutError) else f"Falha: {getattr(ex, 'strerror', None) or ex}")
-    auditar(req, "ferramentas", {"http": "testou HTTP", "cert": "consultou certificado", "banner": "leu banner", "ntp": "consultou NTP", "propagacao": "consultou propagação DNS",
+    auditar(req, "ferramentas", {"http": "testou HTTP", "curl": "executou cURL", "cert": "consultou certificado", "banner": "leu banner", "ntp": "consultou NTP", "propagacao": "consultou propagação DNS",
                                  "ip_publico": "consultou o IP público", "mac": "consultou fabricante de MAC", "snmp": "testou SNMP", "syslog": "enviou syslog de teste",
                                  "tls": "testou TLS"}[f], alvo)
     return j({"ok": True, **r})
@@ -4754,13 +4804,61 @@ def dom_coletar(quem=""):
     return True
 
 
+DOM_DIAS_NOME = {1: "seg", 2: "ter", 3: "qua", 4: "qui", 5: "sex", 6: "sáb", 7: "dom"}
+
+
+def dom_agenda(conf):
+    """(dias ISO 1=segunda..7=domingo, horários HH:MM) da agenda de consulta de domínios."""
+    dias = sorted({int(x) for x in str(conf.get("dom_dias") or "").split(",") if x.strip().isdigit() and 1 <= int(x) <= 7})
+    horas = sorted({h.strip() for h in str(conf.get("dom_horas") or "").split(",") if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", h.strip())})
+    return dias, horas
+
+
+def dom_proxima(conf, base=None):
+    """Próxima execução da agenda (hora de São Paulo, sem fuso), ou None se a agenda estiver vazia."""
+    dias, horas = dom_agenda(conf)
+    if not dias or not horas:
+        return None
+    base = base or agora_sp()
+    for d in range(8):
+        dia = base.date() + timedelta(days=d)
+        if dia.isoweekday() not in dias:
+            continue
+        for h in horas:
+            t = datetime.combine(dia, datetime.strptime(h, "%H:%M").time())
+            if t > base:
+                return t
+    return None
+
+
+def dom_agenda_txt(conf):
+    dias, horas = dom_agenda(conf)
+    if dias == list(range(1, 8)):
+        d = "todos os dias"
+    elif len(dias) >= 3 and dias == list(range(dias[0], dias[-1] + 1)):
+        d = f"{DOM_DIAS_NOME[dias[0]]} a {DOM_DIAS_NOME[dias[-1]]}"
+    else:
+        d = ", ".join(DOM_DIAS_NOME[x] for x in dias)
+    return f"{d} às {', '.join(horas)}" if dias and horas else "agenda vazia"
+
+
 def trabalhador_dominios():
     time.sleep(20)
     while True:
         intervalo = 12 * 3600
         try:
             conf = cfg()
-            intervalo = max(1, min(168, int(conf.get("dom_intervalo_h") or 12))) * 3600
+            if conf.get("dom_modo") == "agenda":  # agenda: espera o próximo dia e horário escolhidos
+                prox = dom_proxima(conf)
+                espera = (prox - agora_sp()).total_seconds() if prox else 3600
+                if _dom_agora.wait(max(1, min(espera, 3600))):
+                    _dom_agora.clear()
+                    continue  # configuração mudou: recalcula
+                if not prox or agora_sp() < prox:
+                    continue
+                intervalo = 0
+            else:
+                intervalo = max(1, min(168, int(conf.get("dom_intervalo_h") or 12))) * 3600
             if conf.get("dom_ativo", "1") != "1":
                 batida("dominios", "desligado")
             else:
@@ -4772,8 +4870,11 @@ def trabalhador_dominios():
                     batida("dominios", "nenhum domínio cadastrado")
         except Exception as ex:  # noqa: BLE001
             batida("dominios", f"erro: {str(ex)[:150]}")
-        _dom_agora.wait(intervalo)
-        _dom_agora.clear()
+        if intervalo:
+            _dom_agora.wait(intervalo)
+            _dom_agora.clear()
+        else:
+            time.sleep(61)  # não repete a mesma execução da agenda no mesmo minuto
 
 
 def dom_linhas():
@@ -4790,7 +4891,8 @@ async def dom_api(req):
     rows, limite = await run_in_threadpool(dom_linhas)
     conf = cfg()
     return j({"ok": True, "dominios": rows, "alerta_dias": limite, "ativo": conf.get("dom_ativo", "1") == "1",
-              "intervalo_h": int(conf.get("dom_intervalo_h") or 12), "fonte": _dom_estado, "coleta": dict(_dom_coleta),
+              "intervalo_h": int(conf.get("dom_intervalo_h") or 12), "modo": conf.get("dom_modo") or "intervalo", "agenda": dom_agenda_txt(conf),
+              "proxima": (p.strftime("%Y-%m-%d %H:%M") if (p := dom_proxima(conf)) else ""), "fonte": _dom_estado, "coleta": dict(_dom_coleta),
               "godaddy_ok": bool(os.environ.get("GODADDY_API_KEY") and os.environ.get("GODADDY_API_SECRET")), "namecheap_ok": nc_ok()})
 
 
@@ -4968,7 +5070,7 @@ async def dom_exportar_api(req):
 
 
 async def dom_config_api(req):
-    chaves = ("dom_ativo", "dom_intervalo_h", "dom_alerta_dias", "dom_lote", "dom_pausa_s")
+    chaves = ("dom_ativo", "dom_intervalo_h", "dom_alerta_dias", "dom_lote", "dom_pausa_s", "dom_modo", "dom_dias", "dom_horas")
     conf = cfg()
     if req.method == "GET":
         return j({"ok": True, "config": {k: conf.get(k, CFG_PADRAO[k]) for k in chaves},
@@ -4985,6 +5087,16 @@ async def dom_config_api(req):
         if not lo <= v <= hi:
             return erro(f"Valor fora do intervalo permitido ({lo} a {hi}).")
         novos[k] = str(v)
+    modo = "agenda" if b.get("dom_modo") == "agenda" else "intervalo"
+    dias, horas = dom_agenda({"dom_dias": ",".join(str(x) for x in (b.get("dom_dias") or [])), "dom_horas": ",".join(str(x) for x in (b.get("dom_horas") or []))})
+    brutos = [str(x).strip() for x in (b.get("dom_horas") or []) if str(x).strip()]
+    if len(horas) != len(set(brutos)):
+        return erro("Horário inválido. Use o formato HH:MM, de 00:00 a 23:59.")
+    if len(horas) > 24:
+        return erro("Informe no máximo 24 horários.")
+    if modo == "agenda" and (not dias or not horas):
+        return erro("Na agenda, escolha ao menos um dia e um horário.")
+    novos.update({"dom_modo": modo, "dom_dias": ",".join(map(str, dias)) or conf.get("dom_dias", CFG_PADRAO["dom_dias"]), "dom_horas": ",".join(horas) or conf.get("dom_horas", CFG_PADRAO["dom_horas"])})
     cfg_salvar(novos)
     _dom_agora.set()
     auditar(req, "dominios", "alterou a configuração de domínios", "", novos)

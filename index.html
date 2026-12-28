@@ -19,11 +19,18 @@
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
+*{scrollbar-width:thin;scrollbar-color:#3a424d transparent}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:#3a424d;border-radius:8px;border:2px solid transparent;background-clip:padding-box}::-webkit-scrollbar-thumb:hover{background-color:#4b5563}::-webkit-scrollbar-corner{background:transparent}
+html{background:#06080c}
+body{background:transparent!important}
+body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:radial-gradient(1100px 760px at 102% 104%,rgba(47,129,247,.42),rgba(47,129,247,.14) 45%,transparent 72%),radial-gradient(620px 460px at 100% 8%,rgba(110,90,255,.10),transparent 70%),radial-gradient(900px 700px at 0% 0%,rgba(0,0,0,.55),transparent 70%),#06080c}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100' viewBox='0 0 56 100'%3E%3Cpath d='M28 66L0 50L0 16L28 0L56 16L56 50L28 66L28 100' fill='none' stroke='%237fa7e0' stroke-opacity='.17' stroke-width='1'/%3E%3C/svg%3E") 0 0/56px 100px;-webkit-mask-image:radial-gradient(1200px 900px at 100% 100%,#000 0%,rgba(0,0,0,.55) 40%,rgba(0,0,0,.12) 75%);mask-image:radial-gradient(1200px 900px at 100% 100%,#000 0%,rgba(0,0,0,.55) 40%,rgba(0,0,0,.12) 75%)}
 button{cursor:pointer}
 a{color:#7cb7ff}
 [hidden]{display:none!important}
 .shell{min-height:100vh;display:flex;flex-wrap:wrap}
-aside{flex:1 1 276px;background:var(--side);border-right:1px solid #21262d;padding:calc(16px + env(safe-area-inset-top)) 12px 16px max(12px,env(safe-area-inset-left))}
+aside{box-sizing:border-box;flex:1 1 276px;background:var(--side);border:1px solid #21262d;border-radius:18px;margin:12px 0 12px max(12px,env(safe-area-inset-left));padding:16px 12px;position:sticky;top:12px;align-self:flex-start;height:calc(100vh - 24px);overflow-y:auto;display:flex;flex-direction:column;box-shadow:0 8px 28px rgba(0,0,0,.28);scrollbar-width:thin;scrollbar-color:#30363d transparent}
+aside::-webkit-scrollbar{width:6px}aside::-webkit-scrollbar-thumb{background:#30363d;border-radius:6px}aside::-webkit-scrollbar-track{background:transparent}
 aside.fechado{flex:0 0 70px}
 aside.fechado .rot{display:none!important}
 aside{transition:flex-basis .18s ease}
@@ -44,7 +51,28 @@ nav a,nav .off{display:flex;align-items:center;gap:12px;text-decoration:none;pad
 nav a.ativo{background:var(--sel);color:#fff}
 nav .off{color:#8b949e}
 .tag{font-size:10px;font-weight:600;letter-spacing:.04em;padding:2px 6px;border-radius:999px;background:#21262d;color:var(--muted)}
-main{flex:999 1 560px;min-width:0;padding:calc(20px + env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) 20px}
+.corpo{flex:999 1 560px;min-width:0;display:flex;flex-direction:column}
+main{flex:1 1 auto;min-width:0;padding:20px max(20px,env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) 20px}
+.topbar{position:sticky;top:12px;z-index:40;display:flex;align-items:center;gap:12px;min-height:60px;margin:12px max(12px,env(safe-area-inset-right)) 0 12px;padding:8px 10px 8px 16px;background:rgba(11,14,19,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid #21262d;border-radius:18px;box-shadow:0 8px 28px rgba(0,0,0,.28)}
+.tb-sec{display:flex;align-items:center;gap:10px;min-width:0;font-weight:700;font-size:15px}
+.tb-ic{flex:none;width:34px;height:34px;border-radius:10px;background:var(--sel);color:#cfe3ff;display:flex;align-items:center;justify-content:center}
+.tb-ic svg{width:18px;height:18px}
+.tb-sec .tb-n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-sec .tb-s{display:flex;align-items:center;gap:8px;color:var(--muted);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-eu{position:relative;margin-left:auto;flex:none}
+.tb-pag{flex:1 1 auto;min-width:0}.tb-pag:empty{display:none}
+.tb-pag>.topo{width:100%}
+@media (min-width:1101px){.tb-pag>.topo{flex-wrap:nowrap}.tb-pag>.topo>:first-child{min-width:0;flex:1 1 auto}.tb-pag>.topo>:not(:first-child){flex:none}}
+.topbar:has(.tb-pag:not(:empty)){padding:10px 10px 10px 16px}
+.tb-eubt{display:flex;align-items:center;gap:10px;padding:5px 10px 5px 5px;border-radius:14px;border:1px solid var(--line2);background:var(--deep);color:var(--ink);text-align:left;transition:background .15s,border-color .15s}
+.tb-eubt:hover,.tb-eubt[aria-expanded="true"]{background:#161b22;border-color:#3d444d}
+.tb-eubt .av{width:34px;height:34px}
+.tb-eubt .chev{color:var(--muted)}
+.tb-eubt[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.tb-menu{position:absolute;right:0;top:calc(100% + 8px);min-width:240px;padding:6px;background:#161b22;border:1px solid #2d3644;border-radius:14px;box-shadow:0 14px 36px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:2px}
+.tb-menu button{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;border:0;background:transparent;color:var(--ink2);font-size:14px;min-height:42px;text-align:left}
+.tb-menu button:hover{background:#21262d;color:#fff}
+@media (max-width:860px){aside{position:static;height:auto;margin:12px 12px 0}.topbar{position:static;flex-wrap:wrap}.tb-eubt .tb-q{display:none}}
 .wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
 .topo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
 h1{margin:0;font-size:22px}
@@ -544,7 +572,26 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .mh-aviso{grid-column:1/-1;display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;border:1px solid rgba(210,153,34,.45);background:rgba(210,153,34,.1);color:#f0c674;font-size:13px;line-height:1.5}.mh-aviso svg{width:18px;height:18px;flex:0 0 18px;margin-top:1px}
 .tl-av{margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(210,153,34,.45);background:rgba(210,153,34,.08);color:#f0c674;font-size:13px;display:flex;flex-direction:column;gap:4px}.sl-msg{margin:0;padding:10px 12px;border-radius:10px;background:#0b0f14;border:1px solid var(--line);font-family:var(--mono);font-size:12.5px;white-space:pre-wrap;word-break:break-all;color:#7ee2a8}
 .fr-linha{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}.fr-term{white-space:pre-wrap;margin:12px 0 0;max-height:60vh;overflow:auto;min-height:120px;font-size:13px;line-height:1.55}.fr-cursor{animation:frpisca 1s steps(2) infinite;color:var(--blue)}@keyframes frpisca{50%{opacity:0}}.fr-chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.fr-chip{display:flex;flex-direction:column;gap:2px;padding:8px 14px;border:1px solid var(--line);border-radius:12px}.fr-chip b{font-variant-numeric:tabular-nums}.fr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}.fr-kv{display:flex;flex-direction:column;gap:3px}
-.dm-kpis{grid-template-columns:repeat(6,minmax(0,1fr))}@media(max-width:1250px){.dm-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:700px){.dm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}.dm-custo{display:flex;flex-wrap:wrap;column-gap:14px;row-gap:4px;margin-top:4px}.dm-custo>div{display:flex;flex-direction:column;gap:2px}.dm-custo b{font-size:15.5px;font-variant-numeric:tabular-nums;white-space:nowrap}.dm-fr th{padding:4px 6px 8px;border-bottom:1px solid var(--line2)}.dm-fr .in{padding:6px 8px;font-size:12.5px;height:auto;min-width:80px;border-radius:8px}.dm-t td{white-space:nowrap}.dm-t td.v{white-space:normal}
+.dm-kpis{grid-template-columns:repeat(6,minmax(0,1fr))}@media(max-width:1250px){.dm-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:700px){.dm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}.dm-custo{display:flex;flex-wrap:wrap;column-gap:14px;row-gap:4px;margin-top:4px}.dm-custo>div{display:flex;flex-direction:column;gap:2px}.dm-custo b{font-size:15.5px;font-variant-numeric:tabular-nums;white-space:nowrap}.dm-fr th{padding:4px 6px 8px;border-bottom:1px solid var(--line2)}.dm-fr .in{padding:6px 8px;font-size:12.5px;height:auto;min-width:80px;border-radius:8px}.dm-sc{overflow-x:auto}
+.hp{position:relative}
+.hp-bt{display:flex;align-items:center;justify-content:space-between;gap:8px;width:140px;padding-right:6px}
+.hp-bt input{flex:1 1 auto;min-width:0;width:70px;border:0;outline:0;background:transparent;color:var(--ink);font-family:var(--mono,ui-monospace,monospace);font-weight:600;font-size:15px;padding:0}
+.hp-bt:focus-within,.hp-bt:has([aria-expanded="true"]){border-color:var(--blue)}
+.hp-bt.erro{border-color:var(--red,#f85149)}
+.hp-ic{flex:none;width:32px;height:32px;border-radius:8px;border:0;background:transparent;color:var(--muted);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .12s,color .12s}
+.hp-ic:hover,.hp-ic[aria-expanded="true"]{background:#21262d;color:#fff}
+.hp-pop{position:absolute;left:0;top:calc(100% + 8px);z-index:60;padding:8px;background:#161b22;border:1px solid #2d3644;border-radius:14px;box-shadow:0 14px 36px rgba(0,0,0,.5);display:flex;gap:6px}
+.hp-col{position:relative;display:flex;flex-direction:column;gap:2px;width:64px;height:252px;overflow-y:auto;scroll-behavior:smooth;padding:2px 4px 2px 2px;scrollbar-width:thin;scrollbar-color:#3a424d transparent}
+.hp-col+.hp-col{border-left:1px solid #21262d;padding-left:8px}
+.hp-col button{flex:none;height:36px;border-radius:9px;border:0;background:transparent;color:var(--ink2);font-weight:600;font-size:15px;font-variant-numeric:tabular-nums;transition:background .12s,color .12s}
+.hp-col button:hover{background:#21262d;color:#fff}
+.hp-col button.sel{background:var(--blue);color:#fff}
+.dm-hs{position:absolute;left:16px;right:16px;height:12px;overflow-x:auto;overflow-y:hidden;z-index:4;display:none;background:var(--card);border-bottom:1px solid var(--line2)}
+.dm-hs>div{height:1px}
+.dm-t thead{position:relative;z-index:3;will-change:transform}
+.dm-t thead th{background:var(--card)}
+.dm-t thead.trava th{box-shadow:0 1px 0 var(--line2)}
+.dm-t td{white-space:nowrap}.dm-t td.v{white-space:normal}
 .dm-k{display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;gap:2px;text-align:left;cursor:pointer;font:inherit;color:inherit;border:1px solid var(--line)}.dm-k:hover{border-color:var(--line2)}.dm-k.sel{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}.dm-th{cursor:pointer;user-select:none;white-space:nowrap}.dm-th:hover{color:var(--ink)}.dm-t input[type=checkbox]{width:16px;height:16px;accent-color:var(--blue);cursor:pointer}
 .lg-selt{display:flex;align-items:center;gap:8px}.lg-selt .sub{white-space:nowrap;font-size:12.5px}
 .lg-map{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line)}.lg-map svg{display:block;width:100%;height:auto;cursor:grab;touch-action:none}
@@ -657,7 +704,7 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .dcol{cursor:pointer}.dcol rect{transition:opacity .15s}
 .dgraf.foco .dcol:not(.on) rect:not(.dfundo){opacity:.35}
 .dcol.on .dfundo{fill:rgba(255,255,255,.06)}
-#dtt{position:absolute;z-index:60;pointer-events:none;background:#1c2330;border:1px solid var(--line2);border-radius:10px;padding:8px 12px;box-shadow:0 8px 24px rgba(0,0,0,.45);opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s;white-space:nowrap}
+#dtt{position:absolute;top:0;left:0;z-index:60;pointer-events:none;background:#1c2330;border:1px solid var(--line2);border-radius:10px;padding:8px 12px;box-shadow:0 8px 24px rgba(0,0,0,.45);opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s;white-space:nowrap}
 #dtt.on{opacity:1;transform:none}
 #dtt .dtt-l{font-size:11px;color:var(--muted);letter-spacing:.03em;margin-bottom:3px}
 #dtt .dtt-v{font-size:13px;color:var(--ink2);display:flex;align-items:center;gap:7px}
@@ -766,13 +813,21 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
         <div class="subm rot" id="subadmin" hidden><a href="#/admin/usuarios" data-r="admin-usuarios">Usuários</a><a href="#/admin/sessoes" data-r="admin-sessoes">Sessões e políticas</a><a href="#/admin/logs/comutacao" data-r="admin-logs-comutacao">Logs de comutação</a><a href="#/admin/logs/sistema" data-r="admin-logs-sistema">Logs do sistema</a><a href="#/admin/logs-api" data-r="admin-logs-api">Logs API</a><a href="#/admin/backup" data-r="admin-backup">Backup</a><a href="#/admin/syslog" data-r="admin-syslog">Syslog</a><a href="#/admin/webhooks" data-r="admin-webhooks">Envio de eventos</a><a href="#/admin/saude" data-r="admin-saude">Saúde do sistema</a><a href="#/admin/objetos" data-r="admin-objetos">Objetos</a><a href="#/admin/acesso" data-r="admin-acesso">Controle de acesso</a><a href="#/admin/certificado" data-r="admin-certificado">Certificado</a><a href="#/admin/danger-zone" data-r="admin-danger" style="color:var(--down)">Danger Zone (comandos)</a></div>
       </div>
     </nav>
-    <div class="eu">
-      <div class="quem"><span class="av" id="euav">?</span><div class="rot" style="min-width:0"><div id="eunome" style="font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div><div class="sub" id="euperfil"></div></div></div>
-      <button id="btsenha"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span class="rot">Trocar minha senha</span></button>
-      <button id="btsair"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg><span class="rot">Sair</span></button>
-    </div>
   </aside>
+  <div class="corpo">
+  <header class="topbar">
+    <div class="tb-sec" id="tb_sec"></div>
+    <div class="tb-pag" id="tb_pag"></div>
+    <div class="tb-eu">
+      <button type="button" class="tb-eubt" id="tb_eubt" aria-haspopup="true" aria-expanded="false"><span class="av" id="euav">?</span><span class="tb-q" style="min-width:0"><span id="eunome" style="display:block;font-weight:600;font-size:14px;line-height:1.2;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><span class="sub" id="euperfil" style="display:block;font-size:12px"></span></span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <div class="tb-menu" id="tb_menu" hidden>
+        <button id="btsenha"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Trocar minha senha</span></button>
+        <button id="btsair"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg><span>Sair</span></button>
+      </div>
+    </div>
+  </header>
   <main id="view" tabindex="-1"></main>
+  </div>
 </div>
 <div id="dlg" class="dlg" hidden></div>
 <div id="tlsaviso" class="tlsaviso" hidden role="status"></div>
@@ -834,6 +889,50 @@ function menuRecolher(f) {  // menu lateral recolhido mostra só os ícones, com
   });
   try { localStorage.setItem('phantom.menu-recolhido', f ? '1' : '0'); } catch {}
 }
+function barraTitulo() {  // barra de cima: ícone e nome da seção atual (e do submenu)
+  const el = $('#tb_sec'); if (!el) return;
+  const a = menu.querySelector('nav a.ativo'); let pai = null, item = null;
+  if (a && a.closest('.subm')) { pai = a.closest('.grp').querySelector('button.pai'); item = a; } else pai = a || menu.querySelector('nav button.pai.ativo');
+  if (!pai || pai.dataset.r === 'home') { el.innerHTML = ''; return; }
+  const ic = pai.querySelector('svg')?.outerHTML || '', nome = (pai.querySelector('.rot')?.firstChild?.textContent || '').trim();
+  const seta = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+  el.innerHTML = `<span class="tb-ic">${ic}</span><span class="tb-n">${esc(nome)}</span>${item ? `<span class="tb-s">${seta}${esc(item.textContent.trim())}</span>` : ''}`;
+}
+(function () {  // cabeçalho da página (título e botões) vai para a barra de cima
+  const v = $('#view'), p = $('#tb_pag');
+  const mover = () => {
+    const t = v.querySelector(':scope > .wrap > .topo');
+    if (t) p.replaceChildren(t); else p.replaceChildren();
+    $('#tb_sec').hidden = !!t;
+  };
+  new MutationObserver(mover).observe(v, {childList: true});
+})();
+(function () {  // altura ocupada pela barra de cima, para tabelas com cabeçalho travado
+  const tb = $('.topbar'), f = () => document.documentElement.style.setProperty('--tb-b', Math.round(tb.getBoundingClientRect().height + 12) + 'px');
+  new ResizeObserver(f).observe(tb); f();
+})();
+function cabTravado() {  // cabeçalho da tabela de domínios acompanha a rolagem da página, logo abaixo da barra de cima
+  const t = document.querySelector('.dm-t'); if (!t || !t.tHead) return;
+  const h = t.tHead, tb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tb-b')) || 96, r = t.getBoundingClientRect();
+  const off = Math.max(0, Math.min(tb - r.top, r.height - h.offsetHeight - 60));
+  h.style.transform = off ? `translateY(${off}px)` : ''; h.classList.toggle('trava', off > 0);
+  const sc = t.closest('.dm-sc'), hs = $('#dm_hs');  // barra lateral logo abaixo do cabeçalho quando a de baixo está fora da tela
+  if (sc && hs) {
+    const mostra = sc.scrollWidth > sc.clientWidth + 1 && sc.getBoundingClientRect().bottom > innerHeight;
+    hs.style.display = mostra ? 'block' : 'none';
+    if (mostra) { hs.firstChild.style.width = sc.scrollWidth + 'px'; hs.style.top = (sc.offsetTop + h.offsetHeight + off) + 'px'; hs.scrollLeft = sc.scrollLeft; }
+  }
+}
+addEventListener('scroll', cabTravado, {passive: true}); addEventListener('resize', cabTravado);
+(function () {  // menu do usuário na barra de cima
+  const bt = $('#tb_eubt'), m = $('#tb_menu');
+  const fechar = () => { m.hidden = true; bt.setAttribute('aria-expanded', 'false'); };
+  bt.onclick = e => { e.stopPropagation(); const ab = m.hidden; m.hidden = !ab; bt.setAttribute('aria-expanded', String(ab)); };
+  m.addEventListener('click', fechar);
+  document.addEventListener('click', e => { if (!m.hidden && !e.target.closest('.tb-eu')) fechar(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') fechar(); });
+  addEventListener('hashchange', fechar);
+})();
 $('#mn_bt').onclick = () => menuRecolher(!menu.classList.contains('fechado'));
 try { if (localStorage.getItem('phantom.menu-recolhido') === '1') menuRecolher(true); } catch {}
 $('#btapis').onclick = () => {
@@ -3836,7 +3935,7 @@ async function viewDominios() {
   if (!d.ok) { $('#dm').innerHTML = `<div class="falhou">${esc(d.erro || 'Erro ao carregar.')}</div>`; return; }
   DOM_D = d;
   const ult = [d.fonte.quando, ...d.dominios.map(r => r.verificado)].filter(Boolean).sort().pop();
-  if (!PH_ACOMP.dom) $('#dm_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult) : 'Ainda não consultado'} · consulta a cada ${d.intervalo_h} h · Registro.br, GoDaddy e Namecheap`;
+  if (!PH_ACOMP.dom) $('#dm_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult) : 'Ainda não consultado'} · ${d.modo === 'agenda' ? 'consulta ' + d.agenda : 'consulta a cada ' + d.intervalo_h + ' h'} · Registro.br, GoDaddy e Namecheap`;
   if (!PH_ACOMP.dom && $('#dm_at')) { const b = $('#dm_at'); b.disabled = false; b.textContent = '↻ Atualizar agora'; b.removeAttribute('title'); }
   phVigiar('dom', d);
   domDesenhar();
@@ -3850,6 +3949,7 @@ const DOM_COLS = [  // [chave, título, valor para filtro e ordenação]
   ['owner', 'Owner', r => r.owner || ''], ['conta', 'Conta', r => r.conta || ''], ['preco', 'Renewal Price', r => r.preco == null ? '' : domMoeda(r.preco, r.moeda)],
   ['publicacao', 'Publicação', r => r.publicacao || ''], ['verificado', 'Verificado em', r => r.verificado ? dashQuando(r.verificado) : '']];
 function domDesenhar() {
+  const sc0 = document.querySelector('.dm-sc'), scp = sc0 ? [sc0.scrollLeft, sc0.scrollTop] : null;
   const d = DOM_D, L = d.dominios, op = podeOperar();
   DOM.cf = DOM.cf || {};
   const n = {vencer: L.filter(r => r.a_vencer).length, registrobr: L.filter(r => r.provedor === 'registrobr').length, godaddy: L.filter(r => r.provedor === 'godaddy').length, namecheap: L.filter(r => r.provedor === 'namecheap').length};
@@ -3874,8 +3974,8 @@ function domDesenhar() {
     <div class="busca" style="margin-top:14px"><div class="bcampo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="dm_q" placeholder="Busca global, qualquer coluna" value="${esc(DOM.busca)}" spellcheck="false" autocomplete="off"></div>
       <div class="pills" style="margin:0;align-items:center">${[['', 'Todos'], ['d50', 'Menos de 50 dias'], ['d20', 'Menos de 20 dias']].map(([k, t]) => `<button class="pill${DOM.filtro === k ? ' sel' : ''}" data-dmf="${k}">${t}</button>`).join('')}
         ${fil.length ? '<button class="btn peq" id="dm_lcf">Limpar filtros das colunas</button>' : ''}
-        <span style="margin-left:auto;display:flex;gap:8px;align-items:center">${op && DOM.sel.size ? `<button class="btn peq" id="dm_rm" style="color:#ffb3ae">Remover selecionados (${DOM.sel.size})</button>` : ''}<span class="sub">Por página</span><select class="in" id="dm_por" style="width:90px">${[50, 100, 500].map(x => `<option ${x === DOM.por ? 'selected' : ''}>${x}</option>`).join('')}</select></span></div></div>
-    <section class="card" style="padding:6px 16px 14px;margin-top:14px"><div style="overflow-x:auto">${!L.length ? '<div class="vazio">Nenhum domínio cadastrado.</div>' : `<table class="dn-t dm-t"><thead><tr>
+        <span style="margin-left:auto;display:flex;gap:8px;align-items:center">${op && DOM.sel.size ? `<button class="btn peq" id="dm_rm" style="color:#ffb3ae">Remover selecionados (${DOM.sel.size})</button>` : ''}<span class="sub">Por página</span><select class="in" id="dm_por" style="width:90px">${[50, 100, 500, 1000].map(x => `<option ${x === DOM.por ? 'selected' : ''}>${x}</option>`).join('')}</select></span></div></div>
+    <section class="card" style="padding:6px 16px 14px;margin-top:14px;position:relative"><div class="dm-hs" id="dm_hs"><div></div></div><div class="dm-sc">${!L.length ? '<div class="vazio">Nenhum domínio cadastrado.</div>' : `<table class="dn-t dm-t"><thead><tr>
       ${op ? `<th style="width:34px"><input type="checkbox" id="dm_all" aria-label="Selecionar todos da página" ${P.length && P.every(r => DOM.sel.has(r.id)) ? 'checked' : ''}></th>` : ''}${op ? '<th></th>' : ''}${DOM_COLS.map(([k, t]) => `<th class="dm-th" data-dmo="${k}">${t}${DOM.ord === k ? (DOM.dir > 0 ? ' ▴' : ' ▾') : ''}</th>`).join('')}</tr>
       <tr class="dm-fr">${op ? '<th></th><th></th>' : ''}${DOM_COLS.map(([k]) => `<th>${k === 'situacao' || k === 'status' ? `<select class="in" data-dmcf="${k}"><option value="">Todos</option>${opts(k).map(o => `<option ${DOM.cf[k] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>` : `<input class="in" data-dmcf="${k}" placeholder="filtrar" value="${esc(DOM.cf[k] || '')}" spellcheck="false" autocomplete="off">`}</th>`).join('')}</tr></thead><tbody>
       ${!P.length ? `<tr><td colspan="${DOM_COLS.length + (op ? 2 : 0)}"><div class="vazio">Nada com esse filtro.</div></td></tr>` : P.map(r => { const [et, cl] = domEstado(r); return `<tr>${op ? `<td><input type="checkbox" data-dms="${r.id}" aria-label="Selecionar ${esc(r.dominio)}" ${DOM.sel.has(r.id) ? 'checked' : ''}></td><td><button class="btn peq" data-dme="${r.id}" data-dica="Editar">✎</button></td>` : ''}
@@ -3901,6 +4001,7 @@ function domDesenhar() {
   });
   if (foco) { const e = document.querySelector(`input[data-dmcf="${foco}"]`); if (e) { e.focus(); e.setSelectionRange(pos, pos); } }
   if ($('#dm_lcf')) $('#dm_lcf').onclick = () => { DOM.cf = {}; ir(); };
+  { const t = document.querySelector('.dm-t'), sc = document.querySelector('.dm-sc'); if (sc && scp) sc.scrollLeft = scp[0]; const hs = $('#dm_hs'); if (sc && hs) { hs.onscroll = () => { if (sc.scrollLeft !== hs.scrollLeft) sc.scrollLeft = hs.scrollLeft; }; sc.onscroll = () => { if (hs.scrollLeft !== sc.scrollLeft) hs.scrollLeft = sc.scrollLeft; }; } cabTravado(); }
   document.querySelectorAll('[data-dmf],[data-dmk]').forEach(b => b.onclick = () => { DOM.filtro = b.dataset.dmf ?? b.dataset.dmk; ir(); });
   document.querySelectorAll('[data-dmo]').forEach(h => h.onclick = () => { const k = h.dataset.dmo; DOM.dir = DOM.ord === k ? -DOM.dir : 1; DOM.ord = k; domDesenhar(); });
   document.querySelectorAll('[data-dmp]').forEach(b => b.onclick = () => { DOM.pagina = +b.dataset.dmp; domDesenhar(); window.scrollTo(0, 0); });
@@ -3977,7 +4078,15 @@ async function viewDomConfig() {
   const num = (id, rot, v, mn, mx) => `<label class="f" style="flex:1 1 200px">${rot}<input class="in m" id="${id}" type="number" min="${mn}" max="${mx}" value="${esc(v)}" inputmode="numeric"></label>`;
   $('#dc').innerHTML = `<section class="card" style="display:flex;flex-direction:column;gap:16px">
       <div class="lrow" style="gap:12px"><div><b>Consultar domínios automaticamente</b><div class="sub">Desligado, o Phantom só consulta quando alguém clica em Atualizar agora.</div></div><button type="button" class="sw ${C.dom_ativo === '1' ? 'on' : ''}" id="dc_at" aria-pressed="${C.dom_ativo === '1'}" aria-label="Consultar domínios automaticamente"><span></span></button></div>
-      <div style="display:flex;gap:14px;flex-wrap:wrap">${num('dc_int', 'Intervalo de consulta (horas)', C.dom_intervalo_h, 1, 168)}${num('dc_al', 'Considerar "a vencer" com menos de (dias)', C.dom_alerta_dias, 1, 365)}</div></section>
+      <div style="display:flex;flex-direction:column;gap:10px"><b style="font-size:14px">Rotina de consulta</b>
+        <div class="pills" id="dc_modo"><button type="button" class="pill" data-modo="intervalo">Intervalo fixo</button><button type="button" class="pill" data-modo="agenda">Dias e horários</button></div></div>
+      <div id="dc_m_int" style="display:flex;gap:14px;flex-wrap:wrap">${num('dc_int', 'Intervalo de consulta (horas)', C.dom_intervalo_h, 1, 168)}</div>
+      <div id="dc_m_ag" style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;flex-direction:column;gap:8px"><span class="sub">Dias da semana</span><div class="pills" id="dc_dias">${[[1, 'Seg'], [2, 'Ter'], [3, 'Qua'], [4, 'Qui'], [5, 'Sex'], [6, 'Sáb'], [7, 'Dom']].map(([n, t]) => `<button type="button" class="pill" data-dia="${n}" aria-pressed="false">${t}</button>`).join('')}</div></div>
+        <div style="display:flex;flex-direction:column;gap:8px"><span class="sub">Adicionar horário</span><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="hp" id="dc_hp"><div class="in hp-bt" id="dc_hbox"><input id="dc_htxt" value="08:00" maxlength="5" inputmode="numeric" placeholder="HH:MM" autocomplete="off" aria-label="Horário"><button type="button" class="hp-ic" id="dc_hnova" data-v="08:00" aria-haspopup="true" aria-expanded="false" aria-label="Escolher horário" data-dica="Escolher horário"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button></div><div class="hp-pop" id="dc_hpop" hidden></div></div><button type="button" class="btn" id="dc_hadd">Adicionar horário</button></div>
+          <span class="sub" style="margin-top:6px">Horários em que a rotina será executada</span><div class="pills" id="dc_horas"></div></div>
+      </div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap">${num('dc_al', 'Considerar "a vencer" com menos de (dias)', C.dom_alerta_dias, 1, 365)}</div></section>
     <section class="card" style="display:flex;flex-direction:column;gap:14px;margin-top:14px"><h2 style="margin:0">Registro.br</h2>
       <div style="display:flex;gap:14px;flex-wrap:wrap">${num('dc_lote', 'Domínios por lote', C.dom_lote, 1, 500)}${num('dc_pau', 'Pausa entre lotes (segundos)', C.dom_pausa_s, 0, 60)}</div>
       <div class="sub">O Registro.br limita a quantidade de consultas. O Phantom consulta um domínio por vez e faz a pausa a cada lote.</div></section>
@@ -3988,8 +4097,64 @@ async function viewDomConfig() {
       <div class="sub">O IP informado em NAMECHEAP_CLIENT_IP precisa estar liberado em Profile › Tools › Namecheap API Access. A API aceita até 50 consultas por minuto; o Phantom respeita esse limite.</div></section>
     <div class="card" style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn ok" id="dc_salvar">Salvar configuração</button></div>`;
   $('#dc_at').onclick = () => { const b = $('#dc_at'), on = !b.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
+  let modo = C.dom_modo === 'agenda' ? 'agenda' : 'intervalo';
+  const dias = new Set(String(C.dom_dias || '').split(',').filter(Boolean).map(Number));
+  let horas = [...new Set(String(C.dom_horas || '').split(',').filter(Boolean))].sort();
+  const pintar = () => {
+    document.querySelectorAll('#dc_modo [data-modo]').forEach(b => b.classList.toggle('sel', b.dataset.modo === modo));
+    $('#dc_m_int').hidden = modo !== 'intervalo'; $('#dc_m_ag').hidden = modo !== 'agenda';
+    $('#dc_m_int').style.display = modo === 'intervalo' ? 'flex' : 'none'; $('#dc_m_ag').style.display = modo === 'agenda' ? 'flex' : 'none';
+    document.querySelectorAll('#dc_dias [data-dia]').forEach(b => { const on = dias.has(+b.dataset.dia); b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); });
+    $('#dc_horas').innerHTML = horas.length ? horas.map(h => `<span class="pill" style="display:inline-flex;align-items:center;gap:8px;cursor:default">${esc(h)}<button type="button" class="dc-hx" data-hx="${esc(h)}" aria-label="Remover ${esc(h)}" data-dica="Remover horário" style="border:0;background:transparent;color:var(--muted);font-size:18px;line-height:1;padding:0 2px;cursor:pointer">×</button></span>`).join('') : '<span class="sub">Nenhum horário adicionado.</span>';
+    document.querySelectorAll('#dc_horas [data-hx]').forEach(b => b.onclick = () => { horas = horas.filter(h => h !== b.dataset.hx); pintar(); });
+  };
+  document.querySelectorAll('#dc_modo [data-modo]').forEach(b => b.onclick = () => { modo = b.dataset.modo; pintar(); });
+  document.querySelectorAll('#dc_dias [data-dia]').forEach(b => b.onclick = () => { const n = +b.dataset.dia; dias.has(n) ? dias.delete(n) : dias.add(n); pintar(); });
+  (function () {  // seletor de horário: digitar ou escolher nas duas colunas
+    const bt = $('#dc_hnova'), pop = $('#dc_hpop');
+    const fechar = () => { pop.hidden = true; bt.setAttribute('aria-expanded', 'false'); };
+    const desenhar = () => {  // duas colunas que rolam: horas e minutos
+      const [hh, mm] = bt.dataset.v.split(':');
+      const col = (n, sel, k) => `<div class="hp-col" data-col="${k}">${[...Array(n)].map((_, i) => { const x = String(i).padStart(2, '0'); return `<button type="button" data-${k}="${x}" class="${x === sel ? 'sel' : ''}">${x}</button>`; }).join('')}</div>`;
+      pop.innerHTML = col(24, hh, 'hh') + col(60, mm, 'mm');
+      pop.querySelectorAll('.hp-col').forEach(c => { const s = c.querySelector('.sel'); if (s) { c.style.scrollBehavior = 'auto'; c.scrollTop = s.offsetTop - c.clientHeight / 2 + s.offsetHeight / 2; c.style.scrollBehavior = ''; } });
+      pop.querySelectorAll('[data-hh]').forEach(b => b.onclick = e => { e.stopPropagation(); const v = b.dataset.hh + ':' + bt.dataset.v.split(':')[1]; definir(v); marcar('hh', b); });
+      pop.querySelectorAll('[data-mm]').forEach(b => b.onclick = e => { e.stopPropagation(); definir(bt.dataset.v.split(':')[0] + ':' + b.dataset.mm); marcar('mm', b); setTimeout(fechar, 120); });
+    };
+    const marcar = (k, b) => { pop.querySelectorAll(`[data-${k}]`).forEach(x => x.classList.toggle('sel', x === b)); const c = b.parentElement; c.scrollTop = b.offsetTop - c.clientHeight / 2 + b.offsetHeight / 2; };
+    const tx = $('#dc_htxt'), box = $('#dc_hbox');
+    const definir = v => { bt.dataset.v = v; tx.value = v; box.classList.remove('erro'); };
+    const normal = t => {  // aceita 8, 813, 0813, 8:13, 08:13
+      const m = String(t).trim().match(/^(\d{1,2})(?::?(\d{2}))?$/); if (!m) return '';
+      const h = +m[1], mi = m[2] === undefined ? 0 : +m[2];
+      return h <= 23 && mi <= 59 ? String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0') : '';
+    };
+    tx.oninput = () => {
+      let t = tx.value.replace(/[^\d:]/g, '').replace(/:(?=.*:)/g, '');
+      if (!t.includes(':') && t.length >= 3) t = +t.slice(0, 2) > 23 ? t[0] + ':' + t.slice(1, 3) : t.slice(0, 2) + ':' + t.slice(2, 4);
+      tx.value = t.slice(0, 5);
+      const pronto = /^\d{1,2}:\d{2}$/.test(tx.value), v = pronto ? normal(tx.value) : '';
+      box.classList.toggle('erro', pronto && !v);
+      if (v) { bt.dataset.v = v; if (!pop.hidden) desenhar(); }
+    };
+    tx.onblur = () => { const v = normal(tx.value); if (v) definir(v); else if (tx.value) box.classList.add('erro'); };
+    tx.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); tx.onblur(); if (!box.classList.contains('erro')) $('#dc_hadd').click(); } };
+    box._normal = normal;
+    bt.onclick = e => { e.stopPropagation(); if (pop.hidden) { const v = box._normal(tx.value); if (v) definir(v); pop.hidden = false; bt.setAttribute('aria-expanded', 'true'); desenhar(); } else fechar(); };
+    pop.onclick = e => e.stopPropagation();
+    document.addEventListener('click', e => { if (!pop.hidden && !e.target.closest('#dc_hp')) fechar(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') fechar(); });
+  })();
+  $('#dc_hadd').onclick = () => {
+    const h = $('#dc_hbox')._normal($('#dc_htxt').value); if (!h) { $('#dc_hbox').classList.add('erro'); return toast('Informe um horário válido, de 00:00 a 23:59.', true); }
+    $('#dc_htxt').value = h; $('#dc_hnova').dataset.v = h;
+    if (horas.includes(h)) return toast('Esse horário já foi adicionado.', true);
+    if (horas.length >= 24) return toast('Informe no máximo 24 horários.', true);
+    horas = [...horas, h].sort(); pintar();
+  };
+  pintar();
   $('#dc_salvar').onclick = async () => {
-    const r = await api('/api/dominios/config', {method: 'POST', body: JSON.stringify({dom_ativo: $('#dc_at').classList.contains('on'), dom_intervalo_h: $('#dc_int').value, dom_alerta_dias: $('#dc_al').value, dom_lote: $('#dc_lote').value, dom_pausa_s: $('#dc_pau').value})});
+    const r = await api('/api/dominios/config', {method: 'POST', body: JSON.stringify({dom_ativo: $('#dc_at').classList.contains('on'), dom_modo: modo, dom_dias: [...dias].sort(), dom_horas: horas, dom_intervalo_h: $('#dc_int').value, dom_alerta_dias: $('#dc_al').value, dom_lote: $('#dc_lote').value, dom_pausa_s: $('#dc_pau').value})});
     if (!r.ok) return toast(r.erro, true);
     toast('Configuração salva.');
   };
@@ -3998,7 +4163,7 @@ async function viewDomConfig() {
 // ---------------------------------------------------------------- Ferramentas de rede
 const FERR_GRUPOS = [
   ['Conectividade', [['ping', 'Ping'], ['multi', 'Multiping'], ['ipsheet', 'IP Sheet'], ['tcping', 'TCPing'], ['nping', 'Nping'], ['trace', 'Traceroute'], ['tcptrace', 'TCP Traceroute'], ['mtr', 'MTR'], ['mtu', 'MTU'], ['mcast', 'Multicast']]],
-  ['Aplicação', [['http', 'Teste HTTP'], ['cert', 'Certificado SSL'], ['tls', 'Teste TLS'], ['ntp', 'NTP'], ['banner', 'Banner'], ['snmp', 'SNMP'], ['syslog', 'Syslog']]],
+  ['Aplicação', [['http', 'Teste HTTP'], ['curl', 'cURL'], ['cert', 'Certificado SSL'], ['tls', 'Teste TLS'], ['ntp', 'NTP'], ['banner', 'Banner'], ['snmp', 'SNMP'], ['syslog', 'Syslog']]],
   ['DNS e internet', [['dns', 'Consulta DNS'], ['prop', 'Propagação DNS'], ['whois', 'Whois'], ['ip', 'IP público'], ['bgp', 'Rota BGP']]],
   ['Cálculo', [['calc', 'Sub-rede'], ['mac', 'Fabricante MAC'], ['diff', 'Comparar texto']]]];
 const FERR_ICONES = {
@@ -4163,7 +4328,68 @@ function ferrDiff(A, B, ignEsp) {
   while (i < n) { out.push(['-', a[i], i + 1, null]); i++; } while (j < m) { out.push(['+', b[j], null, j + 1]); j++; }
   return out;
 }
-const FERR_NOVAS = ['http', 'cert', 'tls', 'ntp', 'banner', 'snmp', 'syslog', 'prop', 'ip', 'bgp', 'calc', 'mac', 'diff'];
+const FERR_NOVAS = ['http', 'curl', 'cert', 'tls', 'ntp', 'banner', 'snmp', 'syslog', 'prop', 'ip', 'bgp', 'calc', 'mac', 'diff'];
+function curlAspas(t) { return "'" + String(t).replace(/'/g, "'\\''") + "'"; }
+function curlCmd(st) {  // comando cURL equivalente ao que foi executado
+  const p = ['curl'];
+  if (st.met === 'HEAD') p.push('-I'); else if (st.met && st.met !== 'GET') p.push('-X ' + st.met);
+  (st.cabs || '').split('\n').map(x => x.trim()).filter(Boolean).forEach(h => p.push('-H ' + curlAspas(h)));
+  if (st.corpo) p.push('--data-raw ' + curlAspas(st.corpo));
+  if (st.seguir !== false) p.push('-L');
+  if (st.ign) p.push('-k');
+  if (st.to && +st.to !== 15) p.push('-m ' + (+st.to));
+  let url = st.alvo || ''; if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+  if (st.ip) { try { const u = new URL(url); p.push('--resolve ' + curlAspas(`${u.hostname}:${u.port || (u.protocol === 'http:' ? 80 : 443)}:${st.ip}`)); } catch {} }
+  p.push(curlAspas(url));
+  return p.join(' ');
+}
+function curlLer(txt) {  // interpreta um comando cURL colado (bash, cmd ou PowerShell)
+  const t = String(txt || '').replace(/\\\r?\n/g, ' ').replace(/\^\r?\n/g, ' ').replace(/`\r?\n/g, ' ').trim();
+  const tk = []; let cur = '', q = null, tem = false;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (q === "'") { if (ch === "'") q = null; else cur += ch; continue; }
+    if (q === '"') { if (ch === '\\' && '"\\$`'.includes(t[i + 1])) { cur += t[++i]; continue; } if (ch === '"') q = null; else cur += ch; continue; }
+    if (ch === "'" || ch === '"') { q = ch; tem = true; continue; }
+    if (/\s/.test(ch)) { if (cur || tem) tk.push(cur); cur = ''; tem = false; continue; }
+    if (ch === '\\' && i + 1 < t.length) { cur += t[++i]; continue; }
+    cur += ch;
+  }
+  if (q) throw new Error('Aspas sem fechar no comando.');
+  if (cur || tem) tk.push(cur);
+  if (!tk.length || !/^curl(\.exe)?$/i.test(tk[0])) throw new Error('O comando precisa começar com curl.');
+  const c = {met: '', url: '', cabs: [], corpo: '', seguir: false, ign: false, to: 0, ip: ''}, dados = [];
+  const comValor = new Set(['-X', '--request', '-H', '--header', '-d', '--data', '--data-raw', '--data-binary', '--data-ascii', '--data-urlencode', '--json', '-m', '--max-time', '--connect-timeout', '--resolve', '-u', '--user', '-A', '--user-agent', '-b', '--cookie', '-e', '--referer', '-o', '--output', '--url', '-x', '--proxy', '-w', '--write-out', '--cacert', '--cert', '--key', '-T', '--upload-file', '-F', '--form', '-c', '--cookie-jar', '--retry']);
+  for (let i = 1; i < tk.length; i++) {
+    let o = tk[i], val = null;
+    const eq = o.startsWith('--') ? o.indexOf('=') : -1; if (eq > 0) { val = o.slice(eq + 1); o = o.slice(0, eq); }
+    if (/^-[XHdmuAbeoxwTFc]./.test(o) && !comValor.has(o)) { val = o.slice(2); o = o.slice(0, 2); }
+    else if (/^-[A-Za-z]{2,}$/.test(o) && !comValor.has(o)) { tk.splice(i + 1, 0, ...o.slice(2).split('').map(x => '-' + x)); o = o.slice(0, 2); }
+    const pega = () => val != null ? val : tk[++i];
+    if (o === '-X' || o === '--request') c.met = String(pega() || '').toUpperCase();
+    else if (o === '-H' || o === '--header') c.cabs.push(pega());
+    else if (['-d', '--data', '--data-raw', '--data-binary', '--data-ascii', '--data-urlencode'].includes(o)) dados.push(pega());
+    else if (o === '--json') { dados.push(pega()); c.cabs.push('Content-Type: application/json', 'Accept: application/json'); }
+    else if (o === '-k' || o === '--insecure') c.ign = true;
+    else if (o === '-L' || o === '--location') c.seguir = true;
+    else if (o === '-I' || o === '--head') c.met = 'HEAD';
+    else if (o === '-m' || o === '--max-time') c.to = Math.max(1, Math.min(60, Math.round(+pega()) || 15));
+    else if (o === '--resolve') { const v = String(pega() || ''); const m = v.match(/^[^:]+:\d+:(.+)$/); if (m) c.ip = m[1].replace(/^\[|\]$/g, ''); }
+    else if (o === '-u' || o === '--user') c.cabs.push('Authorization: Basic ' + btoa(unescape(encodeURIComponent(pega() || ''))));
+    else if (o === '-A' || o === '--user-agent') c.cabs.push('User-Agent: ' + pega());
+    else if (o === '-b' || o === '--cookie') c.cabs.push('Cookie: ' + pega());
+    else if (o === '-e' || o === '--referer') c.cabs.push('Referer: ' + pega());
+    else if (o === '--url') c.url = pega();
+    else if (comValor.has(o)) pega();
+    else if (!o.startsWith('-') && !c.url) c.url = o;
+  }
+  if (!c.url) throw new Error('Não encontrei a URL no comando.');
+  c.corpo = dados.join('&');
+  if (c.corpo && !c.cabs.some(h => /^content-type\s*:/i.test(h))) c.cabs.push('Content-Type: application/x-www-form-urlencoded');
+  if (!c.met) c.met = c.corpo ? 'POST' : 'GET';
+  if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(c.met)) throw new Error(`Método ${c.met} não suportado.`);
+  return c;
+}
 async function ferrExec2() {
   const a = FERR.aba, v = id => ($(id) ? $(id).value.trim() : ''), B = $('#fr_ir');
   const st = {alvo: v('#fr_alvo')};
@@ -4180,6 +4406,8 @@ async function ferrExec2() {
     FERR.res.diff = st; return ferrMostrar();
   }
   const corpoP = {http: () => ({ferramenta: 'http', url: st.alvo, metodo: st.met = v('#fr_met'), ignorar_cert: st.ign = $('#fr_ign').checked}),
+    curl: () => ({ferramenta: 'curl', url: st.alvo, metodo: st.met = v('#fr_met'), cabecalhos: st.cabs = $('#fr_cabs').value, corpo: st.corpo = $('#fr_corpo').value,
+      seguir: st.seguir = $('#fr_seg').checked, ignorar_cert: st.ign = $('#fr_ign').checked, timeout: st.to = +v('#fr_to') || 15, ip: st.ip = v('#fr_ip')}),
     cert: () => ({ferramenta: 'cert', host: st.alvo, porta: st.porta = +v('#fr_porta') || 443, sni: st.sni = v('#fr_sni')}),
     ntp: () => ({ferramenta: 'ntp', servidor: st.alvo}),
     tls: () => ({ferramenta: 'tls', host: st.alvo, porta: st.porta = +v('#fr_porta') || 443, sni: st.sni = v('#fr_sni')}),
@@ -4311,7 +4539,7 @@ function ferrMostrar2(a, R, st) {
   }
   const r = st.r;
   if (!r.ok) { R.innerHTML = `<div class="falhou">${esc(r.erro || 'Erro na consulta.')}</div>`; return; }
-  if (a === 'http') {
+  if (a === 'http' || a === 'curl') {
     const fases = [['dns_ms', 'DNS', '#a371f7'], ['tcp_ms', 'TCP', '#58a6ff'], ['tls_ms', 'TLS', '#3fb950'], ['primeiro_byte_ms', 'Primeiro byte', '#f0b05e'], ['download_ms', 'Download', '#8b949e']];
     R.innerHTML = r.saltos.map((h, i) => { const tot = fases.reduce((s, f) => s + (h[f[0]] || 0), 0) || 1;
       return `<section class="card" style="margin-bottom:12px;display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${r.saltos.length > 1 ? `<span class="sub">${i + 1}.</span>` : ''}<b style="font-family:var(--mono);word-break:break-all">${esc(h.metodo)} ${esc(h.url)}</b>
@@ -4320,6 +4548,18 @@ function ferrMostrar2(a, R, st) {
         ${h.dns_ms != null ? `<div class="fr-fases">${fases.filter(f => h[f[0]] != null).map(f => `<i style="flex:${Math.max(h[f[0]], tot * 0.012)};background:${f[2]}" data-dica="${f[1]}: ${num(h[f[0]])} ms"></i>`).join('')}</div>
         <div class="fr-chips" style="margin-top:0">${fases.filter(f => h[f[0]] != null).map(f => chip(`<span style="color:${f[2]}">●</span> ${f[1]}`, num(h[f[0]]) + ' ms')).join('')}${h.total_ms != null ? chip('Total', num(h.total_ms) + ' ms') + chip('Tamanho', num(h.bytes / 1024) + ' KB') : ''}</div>` : ''}
         ${h.cabecalhos ? `<details><summary class="sub" style="cursor:pointer">Cabeçalhos da resposta (${h.cabecalhos.length})</summary><table class="dn-t" style="margin-top:8px"><tbody>${h.cabecalhos.map(([k, v]) => `<tr><td style="font-family:var(--mono);white-space:nowrap">${esc(k)}</td><td style="font-family:var(--mono);word-break:break-all">${esc(v)}</td></tr>`).join('')}</tbody></table></details>` : ''}</section>`; }).join('');
+    if (a === 'curl') {
+      const u = r.saltos[r.saltos.length - 1] || {}, cmd = curlCmd(st);
+      let corpoTxt = u.corpo || '', json = false;
+      if (corpoTxt) { try { corpoTxt = JSON.stringify(JSON.parse(corpoTxt), null, 2); json = true; } catch {} }
+      const env = (r.saltos[0] || {}).enviados || [];
+      R.insertAdjacentHTML('beforeend', `${u.corpo != null || u.corpo_bin ? `<section class="card" style="margin-bottom:12px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;gap:10px"><b>Corpo da resposta</b>${json ? '<span class="es-tag ok">JSON</span>' : ''}${u.corpo_cortado ? '<span class="sub">mostrando os primeiros 256 KB</span>' : ''}${u.corpo ? '<button class="btn peq" id="fr_ccorpo" style="margin-left:auto">Copiar</button>' : ''}</div>
+          ${u.corpo_bin ? '<div class="sub">Conteúdo binário, não exibido.</div>' : `<pre class="fr-pre" style="max-height:420px;overflow:auto;margin:0;white-space:pre-wrap;word-break:break-all;font-family:var(--mono);font-size:12.5px;background:var(--deep);border:1px solid var(--line2);border-radius:10px;padding:12px">${esc(corpoTxt)}</pre>`}</section>` : ''}
+        ${env.length ? `<section class="card" style="margin-bottom:12px"><details><summary class="sub" style="cursor:pointer">Cabeçalhos enviados (${env.length})</summary><table class="dn-t" style="margin-top:8px"><tbody>${env.map(([k, v]) => `<tr><td style="font-family:var(--mono);white-space:nowrap">${esc(k)}</td><td style="font-family:var(--mono);word-break:break-all">${esc(v)}</td></tr>`).join('')}</tbody></table></details></section>` : ''}
+        <section class="card" style="display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;gap:10px"><b>Comando cURL equivalente</b><button class="btn peq" id="fr_ccmd" style="margin-left:auto">Copiar</button></div><pre style="margin:0;white-space:pre-wrap;word-break:break-all;font-family:var(--mono);font-size:12.5px;background:var(--deep);border:1px solid var(--line2);border-radius:10px;padding:12px">${esc(cmd)}</pre></section>`);
+      if ($('#fr_ccorpo')) $('#fr_ccorpo').onclick = () => copiar(u.corpo, 'Corpo copiado.');
+      $('#fr_ccmd').onclick = () => copiar(cmd, 'Comando copiado.');
+    }
     return;
   }
   if (a === 'cert') {
@@ -4464,6 +4704,24 @@ async function ferrForm() {
   else if (a === 'mtr') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Destino', 'IP ou nome, exemplo 8.8.8.8', ant.alvo)}<label class="f" style="flex:0 0 140px">Intervalo<select class="in" id="fr_int">${[1, 2, 5].map(v => `<option value="${v}" ${String(v) === String(ant.int || 1) ? 'selected' : ''}>${v} segundo${v > 1 ? 's' : ''}</option>`).join('')}</select></label><label class="fr-ck"><input type="checkbox" id="fr_nomes" ${ant.nomes === false ? '' : 'checked'}> Resolver nomes</label>${bt('Iniciar')}</div>`;
   else if (a === 'mtu') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Destino', 'IP ou nome, exemplo 8.8.8.8', ant.alvo)}<label class="f" style="flex:0 0 200px">Testar até<select class="in" id="fr_max"><option value="1500" ${!ant.max || ant.max === '1500' ? 'selected' : ''}>1500 bytes (padrão)</option><option value="9000" ${ant.max === '9000' ? 'selected' : ''}>9000 bytes (jumbo)</option><option value="outro" ${ant.max && !['1500', '9000'].includes(ant.max) ? 'selected' : ''}>Personalizado</option></select></label><label class="f" id="fr_maxcw" style="flex:0 0 150px" ${ant.max && !['1500', '9000'].includes(ant.max) ? '' : 'hidden'}>MTU (bytes)<input class="in m" id="fr_maxc" inputmode="numeric" placeholder="576 a 65000" value="${ant.max && !['1500', '9000'].includes(ant.max) ? esc(ant.max) : ''}" autocomplete="off"></label><button class="btn fr-ajuda" id="fr_ajuda" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg>Ajuda</button>${bt('Executar')}</div>`;
   else if (a === 'http') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Endereço', 'https://www.xpi.com.br', ant.alvo)}<label class="f" style="flex:0 0 110px">Método<select class="in" id="fr_met"><option ${ant.met !== 'HEAD' ? 'selected' : ''}>GET</option><option ${ant.met === 'HEAD' ? 'selected' : ''}>HEAD</option></select></label><label class="fr-ck"><input type="checkbox" id="fr_ign" ${ant.ign ? 'checked' : ''}> Ignorar certificado</label>${bt('Testar')}</div>`;
+  else if (a === 'curl') {
+    const mets = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
+    F.innerHTML = `<div class="fr-linha"><label class="f" style="flex:0 0 130px">Método<select class="in" id="fr_met">${mets.map(m => `<option ${(ant.met || 'GET') === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>${campo('fr_alvo', 'URL', 'https://api.exemplo.com/v1/status', ant.alvo)}${bt('Executar')}</div>
+      <div class="fr-linha" style="margin-top:12px;align-items:stretch"><label class="f" style="flex:1 1 320px">Cabeçalhos (um por linha)<textarea class="in m" id="fr_cabs" rows="5" placeholder="Content-Type: application/json&#10;Authorization: Bearer ..." spellcheck="false">${esc(ant.cabs || '')}</textarea></label><label class="f" style="flex:1 1 320px">Corpo<textarea class="in m" id="fr_corpo" rows="5" placeholder='{"chave": "valor"}' spellcheck="false">${esc(ant.corpo || '')}</textarea></label></div>
+      <div class="fr-linha" style="margin-top:12px"><label class="f" style="flex:0 0 120px">Timeout (s)<input class="in m" id="fr_to" type="number" min="1" max="60" value="${ant.to || 15}" inputmode="numeric"></label><label class="f" style="flex:0 1 220px">Resolver para (IP)<input class="in m" id="fr_ip" placeholder="opcional, ex.: 10.0.0.5" value="${esc(ant.ip || '')}" spellcheck="false" autocomplete="off"></label><label class="fr-ck"><input type="checkbox" id="fr_seg" ${ant.seguir === false ? '' : 'checked'}> Seguir redirecionamentos</label><label class="fr-ck"><input type="checkbox" id="fr_ign" ${ant.ign ? 'checked' : ''}> Ignorar certificado</label><button type="button" class="btn" id="fr_colar" style="margin-left:auto">Colar comando cURL</button></div>`;
+    $('#fr_colar').onclick = () => {
+      dialogo(`<div><div class="aviso">TOOLS</div><h3 style="margin:4px 0 0">Colar comando cURL</h3></div><div class="sub">Cole o comando; o Phantom preenche método, URL, cabeçalhos, corpo e opções.</div>
+        <textarea class="in m" id="cc_txt" rows="8" spellcheck="false" placeholder="curl -X POST https://api.exemplo.com/v1/itens -H 'Content-Type: application/json' -d '{&quot;nome&quot;: &quot;teste&quot;}'"></textarea>
+        <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="cc_ok">Preencher</button></div>`);
+      $('#cc_ok').onclick = () => {
+        let c; try { c = curlLer($('#cc_txt').value); } catch (e) { return toast(String(e.message || e), true); }
+        $('#fr_met').value = c.met; if ($('#fr_met')._sx) $('#fr_met').dispatchEvent(new Event('change'));
+        $('#fr_alvo').value = c.url; $('#fr_cabs').value = c.cabs.join('\n'); $('#fr_corpo').value = c.corpo;
+        $('#fr_seg').checked = c.seguir; $('#fr_ign').checked = c.ign; if (c.to) $('#fr_to').value = c.to; $('#fr_ip').value = c.ip;
+        fechar(); toast('Comando carregado. Confira e clique em Executar.');
+      };
+    };
+  }
   else if (a === 'cert') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Host', 'www.xpi.com.br', ant.alvo)}<label class="f" style="flex:0 0 110px">Porta<input class="in m" id="fr_porta" type="number" min="1" max="65535" value="${ant.porta || 443}" inputmode="numeric"></label><label class="f" style="flex:0 1 220px">SNI<input class="in m" id="fr_sni" placeholder="igual ao host" value="${esc(ant.sni || '')}" spellcheck="false" autocomplete="off"></label>${bt('Consultar')}</div>`;
   else if (a === 'tls') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Host', 'www.xpi.com.br', ant.alvo)}<label class="f" style="flex:0 0 110px">Porta<input class="in m" id="fr_porta" type="number" min="1" max="65535" value="${ant.porta || 443}" inputmode="numeric"></label><label class="f" style="flex:0 0 220px">SNI (opcional)<input class="in m" id="fr_sni" placeholder="igual ao host" value="${esc(ant.sni || '')}" spellcheck="false" autocomplete="off"></label>${bt('Testar')}</div>`;
   else if (a === 'snmp') {
@@ -4930,6 +5188,7 @@ async function rota() {
   $('#btlg').classList.toggle('ativo', sec === 'lg');
   $('#btdom').classList.toggle('ativo', sec === 'dom');
   $('#btlinks').classList.toggle('ativo', sec === 'links');
+  barraTitulo();
   if (sec === 'links') abrirSub('#btlinks', '#sublinks', true);
   if (sec === 'apis') abrirSub('#btapis', '#subapis', true);
   if (sec === 'dns') abrirSub('#btdns', '#subdns', true);
@@ -8254,7 +8513,7 @@ function f5DesenharMontar() {
         <div class="sub">O rascunho é salvo a cada item. Pode fechar e continuar depois.</div></aside></div>
     ${_dl('dl_mon', listas?.monitores)}${_dl('dl_pool', listas?.pools)}${_dl('dl_vs', listas?.virtuals)}${_dl('dl_al', listas?.address_lists)}</div>`;
   $('#fmnome').oninput = () => { if (!FM.m.id) FM.m.nome = $('#fmnome').value.trim(); if ($('#fmnome').value.trim()) { $('#fmnome').classList.remove('erro'); $('#fmnome_err').hidden = true; } };  // não perde o texto se a tela redesenhar
-  $('#fmnome').onchange = async () => { if (FM.m.id && await f5SalvarMud()) { toast('Número da mudança salvo'); const h = $('#view h1'); if (h) h.textContent = FM.m.nome || 'Mudança #' + FM.m.id; } };
+  $('#fmnome').onchange = async () => { if (FM.m.id && await f5SalvarMud()) { toast('Número da mudança salvo'); const h = $('#tb_pag h1') || $('#view h1'); if (h) h.textContent = FM.m.nome || 'Mudança #' + FM.m.id; } };
   if ($('#fmdev')) $('#fmdev').onchange = async () => {
     const novo = f5Dev($('#fmdev').value), antes = FM.dev;
     FM.dev = novo; FM.m.device_id = novo.id; FM.listas = F5_LISTAS[novo.id] || null;
@@ -8849,7 +9108,7 @@ async function sessaoAtual() {
 async function iniciar() {
   const s = await sessaoAtual(); TACACS_LOGIN = !!s.tacacs;
   if (!s.logado) return telaEntrar(s.setup);
-  const tac = EU.origem === 'tacacs'; $('#btsenha').hidden = false; $('#btsenha .rot').textContent = tac ? 'Meu autenticador (MFA)' : 'Trocar minha senha';
+  const tac = EU.origem === 'tacacs'; $('#btsenha').hidden = false; $('#btsenha span').textContent = tac ? 'Meu autenticador (MFA)' : 'Trocar minha senha';
   $('#entrar').hidden = true; $('#entrar').innerHTML = ''; $('#app').hidden = false;
   $('#navadmin').hidden = EU.perfil !== 'admin';
   $('#sys_cfg_lnk').hidden = EU.perfil !== 'admin';
