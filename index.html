@@ -607,9 +607,8 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .sw-tc{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px;background:var(--deep);text-align:center}
 .sw-tc{cursor:pointer;transition:border-color .15s,background .15s}.sw-tc:hover{border-color:#3d6fb3;background:rgba(56,139,253,.06)}
 .sw-pidl{cursor:pointer;border-radius:6px;padding-left:6px;padding-right:6px}.sw-pidl:hover{background:rgba(56,139,253,.08)}
-.sw-pt.sw-pula{transform-box:fill-box;transform-origin:center;animation:swPula .42s cubic-bezier(.3,.7,.4,1) 6}
-.sw-pt.sw-pula rect.sw-c{stroke:#58a6ff;stroke-width:2.5}
-@keyframes swPula{0%,100%{transform:translateY(0)}40%{transform:translateY(-9px)}70%{transform:translateY(0)}85%{transform:translateY(-2px)}}
+.sw-pt.sw-pula rect.sw-c{animation:swPisca 1.2s ease-in-out 6}
+@keyframes swPisca{0%,100%{stroke:#0b0f14;stroke-width:1;filter:none}50%{stroke:#ffd33d;stroke-width:3;filter:drop-shadow(0 0 7px rgba(255,211,61,.95)) brightness(1.25)}}
 .sw-tc .q{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
 .sw-dt td{padding:7px 0;border-top:1px solid var(--line);vertical-align:top}.sw-dt td:first-child{width:140px;color:var(--muted);font-size:13px}.sw-dt td:last-child{font-family:var(--mono);font-size:13px;word-break:break-all}
 .sw-fabs{display:flex;flex-direction:column;gap:14px}.sw-fab-g{display:flex;flex-wrap:wrap;gap:8px}
@@ -2533,7 +2532,7 @@ function swDesenhar() {
   A.innerHTML = `${erros.length ? `<div class="falhou" style="margin-bottom:12px">${erros.map(([k, v]) => `<b>${({inv: 'Inventário', saude: 'System Health', if: 'Interfaces', trx: 'Transceivers'})[k]}:</b> ${esc(v)}`).join('<br>')}</div>` : ''}${cab}${painel}
     <div class="dz-g dz-meio" style="grid-template-columns:1.1fr 1.4fr;margin-top:12px">${det}${trx}</div>`;
   A.querySelectorAll('[data-swp]').forEach(g => g.onclick = () => { ACISW.sel = ACISW.sel === g.dataset.swp ? '' : g.dataset.swp; swDesenhar(); });
-  const pular = sel => {  // as portas do tipo clicado dão uns pulos no painel e param; clicar de novo repete
+  const pular = sel => {  // as portas do tipo clicado piscam devagar em amarelo 6 vezes e param; clicar de novo repete
     const gs = [...A.querySelectorAll('[data-swp]')].filter(sel);
     gs.forEach(g => { g.classList.remove('sw-pula'); void g.getBoundingClientRect(); g.classList.add('sw-pula'); g.addEventListener('animationend', () => g.classList.remove('sw-pula'), {once: true}); });
     if (gs.length) { const pn = A.querySelector('.sw-painel'); if (pn && pn.getBoundingClientRect().top < 0) pn.scrollIntoView({behavior: 'smooth', block: 'start'}); }
