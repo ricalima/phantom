@@ -9662,11 +9662,25 @@ async def aci_dash_api(req):
 
 
 # ---------- ACI › Switch: visão de um switch com o painel frontal (usa os caches de Inventário, System Health, Interfaces e Transceivers)
-# Modelos conhecidos: (forma das portas pequenas, quantas são); as portas acima disso são QSFP. Modelo fora da lista: deduz pelos transceivers.
-ACI_MODELOS = {"N9K-C93180YC-FX": ("sfp", 48), "N9K-C93180YC-FX3": ("sfp", 48), "N9K-C93180YC-EX": ("sfp", 48), "N9K-C93240YC-FX2": ("sfp", 48),
-               "N9K-C93360YC-FX2": ("sfp", 96), "N9K-C93108TC-FX": ("rj45", 48), "N9K-C93108TC-EX": ("rj45", 48), "N9K-C93108TC-FX3P": ("rj45", 48),
-               "N9K-C93216TC-FX2": ("rj45", 96), "N9K-C9348GC-FXP": ("rj45", 48), "N9K-C9336C-FX2": ("qsfp", 0), "N9K-C9364C-GX": ("qsfp", 0),
-               "N9K-C9332C": ("qsfp", 0), "N9K-C9364C": ("qsfp", 0), "N9K-C9316D-GX": ("qsfp", 0)}
+# Painel frontal por modelo (datasheets da Cisco): trechos (forma, primeira porta, última porta) do módulo 1.
+# As portas do modelo que o APIC não devolver aparecem como "não configurada". Modelo fora da lista: deduz pelos transceivers.
+ACI_MODELOS = {
+    "N9K-C93180YC-FX": (("sfp", 1, 48), ("qsfp", 49, 54)),      # 48 x 1/10/25G SFP28 + 6 x 40/100G QSFP28
+    "N9K-C93180YC-FX3": (("sfp", 1, 48), ("qsfp", 49, 54)),
+    "N9K-C93180YC-EX": (("sfp", 1, 48), ("qsfp", 49, 54)),
+    "N9K-C93240YC-FX2": (("sfp", 1, 48), ("qsfp", 49, 60)),     # 48 x SFP28 + 12 x QSFP28
+    "N9K-C93360YC-FX2": (("sfp", 1, 96), ("qsfp", 97, 108)),    # 96 x SFP28 + 12 x QSFP28 (2RU)
+    "N9K-C93108TC-FX": (("rj45", 1, 48), ("qsfp", 49, 54)),     # 48 x 100M/1/10GBASE-T + 6 x QSFP28
+    "N9K-C93108TC-EX": (("rj45", 1, 48), ("qsfp", 49, 54)),
+    "N9K-C93108TC-FX3P": (("rj45", 1, 48), ("qsfp", 49, 54)),
+    "N9K-C93216TC-FX2": (("rj45", 1, 96), ("qsfp", 97, 108)),   # 96 x 10GBASE-T + 12 x QSFP28
+    "N9K-C9348GC-FXP": (("rj45", 1, 48), ("sfp", 49, 52), ("qsfp", 53, 54)),  # 48 x 1GBASE-T + 4 x SFP28 + 2 x QSFP28
+    "N9K-C9336C-FX2": (("qsfp", 1, 36),),                         # 36 x 40/100G QSFP28
+    "N9K-C9364C": (("qsfp", 1, 64), ("sfp", 65, 66)),             # 64 x QSFP28 + 2 x 1/10G SFP+ (2RU)
+    "N9K-C9364C-GX": (("qsfp", 1, 64),),
+    "N9K-C9332C": (("qsfp", 1, 32), ("sfp", 33, 34)),             # 32 x QSFP28 + 2 x 1/10G SFP+
+    "N9K-C9316D-GX": (("qsfp", 1, 16),),
+}
 
 
 def aci_trx_categoria(pid, tipo="", tipo_nome=""):
@@ -9707,24 +9721,30 @@ def aci_switch_dados(f, node, forcar=False):
     for x in ifs:
         mod, num, sub = _aci_num_porta(x["interface"])
         t = fcot.get(x["interface"])
-        portas.append({**x, "modulo": mod, "num": num, "sub": sub,
+        portas.append({**x, "modulo": mod, "num": num, "sub": sub, "nao_config": False,
                        "fcot": {"pid": t["pid"], "serial": t["serial"], "tipo": t["tipo"], "tipo_nome": t.get("tipo_nome", "NA"),
                                 "categoria": aci_trx_categoria(t["pid"], t["tipo"], t.get("tipo_nome", ""))} if t else None})
-    # forma de cada porta: catálogo do modelo; sem catálogo, a primeira QSFP inserida marca onde começam as portas largas
+    if cat:  # modelo conhecido: forma pelo datasheet e as portas que faltam entram como não configuradas
+        forma_de = {n: fm for fm, a, b in cat for n in range(a, b + 1)}
+        tem = {p["num"] for p in portas if p["modulo"] == 1}
+        vazio = {k: "NA" for k in ("device", "descricao", "mac", "admin", "oper", "modo", "vlan", "policy", "trx", "velocidade", "lldp", "cdp")}
+        vazio.update({k: "0" for k in ("rx_err", "tx_err", "rx_desc", "tx_desc", "drop", "crc")})
+        for n, fm in forma_de.items():
+            if n not in tem:
+                portas.append({**vazio, "node": node, "interface": f"eth1/{n}", "modulo": 1, "num": n, "sub": 0, "nao_config": True, "fcot": None})
+        portas.sort(key=lambda p: (p["modulo"], p["num"], p["sub"]))
     for mod in sorted({p["modulo"] for p in portas}):
         pm = [p for p in portas if p["modulo"] == mod]
-        qsfp_ins = [p["num"] for p in pm if p["fcot"] and str(p["fcot"]["tipo"]).lower().startswith("qsfp")]
-        if cat and mod == 1 and not (cat[0] != "qsfp" and any(x <= cat[1] for x in qsfp_ins)):  # catálogo vale, a menos que os transceivers o contradigam
-            forma, n = cat
-        else:
-            larga = [p["num"] for p in pm if p["fcot"] and str(p["fcot"]["tipo"]).lower().startswith("qsfp")]
-            estreita = [p["num"] for p in pm if p["fcot"] and not str(p["fcot"]["tipo"]).lower().startswith("qsfp")]
-            if larga and (not estreita or min(larga) > max(estreita)):
-                forma, n = "sfp", min(larga) - 1
-            else:
-                forma, n = "sfp", max((p["num"] for p in pm), default=0)
+        if cat and mod == 1:
+            for p in pm:
+                p["forma"] = forma_de.get(p["num"], "qsfp" if p["fcot"] and str(p["fcot"]["tipo"]).lower().startswith("qsfp") else "sfp")
+            continue
+        # sem catálogo: a primeira QSFP inserida marca onde começam as portas largas
+        larga = [p["num"] for p in pm if p["fcot"] and str(p["fcot"]["tipo"]).lower().startswith("qsfp")]
+        estreita = [p["num"] for p in pm if p["fcot"] and not str(p["fcot"]["tipo"]).lower().startswith("qsfp")]
+        n = min(larga) - 1 if larga and (not estreita or min(larga) > max(estreita)) else max((p["num"] for p in pm), default=0)
         for p in pm:
-            p["forma"] = (forma if p["num"] <= n else "qsfp") if forma != "qsfp" else "qsfp"
+            p["forma"] = "sfp" if p["num"] <= n else "qsfp"
     return {"fabric": {"id": f["id"], "nome": f["nome"], "apic": R["inv"].get("apic", ""), "quando": max((v.get("quando") or "") for v in R.values())},
             "node": inv, "saude": saude, "modelo": modelo, "catalogo": bool(cat), "portas": portas,
             "erros": {k: v["erro"] for k, v in R.items() if v.get("erro")}}, ""

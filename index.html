@@ -2314,25 +2314,41 @@ function swTrxSvg(cat, w = 150) {
 function swUptime(u) { const m = /^(\d+):(\d+):(\d+)/.exec(u || ''); return m ? `${+m[1]}d ${+m[2]}h ${+m[3]}m` : (u || 'NA'); }
 function swPainel(d) {
   const P = d.portas, sel = ACISW.sel;
-  const peq = P.filter(p => p.forma !== 'qsfp'), lar = P.filter(p => p.forma === 'qsfp');
-  const fatia = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
-  const linhas = fatia(peq, 48).map(ps => [{larga: false, ps}]);
-  if (lar.length) { if (linhas.length && lar.length <= 12) linhas[linhas.length - 1].push({larga: true, ps: lar}); else fatia(lar, 36).forEach(ps => linhas.push([{larga: true, ps}])); }
+  const DIM = {sfp: [36, 5], rj45: [36, 5], qsfp: [62, 8]};
+  const MAXC = {sfp: 24, rj45: 24, qsfp: 16};  // colunas por bloco de linha (cada coluna = 2 portas)
+  // grupos: trechos seguidos com a mesma forma, na ordem das portas, quebrados no máximo de colunas
+  const grupos = [];
+  P.forEach(p => {
+    const g = grupos[grupos.length - 1];
+    if (g && g.forma === p.forma && g.modulo === p.modulo && g.ps.length < MAXC[p.forma] * 2) g.ps.push(p);
+    else grupos.push({forma: p.forma, modulo: p.modulo, ps: [p]});
+  });
+  const largura = g => { const [w, gap] = DIM[g.forma], cols = Math.ceil(g.ps.length / 2); return cols * (w + gap) + Math.floor((cols - 1) / 6) * 18 + 32; };
+  const linhas = []; let atual = [], usado = 0;
+  grupos.forEach(g => { const w = largura(g); if (atual.length && usado + w > (linhas.length ? 1560 : 1400)) { linhas.push(atual); atual = []; usado = 0; } atual.push(g); usado += w; });
+  if (atual.length) linhas.push(atual);
   const st = d.saude ? d.saude.status : '';
   const led = {GREEN: '#3fb950', YELLOW: '#f5b874', RED: '#f85149'}[st] || '#30363d';
   const porta = (x, y, p, w, h) => {
-    const tem = swTemTrx(p), e = swEst(p), c = SW_COR[e], on = p.interface === sel;
-    const dica = `${p.interface} · ${p.admin === 'down' ? 'admin down' : p.oper}${p.fcot ? ' · ' + p.fcot.pid : p.forma === 'rj45' ? ' · RJ45' : ' · sem transceiver'}${p.descricao && p.descricao !== 'NA' ? ' · ' + p.descricao : ''}${swErro(p) ? ' · com erros' : ''}`;
-    let o = `<g class="sw-pt" data-swp="${esc(p.interface)}" data-dica="${esc(dica)}">`;
+    const on = p.interface === sel;
+    let o = `<g class="sw-pt" data-swp="${esc(p.interface)}" data-dica="${esc(p.nao_config ? `${p.interface} · não configurada no APIC` : `${p.interface} · ${p.admin === 'down' ? 'admin down' : p.oper}${p.fcot ? ' · ' + p.fcot.pid : p.forma === 'rj45' ? ' · RJ45' : ' · sem transceiver'}${p.descricao && p.descricao !== 'NA' ? ' · ' + p.descricao : ''}${swErro(p) ? ' · com erros' : ''}`)}">`;
     if (on) o += `<rect x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="8" fill="none" stroke="#58a6ff" stroke-width="2.5"/>`;
+    const lbl = p.sub ? p.num + '/' + p.sub : p.num;
+    if (p.nao_config) {
+      o += `<rect class="sw-c" x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="#10141b" stroke="#2a313c" stroke-dasharray="2 3"/>`;
+      o += `<text x="${x + w / 2}" y="${y + h / 2 + 4}" fill="#454d59" font-size="11" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,ui-monospace,monospace" pointer-events="none">${lbl}</text>`;
+      return o + '</g>';
+    }
+    const tem = swTemTrx(p), e = swEst(p), c = SW_COR[e];
     if (!tem) o += `<rect class="sw-c" x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="#0b0f14" stroke="#3a4352"/><rect x="${x + 6}" y="${y + 6}" width="${w - 12}" height="${h - 12}" rx="2" fill="none" stroke="#252c37" stroke-dasharray="3 2"/>`;
     else if (p.forma === 'rj45') o += `<rect class="sw-c" x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${c}" fill-opacity=".9" stroke="#0b0f14"/><rect x="${x + w / 2 - 7}" y="${y + h - 7}" width="14" height="7" rx="1" fill="#0b0f14" fill-opacity=".45"/>`;
     else o += `<rect class="sw-c" x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="${c}" fill-opacity=".9" stroke="#0b0f14"/><rect x="${x + 5}" y="${y + 5}" width="${w - 10}" height="${h - 10}" rx="3" fill="#0b0f14" fill-opacity=".22"/>`;
-    o += `<text x="${x + w / 2}" y="${y + h / 2 + 4}" fill="${tem ? '#fff' : '#6e7681'}" font-size="11" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,ui-monospace,monospace" pointer-events="none">${p.sub ? p.num + '/' + p.sub : p.num}</text>`;
+    o += `<text x="${x + w / 2}" y="${y + h / 2 + 4}" fill="${tem ? '#fff' : '#6e7681'}" font-size="11" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,ui-monospace,monospace" pointer-events="none">${lbl}</text>`;
     if (swErro(p)) o += `<circle cx="${x + w - 3}" cy="${y + 3}" r="5" fill="#f5b874" stroke="#151a22" stroke-width="2" pointer-events="none"/>`;
     return o + '</g>';
   };
-  return linhas.map((grupos, li) => {
+  const ROT = {sfp: 'SFP', rj45: 'RJ45', qsfp: 'QSFP'};
+  return linhas.map((gs, li) => {
     const H = 200, y1 = 46, ph = 34, y2 = y1 + ph + 26;
     let x = li === 0 ? 200 : 40, o = '';
     if (li === 0) o += `<text x="40" y="44" fill="#c9d1d9" font-size="15" font-weight="700" font-family="Inter,system-ui">cisco</text><text x="40" y="64" fill="#8b949e" font-size="11.5" font-family="Inter,system-ui">${esc(d.modelo)}</text>
@@ -2340,13 +2356,10 @@ function swPainel(d) {
       <circle cx="80" cy="96" r="5" fill="${d.node.estado_fabric === 'active' ? '#3fb950' : '#f85149'}"/><text x="80" y="115" fill="#8b949e" font-size="9.5" text-anchor="middle" font-family="Inter,system-ui">FAB</text>
       <text x="40" y="150" fill="#6e7681" font-size="10.5" font-family="Inter,system-ui">Node ${esc(d.node.node)}</text><text x="40" y="166" fill="#6e7681" font-size="10.5" font-family="Inter,system-ui">${esc(d.node.role)}</text>
       <line x1="180" y1="22" x2="180" y2="${H - 22}" stroke="#2b3240"/>`;
-    grupos.forEach((g, gi) => {
+    gs.forEach((g, gi) => {
       if (gi) { o += `<line x1="${x - 4}" y1="22" x2="${x - 4}" y2="${H - 22}" stroke="#2b3240"/>`; x += 18; }
-      const w = g.larga ? 62 : 36, gap = g.larga ? 8 : 5, ps = g.ps;
-      const ni = ps[0], nf = ps[ps.length - 1];
-      const formas = [...new Set(ps.map(p => p.forma))];
-      const rot = g.larga ? 'QSFP' : formas.includes('rj45') ? 'RJ45' : 'SFP';
-      o += `<text x="${x}" y="34" fill="#8b949e" font-size="10.5" font-family="Inter,system-ui">${rot} · ${ni.modulo > 1 ? 'eth' + ni.modulo + '/' : ''}${ni.num} a ${nf.num}</text>`;
+      const [w, gap] = DIM[g.forma], ps = g.ps, ni = ps[0], nf = ps[ps.length - 1];
+      o += `<text x="${x}" y="34" fill="#8b949e" font-size="10.5" font-family="Inter,system-ui">${ROT[g.forma]} · ${ni.modulo > 1 ? 'eth' + ni.modulo + '/' : ''}${ni.num}${nf.num !== ni.num ? ' a ' + nf.num : ''}</text>`;
       for (let i = 0, col = 0; i < ps.length; i += 2, col++) {
         if (col && col % 6 === 0) x += 18;
         o += porta(x, y1, ps[i], w, ph);
@@ -2355,7 +2368,7 @@ function swPainel(d) {
       }
       x += 14;
     });
-    const W = x + 26;
+    const W = Math.max(x + 26, li === 0 ? 560 : 300);
     return `<svg viewBox="0 0 ${W} ${H}" style="display:block;width:100%;max-width:${W}px${li ? ';margin-top:10px' : ''}"><defs><linearGradient id="swch${li}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#232a35"/><stop offset="1" stop-color="#151a22"/></linearGradient></defs>
       <rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="14" fill="url(#swch${li})" stroke="#36404f" stroke-width="2"/><rect x="10" y="14" width="10" height="${H - 28}" rx="3" fill="#0e1218"/><rect x="${W - 20}" y="14" width="10" height="${H - 28}" rx="3" fill="#0e1218"/>${o}
       <text x="${li === 0 ? 200 : 40}" y="${H - 14}" fill="#6e7681" font-size="10" font-family="Inter,system-ui">linha de cima: portas ímpares · linha de baixo: portas pares</text></svg>`;
@@ -2436,16 +2449,17 @@ function swDesenhar() {
     ${chip('Node', n.node)}${chip('Role', n.role)}${chip('Model', d.modelo)}${chip('Serial', (s && s.serial) || n.serial)}${chip('Version', (s && s.versao) || n.versao)}${chip('Fabric State', n.estado_fabric, n.estado_fabric === 'active' ? '' : '#ffb3ae')}
     ${s ? chip('CPU', s.cpu === 'NA' ? 'NA' : s.cpu + '%') + chip('Memory', s.memoria === 'NA' ? 'NA' : s.memoria + '%') + chip('PSU', psu[0], psu[1]) + chip('FAN', fan[0], fan[1]) + `<div class="sw-chip"><span>Inlet / ASIC</span><b><span style="color:${tcor(ti)}">${ti ? ti.atual + ' °C' : 'NA'}</span> / <span style="color:${tcor(ta)}">${ta ? ta.atual + ' °C' : 'NA'}</span></b></div>` + chip('Uptime', swUptime(s.uptime)) : ''}</section>`;
   const erros = Object.entries(d.erros || {});
-  const cnt = {up: 0, down: 0, adm: 0, vazio: 0, erro: 0};
-  P.forEach(p => { if (!swTemTrx(p)) cnt.vazio++; else cnt[swEst(p)]++; if (swErro(p)) cnt.erro++; });
-  const nPeq = P.filter(p => p.forma === 'sfp').length, nRj = P.filter(p => p.forma === 'rj45').length, nLar = P.filter(p => p.forma === 'qsfp').length;
+  const cnt = {up: 0, down: 0, adm: 0, vazio: 0, erro: 0, nc: 0};
+  P.forEach(p => { if (p.nao_config) { cnt.nc++; return; } if (!swTemTrx(p)) cnt.vazio++; else cnt[swEst(p)]++; if (swErro(p)) cnt.erro++; });
+  const nPeq = P.filter(p => p.forma === 'sfp').length, nRj = P.filter(p => p.forma === 'rj45').length, nRjC = P.filter(p => p.forma === 'rj45' && !p.nao_config).length, nLar = P.filter(p => p.forma === 'qsfp').length;
   const comp = [nRj ? `${nRj} RJ45` : '', nPeq ? `${nPeq} SFP` : '', nLar ? `${nLar} QSFP` : ''].filter(Boolean).join(' + ');
-  const painel = `<section class="card" style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px"><b style="font-size:14.5px">Painel frontal · ${P.length} portas${comp ? ` (${comp})` : ''}</b>
-    <div style="display:flex;gap:16px;flex-wrap:wrap"><span class="sw-lg"><i style="background:${SW_COR.up}"></i>Up ${cnt.up}</span><span class="sw-lg"><i style="background:${SW_COR.down}"></i>Down ${cnt.down}</span><span class="sw-lg"><i style="background:${SW_COR.adm}"></i>Admin down ${cnt.adm}</span><span class="sw-lg"><i style="background:#0b0f14;border:1px dashed #3a4352"></i>Sem transceiver ${cnt.vazio}</span><span class="sw-lg"><i style="background:#f5b874;border-radius:50%;width:10px;height:10px"></i>Com erros ${cnt.erro}</span></div></div>
+  const painel = `<section class="card" style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px"><b style="font-size:14.5px">Painel frontal · ${P.length} portas${comp ? ` (${comp})` : ''}${cnt.nc ? `<span class="sub" style="font-weight:400;font-size:12.5px"> · ${P.length - cnt.nc} configuradas no APIC</span>` : ''}${d.catalogo ? '' : '<span class="sub" style="font-weight:400;font-size:12.5px"> · modelo fora do catálogo, layout deduzido</span>'}</b>
+    <div style="display:flex;gap:16px;flex-wrap:wrap"><span class="sw-lg"><i style="background:${SW_COR.up}"></i>Up ${cnt.up}</span><span class="sw-lg"><i style="background:${SW_COR.down}"></i>Down ${cnt.down}</span><span class="sw-lg"><i style="background:${SW_COR.adm}"></i>Admin down ${cnt.adm}</span><span class="sw-lg"><i style="background:#0b0f14;border:1px dashed #3a4352"></i>Sem transceiver ${cnt.vazio}</span><span class="sw-lg"><i style="background:#10141b;border:1px dashed #454d59"></i>Não configurada ${cnt.nc}</span><span class="sw-lg"><i style="background:#f5b874;border-radius:50%;width:10px;height:10px"></i>Com erros ${cnt.erro}</span></div></div>
     ${P.length ? `<div style="overflow-x:auto">${swPainel(d)}</div>` : '<div class="vazio">Nenhuma interface retornada para esse switch.</div>'}</section>`;
   const p = P.find(x => x.interface === ACISW.sel);
   let det;
-  if (!p) det = `<section class="card" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:260px;text-align:center"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#6e7681" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11h2M11 11h2M15 11h2"/></svg><b>Clique numa porta do painel</b><div class="sub" style="font-size:13px">Os detalhes da interface e do transceiver aparecem aqui.</div></section>`;
+  if (p && p.nao_config) det = `<section class="card" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:260px;text-align:center"><svg viewBox="0 0 150 70" width="150" height="70"><rect x="30" y="15" width="90" height="40" rx="5" fill="#10141b" stroke="#454d59" stroke-dasharray="3 3"/></svg><b style="font-size:18px">${esc(p.interface)}</b><span class="es-tag">não configurada</span><div class="sub" style="font-size:13px;max-width:420px">A porta existe no ${esc(d.modelo)}, mas o APIC não devolveu nenhuma informação dela (sem interface configurada para essa porta).</div></section>`;
+  else if (!p) det = `<section class="card" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:260px;text-align:center"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#6e7681" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11h2M11 11h2M15 11h2"/></svg><b>Clique numa porta do painel</b><div class="sub" style="font-size:13px">Os detalhes da interface e do transceiver aparecem aqui.</div></section>`;
   else {
     const cat = p.fcot ? p.fcot.categoria : p.forma === 'rj45' ? null : null;
     const e = swEst(p), err = swErro(p);
@@ -2458,7 +2472,7 @@ function swDesenhar() {
       <button class="btn" id="sw_cp" style="margin-left:auto">Copiar</button></div>
       <table class="sw-dt" style="width:100%;border-collapse:collapse"><tbody>${L.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</tbody></table></section>`;
   }
-  const gaiolas = P.filter(x => x.forma !== 'rj45');
+  const gaiolas = P.filter(x => x.forma !== 'rj45' && !x.nao_config);
   const vaz = gaiolas.filter(x => !swTemTrx(x)).length;
   const comTrx = P.filter(x => x.fcot);
   const cc = {}; comTrx.forEach(x => { cc[x.fcot.categoria] = (cc[x.fcot.categoria] || 0) + 1; });
@@ -2467,7 +2481,7 @@ function swDesenhar() {
     + (cc.outro ? `<div class="card sw-tc">${swTrxSvg('outro')}<b style="font-size:13.5px">Outros</b><div class="sub" style="font-size:12px">tipo não identificado</div><div class="q">${nfmt(cc.outro)}</div></div>` : '')
     + `<div class="card sw-tc">${swTrxSvg(null)}<b style="font-size:13.5px">Sem transceiver</b><div class="sub" style="font-size:12px">sfpAbsent</div><div class="q" style="color:var(--muted)">${nfmt(vaz)}</div></div>`;
   const nCards = SW_CAT.length + (cc.outro ? 1 : 0) + 1;
-  const trx = `<section class="card" style="min-width:0"><div style="display:flex;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px"><b style="font-size:14.5px">Transceivers deste switch</b><span class="sub" style="font-size:12.5px">${nfmt(comTrx.length)} inseridos · ${nfmt(vaz)} portas vazias${nRj ? ` · ${nRj} portas RJ45 sem transceiver` : ''}</span></div>
+  const trx = `<section class="card" style="min-width:0"><div style="display:flex;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px"><b style="font-size:14.5px">Transceivers deste switch</b><span class="sub" style="font-size:12.5px">${nfmt(comTrx.length)} inseridos · ${nfmt(vaz)} portas vazias${nRjC ? ` · ${nRjC} portas RJ45 (cobre)` : ''}</span></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${cards}</div>
     ${Object.keys(pc).length ? `<div style="margin-top:14px"><div class="sub" style="font-size:12.5px;margin-bottom:4px">Por modelo (Cisco PID)</div>${Object.entries(pc).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="dz-l"><span class="n" style="color:var(--ink);font-family:var(--mono)">${esc(k)}</span><span class="x">${nfmt(v)}</span></div>`).join('')}</div>` : ''}</section>`;
   A.innerHTML = `${erros.length ? `<div class="falhou" style="margin-bottom:12px">${erros.map(([k, v]) => `<b>${({inv: 'Inventário', saude: 'System Health', if: 'Interfaces', trx: 'Transceivers'})[k]}:</b> ${esc(v)}`).join('<br>')}</div>` : ''}${cab}${painel}
