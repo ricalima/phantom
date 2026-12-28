@@ -834,7 +834,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       </div>
       <div class="grp">
         <button type="button" id="btaci" class="pai" aria-expanded="false" aria-controls="subaci"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v10M11 6.5l-5 11M13 6.5l5 11"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">ACI <span class="tag">PROTÓTIPO</span></span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="subaci" hidden><a href="#/aci/dashboard" data-r="aci-dash">Dashboard</a><a href="#/aci/bgp" data-r="aci-bgp">BGP</a><a href="#/aci/inventario" data-r="aci-inv">Inventário</a><a href="#/aci/interfaces" data-r="aci-int">Interfaces</a><a href="#/aci/transceivers" data-r="aci-trx">Transceivers</a><a href="#/aci/health" data-r="aci-saude">System Health</a><a href="#/aci" data-r="aci-nova">Nova mudança</a><a href="#/aci/historico" data-r="aci-hist">Histórico</a></div>
+        <div class="subm rot" id="subaci" hidden><a href="#/aci/dashboard" data-r="aci-dash">Dashboard</a><a href="#/aci/switch" data-r="aci-sw">Switch</a><a href="#/aci/bgp" data-r="aci-bgp">BGP</a><a href="#/aci/inventario" data-r="aci-inv">Inventário</a><a href="#/aci/interfaces" data-r="aci-int">Interfaces</a><a href="#/aci/transceivers" data-r="aci-trx">Transceivers</a><a href="#/aci/health" data-r="aci-saude">System Health</a><a href="#/aci" data-r="aci-nova">Nova mudança</a><a href="#/aci/historico" data-r="aci-hist">Histórico</a></div>
       </div>
       <div class="grp">
         <button type="button" id="btdns" class="pai" aria-expanded="false" aria-controls="subdns"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg><span class="rot" style="flex:1;text-align:left">DNS</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -1901,26 +1901,16 @@ function aciBgpDesenhar() {
   let tt; $('#ab_q').oninput = e => { clearTimeout(tt); tt = setTimeout(() => { const pos = e.target.selectionStart; ACIB.busca = e.target.value; aciBgpDesenhar(); const n = $('#ab_q'); n.focus(); n.setSelectionRange(pos, pos); }, 200); };
 }
 // ---------------------------------------------------------------- ACI › Inventário (fabricNode de cada fabric)
-const ACII = {busca: '', k: '', fab: '', ord: '', dir: 1, d: null, t: null, portas: {}};
-const ACII_COLS = [['fabric', 'Fabric'], ['pod', 'Pod'], ['node', 'Node'], ['node_nome', 'NodeName'], ['role', 'Role'], ['modelo', 'Model'], ['serial', 'Serial'], ['endereco', 'Address'], ['versao', 'Version'], ['estado_fabric', 'Fabric State'], ['estado_admin', 'Admin State'], ['p_total', 'Portas'], ['p_up', 'Em uso'], ['p_livres', 'Disponíveis'], ['p_pct', '% Uso']];
+const ACII = {busca: '', k: '', fab: '', ord: '', dir: 1, d: null, t: null};
+const ACII_COLS = [['fabric', 'Fabric'], ['pod', 'Pod'], ['node', 'Node'], ['node_nome', 'NodeName'], ['role', 'Role'], ['modelo', 'Model'], ['serial', 'Serial'], ['endereco', 'Address'], ['versao', 'Version'], ['estado_fabric', 'Fabric State'], ['estado_admin', 'Admin State']];
 const aciInativo = n => n.role !== 'controller' && n.estado_fabric !== 'active';
 const aciTs = t => { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d:\d\d)/.exec(t || ''); return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}` : (t || 'NA'); };
 async function viewAciInv() {
   clearTimeout(ACII.t);
   $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI</div><h1 style="margin-top:4px">Inventário</h1><div class="sub" id="ai_sub" style="margin-top:2px">Carregando…</div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ai_xl">⤓ Exportar Excel</button>${EU.perfil === 'admin' ? '<button class="btn" id="ai_fab">Fabrics</button>' : ''}<button class="btn" id="ai_at">↻ Atualizar agora</button></div></div><div id="ai"><div class="vazio">Consultando os APICs…</div></div></div>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${EU.perfil === 'admin' ? '<button class="btn" id="ai_fab">Fabrics</button>' : ''}<button class="btn" id="ai_at">↻ Atualizar agora</button></div></div><div id="ai"><div class="vazio">Consultando os APICs…</div></div></div>`;
   if ($('#ai_fab')) $('#ai_fab').onclick = () => aciFabricsEditar(() => aciInvCarregar(true));
   $('#ai_at').onclick = () => aciInvCarregar(true);
-  $('#ai_xl').onclick = async () => {
-    const b = $('#ai_xl'); if (b.disabled) return; b.disabled = true; const txt = b.textContent; b.textContent = 'Gerando…';
-    try {
-      const r = await fetch('/api/aci/inventario/xlsx');
-      if (!r.ok) { let m = 'Falha ao gerar o Excel.'; try { m = (await r.json()).erro || m; } catch (e) {} return toast(m, true); }
-      const nome = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'inventario-aci.xlsx';
-      const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    } finally { if ($('#ai_xl')) { $('#ai_xl').disabled = false; $('#ai_xl').textContent = txt; } }
-  };
   aciInvCarregar(false);
 }
 async function aciInvCarregar(forcar) {
@@ -1938,11 +1928,6 @@ async function aciInvCarregar(forcar) {
     D.fabrics[i] = r.ok ? r.fabric : {...f, carregando: false, nodes: [], erro: r.erro || 'Falha na consulta.'};
     if (r.ttl) D.ttl = r.ttl;
     if (location.hash.startsWith('#/aci/inventario')) aciInvDesenhar();
-    if (!r.ok) return;
-    const pr = await api(`/api/aci/portas?id=${encodeURIComponent(f.id)}`);  // portas por switch (usa o cache de Interfaces)
-    if (ACII.d !== D) return;
-    if (pr.ok) ACII.portas[f.id] = pr.portas;
-    if (location.hash.startsWith('#/aci/inventario')) aciInvDesenhar();
   }));
   if (ACII.d !== D || !location.hash.startsWith('#/aci/inventario')) return;
   if (b && document.body.contains(b)) { b.disabled = false; b.textContent = '↻ Atualizar agora'; }
@@ -1951,14 +1936,14 @@ async function aciInvCarregar(forcar) {
 function aciInvDesenhar() {
   const d = ACII.d, A = $('#ai'); if (!d || !A) return;
   const ult = d.fabrics.map(f => f.quando).filter(Boolean).sort().pop();
-  $('#ai_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult).slice(6) : 'Ainda não consultado'} · atualiza sozinho a cada ${Math.round((d.ttl || 300) / 60)} min · ${d.fabrics.length} fabric${d.fabrics.length === 1 ? '' : 's'} · clique num switch para abrir o painel frontal`;
+  $('#ai_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult).slice(6) : 'Ainda não consultado'} · atualiza sozinho a cada ${Math.round((d.ttl || 300) / 60)} min · ${d.fabrics.length} fabric${d.fabrics.length === 1 ? '' : 's'}`;
   if (!d.fabrics.length) { A.innerHTML = `<section class="card"><div class="vazio">Nenhum fabric cadastrado.${EU.perfil === 'admin' ? ' Clique em <b>Fabrics</b> para cadastrar os APICs.' : ' Peça a um administrador para cadastrar os APICs.'}</div></section>`; return; }
-  const T = d.fabrics.flatMap(f => f.nodes.map(n => { const p = (ACII.portas[f.id] || {})[n.node]; return {...n, fabric: f.nome, fid: f.id, p_total: p ? p.total : '', p_up: p ? p.up : '', p_livres: p ? p.livres : '', p_pct: p ? p.pct : ''}; }));
+  const T = d.fabrics.flatMap(f => f.nodes.map(n => ({...n, fabric: f.nome, fid: f.id})));
   const cont = {'': T.length, controller: T.filter(n => n.role === 'controller').length, spine: T.filter(n => n.role === 'spine').length, leaf: T.filter(n => n.role === 'leaf').length, inativo: T.filter(aciInativo).length};
   const kpi = (k, rot, cor) => `<button class="card kpi dm-k${ACII.k === k ? ' sel' : ''}" data-aik="${k}"><div class="sub">${rot}</div><div class="v"${cor ? ` style="color:${cor}"` : ''}>${nfmt(cont[k])}</div></button>`;
   const q = norm(ACII.busca);
   let L = T.filter(n => (!ACII.fab || n.fid === ACII.fab) && (!ACII.k || (ACII.k === 'inativo' ? aciInativo(n) : n.role === ACII.k)) && (!q || norm(Object.values(n).join(' ')).includes(q)));
-  if (ACII.ord) L = L.slice().sort((a, b) => { const x = a[ACII.ord], y = b[ACII.ord]; if (x === '' || y === '') return x === y ? 0 : x === '' ? 1 : -1; const c = !isNaN(+x) && !isNaN(+y) ? x - y : String(x).localeCompare(String(y), 'pt-BR', {numeric: true}); return c * ACII.dir; });
+  if (ACII.ord) L = L.slice().sort((a, b) => { const x = a[ACII.ord], y = b[ACII.ord]; const c = !isNaN(+x) && !isNaN(+y) ? x - y : String(x).localeCompare(String(y), 'pt-BR', {numeric: true}); return c * ACII.dir; });
   const est = n => `<span class="es-tag ${aciInativo(n) ? 'fa' : n.estado_fabric === 'active' ? 'ok' : ''}">${esc(n.estado_fabric)}</span>`;
   const falhas = d.fabrics.filter(f => f.erro), carreg = d.fabrics.filter(f => f.carregando);
   A.innerHTML = `${d.conta_ok ? '' : '<div class="falhou" style="margin-bottom:12px">Falta a conta do ACI: defina ACI_USUARIO e ACI_SENHA no .env e reinicie o Phantom.</div>'}
@@ -1968,12 +1953,12 @@ function aciInvDesenhar() {
       <input class="in" id="ai_q" style="flex:1 1 320px" placeholder="Busca: nome, modelo, serial, IP, versão…" value="${esc(ACII.busca)}" autocomplete="off" spellcheck="false"></div>
     <section class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
       <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACII_COLS.map(([k, t]) => `<th data-aio="${k}">${t}${ACII.ord === k ? (ACII.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>
-        ${L.length ? L.map(n => `<tr data-aif="${esc(n.fid)}" data-ain="${esc(n.node)}"><td>${esc(n.fabric)}</td><td>${esc(n.pod)}</td><td>${esc(n.node)}</td><td>${esc(n.node_nome)}</td><td>${esc(n.role)}</td><td class="m">${esc(n.modelo)}</td><td class="m">${esc(n.serial)}</td><td class="m">${esc(n.endereco)}</td><td class="m">${esc(n.versao)}</td><td>${est(n)}</td><td>${esc(n.estado_admin)}</td>${n.role === 'controller' ? '<td class="sub">-</td><td class="sub">-</td><td class="sub">-</td><td class="sub">-</td>' : n.p_total === '' ? `<td class="sub" colspan="4">${ACII.portas[n.fid] ? 'sem dados' : 'calculando…'}</td>` : `<td class="m" style="text-align:right">${nfmt(n.p_total)}</td><td class="m" style="text-align:right">${nfmt(n.p_up)}</td><td class="m" style="text-align:right;font-weight:600">${nfmt(n.p_livres)}</td><td style="min-width:130px"><div style="display:flex;align-items:center;gap:8px"><div class="dz-bar" style="flex:1;height:7px"><i class="${n.p_pct >= 90 ? 'dz-fa' : n.p_pct >= 75 ? 'dz-al' : 'dz-ok'}" style="width:${Math.min(100, n.p_pct)}%"></i></div><span class="m" style="min-width:44px;text-align:right">${n.p_pct.toFixed(1)}%</span></div></td>`}</tr>`).join('')
+        ${L.length ? L.map(n => `<tr data-aif="${esc(n.fid)}" data-ain="${esc(n.node)}"><td>${esc(n.fabric)}</td><td>${esc(n.pod)}</td><td>${esc(n.node)}</td><td>${esc(n.node_nome)}</td><td>${esc(n.role)}</td><td class="m">${esc(n.modelo)}</td><td class="m">${esc(n.serial)}</td><td class="m">${esc(n.endereco)}</td><td class="m">${esc(n.versao)}</td><td>${est(n)}</td><td>${esc(n.estado_admin)}</td></tr>`).join('')
           : `<tr><td colspan="${ACII_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhum node${q || ACII.k || ACII.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
       <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
   A.querySelectorAll('[data-aik]').forEach(b => b.onclick = () => { ACII.k = ACII.k === b.dataset.aik ? '' : b.dataset.aik; aciInvDesenhar(); });
   A.querySelectorAll('[data-aio]').forEach(h => h.onclick = () => { const k = h.dataset.aio; ACII.dir = ACII.ord === k ? -ACII.dir : 1; ACII.ord = k; aciInvDesenhar(); });
-  A.querySelectorAll('[data-ain]').forEach(tr => tr.onclick = () => { const n = T.find(x => x.fid === tr.dataset.aif && x.node === tr.dataset.ain); if (!n) return; if (n.role === 'controller') aciInvDetalhe(n); else location.hash = swLink(n.fid, n.node); });
+  A.querySelectorAll('[data-ain]').forEach(tr => tr.onclick = () => { const n = T.find(x => x.fid === tr.dataset.aif && x.node === tr.dataset.ain); if (n) aciInvDetalhe(n); });
   $('#ai_f').onchange = e => { ACII.fab = e.target.value; aciInvDesenhar(); };
   let tt; $('#ai_q').oninput = e => { clearTimeout(tt); tt = setTimeout(() => { const pos = e.target.selectionStart; ACII.busca = e.target.value; aciInvDesenhar(); const n = $('#ai_q'); n.focus(); n.setSelectionRange(pos, pos); }, 200); };
 }
@@ -2466,11 +2451,10 @@ async function viewAciSwitch() {
   const [h, qs] = location.hash.slice(1).split('?');
   const partes = h.split('/').slice(3).map(decodeURIComponent);  // /aci/switch/<fabric>/<node>
   const fid = partes[0] || '', node = partes[1] || '';
-  if (!node) { location.replace('#/aci/inventario'); return; }
   const chave = fid + '|' + node;
   if (ACISW.chave !== chave) { ACISW.d = null; ACISW.sel = ''; ACISW.chave = chave; }
   const pq = new URLSearchParams(qs || '').get('porta'); if (pq) ACISW.sel = pq;
-  $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub"><a href="#/aci/inventario" style="color:inherit;text-decoration:none" data-dica="Voltar para o inventário">ACI › Inventário</a> › Switch</div><h1 style="margin-top:4px" id="sw_tit">${node ? 'Carregando…' : 'Switch'}</h1><div class="sub" id="sw_sub" style="margin-top:2px">${node ? '' : 'Visão de um switch com o painel frontal, interfaces e transceivers'}</div></div>
+  $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI › Switch</div><h1 style="margin-top:4px" id="sw_tit">${node ? 'Carregando…' : 'Switch'}</h1><div class="sub" id="sw_sub" style="margin-top:2px">${node ? '' : 'Visão de um switch com o painel frontal, interfaces e transceivers'}</div></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="sw-busca"><input class="in" id="sw_q" style="width:320px" placeholder="${node ? 'Trocar de switch: nome ou node…' : 'Buscar switch: nome ou node…'}" autocomplete="off" spellcheck="false"></div>${node ? '<button class="btn" id="sw_at">↻ Atualizar agora</button>' : ''}</div></div><div id="sw"><div class="vazio">${node ? 'Consultando os APICs…' : 'Carregando a lista de switches…'}</div></div></div>`;
   swBuscaLigar($('#sw_q'));
   const lista = swListaCarregar();
@@ -6089,7 +6073,7 @@ async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
   const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/dominios') ? 'dom' : h.startsWith('/ferramentas') ? 'ferr' : h.startsWith('/admin') ? 'admin' : 'home';
-  const sub = sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/switch') ? 'aci-inv' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
+  const sub = sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/switch') ? 'aci-sw' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
