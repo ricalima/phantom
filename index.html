@@ -795,7 +795,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       </div>
       <div class="grp">
         <button type="button" id="btaci" class="pai" aria-expanded="false" aria-controls="subaci"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v10M11 6.5l-5 11M13 6.5l5 11"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">ACI <span class="tag">PROTÓTIPO</span></span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="subaci" hidden><a href="#/aci/bgp" data-r="aci-bgp">BGP</a><a href="#/aci/inventario" data-r="aci-inv">Inventário</a><a href="#/aci/interfaces" data-r="aci-int">Interfaces</a><a href="#/aci/transceivers" data-r="aci-trx">Transceivers</a><a href="#/aci" data-r="aci-nova">Nova mudança</a><a href="#/aci/historico" data-r="aci-hist">Histórico</a></div>
+        <div class="subm rot" id="subaci" hidden><a href="#/aci/bgp" data-r="aci-bgp">BGP</a><a href="#/aci/inventario" data-r="aci-inv">Inventário</a><a href="#/aci/interfaces" data-r="aci-int">Interfaces</a><a href="#/aci/transceivers" data-r="aci-trx">Transceivers</a><a href="#/aci/health" data-r="aci-saude">System Health</a><a href="#/aci" data-r="aci-nova">Nova mudança</a><a href="#/aci/historico" data-r="aci-hist">Histórico</a></div>
       </div>
       <div class="grp">
         <button type="button" id="btdns" class="pai" aria-expanded="false" aria-controls="subdns"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg><span class="rot" style="flex:1;text-align:left">DNS</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -2062,6 +2062,90 @@ function aciIfDetalhe(t) {
     <div style="max-height:60vh;overflow:auto"><table class="dn-t"><tbody>${L.map(([k, v]) => `<tr><td class="sub" style="white-space:nowrap;width:150px">${k}</td><td style="font-family:var(--mono);font-size:13px;word-break:break-all">${esc(v)}</td></tr>`).join('')}</tbody></table></div>
     <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="axd_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
   $('#axd_cp').onclick = () => copiar(L.map(([k, v]) => `${k}: ${v}`).join('\n'), 'Detalhes copiados.');
+}
+// ---------------------------------------------------------------- ACI › System Health (mesma lógica do template "API - ACI System Health" do SolarWinds)
+const ACIZ = {busca: '', k: '', fab: '', ord: '', dir: 1, d: null, t: null};
+const ACIZ_TEMPS = [['inlet', 'Inlet'], ['outlet', 'Outlet'], ['cpu_temp', 'CPU Temp'], ['asic', 'ASIC Temp'], ['vrm', 'VRM Temp'], ['dimm', 'DIMM Temp'], ['pch', 'PCH Temp']];
+const ACIZ_COLS = [['status', 'Status'], ['fabric', 'Fabric'], ['site', 'Site'], ['device', 'Device'], ['node', 'Node'], ['role', 'Role'], ['modelo', 'Model'], ['serial', 'Serial'], ['versao', 'Version'], ['estado', 'State'],
+  ['chassis', 'Chassis'], ['cpu', 'CPU %'], ['memoria', 'Memory %'], ['psu', 'PSU'], ['fan', 'FAN'], ...ACIZ_TEMPS.map(([k, t]) => ['t_' + k, t]), ['uptime', 'Uptime']];
+const ACIZ_COR = {GREEN: 'ok', YELLOW: 'al', RED: 'fa', OK: 'ok', MINOR: 'al', MAJOR: 'fa'};
+const aciZPeso = {RED: 0, YELLOW: 1, GREEN: 2};
+async function viewAciSaude() {
+  clearTimeout(ACIZ.t);
+  $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI</div><h1 style="margin-top:4px">System Health</h1><div class="sub" id="az_sub" style="margin-top:2px">Carregando…</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${EU.perfil === 'admin' ? '<button class="btn" id="az_fab">Fabrics</button>' : ''}<button class="btn" id="az_at">↻ Atualizar agora</button></div></div><div id="az"><div class="vazio">Consultando os APICs…</div></div></div>`;
+  if ($('#az_fab')) $('#az_fab').onclick = () => aciFabricsEditar(() => aciSaudeCarregar(true));
+  $('#az_at').onclick = () => aciSaudeCarregar(true);
+  aciSaudeCarregar(false);
+}
+async function aciSaudeCarregar(forcar) {
+  clearTimeout(ACIZ.t);
+  const aqui = () => location.hash.startsWith('#/aci/health');
+  const b = $('#az_at'); if (b) { b.disabled = true; b.textContent = 'Atualizando…'; }
+  const l = await api('/api/aci/fabrics');
+  if (!aqui() || !$('#az')) return;
+  if (!l.ok) { if (b) { b.disabled = false; b.textContent = '↻ Atualizar agora'; } $('#az').innerHTML = `<div class="falhou">${esc(l.erro)}</div>`; return; }
+  const ant = ACIZ.d ? Object.fromEntries(ACIZ.d.fabrics.map(f => [f.id, f])) : {};
+  const D = ACIZ.d = {fabrics: l.fabrics.map(f => ant[f.id] && ant[f.id].nome === f.nome ? ant[f.id] : {id: f.id, nome: f.nome, apic: '', devices: [], erro: '', quando: '', carregando: true}), conta_ok: l.conta_ok, ttl: 60};
+  aciSaudeDesenhar();
+  await Promise.all(D.fabrics.map(async (f, i) => {
+    const r = await api(`/api/aci/health?id=${encodeURIComponent(f.id)}${forcar ? '&forcar=1' : ''}`);
+    if (ACIZ.d !== D) return;
+    D.fabrics[i] = r.ok ? r.fabric : {...f, carregando: false, devices: [], erro: r.erro || 'Falha na consulta.'};
+    if (r.ttl) D.ttl = r.ttl;
+    if (aqui()) aciSaudeDesenhar();
+  }));
+  if (ACIZ.d !== D || !aqui()) return;
+  if (b && document.body.contains(b)) { b.disabled = false; b.textContent = '↻ Atualizar agora'; }
+  ACIZ.t = setTimeout(() => { if (aqui()) aciSaudeCarregar(false); }, (D.ttl || 60) * 1000);
+}
+const aciZTemp = t => t ? `${t.atual} °C` : 'NA';
+const aciZTempDica = t => t ? `Sensor ${t.sensor} · Minor ${t.minor === 'NA' ? 'NA' : t.minor + ' °C'} · Major ${t.major === 'NA' ? 'NA' : t.major + ' °C'} · ${t.status}` : '';
+function aciSaudeDesenhar() {
+  const d = ACIZ.d, A = $('#az'); if (!d || !A) return;
+  const ult = d.fabrics.map(f => f.quando).filter(Boolean).sort().pop();
+  $('#az_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult).slice(6) : 'Ainda não consultado'} · atualiza sozinho a cada ${Math.max(1, Math.round((d.ttl || 60) / 60))} min · ${d.fabrics.length} fabric${d.fabrics.length === 1 ? '' : 's'}`;
+  if (!d.fabrics.length) { A.innerHTML = `<section class="card"><div class="vazio">Nenhum fabric cadastrado.${EU.perfil === 'admin' ? ' Clique em <b>Fabrics</b> para cadastrar os APICs.' : ' Peça a um administrador para cadastrar os APICs.'}</div></section>`; return; }
+  const T = d.fabrics.flatMap(f => (f.devices || []).map((x, i) => ({...x, fabric: f.nome, fid: f.id, i, ...Object.fromEntries(ACIZ_TEMPS.map(([k]) => ['t_' + k, x.temps[k] ? +x.temps[k].atual : -1]))})));
+  const cont = {'': T.length, GREEN: T.filter(x => x.status === 'GREEN').length, YELLOW: T.filter(x => x.status === 'YELLOW').length, RED: T.filter(x => x.status === 'RED').length};
+  const kpi = (k, rot, cor) => `<button class="card kpi dm-k${ACIZ.k === k ? ' sel' : ''}" data-azk="${k}"><div class="sub">${rot}</div><div class="v"${cor ? ` style="color:${cor}"` : ''}>${nfmt(cont[k])}</div></button>`;
+  const q = norm(ACIZ.busca);
+  let L = T.filter(x => (!ACIZ.fab || x.fid === ACIZ.fab) && (!ACIZ.k || x.status === ACIZ.k) && (!q || norm([x.fabric, x.site, x.device, x.node, x.role, x.modelo, x.serial, x.versao, x.status].join(' ')).includes(q)));
+  const ord = ACIZ.ord;
+  L = L.slice().sort((a, b) => {
+    if (!ord) return aciZPeso[a.status] - aciZPeso[b.status] || a.fabric.localeCompare(b.fabric) || (+a.node - +b.node);
+    const x = ord === 'status' ? aciZPeso[a.status] : ord === 'psu' || ord === 'fan' ? a[ord].filter(v => v !== 'NA' && v !== 'ok').length : a[ord], y = ord === 'status' ? aciZPeso[b.status] : ord === 'psu' || ord === 'fan' ? b[ord].filter(v => v !== 'NA' && v !== 'ok').length : b[ord];
+    const c = x !== '' && y !== '' && !isNaN(+x) && !isNaN(+y) ? x - y : String(x).localeCompare(String(y), 'pt-BR', {numeric: true}); return c * ACIZ.dir;
+  });
+  const chips = (lst, pre) => lst.map((v, i) => v === 'NA' ? '' : `<span class="es-tag ${v === 'ok' ? 'ok' : 'fa'}" data-dica="${pre}${i + 1}: ${esc(v)}" style="padding:2px 7px">${pre}${i + 1}</span>`).join(' ') || '<span class="sub">NA</span>';
+  const tcel = t => `<td${t ? ` data-dica="${esc(aciZTempDica(t))}"` : ''}>${t ? `<span class="es-tag ${ACIZ_COR[t.status] || ''}" style="font-variant-numeric:tabular-nums">${esc(aciZTemp(t))}</span>` : '<span class="sub">NA</span>'}</td>`;
+  const st = (v, bom) => `<span class="es-tag ${v === bom ? 'ok' : v === 'NA' ? '' : 'fa'}">${esc(v)}</span>`;
+  const falhas = d.fabrics.filter(f => f.erro), carreg = d.fabrics.filter(f => f.carregando);
+  A.innerHTML = `${d.conta_ok ? '' : '<div class="falhou" style="margin-bottom:12px">Falta a conta do ACI: defina ACI_USUARIO e ACI_SENHA no .env e reinicie o Phantom.</div>'}
+    <div class="kpis" style="grid-template-columns:repeat(4,minmax(0,1fr))">${kpi('', 'Total de devices')}${kpi('GREEN', 'GREEN', 'var(--up, #3fb950)')}${kpi('YELLOW', 'YELLOW', cont.YELLOW ? '#f5b874' : '')}${kpi('RED', 'RED', cont.RED ? 'var(--down)' : '')}</div>
+    ${falhas.map(f => `<div class="falhou" style="margin-top:12px"><b>${esc(f.nome)}:</b> ${esc(f.erro)}</div>`).join('')}
+    <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><select class="in" id="az_f" style="flex:0 0 260px"><option value="">Todos os fabrics</option>${d.fabrics.map(f => `<option value="${esc(f.id)}" ${ACIZ.fab === f.id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}</select>
+      <input class="in" id="az_q" style="flex:1 1 320px" placeholder="Busca: device, node, site, modelo, serial, versão…" value="${esc(ACIZ.busca)}" autocomplete="off" spellcheck="false"></div>
+    <section class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
+      <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACIZ_COLS.map(([k, t]) => `<th data-azo="${k}">${t}${ACIZ.ord === k ? (ACIZ.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>
+        ${L.length ? L.map(x => `<tr data-azf="${esc(x.fid)}" data-azi="${x.i}"><td><span class="es-tag ${ACIZ_COR[x.status]}">${esc(x.status)}</span></td><td>${esc(x.fabric)}</td><td>${esc(x.site)}</td><td>${esc(x.device)}</td><td>${esc(x.node)}</td><td>${esc(x.role)}</td><td class="m">${esc(x.modelo)}</td><td class="m">${esc(x.serial)}</td><td class="m">${esc(x.versao)}</td>
+          <td>${st(x.estado, 'in-service')}</td><td>${st(x.chassis, 'online')}</td><td class="m" style="text-align:right">${esc(x.cpu)}</td><td class="m" style="text-align:right">${esc(x.memoria)}</td><td>${chips(x.psu, 'PSU')}</td><td>${chips(x.fan, 'F')}</td>${ACIZ_TEMPS.map(([k]) => tcel(x.temps[k])).join('')}<td class="m">${esc(x.uptime)}</td></tr>`).join('')
+          : `<tr><td colspan="${ACIZ_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhum device${q || ACIZ.k || ACIZ.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
+      <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
+  A.querySelectorAll('[data-azk]').forEach(b => b.onclick = () => { ACIZ.k = ACIZ.k === b.dataset.azk ? '' : b.dataset.azk; aciSaudeDesenhar(); });
+  A.querySelectorAll('[data-azo]').forEach(h => h.onclick = () => { const k = h.dataset.azo; ACIZ.dir = ACIZ.ord === k ? -ACIZ.dir : 1; ACIZ.ord = k; aciSaudeDesenhar(); });
+  A.querySelectorAll('[data-azi]').forEach(tr => tr.onclick = () => { const x = T.find(y => y.fid === tr.dataset.azf && y.i === +tr.dataset.azi); if (x) aciSaudeDetalhe(x); });
+  $('#az_f').onchange = e => { ACIZ.fab = e.target.value; aciSaudeDesenhar(); };
+  let tt; $('#az_q').oninput = e => { clearTimeout(tt); tt = setTimeout(() => { const pos = e.target.selectionStart; ACIZ.busca = e.target.value; aciSaudeDesenhar(); const n = $('#az_q'); n.focus(); n.setSelectionRange(pos, pos); }, 200); };
+}
+function aciSaudeDetalhe(x) {
+  const L = [['Status', x.status], ['Fabric', x.fabric], ['Site', x.site], ['Device', x.device], ['Node', x.node], ['Role', x.role], ['Model', x.modelo], ['Serial', x.serial], ['Version', x.versao], ['State', x.estado],
+    ['Chassis', x.chassis], ['CPU', x.cpu === 'NA' ? 'NA' : x.cpu + ' %'], ['Memory', x.memoria === 'NA' ? 'NA' : x.memoria + ' %'], ...x.psu.map((v, i) => ['PSU' + (i + 1), v]), ...x.fan.map((v, i) => ['FAN' + (i + 1), v]),
+    ...ACIZ_TEMPS.map(([k, t]) => [t, x.temps[k] ? `${x.temps[k].atual} °C · ${x.temps[k].status} · Sensor ${x.temps[k].sensor} · Minor ${x.temps[k].minor === 'NA' ? 'NA' : x.temps[k].minor + ' °C'} · Major ${x.temps[k].major === 'NA' ? 'NA' : x.temps[k].major + ' °C'}` : 'NA']), ['Uptime', x.uptime]];
+  dialogo(`<div><div class="aviso">ACI · SYSTEM HEALTH</div><h3 style="margin:4px 0 0">${esc(x.device)} <span class="es-tag ${ACIZ_COR[x.status]}" style="vertical-align:middle">${esc(x.status)}</span></h3></div>
+    <div style="max-height:60vh;overflow:auto"><table class="dn-t"><tbody>${L.map(([k, v]) => `<tr><td class="sub" style="white-space:nowrap;width:130px">${k}</td><td style="font-family:var(--mono);font-size:13px;word-break:break-all">${esc(v)}</td></tr>`).join('')}</tbody></table></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="azd_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
+  $('#azd_cp').onclick = () => copiar(L.map(([k, v]) => `${k}: ${v}`).join('\n'), 'Detalhes copiados.');
 }
 function aciTrxDetalhe(t) {
   const L = [['Fabric', t.fabric], ['Pod', t.pod], ['Node', t.node], ['NodeName', t.node_nome], ['Interface', t.interface], ['Description', t.descricao], ['Admin Status', t.admin], ['Oper Status', t.oper], ['SFP State', t.estado_sfp], ['Type', t.tipo], ['Cisco PID', t.pid], ['Serial', t.serial]];
@@ -5590,7 +5674,7 @@ async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
   const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/dominios') ? 'dom' : h.startsWith('/ferramentas') ? 'ferr' : h.startsWith('/admin') ? 'admin' : 'home';
-  const sub = sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
+  const sub = sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
@@ -5612,7 +5696,7 @@ async function rota() {
   if (sec === 'dom') { abrirSub('#btdom', '#subdom', true); return (sub === 'dom-config' ? viewDomConfig : viewDominios)(); }
   if (sec === 'cloud') { abrirSub('#btcloud', '#subcloud', true); return ({'cloud-hist': () => viewCloudHist(), 'cloud-config': viewCloudConfig}[sub] || viewCloudDash)(); }
   if (sec === 'syslog') { abrirSub('#btsys', '#subsys', true); return ({'sys-flap': viewSysFlap, 'sys-busca': viewSysBusca, 'sys-regras': viewSysRegras, 'sys-config': viewSysConfig, 'sys-api': viewSysApi}[sub] || viewSysDash)(); }
-  if (sec === 'aci') { abrirSub('#btaci', '#subaci', true); const ha = h.split('?')[0]; return ({'/aci/vlan': viewAciVlan, '/aci/portas': viewAciPortas, '/aci/historico': viewAciHistorico, '/aci/config': viewAciConfig, '/aci/bgp': viewAciBgp, '/aci/inventario': viewAciInv, '/aci/transceivers': viewAciTrx, '/aci/interfaces': viewAciInt}[ha] || viewAciNova)(); }
+  if (sec === 'aci') { abrirSub('#btaci', '#subaci', true); const ha = h.split('?')[0]; return ({'/aci/vlan': viewAciVlan, '/aci/portas': viewAciPortas, '/aci/historico': viewAciHistorico, '/aci/config': viewAciConfig, '/aci/bgp': viewAciBgp, '/aci/inventario': viewAciInv, '/aci/transceivers': viewAciTrx, '/aci/interfaces': viewAciInt, '/aci/health': viewAciSaude}[ha] || viewAciNova)(); }
   if (sec === 'f5') {
     abrirSub('#btf5', '#subf5', true);
     const hp = h.split('?')[0];

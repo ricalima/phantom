@@ -9387,6 +9387,182 @@ async def aci_if_api(req):
     return j({"ok": True, "fabric": await run_in_threadpool(aci_if_fabric, f, req.query_params.get("forcar") == "1"), "ttl": ACI_INV_TTL})
 
 
+# ---------- ACI › System Health (mesma lógica do template do SolarWinds "API - ACI System Health": uma linha por device)
+ACI_SAUDE_CLASSES = tuple(f"/api/node/class/{c}.json" for c in ("topSystem", "procSysCPU5min", "procSysMem5min", "procEntity", "eqptCh", "eqptPsu", "eqptFan",
+                                                                   "eqptSensor", "eqptTemp15min"))
+ACI_SAUDE_TEMPS = (("Inlet", "inlet"), ("Outlet", "outlet"), ("CPU", "cpu_temp"), ("ASIC", "asic"), ("VRM", "vrm"), ("DIMM", "dimm"), ("PCH", "pch"))
+
+
+def _aci_limpo(v, padrao="NA"):
+    """Clean-Value do script: vazio, unspecified e unknown viram NA; '|' vira '/'."""
+    v = str(v if v is not None else "").strip()
+    return padrao if not v or v in ("unspecified", "unknown") else v.replace("|", "/")
+
+
+def _aci_num(v):
+    try:
+        return float(str(v).strip()) if str(v).strip() not in ("", "NA") else None
+    except ValueError:
+        return None
+
+
+def _aci_fmt(v, casas=2):
+    """'0.##' do PowerShell: até duas casas, sem zeros à direita."""
+    return f"{v:.{casas}f}".rstrip("0").rstrip(".") if casas else str(int(v))
+
+
+def _aci_termico(s):
+    """OK / MINOR / MAJOR; limite igual a 0 conta como não configurado."""
+    cur, mi, ma = _aci_num(s["atual"]), _aci_num(s["minor"]), _aci_num(s["major"])
+    if cur is None:
+        return "NA"
+    if ma is not None and ma > 0 and cur >= ma:
+        return "MAJOR"
+    if mi is not None and mi > 0 and cur >= mi:
+        return "MINOR"
+    return "OK"
+
+
+def aci_saude_montar(tops, cpus, mems, procs, chs, psus, fans, sensores, temps):
+    L0 = _aci_limpo
+    n_ = lambda dn: _rx1(r"node-([0-9]+)", dn)  # noqa: E731
+    sistemas = {}
+    for x in tops:
+        node = L0(x.get("id"))
+        if node == "NA":
+            continue
+        dev = L0(x.get("name"))
+        m = re.search(r"-(SP2|SP3|SP4|SPA)-", dev)
+        sistemas[node] = {"site": m.group(1) if m else "NA", "device": dev, "node": node, "role": L0(x.get("role")), "serial": L0(x.get("serial")),
+                          "versao": L0(x.get("version")), "estado": L0(x.get("state")), "uptime": L0(x.get("systemUpTime"))}
+    pct = lambda v: f"{min(100.0, max(0.0, v)):.2f}"  # noqa: E731
+    cpu_sw, mem_sw, cpu_apic, mem_apic = {}, {}, {}, {}
+    for x in cpus:
+        node, idle = n_(x.get("dn")), _aci_num(x.get("idleAvg"))
+        if node != "NA" and idle is not None:
+            cpu_sw[node] = pct(100.0 - idle)
+    for x in mems:
+        node, v = n_(x.get("dn")), _aci_num(x.get("percUsedMemoryAvg"))
+        if node != "NA" and v is not None:
+            mem_sw[node] = pct(v)
+    for x in procs:
+        node = n_(x.get("dn"))
+        if node == "NA":
+            continue
+        c = _aci_num(x.get("cpuPct"))
+        if c is not None:
+            cpu_apic[node] = pct(c)
+        mx, fr = _aci_num(x.get("maxMemAlloc")), _aci_num(x.get("memFree"))
+        if mx is not None and fr is not None and mx > 0:
+            mem_apic[node] = pct((mx - fr) / mx * 100.0)
+    chassi = {}
+    for x in chs:
+        node = n_(x.get("dn"))
+        if node != "NA":
+            chassi[node] = {"modelo": L0(x.get("model")), "oper": L0(x.get("operSt")), "serial": L0(x.get("ser"))}
+    fontes = {}
+    for x in psus:
+        node, pid = n_(x.get("dn")), L0(x.get("id"))
+        if node == "NA" or pid == "NA":
+            continue
+        op, fop = L0(x.get("operSt")), L0(x.get("fanOpSt"))
+        fontes.setdefault(node, {})[pid] = {"oper": op, "fan": fop, "txt": f"fan:{fop}" if op == "ok" and fop not in ("NA", "ok") else op}
+    ventoinhas = {}
+    for x in fans:
+        dn = str(x.get("dn") or "")
+        node = n_(dn)
+        if node == "NA":
+            continue
+        slot = int(_rx1(r"/ftslot-([0-9]+)/", dn, "999999"))
+        ventoinhas.setdefault(node, []).append((slot, L0(x.get("id")), L0(x.get("operSt"))))
+    papel = {k: v["role"] for k, v in sistemas.items()}
+    defs = {}
+    for x in sensores:
+        dn = str(x.get("dn") or "")
+        node, sid = n_(dn), _rx1(r"/sensor-([0-9]+)", dn)
+        if node == "NA" or sid == "NA":
+            continue
+        ds, tp = L0(x.get("descr")), L0(x.get("type"))
+        cat = None
+        if re.search("controller", papel.get(node, ""), re.I):
+            cat = {"dimm": "DIMM", "cpu": "CPU", "pch": "PCH"}.get(tp)
+        elif tp == "inlet" or re.search("inlet", ds, re.I):
+            cat = "Inlet"
+        elif tp == "outlet" or re.search("outlet", ds, re.I):
+            cat = "Outlet"
+        elif re.search("vrm", ds, re.I):
+            cat = "VRM"
+        elif tp == "cpu" or re.search("processor|cpu", ds, re.I):
+            cat = "CPU"
+        elif tp == "asic":
+            cat = "ASIC"
+        if cat:
+            defs[f"{node}|{sid}"] = {"node": node, "cat": cat, "sensor": ds, "minor": L0(x.get("minorThresh")), "major": L0(x.get("majorThresh")), "bruto": L0(x.get("value"))}
+    atual = {}
+    for x in temps:
+        dn = str(x.get("dn") or "")
+        node, sid, cur = n_(dn), _rx1(r"/sensor-([0-9]+)", dn), L0(x.get("currentLast"))
+        if node != "NA" and sid != "NA" and cur != "NA":
+            atual[f"{node}|{sid}"] = cur
+    termico = {}
+    for k, d in defs.items():
+        cur = atual.get(k) or (d["bruto"] if d["bruto"] != "NA" else None)  # prioridade para eqptTemp15min
+        if cur:
+            termico.setdefault(d["node"], {}).setdefault(d["cat"], []).append({**d, "atual": cur})
+    def exibir(lst):
+        validos = [s for s in (lst or []) if _aci_num(s["atual"]) is not None]
+        if not validos:
+            return None
+        s = max(validos, key=lambda s: _aci_num(s["atual"]))  # sempre o sensor mais quente da categoria
+        mi, ma = _aci_num(s["minor"]), _aci_num(s["major"])
+        return {"sensor": s["sensor"].replace(" ", "_"), "minor": _aci_fmt(mi) if mi and mi > 0 else "NA", "major": _aci_fmt(ma) if ma and ma > 0 else "NA",
+                "atual": _aci_fmt(_aci_num(s["atual"])), "status": _aci_termico(s)}
+    L = []
+    for node, sy in sistemas.items():
+        ctrl = bool(re.search("controller", sy["role"], re.I))
+        ch = chassi.get(node, {})
+        serial = sy["serial"] if sy["serial"] != "NA" or ch.get("serial", "NA") == "NA" else ch["serial"]
+        fs = fontes.get(node, {})
+        fv = sorted(ventoinhas.get(node, []), key=lambda f: (f[0], f[1]))
+        tm = termico.get(node, {})
+        problemas, critico = 0, False
+        if sy["estado"] not in ("NA", "in-service"):
+            problemas += 1
+        if ch.get("oper", "NA") not in ("NA", "online"):
+            problemas += 1
+        problemas += sum(1 for p in fs.values() if p["oper"] not in ("NA", "ok") or p["fan"] not in ("NA", "ok"))
+        problemas += sum(1 for f in fv if f[2] not in ("NA", "ok"))  # todas as fans contam, não só as 8 exibidas
+        for lst in tm.values():
+            for s in lst:
+                st = _aci_termico(s)
+                if st == "MAJOR":
+                    problemas, critico = problemas + 1, True
+                elif st == "MINOR":
+                    problemas += 1
+        status = "RED" if critico or problemas >= 2 else "GREEN" if problemas == 0 else "YELLOW"
+        L.append({**sy, "serial": serial, "status": status, "problemas": problemas, "modelo": ch.get("modelo", "NA"), "chassis": ch.get("oper", "NA"),
+                  "cpu": (cpu_apic if ctrl else cpu_sw).get(node, "NA"), "memoria": (mem_apic if ctrl else mem_sw).get(node, "NA"),
+                  "psu": [fs[str(i)]["txt"] if str(i) in fs else "NA" for i in range(1, 5)], "fan": [fv[i][2] if i < len(fv) else "NA" for i in range(8)],
+                  "temps": {campo: exibir(tm.get(cat)) for cat, campo in ACI_SAUDE_TEMPS}})
+    L.sort(key=lambda x: int(x["node"]) if x["node"].isdigit() else 0)
+    return L
+
+
+def aci_saude_fabric(f, forcar=False):
+    def q(f):
+        r = aci_consultar(f, ACI_SAUDE_CLASSES, aci_saude_montar)
+        r["devices"] = r.pop("itens")
+        return r
+    return aci_cache("saude", f, 60, forcar, q)
+
+
+async def aci_saude_api(req):
+    f = next((x for x in aci_fabrics() if x["id"] == req.query_params.get("id")), None)
+    if not f:
+        return erro("Fabric não encontrado.", 404)
+    return j({"ok": True, "fabric": await run_in_threadpool(aci_saude_fabric, f, req.query_params.get("forcar") == "1"), "ttl": 60})
+
+
 async def aci_inv_api(req):
     fabs = aci_fabrics()
     forcar = req.query_params.get("forcar") == "1"
@@ -16022,7 +16198,7 @@ routes = [
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
     Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet/{jid}/xlsx", ferr_ipsheet_xlsx_api), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]), Route("/api/ferramentas/interfaces", ferr_interfaces_api), Route("/api/ferramentas/mcast", ferr_mc_api, methods=["POST"]), Route("/api/ferramentas/mcast/{jid}", ferr_mc_job_api, methods=["GET", "POST"]),
-    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
+    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
     Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
     Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]), Route("/api/cloud/coleta", cloud_coleta_api),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),
