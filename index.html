@@ -601,8 +601,9 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .sw-lg{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted)}.sw-lg i{width:14px;height:11px;border-radius:3px;display:inline-block}
 .sw-pt{cursor:pointer}.sw-pt:hover rect.sw-c{filter:brightness(1.25)}
 .sw-busca{position:relative}
-.sw-lista{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:30;background:var(--card);border:1px solid var(--line2);border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.5);padding:6px;max-height:360px;overflow:auto}
+.sw-lista{position:absolute;top:calc(100% + 6px);left:auto;right:0;min-width:100%;width:max-content;max-width:560px;z-index:30;background:var(--card);border:1px solid var(--line2);border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.5);padding:6px;max-height:360px;overflow:auto}
 .sw-op{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13px}
+.sw-op b{white-space:nowrap}.sw-op .sub{white-space:nowrap}
 .sw-op:hover,.sw-op.on{background:rgba(56,139,253,.12)}.sw-op .sub{font-size:12px}
 .sw-tc{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px;background:var(--deep);text-align:center}
 .sw-tc{cursor:pointer;transition:border-color .15s,background .15s}.sw-tc:hover{border-color:#3d6fb3;background:rgba(56,139,253,.06)}
@@ -2195,9 +2196,11 @@ const ACID_ORIGEM = {'Inventário': 0, 'BGP': 1, 'System Health': 2, 'Transceive
 async function viewAciDash() {
   clearTimeout(ACID.t);
   $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI</div><h1 style="margin-top:4px">Dashboard</h1><div class="sub" id="ad_sub" style="margin-top:2px">Carregando…</div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${EU.perfil === 'admin' ? '<button class="btn" id="ad_fab">Fabrics</button>' : ''}<button class="btn" id="ad_at">↻ Atualizar agora</button></div></div><div id="ad"><div class="vazio">Consultando os APICs…</div></div></div>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><div class="sw-busca"><input class="in" id="sw_q" style="width:300px" placeholder="Buscar switch: nome ou node…" autocomplete="off" spellcheck="false"></div>${EU.perfil === 'admin' ? '<button class="btn" id="ad_fab">Fabrics</button>' : ''}<button class="btn" id="ad_at">↻ Atualizar agora</button></div></div><div id="ad"><div class="vazio">Consultando os APICs…</div></div></div>`;
   if ($('#ad_fab')) $('#ad_fab').onclick = () => aciFabricsEditar(() => aciDashCarregar(true));
   $('#ad_at').onclick = () => aciDashCarregar(true);
+  swBuscaLigar($('#sw_q'));  // mesma busca da tela Switch: escolhe e abre o painel do switch
+  swListaCarregar().then(() => { const q = $('#sw_q'); if (q && q.value && document.activeElement === q) q.dispatchEvent(new Event('input')); });
   aciDashCarregar(false);
 }
 async function aciDashCarregar(forcar) {
