@@ -596,6 +596,20 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .dz-r>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dz-r>span:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 @media(max-width:1500px){.dz-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}.dz-meio,.dz-baixo{grid-template-columns:1fr!important}}
+.sw-chip{display:flex;flex-direction:column;gap:2px;padding:8px 14px;border-radius:10px;background:var(--deep);border:1px solid var(--line)}
+.sw-chip span{font-size:11.5px;color:var(--muted)}.sw-chip b{font-size:13.5px;font-family:var(--mono);font-weight:600}
+.sw-lg{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted)}.sw-lg i{width:14px;height:11px;border-radius:3px;display:inline-block}
+.sw-pt{cursor:pointer}.sw-pt:hover rect.sw-c{filter:brightness(1.25)}
+.sw-busca{position:relative}
+.sw-lista{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:30;background:var(--card);border:1px solid var(--line2);border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.5);padding:6px;max-height:360px;overflow:auto}
+.sw-op{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13px}
+.sw-op:hover,.sw-op.on{background:rgba(56,139,253,.12)}.sw-op .sub{font-size:12px}
+.sw-tc{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px;background:var(--deep);text-align:center}
+.sw-tc .q{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.sw-dt td{padding:7px 0;border-top:1px solid var(--line);vertical-align:top}.sw-dt td:first-child{width:140px;color:var(--muted);font-size:13px}.sw-dt td:last-child{font-family:var(--mono);font-size:13px;word-break:break-all}
+.sw-fabs{display:flex;flex-direction:column;gap:14px}.sw-fab-g{display:flex;flex-wrap:wrap;gap:8px}
+.sw-sw{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:10px;background:var(--deep);border:1px solid var(--line);cursor:pointer;font-size:13px}
+.sw-sw:hover{border-color:#3d6fb3;background:rgba(56,139,253,.08)}
 .ab-t{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:10px}
 .ab-t table{width:100%;border-collapse:collapse}
 .ab-t th{position:sticky;top:0;z-index:1;background:var(--card);text-align:left;font-size:12.5px;color:var(--muted);font-weight:600;padding:9px 10px;border-bottom:1px solid var(--line2);white-space:nowrap;cursor:pointer;user-select:none}
@@ -816,7 +830,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       </div>
       <div class="grp">
         <button type="button" id="btaci" class="pai" aria-expanded="false" aria-controls="subaci"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v10M11 6.5l-5 11M13 6.5l5 11"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">ACI <span class="tag">PROTÓTIPO</span></span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="subaci" hidden><a href="#/aci/dashboard" data-r="aci-dash">Dashboard</a><a href="#/aci/bgp" data-r="aci-bgp">BGP</a><a href="#/aci/inventario" data-r="aci-inv">Inventário</a><a href="#/aci/interfaces" data-r="aci-int">Interfaces</a><a href="#/aci/transceivers" data-r="aci-trx">Transceivers</a><a href="#/aci/health" data-r="aci-saude">System Health</a><a href="#/aci" data-r="aci-nova">Nova mudança</a><a href="#/aci/historico" data-r="aci-hist">Histórico</a></div>
+        <div class="subm rot" id="subaci" hidden><a href="#/aci/dashboard" data-r="aci-dash">Dashboard</a><a href="#/aci/switch" data-r="aci-sw">Switch</a><a href="#/aci/bgp" data-r="aci-bgp">BGP</a><a href="#/aci/inventario" data-r="aci-inv">Inventário</a><a href="#/aci/interfaces" data-r="aci-int">Interfaces</a><a href="#/aci/transceivers" data-r="aci-trx">Transceivers</a><a href="#/aci/health" data-r="aci-saude">System Health</a><a href="#/aci" data-r="aci-nova">Nova mudança</a><a href="#/aci/historico" data-r="aci-hist">Histórico</a></div>
       </div>
       <div class="grp">
         <button type="button" id="btdns" class="pai" aria-expanded="false" aria-controls="subdns"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg><span class="rot" style="flex:1;text-align:left">DNS</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -2081,7 +2095,8 @@ function aciIfDetalhe(t) {
   const L = ACIF_COLS.map(([k, r]) => [r, t[k]]);
   dialogo(`<div><div class="aviso">ACI · INTERFACES</div><h3 style="margin:4px 0 0">${esc(t.device)} ${esc(t.interface)} <span class="es-tag ${t.oper === 'up' ? 'ok' : aciIfDown(t) ? 'fa' : ''}" style="vertical-align:middle">${esc(t.oper)}</span></h3></div>
     <div style="max-height:60vh;overflow:auto"><table class="dn-t"><tbody>${L.map(([k, v]) => `<tr><td class="sub" style="white-space:nowrap;width:150px">${k}</td><td style="font-family:var(--mono);font-size:13px;word-break:break-all">${esc(v)}</td></tr>`).join('')}</tbody></table></div>
-    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="axd_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="axd_sw">Abrir switch</button><button class="btn" id="axd_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
+  $('#axd_sw').onclick = () => { fechar(); location.hash = swLink(t.fid, t.node, t.interface); };
   $('#axd_cp').onclick = () => copiar(L.map(([k, v]) => `${k}: ${v}`).join('\n'), 'Detalhes copiados.');
 }
 // ---------------------------------------------------------------- ACI › System Health (mesma lógica do template "API - ACI System Health" do SolarWinds)
@@ -2165,7 +2180,8 @@ function aciSaudeDetalhe(x) {
     ...ACIZ_TEMPS.map(([k, t]) => [t, x.temps[k] ? `${x.temps[k].atual} °C · ${x.temps[k].status} · Sensor ${x.temps[k].sensor} · Minor ${x.temps[k].minor === 'NA' ? 'NA' : x.temps[k].minor + ' °C'} · Major ${x.temps[k].major === 'NA' ? 'NA' : x.temps[k].major + ' °C'}` : 'NA']), ['Uptime', x.uptime]];
   dialogo(`<div><div class="aviso">ACI · SYSTEM HEALTH</div><h3 style="margin:4px 0 0">${esc(x.device)} <span class="es-tag ${ACIZ_COR[x.status]}" style="vertical-align:middle">${esc(x.status)}</span></h3></div>
     <div style="max-height:60vh;overflow:auto"><table class="dn-t"><tbody>${L.map(([k, v]) => `<tr><td class="sub" style="white-space:nowrap;width:130px">${k}</td><td style="font-family:var(--mono);font-size:13px;word-break:break-all">${esc(v)}</td></tr>`).join('')}</tbody></table></div>
-    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="azd_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
+    <div style="display:flex;gap:10px;justify-content:flex-end">${x.role !== 'controller' ? '<button class="btn" id="azd_sw">Abrir switch</button>' : ''}<button class="btn" id="azd_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
+  if ($('#azd_sw')) $('#azd_sw').onclick = () => { fechar(); location.hash = swLink(x.fid, x.node); };
   $('#azd_cp').onclick = () => copiar(L.map(([k, v]) => `${k}: ${v}`).join('\n'), 'Detalhes copiados.');
 }
 // ---------------------------------------------------------------- ACI › Dashboard (resumo das telas BGP, Inventário, Interfaces, Transceivers e System Health)
@@ -2237,7 +2253,7 @@ function aciDashDesenhar() {
       ${linha(f.trx.down ? 'fa' : 'ok', 'Transceivers oper down', nfmt(f.trx.down))}
       ${linha(!tp ? 'nd' : tp.status === 'MAJOR' ? 'fa' : tp.status === 'MINOR' ? 'al' : 'ok', 'Temperatura', !tp ? 'NA' : tp.status === 'OK' ? 'Normal' : `${esc(tp.sensor)} ${nfmt(tp.atual)} °C ${tp.status}`)}</section>`;
   };
-  const probs = ok.flatMap(f => f.problemas.map(p => ({...p, fabric: f.nome}))).sort((a, b) => (a.sev === b.sev ? 0 : a.sev === 'critico' ? -1 : 1) || (ACID_ORIGEM[a.origem] ?? 9) - (ACID_ORIGEM[b.origem] ?? 9) || a.fabric.localeCompare(b.fabric));
+  const probs = ok.flatMap(f => f.problemas.map(p => ({...p, fabric: f.nome, fid: f.id}))).sort((a, b) => (a.sev === b.sev ? 0 : a.sev === 'critico' ? -1 : 1) || (ACID_ORIGEM[a.origem] ?? 9) - (ACID_ORIGEM[b.origem] ?? 9) || a.fabric.localeCompare(b.fabric));
   const lim = (ok[0] || {}).limites || {cpu_alerta: 80, cpu_critico: 90, mem_alerta: 80, mem_critico: 90};
   const barras = (lst, a, c) => lst.length ? lst.map(x => { const cor = x.v >= c ? 'fa' : x.v >= a ? 'al' : 'ok'; return `<div class="dz-r"><span data-dica="${esc(x.device)}" data-dica-corte>${esc(x.device)}</span><div class="dz-bar" style="height:8px"><i class="dz-${cor}" style="width:${Math.min(100, x.v)}%"></i></div><span>${x.v.toFixed(1)}%</span></div>`; }).join('') : '<div class="sub">Sem dados.</div>';
   const top = campo => ok.flatMap(f => f[campo]).sort((a, b) => b.v - a.v).slice(0, 5);
@@ -2261,7 +2277,7 @@ function aciDashDesenhar() {
     <div class="dz-g dz-meio" style="grid-template-columns:1.7fr 1fr;margin-top:12px">
       <section class="card" style="display:flex;flex-direction:column;min-width:0"><div class="dz-h"><b>Problemas ativos</b><span class="sub" style="font-size:12.5px">${nfmt(probs.length)} ${probs.length === 1 ? 'item' : 'itens'} · ordenados por severidade</span></div>
         <div style="max-height:460px;overflow:auto"><table class="dz-t"><thead><tr><th>Severidade</th><th>Fabric</th><th>Device</th><th>Origem</th><th>Detalhe</th></tr></thead><tbody>
-        ${probs.length ? probs.map(p => `<tr><td><span class="es-tag ${p.sev === 'critico' ? 'fa' : 'al'}">${p.sev === 'critico' ? 'CRÍTICO' : 'ALERTA'}</span></td><td>${esc(p.fabric)}</td><td>${esc(p.device || '')}</td><td class="sub">${esc(p.origem)}</td><td>${esc(p.detalhe)}</td></tr>`).join('')
+        ${probs.length ? probs.map(p => `<tr><td><span class="es-tag ${p.sev === 'critico' ? 'fa' : 'al'}">${p.sev === 'critico' ? 'CRÍTICO' : 'ALERTA'}</span></td><td>${esc(p.fabric)}</td><td>${p.node ? `<a href="${swLink(p.fid, p.node)}" style="color:inherit;text-decoration:underline;text-decoration-color:#3a4352;text-underline-offset:3px" data-dica="Abrir a visão do switch">${esc(p.device)}</a>` : esc(p.device || '')}</td><td class="sub">${esc(p.origem)}</td><td>${esc(p.detalhe)}</td></tr>`).join('')
           : `<tr><td colspan="5" class="sub" style="text-align:center">${carreg.length ? 'Consultando os APICs…' : 'Nenhum problema ativo.'}</td></tr>`}</tbody></table></div></section>
       <div class="dz-g" style="align-content:start">
         <section class="card"><div class="dz-h"><b>Top CPU</b><span class="sub" style="font-size:12px">alerta ${lim.cpu_alerta}% · crítico ${lim.cpu_critico}%</span></div>${barras(top('top_cpu'), lim.cpu_alerta, lim.cpu_critico)}</section>
@@ -2277,11 +2293,195 @@ function aciDashDesenhar() {
         ${vers.length ? vLinha(vSw, 'switch') + vLinha(vAp, 'APIC') + (fora.length ? `<div class="sub" style="font-size:12px;margin-top:8px">${fora.length} switch${fora.length === 1 ? '' : 'es'} fora da versão predominante: ${esc(fora.slice(0, 8).join(', '))}${fora.length > 8 ? '…' : ''}</div>` : '<div class="sub" style="font-size:12px;margin-top:8px">Todos os switches na mesma versão.</div>') : '<div class="sub">Sem dados.</div>'}</section>
     </div>`;
 }
+// ---------------------------------------------------------------- ACI › Switch: painel frontal com as portas, detalhe da interface e transceivers
+const ACISW = {d: null, t: null, sel: '', lista: null, listaEm: 0, chave: ''};
+const SW_COR = {up: '#2ea043', down: '#da3633', adm: '#4a5363'};
+const SW_CAT = [['fibra-mm', 'Fibra multimodo', 'SR, SR4, BIDI'], ['fibra-sm', 'Fibra monomodo', 'LR, LR4, ER'], ['eletrico', 'Elétrico RJ45', 'GLC-TE, SFP-10G-T'], ['dac', 'DAC (cobre twinax)', 'SFP-H10GB-CU, QSFP-CU']];
+const SW_CAT_NOME = {'fibra-mm': 'fibra multimodo', 'fibra-sm': 'fibra monomodo', eletrico: 'elétrico RJ45', dac: 'DAC cobre', outro: 'outro'};
+const swEst = p => p.admin === 'down' ? 'adm' : p.oper === 'up' ? 'up' : 'down';
+const swTemTrx = p => p.forma === 'rj45' || !!p.fcot || (p.trx && p.trx !== 'sfpAbsent' && p.trx !== 'NA');
+const swErro = p => (+p.rx_err || 0) > 0 || (+p.tx_err || 0) > 0 || (+p.crc || 0) > 0;
+function swTrxSvg(cat, w = 150) {
+  if (!cat) return `<svg viewBox="0 0 150 70" width="${w}" height="${Math.round(w * 70 / 150)}"><rect x="30" y="15" width="90" height="40" rx="5" fill="#0b0f14" stroke="#3a4352"/><rect x="38" y="23" width="74" height="24" rx="3" fill="none" stroke="#2b3240" stroke-dasharray="4 3"/></svg>`;
+  const bail = {'fibra-mm': '#d8c79a', 'fibra-sm': '#3b7dd8', eletrico: '#8b949e', dac: '#1b1f24', outro: '#6e7681'}[cat] || '#6e7681';
+  const L = 120, H = 40, y = 15, fx = L + 8;
+  let ponta = '';
+  if (cat.startsWith('fibra')) ponta = `<rect x="${fx}" y="${y + 6}" width="14" height="10" rx="2" fill="#0b0f14"/><rect x="${fx}" y="${y + 24}" width="14" height="10" rx="2" fill="#0b0f14"/><path d="M${fx + 14} ${y + 20} q 10 0 14 -9" stroke="${cat === 'fibra-mm' ? '#2bb5c4' : '#e3b341'}" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+  else if (cat === 'eletrico') ponta = `<rect x="${fx}" y="${y + 8}" width="14" height="${H - 16}" rx="2" fill="#0b0f14"/><path d="M${fx + 14} ${y + 20} h 8" stroke="#1f6feb" stroke-width="7" stroke-linecap="round"/>`;
+  else if (cat === 'dac') ponta = `<path d="M${fx - 2} ${y + 20} q 12 0 16 12" stroke="#0d0f12" stroke-width="9" fill="none" stroke-linecap="round"/>`;
+  return `<svg viewBox="0 0 150 70" width="${w}" height="${Math.round(w * 70 / 150)}"><rect x="6" y="${y}" width="${L}" height="${H}" rx="5" fill="#aeb6c2" stroke="#6e7681"/><rect x="10" y="${y + 4}" width="${L - 30}" height="${H - 8}" rx="3" fill="#c7ced8"/><rect x="${L - 8}" y="${y - 4}" width="12" height="${H + 8}" rx="3" fill="${bail}" stroke="#30363d"/>${ponta}</svg>`;
+}
+function swUptime(u) { const m = /^(\d+):(\d+):(\d+)/.exec(u || ''); return m ? `${+m[1]}d ${+m[2]}h ${+m[3]}m` : (u || 'NA'); }
+function swPainel(d) {
+  const P = d.portas, sel = ACISW.sel;
+  const peq = P.filter(p => p.forma !== 'qsfp'), lar = P.filter(p => p.forma === 'qsfp');
+  const fatia = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
+  const linhas = fatia(peq, 48).map(ps => [{larga: false, ps}]);
+  if (lar.length) { if (linhas.length && lar.length <= 12) linhas[linhas.length - 1].push({larga: true, ps: lar}); else fatia(lar, 36).forEach(ps => linhas.push([{larga: true, ps}])); }
+  const st = d.saude ? d.saude.status : '';
+  const led = {GREEN: '#3fb950', YELLOW: '#f5b874', RED: '#f85149'}[st] || '#30363d';
+  const porta = (x, y, p, w, h) => {
+    const tem = swTemTrx(p), e = swEst(p), c = SW_COR[e], on = p.interface === sel;
+    const dica = `${p.interface} · ${p.admin === 'down' ? 'admin down' : p.oper}${p.fcot ? ' · ' + p.fcot.pid : p.forma === 'rj45' ? ' · RJ45' : ' · sem transceiver'}${p.descricao && p.descricao !== 'NA' ? ' · ' + p.descricao : ''}${swErro(p) ? ' · com erros' : ''}`;
+    let o = `<g class="sw-pt" data-swp="${esc(p.interface)}" data-dica="${esc(dica)}">`;
+    if (on) o += `<rect x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="8" fill="none" stroke="#58a6ff" stroke-width="2.5"/>`;
+    if (!tem) o += `<rect class="sw-c" x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="#0b0f14" stroke="#3a4352"/><rect x="${x + 6}" y="${y + 6}" width="${w - 12}" height="${h - 12}" rx="2" fill="none" stroke="#252c37" stroke-dasharray="3 2"/>`;
+    else if (p.forma === 'rj45') o += `<rect class="sw-c" x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${c}" fill-opacity=".9" stroke="#0b0f14"/><rect x="${x + w / 2 - 7}" y="${y + h - 7}" width="14" height="7" rx="1" fill="#0b0f14" fill-opacity=".45"/>`;
+    else o += `<rect class="sw-c" x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="${c}" fill-opacity=".9" stroke="#0b0f14"/><rect x="${x + 5}" y="${y + 5}" width="${w - 10}" height="${h - 10}" rx="3" fill="#0b0f14" fill-opacity=".22"/>`;
+    o += `<text x="${x + w / 2}" y="${y + h / 2 + 4}" fill="${tem ? '#fff' : '#6e7681'}" font-size="11" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,ui-monospace,monospace" pointer-events="none">${p.sub ? p.num + '/' + p.sub : p.num}</text>`;
+    if (swErro(p)) o += `<circle cx="${x + w - 3}" cy="${y + 3}" r="5" fill="#f5b874" stroke="#151a22" stroke-width="2" pointer-events="none"/>`;
+    return o + '</g>';
+  };
+  return linhas.map((grupos, li) => {
+    const H = 200, y1 = 46, ph = 34, y2 = y1 + ph + 26;
+    let x = li === 0 ? 200 : 40, o = '';
+    if (li === 0) o += `<text x="40" y="44" fill="#c9d1d9" font-size="15" font-weight="700" font-family="Inter,system-ui">cisco</text><text x="40" y="64" fill="#8b949e" font-size="11.5" font-family="Inter,system-ui">${esc(d.modelo)}</text>
+      <circle cx="46" cy="96" r="5" fill="${led}"/><text x="46" y="115" fill="#8b949e" font-size="9.5" text-anchor="middle" font-family="Inter,system-ui">STS</text>
+      <circle cx="80" cy="96" r="5" fill="${d.node.estado_fabric === 'active' ? '#3fb950' : '#f85149'}"/><text x="80" y="115" fill="#8b949e" font-size="9.5" text-anchor="middle" font-family="Inter,system-ui">FAB</text>
+      <text x="40" y="150" fill="#6e7681" font-size="10.5" font-family="Inter,system-ui">Node ${esc(d.node.node)}</text><text x="40" y="166" fill="#6e7681" font-size="10.5" font-family="Inter,system-ui">${esc(d.node.role)}</text>
+      <line x1="180" y1="22" x2="180" y2="${H - 22}" stroke="#2b3240"/>`;
+    grupos.forEach((g, gi) => {
+      if (gi) { o += `<line x1="${x - 4}" y1="22" x2="${x - 4}" y2="${H - 22}" stroke="#2b3240"/>`; x += 18; }
+      const w = g.larga ? 62 : 36, gap = g.larga ? 8 : 5, ps = g.ps;
+      const ni = ps[0], nf = ps[ps.length - 1];
+      const formas = [...new Set(ps.map(p => p.forma))];
+      const rot = g.larga ? 'QSFP' : formas.includes('rj45') ? 'RJ45' : 'SFP';
+      o += `<text x="${x}" y="34" fill="#8b949e" font-size="10.5" font-family="Inter,system-ui">${rot} · ${ni.modulo > 1 ? 'eth' + ni.modulo + '/' : ''}${ni.num} a ${nf.num}</text>`;
+      for (let i = 0, col = 0; i < ps.length; i += 2, col++) {
+        if (col && col % 6 === 0) x += 18;
+        o += porta(x, y1, ps[i], w, ph);
+        if (ps[i + 1]) o += porta(x, y2, ps[i + 1], w, ph);
+        x += w + gap;
+      }
+      x += 14;
+    });
+    const W = x + 26;
+    return `<svg viewBox="0 0 ${W} ${H}" style="display:block;width:100%;max-width:${W}px${li ? ';margin-top:10px' : ''}"><defs><linearGradient id="swch${li}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#232a35"/><stop offset="1" stop-color="#151a22"/></linearGradient></defs>
+      <rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="14" fill="url(#swch${li})" stroke="#36404f" stroke-width="2"/><rect x="10" y="14" width="10" height="${H - 28}" rx="3" fill="#0e1218"/><rect x="${W - 20}" y="14" width="10" height="${H - 28}" rx="3" fill="#0e1218"/>${o}
+      <text x="${li === 0 ? 200 : 40}" y="${H - 14}" fill="#6e7681" font-size="10" font-family="Inter,system-ui">linha de cima: portas ímpares · linha de baixo: portas pares</text></svg>`;
+  }).join('');
+}
+async function swListaCarregar() {
+  if (ACISW.lista && Date.now() - ACISW.listaEm < 300000) return ACISW.lista;
+  const r = await api('/api/aci/switches');
+  if (r.ok) { ACISW.lista = r.switches; ACISW.listaEm = Date.now(); }
+  return ACISW.lista || [];
+}
+function swBuscaLigar(inp) {
+  const box = inp.parentElement; let lista = [], pos = -1;
+  const ir = s => { location.hash = `#/aci/switch/${encodeURIComponent(s.fid)}/${encodeURIComponent(s.node)}`; };
+  const pintar = () => {
+    let L = box.querySelector('.sw-lista'); const q = norm(inp.value);
+    if (!q) { if (L) L.remove(); return; }
+    lista = (ACISW.lista || []).filter(s => norm(`${s.nome} ${s.node} ${s.fabric} ${s.modelo}`).includes(q)).slice(0, 12);
+    if (!L) { L = document.createElement('div'); L.className = 'sw-lista'; box.appendChild(L); }
+    pos = Math.min(pos, lista.length - 1);
+    L.innerHTML = lista.length ? lista.map((s, i) => `<div class="sw-op${i === pos ? ' on' : ''}" data-swi="${i}"><span class="es-tag ${s.estado === 'active' ? 'ok' : 'fa'}">${esc(s.role)}</span><b>${esc(s.nome)}</b><span class="sub">node ${esc(s.node)} · ${esc(s.fabric)}</span></div>`).join('') : '<div class="sub" style="padding:10px">Nenhum switch encontrado.</div>';
+    L.querySelectorAll('[data-swi]').forEach(el => el.onmousedown = e => { e.preventDefault(); ir(lista[+el.dataset.swi]); });
+  };
+  inp.oninput = () => { pos = -1; pintar(); };
+  inp.onkeydown = e => {
+    if (e.key === 'ArrowDown') { pos = Math.min(lista.length - 1, pos + 1); pintar(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { pos = Math.max(0, pos - 1); pintar(); e.preventDefault(); }
+    else if (e.key === 'Enter' && lista.length) ir(lista[Math.max(0, pos)]);
+    else if (e.key === 'Escape') { inp.value = ''; pintar(); }
+  };
+  inp.onblur = () => setTimeout(() => { const L = box.querySelector('.sw-lista'); if (L) L.remove(); }, 120);
+}
+async function viewAciSwitch() {
+  clearTimeout(ACISW.t);
+  const [h, qs] = location.hash.slice(1).split('?');
+  const partes = h.split('/').slice(3).map(decodeURIComponent);  // /aci/switch/<fabric>/<node>
+  const fid = partes[0] || '', node = partes[1] || '';
+  const chave = fid + '|' + node;
+  if (ACISW.chave !== chave) { ACISW.d = null; ACISW.sel = ''; ACISW.chave = chave; }
+  const pq = new URLSearchParams(qs || '').get('porta'); if (pq) ACISW.sel = pq;
+  $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI › Switch</div><h1 style="margin-top:4px" id="sw_tit">${node ? 'Carregando…' : 'Switch'}</h1><div class="sub" id="sw_sub" style="margin-top:2px">${node ? '' : 'Visão de um switch com o painel frontal, interfaces e transceivers'}</div></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="sw-busca"><input class="in" id="sw_q" style="width:320px" placeholder="${node ? 'Trocar de switch: nome ou node…' : 'Buscar switch: nome ou node…'}" autocomplete="off" spellcheck="false"></div>${node ? '<button class="btn" id="sw_at">↻ Atualizar agora</button>' : ''}</div></div><div id="sw"><div class="vazio">${node ? 'Consultando os APICs…' : 'Carregando a lista de switches…'}</div></div></div>`;
+  swBuscaLigar($('#sw_q'));
+  const lista = swListaCarregar();
+  if (!node) {
+    const L = await lista; if (!location.hash.startsWith('#/aci/switch') || !$('#sw')) return;
+    const fabs = [...new Set(L.map(s => s.fabric))];
+    $('#sw').innerHTML = `<section class="card"><div class="dz-h"><b>Escolha um switch</b><span class="sub" style="font-size:12.5px">${nfmt(L.length)} switches · ${fabs.length} fabric${fabs.length === 1 ? '' : 's'}</span></div>
+      ${L.length ? `<div class="sw-fabs">${fabs.map(fb => `<div><div class="sub" style="font-size:12.5px;margin-bottom:8px">${esc(fb)}</div><div class="sw-fab-g">${L.filter(s => s.fabric === fb).map(s => `<span class="sw-sw" data-swf="${esc(s.fid)}" data-swn="${esc(s.node)}"><span class="dz-dot ${s.estado === 'active' ? 'dz-ok' : 'dz-fa'}"></span>${esc(s.nome)}<span class="sub" style="font-size:11.5px">${esc(s.node)}</span></span>`).join('')}</div></div>`).join('')}</div>` : '<div class="vazio">Nenhum switch encontrado. Confira o cadastro dos fabrics em ACI › Inventário.</div>'}</section>`;
+    $('#sw').querySelectorAll('[data-swf]').forEach(el => el.onclick = () => { location.hash = `#/aci/switch/${encodeURIComponent(el.dataset.swf)}/${encodeURIComponent(el.dataset.swn)}`; });
+    return;
+  }
+  $('#sw_at').onclick = () => swCarregar(fid, node, true);
+  swCarregar(fid, node, false);
+}
+async function swCarregar(fid, node, forcar) {
+  clearTimeout(ACISW.t);
+  const aqui = () => location.hash.startsWith(`#/aci/switch/${encodeURIComponent(fid)}/${encodeURIComponent(node)}`);
+  const b = $('#sw_at'); if (b) { b.disabled = true; b.textContent = 'Atualizando…'; }
+  const r = await api(`/api/aci/switch?id=${encodeURIComponent(fid)}&node=${encodeURIComponent(node)}${forcar ? '&forcar=1' : ''}`);
+  if (!aqui() || !$('#sw')) return;
+  if (b && document.body.contains(b)) { b.disabled = false; b.textContent = '↻ Atualizar agora'; }
+  if (!r.ok) { $('#sw').innerHTML = `<div class="falhou">${esc(r.erro || 'Falha na consulta.')}</div>`; $('#sw_tit').textContent = 'Switch'; return; }
+  ACISW.d = r; swDesenhar();
+  ACISW.t = setTimeout(() => { if (aqui()) swCarregar(fid, node, false); }, (r.ttl || 60) * 1000);
+}
+function swDesenhar() {
+  const d = ACISW.d, A = $('#sw'); if (!d || !A) return;
+  const n = d.node, s = d.saude, P = d.portas;
+  $('#sw_tit').textContent = n.node_nome;
+  $('#sw_sub').textContent = `Fabric ${d.fabric.nome}${d.fabric.quando ? ' · atualizado ' + sdBgpDt(d.fabric.quando).slice(6) : ''}`;
+  const chip = (k, v, cor) => `<div class="sw-chip"><span>${k}</span><b${cor ? ` style="color:${cor}"` : ''}>${esc(v)}</b></div>`;
+  const conta = lst => { const t = lst.filter(v => v !== 'NA'); const ok = t.filter(v => v === 'ok').length; return [t.length ? `${ok}/${t.length} ok` : 'NA', t.length && ok < t.length ? '#ffb3ae' : t.length ? '#8ee0b5' : '']; };
+  const tcor = t => !t ? '' : t.status === 'MAJOR' ? '#ffb3ae' : t.status === 'MINOR' ? '#f5b874' : '';
+  const psu = s ? conta(s.psu) : ['NA', ''], fan = s ? conta(s.fan) : ['NA', ''];
+  const ti = s && s.temps.inlet, ta = s && s.temps.asic;
+  const cab = `<section class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">${s ? `<span class="es-tag ${({GREEN: 'ok', YELLOW: 'al', RED: 'fa'})[s.status]}" style="font-size:12px;padding:4px 12px">${s.status}</span>` : ''}
+    ${chip('Node', n.node)}${chip('Role', n.role)}${chip('Model', d.modelo)}${chip('Serial', (s && s.serial) || n.serial)}${chip('Version', (s && s.versao) || n.versao)}${chip('Fabric State', n.estado_fabric, n.estado_fabric === 'active' ? '' : '#ffb3ae')}
+    ${s ? chip('CPU', s.cpu === 'NA' ? 'NA' : s.cpu + '%') + chip('Memory', s.memoria === 'NA' ? 'NA' : s.memoria + '%') + chip('PSU', psu[0], psu[1]) + chip('FAN', fan[0], fan[1]) + `<div class="sw-chip"><span>Inlet / ASIC</span><b><span style="color:${tcor(ti)}">${ti ? ti.atual + ' °C' : 'NA'}</span> / <span style="color:${tcor(ta)}">${ta ? ta.atual + ' °C' : 'NA'}</span></b></div>` + chip('Uptime', swUptime(s.uptime)) : ''}</section>`;
+  const erros = Object.entries(d.erros || {});
+  const cnt = {up: 0, down: 0, adm: 0, vazio: 0, erro: 0};
+  P.forEach(p => { if (!swTemTrx(p)) cnt.vazio++; else cnt[swEst(p)]++; if (swErro(p)) cnt.erro++; });
+  const nPeq = P.filter(p => p.forma === 'sfp').length, nRj = P.filter(p => p.forma === 'rj45').length, nLar = P.filter(p => p.forma === 'qsfp').length;
+  const comp = [nRj ? `${nRj} RJ45` : '', nPeq ? `${nPeq} SFP` : '', nLar ? `${nLar} QSFP` : ''].filter(Boolean).join(' + ');
+  const painel = `<section class="card" style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px"><b style="font-size:14.5px">Painel frontal · ${P.length} portas${comp ? ` (${comp})` : ''}</b>
+    <div style="display:flex;gap:16px;flex-wrap:wrap"><span class="sw-lg"><i style="background:${SW_COR.up}"></i>Up ${cnt.up}</span><span class="sw-lg"><i style="background:${SW_COR.down}"></i>Down ${cnt.down}</span><span class="sw-lg"><i style="background:${SW_COR.adm}"></i>Admin down ${cnt.adm}</span><span class="sw-lg"><i style="background:#0b0f14;border:1px dashed #3a4352"></i>Sem transceiver ${cnt.vazio}</span><span class="sw-lg"><i style="background:#f5b874;border-radius:50%;width:10px;height:10px"></i>Com erros ${cnt.erro}</span></div></div>
+    ${P.length ? `<div style="overflow-x:auto">${swPainel(d)}</div>` : '<div class="vazio">Nenhuma interface retornada para esse switch.</div>'}</section>`;
+  const p = P.find(x => x.interface === ACISW.sel);
+  let det;
+  if (!p) det = `<section class="card" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:260px;text-align:center"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#6e7681" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11h2M11 11h2M15 11h2"/></svg><b>Clique numa porta do painel</b><div class="sub" style="font-size:13px">Os detalhes da interface e do transceiver aparecem aqui.</div></section>`;
+  else {
+    const cat = p.fcot ? p.fcot.categoria : p.forma === 'rj45' ? null : null;
+    const e = swEst(p), err = swErro(p);
+    const red = v => +v > 0 ? `<span style="color:#ffb3ae;font-weight:600">${esc(nfmt(+v))}</span>` : esc(nfmt(+v || 0));
+    const L = [['Description', esc(p.descricao)], ['Admin / Oper', `<span class="es-tag ${p.admin === 'up' ? 'ok' : ''}">${esc(p.admin)}</span> <span class="es-tag ${p.oper === 'up' ? 'ok' : e === 'down' ? 'fa' : ''}">${esc(p.oper)}</span>`], ['Speed', esc(p.velocidade)], ['Mode', esc(p.modo)], ['VLAN', esc(p.vlan)], ['PolicyGroup', esc(p.policy)],
+      ['Transceiver', p.fcot ? `${esc(p.fcot.pid)} · ${esc(SW_CAT_NOME[p.fcot.categoria] || p.fcot.categoria)}${p.fcot.tipo !== 'NA' ? ' · ' + esc(p.fcot.tipo) : ''}` : p.forma === 'rj45' ? 'Porta RJ45 (cobre)' : esc(p.trx === 'sfpAbsent' ? 'sem transceiver (sfpAbsent)' : p.trx)],
+      ['Serial', p.fcot ? esc(p.fcot.serial) : 'NA'], ['LLDP', esc(p.lldp)], ['CDP', esc(p.cdp)], ['MAC', esc(p.mac)], ['RX / TX Errors', `${red(p.rx_err)} / ${red(p.tx_err)}`], ['CRC', red(p.crc)], ['RX / TX Discards', `${esc(nfmt(+p.rx_desc || 0))} / ${esc(nfmt(+p.tx_desc || 0))}`], ['Drop Events', esc(nfmt(+p.drop || 0))]];
+    det = `<section class="card"><div style="display:flex;align-items:center;gap:14px;margin-bottom:8px">${p.forma === 'rj45' && !p.fcot ? `<svg viewBox="0 0 150 70" width="150" height="70"><rect x="40" y="12" width="70" height="46" rx="5" fill="${SW_COR[e]}" fill-opacity=".9"/><rect x="60" y="42" width="30" height="16" rx="2" fill="#0b0f14" fill-opacity=".5"/></svg>` : swTrxSvg(cat)}
+      <div><div class="sub" style="font-size:12px">Interface selecionada</div><b style="font-size:18px">${esc(p.interface)}</b> <span class="es-tag ${e === 'up' ? 'ok' : e === 'down' ? 'fa' : ''}" style="vertical-align:middle">${e === 'adm' ? 'admin down' : esc(p.oper)}</span>${err ? ' <span class="es-tag al" style="vertical-align:middle">com erros</span>' : ''}</div>
+      <button class="btn" id="sw_cp" style="margin-left:auto">Copiar</button></div>
+      <table class="sw-dt" style="width:100%;border-collapse:collapse"><tbody>${L.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</tbody></table></section>`;
+  }
+  const gaiolas = P.filter(x => x.forma !== 'rj45');
+  const vaz = gaiolas.filter(x => !swTemTrx(x)).length;
+  const comTrx = P.filter(x => x.fcot);
+  const cc = {}; comTrx.forEach(x => { cc[x.fcot.categoria] = (cc[x.fcot.categoria] || 0) + 1; });
+  const pc = {}; comTrx.forEach(x => { pc[x.fcot.pid] = (pc[x.fcot.pid] || 0) + 1; });
+  const cards = SW_CAT.map(([k, nome, ex]) => `<div class="card sw-tc">${swTrxSvg(k)}<b style="font-size:13.5px">${nome}</b><div class="sub" style="font-size:12px">${ex}</div><div class="q">${nfmt(cc[k] || 0)}</div></div>`).join('')
+    + (cc.outro ? `<div class="card sw-tc">${swTrxSvg('outro')}<b style="font-size:13.5px">Outros</b><div class="sub" style="font-size:12px">tipo não identificado</div><div class="q">${nfmt(cc.outro)}</div></div>` : '')
+    + `<div class="card sw-tc">${swTrxSvg(null)}<b style="font-size:13.5px">Sem transceiver</b><div class="sub" style="font-size:12px">sfpAbsent</div><div class="q" style="color:var(--muted)">${nfmt(vaz)}</div></div>`;
+  const nCards = SW_CAT.length + (cc.outro ? 1 : 0) + 1;
+  const trx = `<section class="card" style="min-width:0"><div style="display:flex;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px"><b style="font-size:14.5px">Transceivers deste switch</b><span class="sub" style="font-size:12.5px">${nfmt(comTrx.length)} inseridos · ${nfmt(vaz)} portas vazias${nRj ? ` · ${nRj} portas RJ45 sem transceiver` : ''}</span></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${cards}</div>
+    ${Object.keys(pc).length ? `<div style="margin-top:14px"><div class="sub" style="font-size:12.5px;margin-bottom:4px">Por modelo (Cisco PID)</div>${Object.entries(pc).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="dz-l"><span class="n" style="color:var(--ink);font-family:var(--mono)">${esc(k)}</span><span class="x">${nfmt(v)}</span></div>`).join('')}</div>` : ''}</section>`;
+  A.innerHTML = `${erros.length ? `<div class="falhou" style="margin-bottom:12px">${erros.map(([k, v]) => `<b>${({inv: 'Inventário', saude: 'System Health', if: 'Interfaces', trx: 'Transceivers'})[k]}:</b> ${esc(v)}`).join('<br>')}</div>` : ''}${cab}${painel}
+    <div class="dz-g dz-meio" style="grid-template-columns:1.1fr 1.4fr;margin-top:12px">${det}${trx}</div>`;
+  A.querySelectorAll('[data-swp]').forEach(g => g.onclick = () => { ACISW.sel = ACISW.sel === g.dataset.swp ? '' : g.dataset.swp; swDesenhar(); });
+  if ($('#sw_cp') && p) $('#sw_cp').onclick = () => copiar(`${n.node_nome} ${p.interface}\n` + [...A.querySelectorAll('.sw-dt tr')].map(tr => `${tr.children[0].textContent}: ${tr.children[1].textContent}`).join('\n'), 'Detalhes copiados.');
+}
+const swLink = (fid, node, porta) => `#/aci/switch/${encodeURIComponent(fid)}/${encodeURIComponent(node)}${porta ? '?porta=' + encodeURIComponent(porta) : ''}`;
 function aciTrxDetalhe(t) {
   const L = [['Fabric', t.fabric], ['Pod', t.pod], ['Node', t.node], ['NodeName', t.node_nome], ['Interface', t.interface], ['Description', t.descricao], ['Admin Status', t.admin], ['Oper Status', t.oper], ['SFP State', t.estado_sfp], ['Type', t.tipo], ['Cisco PID', t.pid], ['Serial', t.serial]];
   dialogo(`<div><div class="aviso">ACI · TRANSCEIVERS</div><h3 style="margin:4px 0 0">${esc(t.node_nome)} ${esc(t.interface)} <span class="es-tag ${t.oper === 'up' ? 'ok' : aciTrxDown(t) ? 'fa' : ''}" style="vertical-align:middle">${esc(t.oper)}</span></h3></div>
     <table class="dn-t"><tbody>${L.map(([k, v]) => `<tr><td class="sub" style="white-space:nowrap;width:150px">${k}</td><td style="font-family:var(--mono);font-size:13px;word-break:break-all">${esc(v)}</td></tr>`).join('')}</tbody></table>
-    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="atd_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="atd_sw">Abrir switch</button><button class="btn" id="atd_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
+  $('#atd_sw').onclick = () => { fechar(); location.hash = swLink(t.fid, t.node, t.interface); };
   $('#atd_cp').onclick = () => copiar(L.map(([k, v]) => `${k}: ${v}`).join('\n'), 'Detalhes copiados.');
 }
 function aciInvDetalhe(n) {
@@ -2289,7 +2489,8 @@ function aciInvDetalhe(n) {
     ['Fabric State', n.estado_fabric], ['Admin State', n.estado_admin], ['APIC Type', n.apic_tipo], ['Node Type', n.node_tipo], ['Annotation', n.anotacao], ['Last State Change', aciTs(n.mudanca_estado)], ['Last Modified', aciTs(n.modificado)]];
   dialogo(`<div><div class="aviso">ACI · INVENTÁRIO</div><h3 style="margin:4px 0 0">${esc(n.node_nome)} <span class="es-tag ${aciInativo(n) ? 'fa' : n.estado_fabric === 'active' ? 'ok' : ''}" style="vertical-align:middle">${esc(n.estado_fabric)}</span></h3></div>
     <table class="dn-t"><tbody>${L.map(([k, v]) => `<tr><td class="sub" style="white-space:nowrap;width:170px">${k}</td><td style="font-family:var(--mono);font-size:13px;word-break:break-all">${esc(v)}</td></tr>`).join('')}</tbody></table>
-    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="aid_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
+    <div style="display:flex;gap:10px;justify-content:flex-end">${n.role !== 'controller' ? '<button class="btn" id="aid_sw">Abrir switch</button>' : ''}<button class="btn" id="aid_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
+  if ($('#aid_sw')) $('#aid_sw').onclick = () => { fechar(); location.hash = swLink(n.fid, n.node); };
   $('#aid_cp').onclick = () => copiar(L.map(([k, v]) => `${k}: ${v}`).join('\n'), 'Detalhes copiados.');
 }
 function aciBgpDetalhe(f, i) {
@@ -2298,7 +2499,8 @@ function aciBgpDetalhe(f, i) {
     ['BGP Domain', p.dominio], ['Local IP', p.ip_local], ['Peer', p.peer], ['Peer Prefix', p.prefixo], ['ASN', p.asn], ['Status', p.status], ['Type', p.tipo], ['Router ID', p.router_id], ['Name', p.nome], ['Name Alias', p.alias], ['Description', p.descricao], ['Annotation', p.anotacao]];
   dialogo(`<div><div class="aviso">ACI · BGP</div><h3 style="margin:4px 0 0">${esc(p.peer)} <span class="es-tag ${p.up ? 'ok' : 'fa'}" style="vertical-align:middle">${esc(p.status)}</span></h3></div>
     <table class="dn-t"><tbody>${L.map(([k, v]) => `<tr><td class="sub" style="white-space:nowrap;width:160px">${k}</td><td style="font-family:var(--mono);font-size:13px;word-break:break-all">${esc(v)}</td></tr>`).join('')}</tbody></table>
-    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="abd_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="abd_sw">Abrir switch</button><button class="btn" id="abd_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
+  $('#abd_sw').onclick = () => { fechar(); location.hash = swLink(f.id, p.node); };
   $('#abd_cp').onclick = () => copiar(L.map(([k, v]) => `${k}: ${v}`).join('\n'), 'Detalhes copiados.');
 }
 async function aciFabricsEditar(depois) {
@@ -5804,7 +6006,7 @@ async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
   const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/dominios') ? 'dom' : h.startsWith('/ferramentas') ? 'ferr' : h.startsWith('/admin') ? 'admin' : 'home';
-  const sub = sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
+  const sub = sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/switch') ? 'aci-sw' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
@@ -5826,7 +6028,7 @@ async function rota() {
   if (sec === 'dom') { abrirSub('#btdom', '#subdom', true); return (sub === 'dom-config' ? viewDomConfig : viewDominios)(); }
   if (sec === 'cloud') { abrirSub('#btcloud', '#subcloud', true); return ({'cloud-hist': () => viewCloudHist(), 'cloud-config': viewCloudConfig}[sub] || viewCloudDash)(); }
   if (sec === 'syslog') { abrirSub('#btsys', '#subsys', true); return ({'sys-flap': viewSysFlap, 'sys-busca': viewSysBusca, 'sys-regras': viewSysRegras, 'sys-config': viewSysConfig, 'sys-api': viewSysApi}[sub] || viewSysDash)(); }
-  if (sec === 'aci') { abrirSub('#btaci', '#subaci', true); const ha = h.split('?')[0]; return ({'/aci/vlan': viewAciVlan, '/aci/portas': viewAciPortas, '/aci/historico': viewAciHistorico, '/aci/config': viewAciConfig, '/aci/bgp': viewAciBgp, '/aci/inventario': viewAciInv, '/aci/transceivers': viewAciTrx, '/aci/interfaces': viewAciInt, '/aci/health': viewAciSaude, '/aci/dashboard': viewAciDash}[ha] || viewAciNova)(); }
+  if (sec === 'aci') { abrirSub('#btaci', '#subaci', true); const ha = h.split('?')[0]; return ({'/aci/vlan': viewAciVlan, '/aci/portas': viewAciPortas, '/aci/historico': viewAciHistorico, '/aci/config': viewAciConfig, '/aci/bgp': viewAciBgp, '/aci/inventario': viewAciInv, '/aci/transceivers': viewAciTrx, '/aci/interfaces': viewAciInt, '/aci/health': viewAciSaude, '/aci/dashboard': viewAciDash}[ha] || (ha.startsWith('/aci/switch') ? viewAciSwitch : viewAciNova))(); }
   if (sec === 'f5') {
     abrirSub('#btf5', '#subf5', true);
     const hp = h.split('?')[0];
