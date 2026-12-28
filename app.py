@@ -3415,6 +3415,397 @@ async def ferr_interfaces_api(req):
     return j({"ok": True, "interfaces": await run_in_threadpool(mc_interfaces)})
 
 
+# --- Teste SNMP (v1/v2c e v3 USM com MD5/SHA e AES-128), sem biblioteca externa: BER feito à mão
+SNMP_SYS = [("sysName", "1.3.6.1.2.1.1.5.0"), ("sysDescr", "1.3.6.1.2.1.1.1.0"), ("sysObjectID", "1.3.6.1.2.1.1.2.0"),
+            ("sysUpTime", "1.3.6.1.2.1.1.3.0"), ("sysContact", "1.3.6.1.2.1.1.4.0"), ("sysLocation", "1.3.6.1.2.1.1.6.0")]
+
+
+def _ber_len(n):
+    if n < 0x80:
+        return bytes([n])
+    b = n.to_bytes((n.bit_length() + 7) // 8, "big")
+    return bytes([0x80 | len(b)]) + b
+
+
+def _ber(tag, dado):
+    return bytes([tag]) + _ber_len(len(dado)) + dado
+
+
+def _ber_int(v, tag=0x02):
+    n = max(1, (v.bit_length() + 8) // 8)
+    return _ber(tag, v.to_bytes(n, "big", signed=True))
+
+
+def _ber_oid(oid):
+    p = [int(x) for x in oid.strip(".").split(".")]
+    out = bytearray([p[0] * 40 + p[1]])
+    for v in p[2:]:
+        pedacos = [v & 0x7F]
+        v >>= 7
+        while v:
+            pedacos.insert(0, 0x80 | (v & 0x7F))
+            v >>= 7
+        out += bytes(pedacos)
+    return _ber(0x06, bytes(out))
+
+
+def _ber_ler(buf, i=0):
+    """Devolve (tag, valor bruto, próximo índice)."""
+    tag = buf[i]
+    n = buf[i + 1]
+    i += 2
+    if n & 0x80:
+        k = n & 0x7F
+        n = int.from_bytes(buf[i:i + k], "big")
+        i += k
+    return tag, buf[i:i + n], i + n
+
+
+def _ber_filhos(dado):
+    i, out = 0, []
+    while i < len(dado):
+        t, v, i = _ber_ler(dado, i)
+        out.append((t, v))
+    return out
+
+
+def _snmp_valor(tag, v):
+    if tag == 0x02:
+        return int.from_bytes(v, "big", signed=True)
+    if tag == 0x04:
+        try:
+            t = v.decode("utf-8")
+            return t if t.isprintable() or "\n" in t or "\r" in t else v.hex(":")
+        except UnicodeDecodeError:
+            return v.hex(":")
+    if tag == 0x06:
+        p = [v[0] // 40, v[0] % 40]
+        n = 0
+        for b in v[1:]:
+            n = (n << 7) | (b & 0x7F)
+            if not b & 0x80:
+                p.append(n)
+                n = 0
+        return ".".join(map(str, p))
+    if tag == 0x40:
+        return ".".join(str(b) for b in v)
+    if tag in (0x41, 0x42, 0x46):
+        return int.from_bytes(v, "big")
+    if tag == 0x43:
+        cs = int.from_bytes(v, "big")
+        d, r = divmod(cs // 100, 86400)
+        return f"{d} dia(s) {r // 3600:02d}:{r % 3600 // 60:02d}:{r % 60:02d} ({cs} ticks)"
+    if tag == 0x05:
+        return None
+    return {0x80: "noSuchObject", 0x81: "noSuchInstance", 0x82: "endOfMibView"}.get(tag, v.hex())
+
+
+def _snmp_pdu(tipo, req_id, oids, nr=0, mr=0):
+    vbs = b"".join(_ber(0x30, _ber_oid(o) + b"\x05\x00") for o in oids)
+    return _ber(tipo, _ber_int(req_id) + _ber_int(nr) + _ber_int(mr) + _ber(0x30, vbs))
+
+
+def _snmp_ler_pdu(dado):
+    """PDU de resposta -> (erro, índice, [(oid, valor)])."""
+    f = _ber_filhos(dado)
+    err, idx = _snmp_valor(0x02, f[1][1]), _snmp_valor(0x02, f[2][1])
+    vbs = []
+    for _, vb in _ber_filhos(f[3][1]):
+        (_, oid), (tv, vv) = _ber_filhos(vb)[:2]
+        vbs.append((_snmp_valor(0x06, oid), _snmp_valor(tv, vv), tv))
+    return err, idx, vbs
+
+
+def _snmp_cfb():
+    """AES-CFB do SNMPv3 (RFC 3826): nas versões novas do cryptography o CFB mudou para o módulo 'decrepit'."""
+    try:
+        from cryptography.hazmat.decrepit.ciphers.modes import CFB
+    except ImportError:
+        from cryptography.hazmat.primitives.ciphers.modes import CFB
+    return CFB
+
+
+SNMP_ERROS = {1: "tooBig", 2: "noSuchName", 3: "badValue", 4: "readOnly", 5: "genErr", 6: "noAccess", 16: "authorizationError"}
+
+
+class SnmpCliente:
+    def __init__(self, host, porta=161, versao="2c", community="public", usuario="", auth="none", auth_senha="", priv="none", priv_senha="", timeout=2.0):
+        import socket
+        self.dst = (socket.getaddrinfo(host, porta, socket.AF_INET, socket.SOCK_DGRAM)[0][4][0], porta)
+        self.versao, self.community, self.timeout = versao, community, timeout
+        self.usuario, self.auth, self.auth_senha, self.priv, self.priv_senha = usuario, auth, auth_senha, priv, priv_senha
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.settimeout(timeout)
+        self.req = secrets.randbelow(2 ** 30)
+        self.engine, self.boots, self.etime, self.t_eng = b"", 0, 0, 0.0
+        self.k_auth = self.k_priv = None
+
+    def fechar(self):
+        self.sock.close()
+
+    def _troca(self, pacote):
+        import socket
+        for tentativa in range(2):
+            self.sock.sendto(pacote, self.dst)
+            try:
+                while True:
+                    resp, _ = self.sock.recvfrom(65535)
+                    return resp
+            except (socket.timeout, TimeoutError):
+                if tentativa:
+                    dica = ("community" if self.versao != "3" else "usuário, senhas e protocolos (com senha de privacidade errada o equipamento costuma só ignorar o pedido)")
+                    raise TimeoutError(f"O equipamento não respondeu ao SNMP: confira IP, porta, {dica} e se o ACL do SNMP libera o servidor do Phantom.") from None
+
+    # ---------- v3 (USM)
+    def _hash(self):
+        import hashlib
+        return hashlib.md5 if self.auth == "md5" else hashlib.sha1
+
+    def _chave(self, senha):
+        H = self._hash()
+        senha_b = senha.encode()
+        if len(senha_b) < 8:
+            raise ValueError("No SNMPv3 as senhas precisam ter pelo menos 8 caracteres.")
+        rep = (senha_b * (1048576 // len(senha_b) + 1))[:1048576]
+        ku = H(rep).digest()
+        return H(ku + self.engine + ku).digest()
+
+    def _descobrir(self):
+        flags = b"\x04"
+        msg = _ber(0x30, _ber_int(3) + _ber(0x30, _ber_int(self.req) + _ber_int(65507) + _ber(0x04, flags) + _ber_int(3))
+                   + _ber(0x04, _ber(0x30, _ber(0x04, b"") + _ber_int(0) + _ber_int(0) + _ber(0x04, b"") + _ber(0x04, b"") + _ber(0x04, b"")))
+                   + _ber(0x30, _ber(0x04, b"") + _ber(0x04, b"") + _snmp_pdu(0xA0, self.req, [])))
+        resp = self._troca(msg)
+        _, corpo, _ = _ber_ler(resp)
+        f = _ber_filhos(corpo)
+        usm = _ber_filhos(_ber_ler(f[2][1])[1])
+        self.engine = usm[0][1]
+        self.boots, self.etime, self.t_eng = _snmp_valor(0x02, usm[1][1]), _snmp_valor(0x02, usm[2][1]), time.time()
+        if not self.engine:
+            raise ValueError("O equipamento não informou o engineID do SNMPv3.")
+        if self.auth != "none":
+            self.k_auth = self._chave(self.auth_senha)
+            if self.priv != "none":
+                self.k_priv = self._chave(self.priv_senha)[:16]
+
+    def _v3(self, pdu):
+        import hashlib
+        import hmac
+        if not self.engine:
+            self._descobrir()
+        self.req += 1
+        etime = self.etime + int(time.time() - self.t_eng)
+        flags = (1 if self.auth != "none" else 0) | (2 if self.priv != "none" else 0) | 4
+        escopo = _ber(0x30, _ber(0x04, self.engine) + _ber(0x04, b"") + pdu)
+        sal = b""
+        if self.priv != "none":
+            from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
+            sal = secrets.token_bytes(8)
+            iv = self.boots.to_bytes(4, "big") + etime.to_bytes(4, "big") + sal
+            enc = Cipher(algorithms.AES(self.k_priv), _snmp_cfb()(iv)).encryptor()
+            escopo = _ber(0x04, enc.update(escopo) + enc.finalize())
+
+        def montar(auth_par):
+            usm = _ber(0x30, _ber(0x04, self.engine) + _ber_int(self.boots) + _ber_int(etime) + _ber(0x04, self.usuario.encode()) + _ber(0x04, auth_par) + _ber(0x04, sal))
+            return _ber(0x30, _ber_int(3) + _ber(0x30, _ber_int(self.req) + _ber_int(65507) + _ber(0x04, bytes([flags])) + _ber_int(3)) + _ber(0x04, usm) + escopo)
+        if self.auth != "none":
+            branco = montar(b"\x00" * 12)
+            dig = hmac.new(self.k_auth, branco, hashlib.md5 if self.auth == "md5" else hashlib.sha1).digest()[:12]
+            msg = montar(dig)
+        else:
+            msg = montar(b"")
+        resp = self._troca(msg)
+        _, corpo, _ = _ber_ler(resp)
+        f = _ber_filhos(corpo)
+        usm = _ber_filhos(_ber_ler(f[2][1])[1])
+        dado = f[3]
+        if dado[0] == 0x04:  # resposta cifrada
+            from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
+            iv = _snmp_valor(0x02, usm[1][1]).to_bytes(4, "big") + _snmp_valor(0x02, usm[2][1]).to_bytes(4, "big") + usm[5][1]
+            dec = Cipher(algorithms.AES(self.k_priv), _snmp_cfb()(iv)).decryptor()
+            claro = dec.update(dado[1]) + dec.finalize()
+            _, esc, _ = _ber_ler(claro)
+        else:
+            esc = dado[1]
+        pdu_t, pdu_v = _ber_filhos(esc)[2]
+        if pdu_t == 0xA8:  # Report: erro de USM
+            vbs = _snmp_ler_pdu(pdu_v)[2]
+            oid = vbs[0][0] if vbs else ""
+            motivo = {"1.3.6.1.6.3.15.1.1.3.0": "usuário desconhecido", "1.3.6.1.6.3.15.1.1.5.0": "senha de autenticação errada (wrongDigest)",
+                      "1.3.6.1.6.3.15.1.1.6.0": "falha ao decifrar (senha de privacidade ou protocolo errado)",
+                      "1.3.6.1.6.3.15.1.1.1.0": "nível de segurança não suportado para esse usuário",
+                      "1.3.6.1.6.3.15.1.1.2.0": "fora da janela de tempo (notInTimeWindow)"}.get(oid.rsplit(".", 0)[0] if oid else "", oid)
+            raise ValueError(f"O equipamento recusou o SNMPv3: {motivo}.")
+        return _snmp_ler_pdu(pdu_v)
+
+    # ---------- v1/v2c
+    def _v2(self, pdu):
+        self.req += 1
+        ver = 0 if self.versao == "1" else 1
+        resp = self._troca(_ber(0x30, _ber_int(ver) + _ber(0x04, self.community.encode()) + pdu))
+        _, corpo, _ = _ber_ler(resp)
+        f = _ber_filhos(corpo)
+        return _snmp_ler_pdu(f[2][1])
+
+    def pedir(self, tipo, oids, nr=0, mr=0):
+        pdu = _snmp_pdu(tipo, self.req + 1, oids, nr, mr)
+        return self._v3(pdu) if self.versao == "3" else self._v2(pdu)
+
+    def get(self, oids):
+        err, idx, vbs = self.pedir(0xA0, oids)
+        if err:
+            raise ValueError(f"Erro SNMP: {SNMP_ERROS.get(err, err)}" + (f" no OID {oids[idx - 1]}" if idx else ""))
+        return vbs
+
+    def walk(self, raiz, limite=200):
+        out, atual = [], raiz
+        while len(out) < limite:
+            err, _, vbs = self.pedir(0xA1, [atual]) if self.versao == "1" else self.pedir(0xA5, [atual], 0, 20)
+            if err:
+                break
+            fim = False
+            for oid, val, tv in vbs:
+                if tv == 0x82 or not (oid + ".").startswith(raiz + "."):
+                    fim = True
+                    break
+                out.append((oid, val, tv))
+                atual = oid
+            if fim or not vbs:
+                break
+        return out[:limite]
+
+
+def ferr_snmp(host, porta, versao, community, usuario, auth, auth_senha, priv, priv_senha, oid, interfaces):
+    t0 = time.perf_counter()
+    c = SnmpCliente(host, porta, versao, community, usuario, auth, auth_senha, priv, priv_senha)
+    try:
+        sistema = [{"nome": n, "oid": o, "valor": v} for (n, o), (_, v, _) in zip(SNMP_SYS, c.get([o for _, o in SNMP_SYS]))]
+        ms = round((time.perf_counter() - t0) * 1000, 1)
+        extra = None
+        if oid:
+            vbs = c.get([oid]) if oid.endswith(".0") else c.walk(oid, 100)
+            extra = [{"oid": o, "valor": v if not isinstance(v, bytes) else v.hex()} for o, v, _ in vbs]
+        ifs = None
+        if interfaces:
+            st = {1: "up", 2: "down", 3: "testing", 5: "dormant", 6: "notPresent", 7: "lowerLayerDown"}
+            nomes = {o.rsplit(".", 1)[1]: v for o, v, _ in c.walk("1.3.6.1.2.1.31.1.1.1.1", 400)} or {o.rsplit(".", 1)[1]: v for o, v, _ in c.walk("1.3.6.1.2.1.2.2.1.2", 400)}
+            desc = {o.rsplit(".", 1)[1]: v for o, v, _ in c.walk("1.3.6.1.2.1.31.1.1.1.18", 400)}
+            adm = {o.rsplit(".", 1)[1]: v for o, v, _ in c.walk("1.3.6.1.2.1.2.2.1.7", 400)}
+            opr = {o.rsplit(".", 1)[1]: v for o, v, _ in c.walk("1.3.6.1.2.1.2.2.1.8", 400)}
+            ifs = [{"indice": int(i), "nome": n, "descricao": desc.get(i, ""), "admin": st.get(adm.get(i), adm.get(i)), "oper": st.get(opr.get(i), opr.get(i))}
+                   for i, n in sorted(nomes.items(), key=lambda x: int(x[0]))]
+        return {"host": host, "ip": c.dst[0], "porta": porta, "versao": versao, "ms": ms, "sistema": sistema, "oid": oid, "extra": extra, "interfaces": ifs,
+                "engine": c.engine.hex() if c.engine else ""}
+    finally:
+        c.fechar()
+
+
+# --- Enviar syslog de teste para um coletor (UDP, TCP ou TLS; RFC 5424 ou 3164)
+SYSLOG_FAC = {"kern": 0, "user": 1, "daemon": 3, "auth": 4, "syslog": 5, "local0": 16, "local1": 17, "local2": 18, "local3": 19, "local4": 20, "local5": 21, "local6": 22, "local7": 23}
+SYSLOG_SEV = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"]
+
+
+def ferr_syslog_teste(host, porta, proto, formato, facility, sev, texto, ignorar_cert, usuario):
+    import socket
+    import ssl
+    pri = SYSLOG_FAC[facility] * 8 + SYSLOG_SEV.index(sev)
+    ident = secrets.token_hex(4)
+    msg = f"{texto} [teste Phantom id={ident} usuario={usuario}]"
+    nome_host = socket.gethostname()
+    if formato == "3164":
+        ts = agora_sp().strftime("%b %d %H:%M:%S")
+        ts = ts[:4] + " " + ts[5:] if ts[4] == "0" else ts  # RFC 3164: dia com espaço à esquerda
+        linha = f"<{pri}>{ts} {nome_host} phantom: {msg}"
+    else:
+        linha = f"<{pri}>1 {datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')} {nome_host} phantom - TESTE - {msg}"
+    dado = linha.encode("utf-8")
+    ip = socket.getaddrinfo(host, porta, socket.AF_INET)[0][4][0]
+    t0 = time.perf_counter()
+    det = {}
+    if proto == "udp":
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.sendto(dado, (ip, porta))
+    else:
+        quadro = (f"{len(dado)} ".encode() + dado) if formato == "5424" else dado + b"\n"  # RFC 6587: contagem de octetos (5424) ou quebra de linha
+        with socket.create_connection((ip, porta), timeout=5) as s:
+            if proto == "tls":
+                ctx = ssl.create_default_context(cafile=os.environ.get("PHANTOM_SAIDA_CA") or None)
+                if ignorar_cert:
+                    ctx.check_hostname = False
+                    ctx.verify_mode = ssl.CERT_NONE
+                with ctx.wrap_socket(s, server_hostname=host) as t:
+                    det = {"tls": t.version(), "cifra": t.cipher()[0] if t.cipher() else ""}
+                    t.sendall(quadro)
+            else:
+                s.sendall(quadro)
+    return {"host": host, "ip": ip, "porta": porta, "proto": proto, "formato": formato, "linha": linha, "bytes": len(dado), "id": ident,
+            "ms": round((time.perf_counter() - t0) * 1000, 1), **det}
+
+
+# --- Teste de TLS: quais versões e cifras o servidor aceita
+TLS_VERSOES = [("TLS 1.0", "TLSv1"), ("TLS 1.1", "TLSv1_1"), ("TLS 1.2", "TLSv1_2"), ("TLS 1.3", "TLSv1_3")]
+
+
+def ferr_tls(host, porta, sni):
+    import socket
+    import ssl
+    from concurrent.futures import ThreadPoolExecutor
+    ip = socket.getaddrinfo(host, porta, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+    nome = sni or host
+
+    def tentar(versao, cifra=None):
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        try:
+            ctx.set_ciphers((cifra or "ALL") + ":@SECLEVEL=0")
+        except ssl.SSLError:
+            return {"ok": False, "erro": "cifra não suportada por este servidor Phantom"}
+        v = getattr(ssl.TLSVersion, versao)
+        try:
+            ctx.minimum_version = ctx.maximum_version = v
+        except (ValueError, ssl.SSLError):
+            return {"ok": False, "erro": "não suportado pelo OpenSSL do Phantom"}
+        try:
+            ctx.set_alpn_protocols(["h2", "http/1.1"])
+        except NotImplementedError:
+            pass
+        try:
+            with socket.create_connection((ip, porta), timeout=5) as s, ctx.wrap_socket(s, server_hostname=nome) as t:
+                c = t.cipher()
+                return {"ok": True, "cifra": c[0] if c else "", "bits": c[2] if c else None, "alpn": t.selected_alpn_protocol() or ""}
+        except ssl.SSLError as ex:
+            return {"ok": False, "erro": (ex.reason or str(ex))[:120]}
+        except (OSError, TimeoutError) as ex:
+            return {"ok": False, "erro": "sem resposta" if isinstance(ex, TimeoutError) else (getattr(ex, "strerror", None) or str(ex))[:120]}
+    versoes = []
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for (rot, v), r in zip(TLS_VERSOES, pool.map(lambda x: tentar(x[1]), TLS_VERSOES)):
+            versoes.append({"versao": rot, **r})
+    if not any(v["ok"] for v in versoes):
+        raise ValueError(versoes[-1].get("erro") or "O servidor não completou nenhum handshake TLS.")
+    # cifras aceitas em TLS 1.2 (a lista do 1.3 é fixa e pequena; mostra a negociada)
+    cifras = []
+    if next(v for v in versoes if v["versao"] == "TLS 1.2")["ok"]:
+        cand = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        cand.set_ciphers("ALL:@SECLEVEL=0")
+        nomes = [c["name"] for c in cand.get_ciphers() if c.get("protocol") in ("TLSv1.2", "TLSv1/SSLv3", "SSLv3", "TLSv1.0")][:60]
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for n, r in zip(nomes, pool.map(lambda n: tentar("TLSv1_2", n), nomes)):
+                if r["ok"]:
+                    fraca = not any(x in n for x in ("GCM", "CHACHA20", "CCM")) or any(x in n for x in ("ADH", "AECDH", "NULL", "anon", "EXPORT", "RC4", "DES"))  # CBC, sem autenticação, RC4, 3DES
+                    cifras.append({"nome": n, "bits": r["bits"], "fraca": fraca, "pfs": n.startswith(("ECDHE", "DHE"))})
+    avisos = []
+    for v in versoes:
+        if v["ok"] and v["versao"] in ("TLS 1.0", "TLS 1.1"):
+            avisos.append(f"{v['versao']} está habilitado: é obsoleto e deveria ser desligado.")
+    if not next(v for v in versoes if v["versao"] == "TLS 1.3")["ok"]:
+        avisos.append("TLS 1.3 não está habilitado.")
+    if any(c["fraca"] for c in cifras):
+        avisos.append("Há cifras legadas aceitas em TLS 1.2 (modo CBC, 3DES ou RC4): o recomendado é só AES-GCM e ChaCha20.")
+    return {"host": host, "ip": ip, "porta": porta, "sni": nome, "versoes": versoes, "cifras": cifras, "avisos": avisos}
+
+
 # --- MTU do caminho: pings com "não fragmentar" e tamanho variável, em busca binária
 def _ferr_mtu(jid, alvo, maximo):
     import subprocess
@@ -3821,14 +4212,44 @@ async def ferr_util_api(req):
             if not r["macs"]:
                 raise ValueError("Nenhum endereço MAC reconhecido. Exemplos: 00:1A:2B:3C:4D:5E, 001a.2b3c.4d5e ou 00-1A-2B-3C-4D-5E.")
             alvo = ", ".join(m["mac"] for m in r["macs"])[:200]
+        elif f == "snmp":
+            host, porta = ferr_alvo(b.get("host")), int(b.get("porta") or 161)
+            versao = str(b.get("versao") or "2c")
+            if versao not in ("1", "2c", "3") or not 1 <= porta <= 65535:
+                raise ValueError("Versão ou porta inválida.")
+            auth, priv = str(b.get("auth") or "none"), str(b.get("priv") or "none")
+            if auth not in ("none", "md5", "sha") or priv not in ("none", "aes") or (priv != "none" and auth == "none"):
+                raise ValueError("Combinação de segurança inválida: privacidade exige autenticação.")
+            oid = str(b.get("oid") or "").strip().lstrip(".")
+            if oid and not re.fullmatch(r"\d+(\.\d+)+", oid):
+                raise ValueError("OID inválido. Exemplo: 1.3.6.1.2.1.1.5.0")
+            r = await run_in_threadpool(ferr_snmp, host, porta, versao, str(b.get("community") or "public"), str(b.get("usuario") or ""), auth,
+                                        str(b.get("auth_senha") or ""), priv, str(b.get("priv_senha") or ""), oid, bool(b.get("interfaces")))
+            alvo = f"{host}:{porta} SNMPv{versao}"
+        elif f == "syslog":
+            host, porta = ferr_alvo(b.get("host")), int(b.get("porta") or 514)
+            proto, formato = str(b.get("proto") or "udp"), str(b.get("formato") or "5424")
+            fac, sev = str(b.get("facility") or "local7"), str(b.get("sev") or "info")
+            if proto not in ("udp", "tcp", "tls") or formato not in ("5424", "3164") or fac not in SYSLOG_FAC or sev not in SYSLOG_SEV or not 1 <= porta <= 65535:
+                raise ValueError("Parâmetros inválidos.")
+            texto = re.sub(r"[\r\n]+", " ", str(b.get("texto") or "Mensagem de teste do Phantom"))[:300]
+            r = await run_in_threadpool(ferr_syslog_teste, host, porta, proto, formato, fac, sev, texto, bool(b.get("ignorar_cert")), req.state.usuario["usuario"])
+            alvo = f"{host}:{porta}/{proto}"
+        elif f == "tls":
+            host, porta = ferr_alvo(b.get("host")), int(b.get("porta") or 443)
+            if not 1 <= porta <= 65535:
+                raise ValueError("Porta inválida: use um número de 1 a 65535.")
+            r = await run_in_threadpool(ferr_tls, host, porta, ferr_alvo(b["sni"]) if b.get("sni") else "")
+            alvo = f"{host}:{porta}"
         else:
             return erro("Ferramenta inválida.")
     except ValueError as ex:
         return erro(str(ex))
     except (TimeoutError, OSError) as ex:
-        return erro("Sem resposta (tempo esgotado)." if isinstance(ex, TimeoutError) else f"Falha: {getattr(ex, 'strerror', None) or ex}")
+        return erro((str(ex) or "Sem resposta (tempo esgotado).") if isinstance(ex, TimeoutError) else f"Falha: {getattr(ex, 'strerror', None) or ex}")
     auditar(req, "ferramentas", {"http": "testou HTTP", "cert": "consultou certificado", "banner": "leu banner", "ntp": "consultou NTP", "propagacao": "consultou propagação DNS",
-                                 "ip_publico": "consultou o IP público", "mac": "consultou fabricante de MAC"}[f], alvo)
+                                 "ip_publico": "consultou o IP público", "mac": "consultou fabricante de MAC", "snmp": "testou SNMP", "syslog": "enviou syslog de teste",
+                                 "tls": "testou TLS"}[f], alvo)
     return j({"ok": True, **r})
 
 
