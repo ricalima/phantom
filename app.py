@@ -2336,7 +2336,12 @@ async def ferr_executar_api(req):
         if tipo == "tcping" and not 1 <= porta <= 65535:
             raise ValueError("Porta inválida: use um número de 1 a 65535.")
         continuo = bool(b.get("continuo"))
-        maximo = 9000 if str(b.get("maximo")) == "9000" else 1500
+        try:
+            maximo = int(str(b.get("maximo") or "1500").strip())
+        except ValueError:
+            return erro("Informe o MTU em bytes, só números.")
+        if not 576 <= maximo <= 65000:
+            return erro("O MTU precisa estar entre 576 e 65000 bytes.")
         if tipo == "mtu":
             _ferr_cmd("ping", alvo, 1)  # confere se o ping existe
             cmd = ["mtu", alvo, str(maximo)]

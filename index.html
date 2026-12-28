@@ -4400,7 +4400,7 @@ async function ferrForm() {
   else if (a === 'multi') F.innerHTML = `<label class="f">Destinos (um por linha, até 50; o nome depois do IP é opcional)<textarea class="in m" id="fr_alvo" rows="6" placeholder="8.8.8.8 Google DNS\n1.1.1.1 Cloudflare\n10.0.1.2 Vivo\nwww.xpi.com.br" spellcheck="false">${esc(ant.alvo ?? mpGuardado().alvo ?? '')}</textarea></label><div class="fr-linha" style="justify-content:flex-end;margin-top:12px"><label class="f" style="flex:0 0 150px">Intervalo<select class="in" id="fr_int">${[1, 2, 5].map(v => `<option value="${v}" ${String(v) === String(ant.int || mpGuardado().int || 1) ? 'selected' : ''}>${v} segundo${v > 1 ? 's' : ''}</option>`).join('')}</select></label>${bt('Iniciar')}</div>`;
   else if (a === 'ipsheet') F.innerHTML = `<label class="f">Hosts (um por linha, até 50: nome ou IP)<textarea class="in m" id="fr_alvo" rows="6" placeholder="www.xpi.com.br\nwww.google.com\n8.8.8.8\n10.0.1.2" spellcheck="false">${esc(ant.alvo ?? lsLer('ipsheet').alvo ?? '')}</textarea></label><div class="fr-linha" style="justify-content:flex-end;margin-top:12px"><label class="f" style="flex:0 0 150px">Pings por host<select class="in" id="fr_qtd">${[1, 3, 5, 10].map(v => `<option value="${v}" ${String(v) === String(ant.qtd || lsLer('ipsheet').qtd || 5) ? 'selected' : ''}>${v}</option>`).join('')}</select></label>${bt('Consultar')}</div>`;
   else if (a === 'mtr') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Destino', 'IP ou nome, exemplo 8.8.8.8', ant.alvo)}<label class="f" style="flex:0 0 140px">Intervalo<select class="in" id="fr_int">${[1, 2, 5].map(v => `<option value="${v}" ${String(v) === String(ant.int || 1) ? 'selected' : ''}>${v} segundo${v > 1 ? 's' : ''}</option>`).join('')}</select></label><label class="fr-ck"><input type="checkbox" id="fr_nomes" ${ant.nomes === false ? '' : 'checked'}> Resolver nomes</label>${bt('Iniciar')}</div>`;
-  else if (a === 'mtu') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Destino', 'IP ou nome, exemplo 8.8.8.8', ant.alvo)}<label class="f" style="flex:0 0 190px">Testar até<select class="in" id="fr_max"><option value="1500" ${ant.max !== '9000' ? 'selected' : ''}>1500 bytes (padrão)</option><option value="9000" ${ant.max === '9000' ? 'selected' : ''}>9000 bytes (jumbo)</option></select></label>${bt('Executar')}</div>`;
+  else if (a === 'mtu') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Destino', 'IP ou nome, exemplo 8.8.8.8', ant.alvo)}<label class="f" style="flex:0 0 200px">Testar até<select class="in" id="fr_max"><option value="1500" ${!ant.max || ant.max === '1500' ? 'selected' : ''}>1500 bytes (padrão)</option><option value="9000" ${ant.max === '9000' ? 'selected' : ''}>9000 bytes (jumbo)</option><option value="outro" ${ant.max && !['1500', '9000'].includes(ant.max) ? 'selected' : ''}>Personalizado</option></select></label><label class="f" id="fr_maxcw" style="flex:0 0 150px" ${ant.max && !['1500', '9000'].includes(ant.max) ? '' : 'hidden'}>MTU (bytes)<input class="in m" id="fr_maxc" inputmode="numeric" placeholder="576 a 65000" value="${ant.max && !['1500', '9000'].includes(ant.max) ? esc(ant.max) : ''}" autocomplete="off"></label>${bt('Executar')}</div>`;
   else if (a === 'http') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Endereço', 'https://www.xpi.com.br', ant.alvo)}<label class="f" style="flex:0 0 110px">Método<select class="in" id="fr_met"><option ${ant.met !== 'HEAD' ? 'selected' : ''}>GET</option><option ${ant.met === 'HEAD' ? 'selected' : ''}>HEAD</option></select></label><label class="fr-ck"><input type="checkbox" id="fr_ign" ${ant.ign ? 'checked' : ''}> Ignorar certificado</label>${bt('Testar')}</div>`;
   else if (a === 'cert') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Host', 'www.xpi.com.br', ant.alvo)}<label class="f" style="flex:0 0 110px">Porta<input class="in m" id="fr_porta" type="number" min="1" max="65535" value="${ant.porta || 443}" inputmode="numeric"></label><label class="f" style="flex:0 1 220px">SNI<input class="in m" id="fr_sni" placeholder="igual ao host" value="${esc(ant.sni || '')}" spellcheck="false" autocomplete="off"></label>${bt('Consultar')}</div>`;
   else if (a === 'ntp') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Servidor NTP', 'a.st1.ntp.br', ant.alvo || 'a.st1.ntp.br')}${bt('Consultar')}</div>`;
@@ -4435,6 +4435,7 @@ async function ferrForm() {
     };
     inp.click();
   });
+  if (a === 'mtu') $('#fr_max').onchange = () => { $('#fr_maxcw').hidden = $('#fr_max').value !== 'outro'; if (!$('#fr_maxcw').hidden) $('#fr_maxc').focus(); };
   if (a === 'ipsheet') { const g = () => lsGravar('ipsheet', {alvo: $('#fr_alvo').value, qtd: $('#fr_qtd').value}); $('#fr_alvo').oninput = g; $('#fr_qtd').onchange = g; }
   if (a === 'mac') $('#fr_alvo').oninput = () => lsGravar('mac', {alvo: $('#fr_alvo').value});
   if (a === 'multi') { const g = () => mpGuardar($('#fr_alvo').value, $('#fr_int').value); $('#fr_alvo').oninput = g; $('#fr_int').onchange = g; }
@@ -4450,12 +4451,14 @@ async function ferrExecutar() {
   if (FERR_JOBS.includes(a)) {
     if (FERR.job && !FERR.job.fim) return;
     const qtd = $('#fr_qtd') ? +$('#fr_qtd').value || 4 : 0, porta = a === 'tcping' ? +$('#fr_porta').value || 0 : 0, cont = !!($('#fr_cont') && $('#fr_cont').checked);
+    const mtuMax = a !== 'mtu' ? 0 : $('#fr_max').value === 'outro' ? +$('#fr_maxc').value.trim() : +$('#fr_max').value;
+    if (a === 'mtu' && !(Number.isInteger(mtuMax) && mtuMax >= 576 && mtuMax <= 65000)) { $('#fr_maxc') && $('#fr_maxc').focus(); return toast('Informe o MTU entre 576 e 65000 bytes.', true); }
     B.disabled = true;
-    const r = await api('/api/ferramentas/executar', {method: 'POST', body: JSON.stringify({ferramenta: {ping: 'ping', trace: 'traceroute', tcping: 'tcping', mtu: 'mtu'}[a], alvo, quantidade: qtd, porta, continuo: cont, maximo: a === 'mtu' ? $('#fr_max').value : 0})});
+    const r = await api('/api/ferramentas/executar', {method: 'POST', body: JSON.stringify({ferramenta: {ping: 'ping', trace: 'traceroute', tcping: 'tcping', mtu: 'mtu'}[a], alvo, quantidade: qtd, porta, continuo: cont, maximo: a === 'mtu' ? mtuMax : 0})});
     B.disabled = false;
     if (!r.ok) return toast(r.erro, true);
     const job = FERR.job = {id: r.id, aba: a, alvo, cmd: r.comando, linhas: [], fim: false, seg: 0};
-    FERR.res[a] = {alvo, qtd, porta, cont, job, max: $('#fr_max') ? $('#fr_max').value : ''};
+    FERR.res[a] = {alvo, qtd, porta, cont, job, max: a === 'mtu' ? String(mtuMax) : ''};
     ferrMostrar();
     while (!job.fim && FERR.job === job) {
       await ferrEspera(700);
