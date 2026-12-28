@@ -2327,14 +2327,18 @@ async def ferr_executar_api(req):
     """POST {ferramenta: ping|traceroute, alvo, quantidade}: começa a execução e devolve o id para acompanhar a saída."""
     b = await corpo(req)
     tipo = b.get("ferramenta")
-    if tipo not in ("ping", "traceroute", "tcping", "mtu"):
+    if tipo not in ("ping", "traceroute", "tcping", "mtu", "tcptrace", "nping"):
         return erro("Ferramenta inválida.")
     try:
         alvo = ferr_alvo(b.get("alvo"))
         qtd = max(1, min(50 if tipo == "tcping" else 20, int(b.get("quantidade") or 4)))
         porta = int(b.get("porta") or 0)
-        if tipo == "tcping" and not 1 <= porta <= 65535:
+        modo = str(b.get("modo") or "tcp").lower()
+        if modo not in ("tcp", "udp", "icmp"):
+            raise ValueError("Modo inválido.")
+        if (tipo in ("tcping", "tcptrace") or (tipo == "nping" and modo != "icmp")) and not 1 <= porta <= 65535:
             raise ValueError("Porta inválida: use um número de 1 a 65535.")
+        intervalo = min(5.0, max(0.5, float(b.get("intervalo") or 1)))
         continuo = bool(b.get("continuo"))
         try:
             maximo = int(str(b.get("maximo") or "1500").strip())
@@ -2345,6 +2349,10 @@ async def ferr_executar_api(req):
         if tipo == "mtu":
             _ferr_cmd("ping", alvo, 1)  # confere se o ping existe
             cmd = ["mtu", alvo, str(maximo)]
+        elif tipo == "tcptrace":
+            cmd = ["tcptraceroute", alvo, str(porta)]
+        elif tipo == "nping":
+            cmd = ["nping", f"--{modo}"] + (["-p", str(porta)] if modo != "icmp" else []) + (["-c", "0"] if continuo else ["-c", str(qtd)]) + [alvo]
         else:
             cmd = _ferr_cmd(tipo, alvo, qtd, continuo) if tipo != "tcping" else ["tcping", alvo, str(porta)] + (["-t"] if continuo else ["-n", str(qtd)])
     except (ValueError, RuntimeError) as ex:
@@ -2364,14 +2372,20 @@ async def ferr_executar_api(req):
         threading.Thread(target=_ferr_mtu, args=(jid, alvo, maximo), daemon=True, name="mtu").start()
     elif tipo == "tcping":
         threading.Thread(target=_ferr_tcping, args=(jid, alvo, porta, qtd, continuo), daemon=True, name="tcping").start()
+    elif tipo == "tcptrace":
+        threading.Thread(target=_ferr_tcptrace, args=(jid, alvo, porta), daemon=True, name="tcptrace").start()
+    elif tipo == "nping":
+        threading.Thread(target=_ferr_nping, args=(jid, alvo, modo, porta, qtd, intervalo, continuo), daemon=True, name="nping").start()
     elif tipo == "traceroute" and os.name != "nt":
         threading.Thread(target=_ferr_trace, args=(jid, alvo), daemon=True, name="traceroute").start()
     else:
         limite = FERR_CONTINUO_SEG if continuo else 60 if tipo == "ping" else 150
         threading.Thread(target=_ferr_rodar, args=(jid, cmd, limite), daemon=True, name="ferramenta").start()
     ferr_vigia_iniciar()
-    auditar(req, "ferramentas", f"executou {tipo}" + (" contínuo" if continuo else ""), f"{alvo}:{porta}" if tipo == "tcping" else alvo,
-            ({"continuo": True} if continuo else {"quantidade": qtd}) if tipo in ("ping", "tcping") else None)
+    auditar(req, "ferramentas", f"executou {tipo}" + (" contínuo" if continuo else ""), f"{alvo}:{porta}" if tipo in ("tcping", "tcptrace") or (tipo == "nping" and modo != "icmp") else alvo,
+            ({"continuo": True} if continuo else {"quantidade": qtd}) if tipo in ("ping", "tcping") else {"porta": porta} if tipo == "tcptrace"
+            else {"modo": modo, "porta": porta, **({"continuo": True} if continuo else {"quantidade": qtd})} if tipo == "nping"
+            else None)
     return j({"ok": True, "id": jid, "comando": " ".join(cmd)})
 
 
@@ -2880,6 +2894,525 @@ async def ferr_ipsheet_job_api(req):
     job["visto"] = time.time()
     return j({"ok": True, "fim": job["fim"], "erro": job["erro"], "abandonado": job.get("abandonado", False), "pings": job["pings"],
               "segundos": round((job.get("fim_em") or time.time()) - job["inicio"]), "itens": job["itens"]})
+
+
+# --- TCP Traceroute (tcptraceroute / tracetcp / tcproute): SYN para uma porta com TTL crescente
+def tcp_escuta_icmp(destino):
+    """Windows: socket ICMP cru para receber o 'TTL expirado' dos roteadores (exige administrador). Linux não precisa (fila de erros)."""
+    import socket
+    if os.name != "nt":
+        return None
+    try:
+        r = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)
+    except OSError as ex:
+        raise PermissionError("No Windows, o TCP Traceroute precisa que o Phantom rode como administrador "
+                              "(o Windows só entrega as respostas dos roteadores do caminho a programas com essa permissão).") from ex
+    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        u.connect((destino, 9))
+        local = u.getsockname()[0]
+    finally:
+        u.close()
+    r.bind((local, 0))
+    r.setblocking(False)
+    return r
+
+
+def tcp_sonda(destino, porta, ttl, timeout=2.0, cru=None):
+    """Um SYN com TTL limitado. Devolve (ip que respondeu, rtt ms, estado): estado 'ttl' (roteador no caminho),
+    'aberta' (SYN-ACK do destino), 'fechada' (RST do destino), 'inalcancavel' (ICMP unreachable) ou (None, None, None)."""
+    import errno
+    import select
+    import socket
+    import struct
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.setsockopt(socket.IPPROTO_IP, socket.IP_TTL, ttl)
+        if os.name != "nt":
+            s.setsockopt(socket.IPPROTO_IP, 11, 1)  # IP_RECVERR: o ICMP do roteador vem na fila de erros
+        s.setblocking(False)
+        t0 = time.perf_counter()
+        s.connect_ex((destino, porta))
+        lport = s.getsockname()[1]
+        while True:
+            resta = timeout - (time.perf_counter() - t0)
+            if resta <= 0:
+                return None, None, None
+            ler = [cru] if cru else []
+            r, w, x = select.select(ler, [s], [s], resta)
+            rtt = round((time.perf_counter() - t0) * 1000, 2)
+            if cru and cru in r:  # Windows: ICMP recebido pelo socket cru; confere se é resposta a este SYN
+                try:
+                    pkt, (ip, _) = cru.recvfrom(2048)
+                except OSError:
+                    continue
+                ihl = (pkt[0] & 0xF) * 4
+                if len(pkt) >= ihl + 8 + 24 and pkt[ihl] in (11, 3):
+                    orig = pkt[ihl + 8:]
+                    oihl = (orig[0] & 0xF) * 4
+                    if orig[9] == 6 and len(orig) >= oihl + 4:
+                        sp, dp = struct.unpack("!HH", orig[oihl:oihl + 4])
+                        if sp == lport and dp == porta:
+                            return ip, rtt, "ttl" if pkt[ihl] == 11 else "inalcancavel"
+                continue
+            if w or x:
+                e = s.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+                if e == 0:
+                    return destino, rtt, "aberta"
+                if e in (errno.ECONNREFUSED, 10061):
+                    return destino, rtt, "fechada"
+                if os.name != "nt":
+                    try:
+                        _, anc, _, _ = s.recvmsg(512, socket.CMSG_SPACE(512), socket.MSG_ERRQUEUE | socket.MSG_DONTWAIT)
+                        for nivel, tipo, dado in anc:
+                            if nivel == socket.IPPROTO_IP and tipo == 11 and len(dado) >= 24 and dado[4] == 2:
+                                return socket.inet_ntoa(dado[20:24]), rtt, "ttl" if dado[5] == 11 else "inalcancavel"
+                    except (BlockingIOError, OSError):
+                        pass
+                if os.name == "nt":  # no Windows o erro do connect não diz quem respondeu: espera o ICMP no socket cru
+                    if not cru:
+                        return None, None, None
+                    w = x = []
+                    continue
+                return None, None, None
+    finally:
+        s.close()
+
+
+def _ferr_tcptrace(jid, alvo, porta, max_saltos=30, sondas=3):
+    import socket
+    job = _ferr_jobs[jid]
+    out = job["linhas"]
+    cru = None
+
+    def nome(ip):
+        try:
+            return socket.gethostbyaddr(ip)[0]
+        except OSError:
+            return ""
+    try:
+        try:
+            destino = socket.getaddrinfo(alvo, porta, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+        except OSError:
+            out.append(f"Não foi possível resolver o nome {alvo}.")
+            job["rc"] = 1
+            return
+        try:
+            cru = tcp_escuta_icmp(destino)
+        except PermissionError as ex:
+            out.append(str(ex))
+            job["rc"] = 1
+            return
+        rot = alvo if alvo != destino else (nome(destino) or destino)
+        out.append(f"TCP Traceroute para {rot} [{destino}] porta {porta}/tcp" if rot != destino else f"TCP Traceroute para {destino} porta {porta}/tcp")
+        out.append(f"com no máximo {max_saltos} saltos (SYN para a porta {porta}):")
+        out.append("")
+        mudos, final = 0, None
+        for ttl in range(1, max_saltos + 1):
+            if job.get("parar"):
+                out.append("Interrompido pelo usuário.")
+                break
+            tempos, quem, estado = [], "", None
+            for _ in range(sondas):
+                ip, rtt, est = tcp_sonda(destino, porta, ttl, 2.0, cru)
+                if ip:
+                    quem = quem or ip
+                    if est in ("aberta", "fechada"):
+                        estado = est
+                    tempos.append("<1 ms" if rtt < 1 else f"{round(rtt)} ms")
+                else:
+                    tempos.append("*")
+            col = "".join(f"{t:>9}" for t in tempos)
+            if quem:
+                n = nome(quem)
+                extra = "  porta aberta (SYN-ACK)" if estado == "aberta" else "  porta fechada (RST)" if estado == "fechada" else ""
+                out.append((f"{ttl:>3}{col}  {n} [{quem}]" if n else f"{ttl:>3}{col}  {quem}") + extra)
+                mudos = 0
+            else:
+                out.append(f"{ttl:>3}{col}  Esgotado o tempo limite do pedido.")
+                mudos += 1
+            if estado:
+                final = estado
+                break
+            if mudos >= 6:
+                out.append("")
+                out.append(f"Sem resposta nos últimos 6 saltos: um firewall no caminho pode estar descartando o SYN para a porta {porta}.")
+                break
+        out.append("")
+        out.append(f"Rastreamento concluído: a porta {porta} está aberta no destino." if final == "aberta"
+                   else f"Rastreamento concluído: o destino respondeu, mas a porta {porta} está fechada (RST)." if final == "fechada"
+                   else "Rastreamento encerrado sem resposta do destino na porta " + str(porta) + ".")
+        job["rc"] = 0
+    except Exception as ex:  # noqa: BLE001
+        out.append(f"Falha no rastreamento: {type(ex).__name__}: {str(ex)[:200]}")
+        job["rc"] = 1
+    finally:
+        if cru:
+            cru.close()
+        job["fim"] = True
+        job["fim_em"] = time.time()
+
+
+# --- Nping (como o nping do Nmap, sem privilégio): sondas TCP (handshake), UDP ou ICMP com tempos e resumo
+def _ferr_nping(jid, alvo, modo, porta, qtd, intervalo, continuo=False):
+    import socket
+    job = _ferr_jobs[jid]
+    out = job["linhas"]
+    tempos, env = [], 0
+    fmt = lambda v: f"{v:.2f}".replace(".", ",")  # noqa: E731
+    try:
+        try:
+            ip = socket.getaddrinfo(alvo, None, socket.AF_INET)[0][4][0]
+        except OSError:
+            out.append(f"Não foi possível resolver o nome {alvo}.")
+            job["rc"] = 1
+            return
+        dst = f"{ip}:{porta}" if modo != "icmp" else ip
+        out.append(f"Nping modo {modo.upper()} para {alvo}{f' ({ip})' if ip != alvo else ''}" + (f" porta {porta}/{modo}" if modo != "icmp" else ""))
+        out.append("")
+        ini = time.perf_counter()
+        i = -1
+        while True:
+            i += 1
+            if not continuo and i >= qtd:
+                break
+            if continuo and time.perf_counter() - ini > FERR_CONTINUO_SEG:
+                out.append("Tempo máximo do modo contínuo atingido (1 hora).")
+                break
+            if job.get("parar"):
+                out.append("Interrompido pelo usuário.")
+                break
+            if len(out) > 3800:  # modo contínuo: mantém a saída dentro do limite de linhas, sem perder o cabeçalho
+                del out[2:400]
+            env += 1
+            t0 = time.perf_counter()
+            out.append(f"SENT ({fmt(t0 - ini)}s) {modo.upper()} > {dst}")
+            resp, ms = None, None
+            if modo == "tcp":
+                try:
+                    with socket.create_connection((ip, porta), timeout=2):
+                        ms = (time.perf_counter() - t0) * 1000
+                    resp = "handshake completo, porta aberta (SYN-ACK)"
+                except ConnectionRefusedError:
+                    ms = (time.perf_counter() - t0) * 1000
+                    resp = "conexão recusada, porta fechada (RST)"
+                except (socket.timeout, TimeoutError):
+                    pass
+                except OSError as ex:
+                    resp = f"falha: {ex.strerror or ex}"
+            elif modo == "udp":
+                u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                try:
+                    u.settimeout(2)
+                    u.connect((ip, porta))
+                    u.send(b"Phantom nping")
+                    dados = u.recv(2048)
+                    ms = (time.perf_counter() - t0) * 1000
+                    resp = f"resposta UDP com {len(dados)} bytes"
+                except (ConnectionRefusedError, ConnectionResetError):  # ICMP port unreachable (Linux / Windows)
+                    ms = (time.perf_counter() - t0) * 1000
+                    resp = "ICMP port unreachable, porta fechada"
+                except (socket.timeout, TimeoutError):
+                    pass
+                except OSError as ex:
+                    resp = f"falha: {ex.strerror or ex}"
+                finally:
+                    u.close()
+            else:
+                quem, rtt, chegou = mtr_sonda(ip, 64, 2.0)
+                if quem:
+                    ms = rtt
+                    resp = "ICMP echo reply" if chegou else f"ICMP de {quem} (destino inalcançável)"
+            if resp and ms is not None:
+                tempos.append(ms)
+                out.append(f"RCVD ({fmt(time.perf_counter() - ini)}s) {modo.upper()} {dst}: {resp}, rtt={fmt(ms)} ms")
+            elif resp:
+                out.append(f"RCVD ({fmt(time.perf_counter() - ini)}s) {modo.upper()} {dst}: {resp}")
+            else:
+                out.append(f"Sem resposta de {dst} em 2 s" + (" (porta aberta sem responder ou filtrada)" if modo == "udp" else ""))
+            job["resumo"] = {"env": env, "rec": len(tempos), **({"min": round(min(tempos), 2), "med": round(sum(tempos) / len(tempos), 2), "max": round(max(tempos), 2)} if tempos else {})}
+            if continuo or i < qtd - 1:
+                resto = intervalo - (time.perf_counter() - t0)
+                if resto > 0:
+                    time.sleep(resto)
+        out.append("")
+        if tempos:
+            out.append(f"Max rtt: {fmt(max(tempos))} ms | Min rtt: {fmt(min(tempos))} ms | Avg rtt: {fmt(sum(tempos) / len(tempos))} ms")
+        perd = env - len(tempos)
+        out.append(f"Pacotes enviados: {env} | Respostas: {len(tempos)} | Perdidos: {perd} ({fmt(perd * 100 / env if env else 0)}%)")
+        job["rc"] = 0 if tempos else 1
+    except Exception as ex:  # noqa: BLE001
+        out.append(f"Falha: {type(ex).__name__}: {str(ex)[:200]}")
+        job["rc"] = 1
+    finally:
+        job["fim"] = True
+        job["fim_em"] = time.time()
+
+
+# --- Multicast (réplica do Multicast Hammer): modo Client entra nos grupos e acompanha o que chega; modo Server gera o fluxo de teste.
+# O Server só para operadores, com alerta na tela, taxa limitada e fora de 224.0.0.0/24 (há multicast de produção na rede, como market data).
+MC_PPS_MAX, MC_TAM_MAX = 100, 1400
+
+
+def mc_interfaces():
+    import socket
+    ips = []
+    try:
+        u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        u.connect(("8.8.8.8", 9))
+        ips.append(u.getsockname()[0])
+        u.close()
+    except OSError:
+        pass
+    try:
+        for r in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            if r[4][0] not in ips and not r[4][0].startswith("127."):
+                ips.append(r[4][0])
+    except OSError:
+        pass
+    return ips
+
+
+def _mc_rodar(jid, porta, iface, unicast):
+    """Receptor estilo Multicast Hammer (modo Client): um socket por grupo, bits/s amostrado a cada segundo, perda e SeqErr pela
+    sequência dos pacotes PHANTOM-MC, jitter RFC 3550. Roda até Parar, fechar a tela (vigia) ou 1 hora."""
+    import select
+    import socket
+    job = _ferr_jobs[jid]
+    G = job["grupos"]
+    socks = {}
+    ev = lambda tipo, txt: job["eventos"].append({"quando": agora_sp().strftime("%d/%m %H:%M:%S"), "tipo": tipo, "txt": txt})  # noqa: E731
+    faixa = G[0]["grupo"] + (f"-{G[-1]['grupo'].rsplit('.', 1)[1]}" if len(G) > 1 else "")
+    try:
+        for g in G:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            if unicast:
+                s.bind((iface or "", porta))
+            else:
+                # Linux filtra pelo destino quando o socket é ligado ao próprio grupo; o Windows filtra pela adesão de cada socket
+                s.bind(("" if os.name == "nt" else g["grupo"], porta))
+                s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(g["grupo"]) + socket.inet_aton(iface or "0.0.0.0"))
+            s.setblocking(False)
+            socks[s] = g
+        ev("LISTEN" if unicast else "JOIN", f"UDP {porta}" if unicast else faixa)
+        ini = prox = time.time()
+        while time.time() - ini < FERR_CONTINUO_SEG and not job.get("parar"):
+            r, _, _ = select.select(list(socks), [], [], 0.25)
+            agora_t = time.time()
+            for s in r:
+                g = socks[s]
+                while True:
+                    try:
+                        dado, (ip, _) = s.recvfrom(65535)
+                    except (BlockingIOError, OSError):
+                        break
+                    if not g["pacotes"]:
+                        ev("Receiving", f"{g['grupo']} de {ip}")
+                    g["pacotes"] += 1
+                    g["bytes"] += len(dado)
+                    g["janela"] += len(dado)
+                    g["origens"][ip] = g["origens"].get(ip, 0) + 1
+                    sq, ts = None, None
+                    if dado.startswith(b"PHANTOM-MC "):
+                        partes = dado.split(b" ", 3)
+                        try:
+                            sq = int(partes[1])
+                            ts = float(partes[2]) if len(partes) > 2 and b"." in partes[2] else None
+                        except ValueError:
+                            pass
+                    if sq is not None:
+                        if g["ult_seq"] is not None and sq <= g["ult_seq"]:
+                            g["seqerr"] += 1
+                        g["pri"] = sq if g["pri"] is None else min(g["pri"], sq)
+                        g["maior"] = sq if g["maior"] is None else max(g["maior"], sq)
+                        g["ult_seq"] = sq
+                        g["perdidos"] = max(0, g["maior"] - g["pri"] + 1 - g["pacotes"])
+                    if g["ult_cheg"] is not None:  # jitter: com o horário de envio no pacote; sem ele, variação do intervalo entre chegadas
+                        d = (agora_t - g["ult_cheg"]) - ((ts - g["ult_ts"]) if ts is not None and g["ult_ts"] is not None else g["ult_int"] or 0)
+                        g["jitter"] += (abs(d) * 1000 - g["jitter"]) / 16
+                        g["ult_int"] = agora_t - g["ult_cheg"]
+                    g["ult_cheg"], g["ult_ts"] = agora_t, ts
+            if agora_t >= prox + 1:
+                seg = agora_t - prox
+                job["tempo"].append(agora_sp().strftime("%H:%M:%S"))
+                del job["tempo"][:-300]
+                for g in G:
+                    g["bps"] = round(g["janela"] * 8 / seg)
+                    g["serie"].append(g["bps"])
+                    del g["serie"][:-300]
+                    g["janela"] = 0
+                prox = agora_t
+        if job.get("abandonado"):
+            ev("LEAVE", faixa + " (a tela foi fechada ou atualizada)")
+        else:
+            ev("LEAVE", faixa)
+        job["rc"] = 0
+    except OSError as ex:
+        job["erro"] = f"{ex.strerror or ex}"
+        job["rc"] = 1
+    finally:
+        for s, g in socks.items():
+            if not unicast:
+                try:
+                    s.setsockopt(socket.IPPROTO_IP, socket.IP_DROP_MEMBERSHIP, socket.inet_aton(g["grupo"]) + socket.inet_aton(iface or "0.0.0.0"))
+                except OSError:
+                    pass
+            s.close()
+        for g in G:
+            g["bps"] = 0
+        job["fim"] = True
+        job["fim_em"] = time.time()
+
+
+def _mc_enviar(jid, porta, iface, ttl, tos, tam, pps, unicast):
+    """Modo Server: envia PHANTOM-MC <seq> <horário> para cada grupo (ou destino unicast), na taxa pedida, até Parar ou 1 hora."""
+    import socket
+    job = _ferr_jobs[jid]
+    G = job["grupos"]
+    ev = lambda tipo, txt: job["eventos"].append({"quando": agora_sp().strftime("%d/%m %H:%M:%S"), "tipo": tipo, "txt": txt})  # noqa: E731
+    faixa = G[0]["grupo"] + (f"-{G[-1]['grupo'].rsplit('.', 1)[1]}" if len(G) > 1 else "")
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    try:
+        if not unicast:
+            s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, ttl)
+            if iface:
+                s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(iface))
+        else:
+            s.setsockopt(socket.IPPROTO_IP, socket.IP_TTL, ttl)
+            if iface:
+                s.bind((iface, 0))
+        if tos:
+            try:
+                s.setsockopt(socket.IPPROTO_IP, socket.IP_TOS, tos)
+            except OSError:
+                pass  # o Windows ignora ou recusa o TOS por socket
+        ev("SEND", f"{faixa} porta {porta}, {pps} pacote(s)/s por {'destino' if unicast else 'grupo'}, {tam} bytes, TTL {ttl}" + (f", TOS {tos}" if tos else ""))
+        ini = prox_amostra = time.time()
+        prox = time.perf_counter()
+        seq = 0
+        while time.time() - ini < FERR_CONTINUO_SEG and not job.get("parar"):
+            seq += 1
+            for g in G:
+                cab = f"PHANTOM-MC {seq} {time.time():.6f} ".encode()
+                dado = cab + b"x" * max(0, tam - len(cab))
+                s.sendto(dado, (g["grupo"], porta))
+                g["pacotes"] += 1
+                g["bytes"] += len(dado)
+                g["janela"] += len(dado)
+            agora_t = time.time()
+            if agora_t >= prox_amostra + 1:
+                seg = agora_t - prox_amostra
+                job["tempo"].append(agora_sp().strftime("%H:%M:%S"))
+                del job["tempo"][:-300]
+                for g in G:
+                    g["bps"] = round(g["janela"] * 8 / seg)
+                    g["serie"].append(g["bps"])
+                    del g["serie"][:-300]
+                    g["janela"] = 0
+                prox_amostra = agora_t
+            prox += 1 / pps
+            espera = prox - time.perf_counter()
+            if espera > 0:
+                time.sleep(espera)
+        ev("STOP", faixa + (" (a tela foi fechada ou atualizada)" if job.get("abandonado") else f", {seq} pacote(s) por {'destino' if unicast else 'grupo'}"))
+        job["rc"] = 0
+    except OSError as ex:
+        job["erro"] = f"{ex.strerror or ex}"
+        job["rc"] = 1
+    finally:
+        s.close()
+        for g in G:
+            g["bps"] = 0
+        job["fim"] = True
+        job["fim_em"] = time.time()
+
+
+async def ferr_mc_api(req):
+    """POST {tipo: multicast|unicast, grupo (primeiro), quantidade, porta, iface}: recebe o fluxo até Parar (no máximo 1 hora)."""
+    import ipaddress
+    b = await corpo(req)
+    unicast = str(b.get("tipo") or "multicast") == "unicast"
+    server = str(b.get("modo") or "client") == "server"
+    if server and (m := exigir_operador(req)):
+        return erro(m + " O modo Server (enviar) é permitido só para operadores.", 403)
+    porta = int(b.get("porta") or 0)
+    if not 1 <= porta <= 65535:
+        return erro("Porta inválida: use um número de 1 a 65535.")
+    grupos = []
+    if unicast and server:
+        try:
+            dst = ipaddress.ip_address(str(b.get("grupo") or "").strip())
+        except ValueError:
+            return erro("Informe o IP de destino do fluxo unicast.")
+        if dst.version != 4 or dst.is_multicast or dst.is_unspecified or str(dst).endswith(".255"):
+            return erro("Destino unicast inválido.")
+        grupos = [str(dst)]
+    elif unicast:
+        grupos = [f"UDP {porta}"]
+    else:
+        try:
+            g0 = ipaddress.ip_address(str(b.get("grupo") or "").strip())
+        except ValueError:
+            return erro("Informe o primeiro grupo como IP multicast, exemplo 239.255.10.10.")
+        for i in range(max(1, min(20, int(b.get("quantidade") or 1)))):
+            try:
+                g = g0 + i
+            except (ValueError, ipaddress.AddressValueError):
+                return erro("A sequência de grupos passou do fim da faixa multicast.")
+            if g.version != 4 or not g.is_multicast:
+                return erro("Os grupos precisam ser IPv4 multicast (224.0.0.0 a 239.255.255.255).")
+            if server and g in ipaddress.ip_network("224.0.0.0/24"):
+                return erro("A faixa 224.0.0.0/24 é reservada ao controle da rede local (OSPF, VRRP, etc.): escolha outro grupo para enviar.")
+            grupos.append(str(g))
+    iface = str(b.get("iface") or "").strip()
+    if iface and iface not in await run_in_threadpool(mc_interfaces):
+        return erro("Interface inválida.")
+    quem = req.state.usuario["usuario"]
+    with _ferr_lock:
+        for k in [k for k, v in _ferr_jobs.items() if v["fim"] and time.time() - v.get("fim_em", 0) > 600]:
+            _ferr_jobs.pop(k, None)
+        ativos = [v for v in _ferr_jobs.values() if not v["fim"]]
+        if sum(1 for v in ativos if v["usuario"] == quem) >= FERR_MAX_USUARIO:
+            return erro("Você já tem execuções em andamento. Pare uma antes de começar outra.", 429)
+        if len(ativos) >= FERR_MAX_TOTAL:
+            return erro("Muitas execuções em andamento no Phantom agora. Tente de novo em instantes.", 429)
+        jid = secrets.token_hex(8)
+        _ferr_jobs[jid] = {"usuario": quem, "tipo": "mcast", "alvo": grupos[0], "linhas": [], "parar": False, "erro": "", "fim": False, "rc": None,
+                           "inicio": time.time(), "porta": porta, "eventos": [], "tempo": [], "server": server,
+                           "grupos": [{"grupo": g, "pacotes": 0, "bytes": 0, "janela": 0, "bps": 0, "serie": [], "perdidos": 0, "seqerr": 0, "jitter": 0.0,
+                                       "pri": None, "maior": None, "ult_seq": None, "ult_cheg": None, "ult_ts": None, "ult_int": None, "origens": {}} for g in grupos]}
+    if server:
+        ttl = max(1, min(64, int(b.get("ttl") or 8)))
+        tos = max(0, min(255, int(b.get("tos") or 0)))
+        tam = max(64, min(MC_TAM_MAX, int(b.get("tamanho") or 512)))
+        pps = max(1, min(MC_PPS_MAX, int(b.get("pps") or 10)))
+        threading.Thread(target=_mc_enviar, args=(jid, porta, iface, ttl, tos, tam, pps, unicast), daemon=True, name="mcast-server").start()
+    else:
+        threading.Thread(target=_mc_rodar, args=(jid, porta, iface, unicast), daemon=True, name="mcast").start()
+    ferr_vigia_iniciar()
+    auditar(req, "ferramentas", f"executou multicast ({'enviar' if server else 'receber'})", f"{grupos[0]}:{porta}" if not (unicast and not server) else f"UDP {porta}",
+            {"tipo": "unicast" if unicast else "multicast", "grupos": grupos, "interface": iface,
+             **({"ttl": ttl, "tos": tos, "tamanho": tam, "pps": pps} if server else {})}, sev="aviso" if server else None)
+    return j({"ok": True, "id": jid})
+
+
+async def ferr_mc_job_api(req):
+    job = _ferr_jobs.get(req.path_params["jid"])
+    if not job or job["usuario"] != req.state.usuario["usuario"] or job["tipo"] != "mcast":
+        return erro("Execução não encontrada.", 404)
+    if req.method == "POST":
+        job["parar"] = True
+        return j({"ok": True})
+    job["visto"] = time.time()
+    return j({"ok": True, "fim": job["fim"], "erro": job["erro"], "abandonado": job.get("abandonado", False), "porta": job["porta"], "server": job.get("server", False),
+              "segundos": round((job.get("fim_em") or time.time()) - job["inicio"]), "eventos": job["eventos"][-100:], "tempo": job["tempo"],
+              "grupos": [{"grupo": g["grupo"], "pacotes": g["pacotes"], "bytes": g["bytes"], "bps": g["bps"], "perdidos": g["perdidos"], "seqerr": g["seqerr"],
+                          "jitter": round(g["jitter"], 2), "seq": g["pri"] is not None, "origens": list(g["origens"])[:5], "serie": g["serie"]} for g in job["grupos"]]})
+
+
+async def ferr_interfaces_api(req):
+    return j({"ok": True, "interfaces": await run_in_threadpool(mc_interfaces)})
 
 
 # --- MTU do caminho: pings com "não fragmentar" e tamanho variável, em busca binária
@@ -14456,7 +14989,7 @@ routes = [
     Route("/api/lg", lg_api), Route("/api/lg/atualizar", lg_atualizar_api, methods=["POST"]), Route("/api/lg/coleta", lg_coleta_api), Route("/api/lg/consulta", lg_consulta_api), Route("/api/lg/historico", lg_historico_api), Route("/api/lg/asn", lg_asn_api), Route("/api/lg/mapa", lg_mapa_api), Route("/api/lg/instante", lg_instante_api),
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
-    Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet/{jid}/xlsx", ferr_ipsheet_xlsx_api), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]),
+    Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet/{jid}/xlsx", ferr_ipsheet_xlsx_api), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]), Route("/api/ferramentas/interfaces", ferr_interfaces_api), Route("/api/ferramentas/mcast", ferr_mc_api, methods=["POST"]), Route("/api/ferramentas/mcast/{jid}", ferr_mc_job_api, methods=["GET", "POST"]),
     Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
     Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]), Route("/api/cloud/coleta", cloud_coleta_api),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),
