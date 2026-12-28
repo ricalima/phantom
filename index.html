@@ -575,6 +575,27 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .dm-kpis{grid-template-columns:repeat(6,minmax(0,1fr))}@media(max-width:1250px){.dm-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:700px){.dm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}.dm-custo{display:flex;flex-wrap:wrap;column-gap:14px;row-gap:4px;margin-top:4px}.dm-custo>div{display:flex;flex-direction:column;gap:2px}.dm-custo b{font-size:15.5px;font-variant-numeric:tabular-nums;white-space:nowrap}.dm-fr th{padding:4px 6px 8px;border-bottom:1px solid var(--line2)}.dm-fr .in{padding:6px 8px;font-size:12.5px;height:auto;min-width:80px;border-radius:8px}.dm-sc{overflow-x:auto}
 .ab-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,720px),1fr));gap:14px;margin-top:14px}
 .ab-f{display:flex;flex-direction:column;gap:10px;min-width:0}
+.dz-g{display:grid;gap:12px}
+.dz-k{display:flex;flex-direction:column;gap:6px;min-width:0}
+.dz-k .v{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.dz-k .s{font-size:12.5px;color:var(--muted)}
+.dz-bar{height:6px;border-radius:99px;background:var(--deep);overflow:hidden;display:flex}
+.dz-bar i{display:block;height:100%}
+.dz-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.dz-h b{font-size:14.5px}
+.dz-fab{display:flex;flex-direction:column;gap:10px;min-width:0}
+.dz-l{display:flex;align-items:center;gap:10px;font-size:13px;padding:7px 0;border-top:1px solid var(--line)}
+.dz-l .n{flex:1;color:var(--muted)}
+.dz-l .x{font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
+.dz-dot{width:9px;height:9px;border-radius:50%;flex:0 0 9px}
+.dz-ok{background:#3fb950}.dz-al{background:#f5b874}.dz-fa{background:#f85149}.dz-nd{background:#2b3240}
+.dz-t{width:100%;border-collapse:collapse;font-size:13px}
+.dz-t th{position:sticky;top:0;background:var(--card);text-align:left;color:var(--muted);font-weight:600;font-size:12px;padding:7px 8px;border-bottom:1px solid var(--line2)}
+.dz-t td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.dz-r{display:grid;grid-template-columns:minmax(0,170px) 1fr 64px;align-items:center;gap:10px;font-size:13px;padding:5px 0}
+.dz-r>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dz-r>span:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+@media(max-width:1500px){.dz-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}.dz-meio,.dz-baixo{grid-template-columns:1fr!important}}
 .ab-t{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:10px}
 .ab-t table{width:100%;border-collapse:collapse}
 .ab-t th{position:sticky;top:0;z-index:1;background:var(--card);text-align:left;font-size:12.5px;color:var(--muted);font-weight:600;padding:9px 10px;border-bottom:1px solid var(--line2);white-space:nowrap;cursor:pointer;user-select:none}
@@ -795,7 +816,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       </div>
       <div class="grp">
         <button type="button" id="btaci" class="pai" aria-expanded="false" aria-controls="subaci"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v10M11 6.5l-5 11M13 6.5l5 11"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">ACI <span class="tag">PROTÓTIPO</span></span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="subaci" hidden><a href="#/aci/bgp" data-r="aci-bgp">BGP</a><a href="#/aci/inventario" data-r="aci-inv">Inventário</a><a href="#/aci/interfaces" data-r="aci-int">Interfaces</a><a href="#/aci/transceivers" data-r="aci-trx">Transceivers</a><a href="#/aci/health" data-r="aci-saude">System Health</a><a href="#/aci" data-r="aci-nova">Nova mudança</a><a href="#/aci/historico" data-r="aci-hist">Histórico</a></div>
+        <div class="subm rot" id="subaci" hidden><a href="#/aci/dashboard" data-r="aci-dash">Dashboard</a><a href="#/aci/bgp" data-r="aci-bgp">BGP</a><a href="#/aci/inventario" data-r="aci-inv">Inventário</a><a href="#/aci/interfaces" data-r="aci-int">Interfaces</a><a href="#/aci/transceivers" data-r="aci-trx">Transceivers</a><a href="#/aci/health" data-r="aci-saude">System Health</a><a href="#/aci" data-r="aci-nova">Nova mudança</a><a href="#/aci/historico" data-r="aci-hist">Histórico</a></div>
       </div>
       <div class="grp">
         <button type="button" id="btdns" class="pai" aria-expanded="false" aria-controls="subdns"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg><span class="rot" style="flex:1;text-align:left">DNS</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -2146,6 +2167,115 @@ function aciSaudeDetalhe(x) {
     <div style="max-height:60vh;overflow:auto"><table class="dn-t"><tbody>${L.map(([k, v]) => `<tr><td class="sub" style="white-space:nowrap;width:130px">${k}</td><td style="font-family:var(--mono);font-size:13px;word-break:break-all">${esc(v)}</td></tr>`).join('')}</tbody></table></div>
     <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="azd_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
   $('#azd_cp').onclick = () => copiar(L.map(([k, v]) => `${k}: ${v}`).join('\n'), 'Detalhes copiados.');
+}
+// ---------------------------------------------------------------- ACI › Dashboard (resumo das telas BGP, Inventário, Interfaces, Transceivers e System Health)
+const ACID = {d: null, t: null};
+const ACID_ORIGEM = {'Inventário': 0, 'BGP': 1, 'System Health': 2, 'Transceivers': 3, 'Interfaces': 4};
+async function viewAciDash() {
+  clearTimeout(ACID.t);
+  $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI</div><h1 style="margin-top:4px">Dashboard</h1><div class="sub" id="ad_sub" style="margin-top:2px">Carregando…</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${EU.perfil === 'admin' ? '<button class="btn" id="ad_fab">Fabrics</button>' : ''}<button class="btn" id="ad_at">↻ Atualizar agora</button></div></div><div id="ad"><div class="vazio">Consultando os APICs…</div></div></div>`;
+  if ($('#ad_fab')) $('#ad_fab').onclick = () => aciFabricsEditar(() => aciDashCarregar(true));
+  $('#ad_at').onclick = () => aciDashCarregar(true);
+  aciDashCarregar(false);
+}
+async function aciDashCarregar(forcar) {
+  clearTimeout(ACID.t);
+  const aqui = () => location.hash.startsWith('#/aci/dashboard');
+  const b = $('#ad_at'); if (b) { b.disabled = true; b.textContent = 'Atualizando…'; }
+  const l = await api('/api/aci/fabrics');
+  if (!aqui() || !$('#ad')) return;
+  if (!l.ok) { if (b) { b.disabled = false; b.textContent = '↻ Atualizar agora'; } $('#ad').innerHTML = `<div class="falhou">${esc(l.erro)}</div>`; return; }
+  const ant = ACID.d ? Object.fromEntries(ACID.d.fabrics.map(f => [f.id, f])) : {};
+  const D = ACID.d = {fabrics: l.fabrics.map(f => ant[f.id] && ant[f.id].nome === f.nome ? ant[f.id] : {id: f.id, nome: f.nome, carregando: true}), conta_ok: l.conta_ok, ttl: 60};
+  aciDashDesenhar();
+  await Promise.all(D.fabrics.map(async (f, i) => {
+    const r = await api(`/api/aci/dashboard?id=${encodeURIComponent(f.id)}${forcar ? '&forcar=1' : ''}`);
+    if (ACID.d !== D) return;
+    D.fabrics[i] = r.ok ? r.fabric : {id: f.id, nome: f.nome, falha: r.erro || 'Falha na consulta.'};
+    if (r.ttl) D.ttl = r.ttl;
+    if (aqui()) aciDashDesenhar();
+  }));
+  if (ACID.d !== D || !aqui()) return;
+  if (b && document.body.contains(b)) { b.disabled = false; b.textContent = '↻ Atualizar agora'; }
+  ACID.t = setTimeout(() => { if (aqui()) aciDashCarregar(false); }, (D.ttl || 60) * 1000);
+}
+function aciDashDesenhar() {
+  const d = ACID.d, A = $('#ad'); if (!d || !A) return;
+  const F = d.fabrics, ok = F.filter(f => f.status), carreg = F.filter(f => f.carregando);
+  const ult = ok.map(f => f.quando).filter(Boolean).sort().pop();
+  $('#ad_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult).slice(6) : 'Ainda não consultado'} · atualiza sozinho a cada ${Math.max(1, Math.round((d.ttl || 60) / 60))} min · ${F.length} fabric${F.length === 1 ? '' : 's'}`;
+  if (!F.length) { A.innerHTML = `<section class="card"><div class="vazio">Nenhum fabric cadastrado.${EU.perfil === 'admin' ? ' Clique em <b>Fabrics</b> para cadastrar os APICs.' : ' Peça a um administrador para cadastrar os APICs.'}</div></section>`; return; }
+  const soma = (fn) => ok.reduce((a, f) => a + fn(f), 0);
+  const pct = (a, t) => t ? Math.round(a / t * 1000) / 10 : 0;
+  const bar = partes => `<div class="dz-bar">${partes.map(([c, w]) => `<i class="dz-${c}" style="width:${w}%"></i>`).join('')}</div>`;
+  const stF = F.map(f => f.falha ? 'RED' : f.status).filter(Boolean);
+  const nRed = stF.filter(s => s === 'RED').length, nYel = stF.filter(s => s === 'YELLOW').length;
+  const geral = nRed ? ['CRÍTICO', '#ffb3ae', '#5a2a2a'] : nYel ? ['ATENÇÃO', '#f5b874', '#5a4220'] : stF.length ? ['OK', '#8ee0b5', ''] : ['…', 'var(--muted)', ''];
+  const crit = soma(f => f.criticos), alert = soma(f => f.alertas);
+  const bgpT = soma(f => f.bgp.total), bgpU = soma(f => f.bgp.up), bgpE = soma(f => f.bgp.ebgp_down), bgpI = soma(f => f.bgp.ibgp_down);
+  const nT = soma(f => f.nodes.total), nI = soma(f => f.nodes.inativos);
+  const sG = soma(f => f.saude.GREEN), sY = soma(f => f.saude.YELLOW), sR = soma(f => f.saude.RED), sT = sG + sY + sR;
+  const iT = soma(f => f.ifs.total), iU = soma(f => f.ifs.up), iE = soma(f => f.ifs.erros), iA = soma(f => f.ifs.admin_down), iC = soma(f => f.ifs.crc);
+  const tT = soma(f => f.trx.total), tD = soma(f => f.trx.down);
+  const kpi = (tit, v, s, b, borda) => `<div class="card dz-k"${borda ? ` style="border-color:${borda}"` : ''}><div class="s">${tit}</div><div class="v">${v}</div><div class="s">${s}</div>${b}</div>`;
+  const red = t => `<span style="color:#ffb3ae;font-weight:600">${t}</span>`;
+  const linha = (cor, n, x) => `<div class="dz-l"><span class="dz-dot dz-${cor}"></span><span class="n">${n}</span><span class="x">${x}</span></div>`;
+  const tag = {GREEN: 'ok', YELLOW: 'al', RED: 'fa'};
+  const cardFab = f => {
+    if (f.carregando) return `<section class="card dz-fab"><b style="font-size:14.5px">${esc(f.nome)}</b><div class="sub">Consultando os APICs…</div></section>`;
+    if (f.falha) return `<section class="card dz-fab"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:14.5px">${esc(f.nome)}</b><span class="es-tag fa">RED</span></div><div class="falhou">${esc(f.falha)}</div></section>`;
+    const tp = f.temp_pior;
+    const sv = f.saude.RED ? 'fa' : f.saude.YELLOW ? 'al' : 'ok';
+    const errs = Object.entries(f.erros || {});
+    return `<section class="card dz-fab"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="min-width:0"><b style="font-size:14.5px">${esc(f.nome)}</b><div class="sub" style="font-size:12px;margin-top:2px">${f.apic ? `APIC ${esc(f.apic)} · ${nfmt(f.duracao_ms)} ms` : 'Nenhum APIC respondeu'}</div></div><span class="es-tag ${tag[f.status]}">${f.status}</span></div>
+      ${errs.length ? `<div class="falhou" style="font-size:12.5px">${errs.map(([k, v]) => `<b>${({bgp: 'BGP', inv: 'Inventário', if: 'Interfaces', trx: 'Transceivers', saude: 'System Health'})[k]}:</b> ${esc(v)}`).join('<br>')}</div>` : ''}
+      ${linha(f.bgp.ebgp_down ? 'fa' : 'ok', 'BGP peers up', `${nfmt(f.bgp.up)} / ${nfmt(f.bgp.total)}`)}
+      ${linha(f.nodes.inativos ? 'fa' : 'ok', 'Nodes ativos', `${nfmt(f.nodes.total - f.nodes.inativos)} / ${nfmt(f.nodes.total)}`)}
+      ${linha(sv, 'System Health', `${f.saude.RED} RED · ${f.saude.YELLOW} YELLOW`)}
+      ${linha(f.ifs.crc ? 'fa' : f.ifs.erros ? 'al' : 'ok', 'Interfaces com erros', nfmt(f.ifs.erros))}
+      ${linha(f.trx.down ? 'fa' : 'ok', 'Transceivers oper down', nfmt(f.trx.down))}
+      ${linha(!tp ? 'nd' : tp.status === 'MAJOR' ? 'fa' : tp.status === 'MINOR' ? 'al' : 'ok', 'Temperatura', !tp ? 'NA' : tp.status === 'OK' ? 'Normal' : `${esc(tp.sensor)} ${nfmt(tp.atual)} °C ${tp.status}`)}</section>`;
+  };
+  const probs = ok.flatMap(f => f.problemas.map(p => ({...p, fabric: f.nome}))).sort((a, b) => (a.sev === b.sev ? 0 : a.sev === 'critico' ? -1 : 1) || (ACID_ORIGEM[a.origem] ?? 9) - (ACID_ORIGEM[b.origem] ?? 9) || a.fabric.localeCompare(b.fabric));
+  const lim = (ok[0] || {}).limites || {cpu_alerta: 80, cpu_critico: 90, mem_alerta: 80, mem_critico: 90};
+  const barras = (lst, a, c) => lst.length ? lst.map(x => { const cor = x.v >= c ? 'fa' : x.v >= a ? 'al' : 'ok'; return `<div class="dz-r"><span data-dica="${esc(x.device)}">${esc(x.device)}</span><div class="dz-bar" style="height:8px"><i class="dz-${cor}" style="width:${Math.min(100, x.v)}%"></i></div><span>${x.v.toFixed(1)}%</span></div>`; }).join('') : '<div class="sub">Sem dados.</div>';
+  const top = campo => ok.flatMap(f => f[campo]).sort((a, b) => b.v - a.v).slice(0, 5);
+  const topIf = ok.flatMap(f => f.top_ifs).sort((a, b) => (+b.crc - +a.crc) || (+b.rx_err - +a.rx_err)).slice(0, 5);
+  const topT = ok.flatMap(f => f.top_temp).sort((a, b) => (b.major ? b.atual / b.major : b.atual / 100) - (a.major ? a.atual / a.major : a.atual / 100)).slice(0, 5);
+  const vers = ok.flatMap(f => f.versoes);
+  const grupo = lst => { const c = {}; lst.forEach(v => { c[v.versao] = (c[v.versao] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1]); };
+  const vSw = grupo(vers.filter(v => v.role !== 'controller')), vAp = grupo(vers.filter(v => v.role === 'controller'));
+  const fora = vSw.length > 1 ? vers.filter(v => v.role !== 'controller' && v.versao !== vSw[0][0]).map(v => v.device) : [];
+  const vLinha = (lst, rot) => lst.map(([v, n], i) => linha(i === 0 ? 'ok' : 'al', `<span style="color:var(--ink)">${esc(v)}</span>`, `${nfmt(n)} ${rot}${n === 1 ? '' : 's'}`)).join('');
+  A.innerHTML = `${d.conta_ok ? '' : '<div class="falhou" style="margin-bottom:12px">Falta a conta do ACI: defina ACI_USUARIO e ACI_SENHA no .env e reinicie o Phantom.</div>'}
+    <div class="dz-g dz-kpis" style="grid-template-columns:1.25fr repeat(5,minmax(0,1fr))">
+      ${kpi('Saúde geral do ACI', `<span style="color:${geral[1]}">${geral[0]}</span>`, `${nfmt(crit)} crítico${crit === 1 ? '' : 's'} · ${nfmt(alert)} alerta${alert === 1 ? '' : 's'} · ${nRed} de ${F.length} fabric${F.length === 1 ? '' : 's'} com problema crítico`, bar([['ok', pct(stF.length - nRed - nYel, F.length)], ['al', pct(nYel, F.length)], ['fa', pct(nRed, F.length)]]), geral[2])}
+      ${kpi('BGP Peers', `${nfmt(bgpU)} <span style="font-size:15px;color:var(--muted)">/ ${nfmt(bgpT)} up</span>`, `${bgpE ? red(nfmt(bgpE) + ' eBGP down') : '0 eBGP down'} · ${nfmt(bgpI)} iBGP multipod idle`, bar([['ok', pct(bgpU, bgpT)], ['fa', pct(bgpE, bgpT)], ['nd', pct(bgpI, bgpT)]]))}
+      ${kpi('Nodes', `${nfmt(nT - nI)} <span style="font-size:15px;color:var(--muted)">ativos</span>`, `${nI ? red(nfmt(nI) + ' inativo' + (nI === 1 ? '' : 's')) : '0 inativos'} · ${soma(f => f.nodes.controllers)} APICs · ${soma(f => f.nodes.spines)} spines · ${soma(f => f.nodes.leafs)} leafs`, bar([['ok', pct(nT - nI, nT)], ['fa', pct(nI, nT)]]))}
+      ${kpi('System Health', `<span style="color:#8ee0b5">${nfmt(sG)}</span> <span style="font-size:18px;color:#f5b874">${nfmt(sY)}</span> <span style="font-size:18px;color:#ffb3ae">${nfmt(sR)}</span>`, 'GREEN · YELLOW · RED', bar([['ok', pct(sG, sT)], ['al', pct(sY, sT)], ['fa', pct(sR, sT)]]))}
+      ${kpi('Interfaces', `<span style="color:${iC ? '#ffb3ae' : iE ? '#f5b874' : 'inherit'}">${nfmt(iE)}</span> <span style="font-size:15px;color:var(--muted)">com erros</span>`, `${nfmt(iT)} total · ${nfmt(iU)} up · ${nfmt(iA)} admin down`, bar([['ok', pct(iU, iT)], [iC ? 'fa' : 'al', pct(iE, iT)], ['nd', pct(iT - iU - iE, iT)]]))}
+      ${kpi('Transceivers', nfmt(tT), `${tD ? red(nfmt(tD) + ' oper down') : '0 oper down'} com admin up`, bar([['ok', pct(tT - tD, tT)], ['fa', pct(tD, tT)]]))}
+    </div>
+    <div class="dz-g" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr));margin-top:12px">${F.map(cardFab).join('')}</div>
+    <div class="dz-g dz-meio" style="grid-template-columns:1.7fr 1fr;margin-top:12px">
+      <section class="card" style="display:flex;flex-direction:column;min-width:0"><div class="dz-h"><b>Problemas ativos</b><span class="sub" style="font-size:12.5px">${nfmt(probs.length)} ${probs.length === 1 ? 'item' : 'itens'} · ordenados por severidade</span></div>
+        <div style="max-height:460px;overflow:auto"><table class="dz-t"><thead><tr><th>Severidade</th><th>Fabric</th><th>Device</th><th>Origem</th><th>Detalhe</th></tr></thead><tbody>
+        ${probs.length ? probs.map(p => `<tr><td><span class="es-tag ${p.sev === 'critico' ? 'fa' : 'al'}">${p.sev === 'critico' ? 'CRÍTICO' : 'ALERTA'}</span></td><td>${esc(p.fabric)}</td><td>${esc(p.device || '')}</td><td class="sub">${esc(p.origem)}</td><td>${esc(p.detalhe)}</td></tr>`).join('')
+          : `<tr><td colspan="5" class="sub" style="text-align:center">${carreg.length ? 'Consultando os APICs…' : 'Nenhum problema ativo.'}</td></tr>`}</tbody></table></div></section>
+      <div class="dz-g" style="align-content:start">
+        <section class="card"><div class="dz-h"><b>Top CPU</b><span class="sub" style="font-size:12px">alerta ${lim.cpu_alerta}% · crítico ${lim.cpu_critico}%</span></div>${barras(top('top_cpu'), lim.cpu_alerta, lim.cpu_critico)}</section>
+        <section class="card"><div class="dz-h"><b>Top memória</b><span class="sub" style="font-size:12px">alerta ${lim.mem_alerta}% · crítico ${lim.mem_critico}%</span></div>${barras(top('top_mem'), lim.mem_alerta, lim.mem_critico)}</section>
+      </div>
+    </div>
+    <div class="dz-g dz-baixo" style="grid-template-columns:1.2fr 1fr 1fr;margin-top:12px">
+      <section class="card" style="min-width:0"><div class="dz-h"><b>Interfaces com mais erros</b><span class="sub" style="font-size:12px">CRC e RX/TX Errors</span></div>
+        ${topIf.length ? `<table class="dz-t"><thead><tr><th>Device</th><th>Interface</th><th>Description</th><th style="text-align:right">CRC</th><th style="text-align:right">RX Err</th></tr></thead><tbody>${topIf.map(x => `<tr><td>${esc(x.device)}</td><td class="m">${esc(x.interface)}</td><td style="max-width:180px;overflow:hidden;text-overflow:ellipsis">${esc(x.descricao)}</td><td style="text-align:right;${+x.crc > 0 ? 'color:#ffb3ae;font-weight:600' : ''}">${nfmt(+x.crc)}</td><td style="text-align:right">${nfmt(+x.rx_err)}</td></tr>`).join('')}</tbody></table>` : '<div class="sub">Nenhuma interface com erros.</div>'}</section>
+      <section class="card" style="min-width:0"><div class="dz-h"><b>Temperaturas mais altas</b><span class="sub" style="font-size:12px">pelo limite Major</span></div>
+        ${topT.length ? topT.map(t => { const p = t.major ? Math.round(t.atual / t.major * 100) : 0; const cor = t.status === 'MAJOR' ? 'fa' : t.status === 'MINOR' ? 'al' : 'ok'; return `<div class="dz-r" style="grid-template-columns:minmax(0,190px) 1fr 70px"><span data-dica="${esc(t.device)} · ${esc(t.sensor)}${t.major ? ' · Major ' + nfmt(t.major) + ' °C' : ''}">${esc(t.device)} <span class="sub" style="font-size:11.5px">${esc(t.sensor)}</span></span><div class="dz-bar" style="height:8px"><i class="dz-${cor}" style="width:${Math.min(100, p || 0)}%"></i></div><span>${nfmt(t.atual)} °C</span></div>`; }).join('') : '<div class="sub">Sem dados.</div>'}</section>
+      <section class="card" style="min-width:0"><div class="dz-h"><b>Versões</b><span class="sub" style="font-size:12px">consistência do firmware</span></div>
+        ${vers.length ? vLinha(vSw, 'switch') + vLinha(vAp, 'APIC') + (fora.length ? `<div class="sub" style="font-size:12px;margin-top:8px">${fora.length} switch${fora.length === 1 ? '' : 'es'} fora da versão predominante: ${esc(fora.slice(0, 8).join(', '))}${fora.length > 8 ? '…' : ''}</div>` : '<div class="sub" style="font-size:12px;margin-top:8px">Todos os switches na mesma versão.</div>') : '<div class="sub">Sem dados.</div>'}</section>
+    </div>`;
 }
 function aciTrxDetalhe(t) {
   const L = [['Fabric', t.fabric], ['Pod', t.pod], ['Node', t.node], ['NodeName', t.node_nome], ['Interface', t.interface], ['Description', t.descricao], ['Admin Status', t.admin], ['Oper Status', t.oper], ['SFP State', t.estado_sfp], ['Type', t.tipo], ['Cisco PID', t.pid], ['Serial', t.serial]];
@@ -5674,7 +5804,7 @@ async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
   const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/dominios') ? 'dom' : h.startsWith('/ferramentas') ? 'ferr' : h.startsWith('/admin') ? 'admin' : 'home';
-  const sub = sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
+  const sub = sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
@@ -5696,7 +5826,7 @@ async function rota() {
   if (sec === 'dom') { abrirSub('#btdom', '#subdom', true); return (sub === 'dom-config' ? viewDomConfig : viewDominios)(); }
   if (sec === 'cloud') { abrirSub('#btcloud', '#subcloud', true); return ({'cloud-hist': () => viewCloudHist(), 'cloud-config': viewCloudConfig}[sub] || viewCloudDash)(); }
   if (sec === 'syslog') { abrirSub('#btsys', '#subsys', true); return ({'sys-flap': viewSysFlap, 'sys-busca': viewSysBusca, 'sys-regras': viewSysRegras, 'sys-config': viewSysConfig, 'sys-api': viewSysApi}[sub] || viewSysDash)(); }
-  if (sec === 'aci') { abrirSub('#btaci', '#subaci', true); const ha = h.split('?')[0]; return ({'/aci/vlan': viewAciVlan, '/aci/portas': viewAciPortas, '/aci/historico': viewAciHistorico, '/aci/config': viewAciConfig, '/aci/bgp': viewAciBgp, '/aci/inventario': viewAciInv, '/aci/transceivers': viewAciTrx, '/aci/interfaces': viewAciInt, '/aci/health': viewAciSaude}[ha] || viewAciNova)(); }
+  if (sec === 'aci') { abrirSub('#btaci', '#subaci', true); const ha = h.split('?')[0]; return ({'/aci/vlan': viewAciVlan, '/aci/portas': viewAciPortas, '/aci/historico': viewAciHistorico, '/aci/config': viewAciConfig, '/aci/bgp': viewAciBgp, '/aci/inventario': viewAciInv, '/aci/transceivers': viewAciTrx, '/aci/interfaces': viewAciInt, '/aci/health': viewAciSaude, '/aci/dashboard': viewAciDash}[ha] || viewAciNova)(); }
   if (sec === 'f5') {
     abrirSub('#btf5', '#subf5', true);
     const hp = h.split('?')[0];

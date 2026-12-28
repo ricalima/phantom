@@ -9563,6 +9563,103 @@ async def aci_saude_api(req):
     return j({"ok": True, "fabric": await run_in_threadpool(aci_saude_fabric, f, req.query_params.get("forcar") == "1"), "ttl": 60})
 
 
+# ---------- ACI › Dashboard: resumo das cinco telas (usa os mesmos caches, nenhuma consulta nova ao APIC)
+ACI_DASH_LIMITES = {"cpu_alerta": 80.0, "cpu_critico": 90.0, "mem_alerta": 80.0, "mem_critico": 90.0}
+ACI_DASH_MAX_POR_TIPO = 10  # itens de Interfaces e Transceivers por fabric na lista de problemas; o resto vira uma linha de resumo
+ACI_DASH_TEMP_NOME = {"inlet": "Inlet", "outlet": "Outlet", "cpu_temp": "CPU", "asic": "ASIC", "vrm": "VRM", "dimm": "DIMM", "pch": "PCH"}
+
+
+def aci_dash_fabric(f, forcar=False):
+    from concurrent.futures import ThreadPoolExecutor
+    fontes = {"bgp": aci_bgp_fabric, "inv": aci_inv_fabric, "if": aci_if_fabric, "trx": aci_trx_fabric, "saude": aci_saude_fabric}
+    with ThreadPoolExecutor(max_workers=5) as ex:
+        fut = {k: ex.submit(fn, f, forcar) for k, fn in fontes.items()}
+        R = {k: v.result() for k, v in fut.items()}
+    num = lambda v: _aci_num(v) if v not in (None, "NA") else None  # noqa: E731
+    probs, erros = [], {k: v["erro"] for k, v in R.items() if v.get("erro")}
+    P = lambda sev, dev, origem, det: probs.append({"sev": sev, "device": dev, "origem": origem, "detalhe": det})  # noqa: E731
+    # Inventário
+    nodes = R["inv"].get("nodes") or []
+    inativos = [n for n in nodes if n["role"] != "controller" and n["estado_fabric"] != "active"]
+    for n in inativos:
+        P("critico", n["node_nome"], "Inventário", f"Node {n['estado_fabric']} no fabric")
+    # BGP: sessões iBGP (multipod/IPN) não entram como problema, ficam só contadas
+    peers = R["bgp"].get("peers") or []
+    ebgp_down = [p for p in peers if not p["up"] and p["tipo"] != "ibgp"]
+    for p in ebgp_down:
+        extra = " · ".join(x for x in (p["descricao"] if p["descricao"] != "NA" else "", f"AS {p['asn']}" if p["asn"] != "NA" else "") if x)
+        P("critico", p["node_nome"], "BGP", f"Peer {p['peer']} {p['status']}" + (f" · {extra}" if extra else ""))
+    # System Health
+    devs = R["saude"].get("devices") or []
+    temps = []
+    for d in devs:
+        for k, t in (d.get("temps") or {}).items():
+            if not t:
+                continue
+            temps.append({"device": d["device"], "sensor": ACI_DASH_TEMP_NOME.get(k, k), "atual": num(t["atual"]), "major": num(t["major"]), "status": t["status"]})
+            if t["status"] in ("MAJOR", "MINOR"):
+                lim = t["major"] if t["status"] == "MAJOR" else t["minor"]
+                P("critico" if t["status"] == "MAJOR" else "alerta", d["device"], "System Health",
+                  f"{ACI_DASH_TEMP_NOME.get(k, k)} {t['sensor']} {t['atual']} °C ({t['status'].title()} {lim} °C)")
+        for i, v in enumerate(d["psu"], 1):
+            if v not in ("NA", "ok"):
+                P("alerta", d["device"], "System Health", f"PSU{i} {v}")
+        for i, v in enumerate(d["fan"], 1):
+            if v not in ("NA", "ok"):
+                P("alerta", d["device"], "System Health", f"FAN{i} {v}")
+        if d["estado"] not in ("NA", "in-service"):
+            P("alerta", d["device"], "System Health", f"State {d['estado']}")
+        if d["chassis"] not in ("NA", "online"):
+            P("alerta", d["device"], "System Health", f"Chassis {d['chassis']}")
+        for campo, rot, ka, kc in (("cpu", "CPU", "cpu_alerta", "cpu_critico"), ("memoria", "Memória", "mem_alerta", "mem_critico")):
+            v = num(d[campo])
+            if v is not None and v >= ACI_DASH_LIMITES[ka]:
+                P("critico" if v >= ACI_DASH_LIMITES[kc] else "alerta", d["device"], "System Health", f"{rot} {d[campo]}%")
+    # Interfaces: CRC é crítico, RX/TX errors é alerta
+    ifs = R["if"].get("ifs") or []
+    com_erro = [x for x in ifs if (num(x["rx_err"]) or 0) > 0 or (num(x["tx_err"]) or 0) > 0 or (num(x["crc"]) or 0) > 0]
+    com_erro.sort(key=lambda x: (-(num(x["crc"]) or 0), -((num(x["rx_err"]) or 0) + (num(x["tx_err"]) or 0))))
+    for x in com_erro[:ACI_DASH_MAX_POR_TIPO]:
+        crc = num(x["crc"]) or 0
+        desc = f" {x['descricao']}" if x["descricao"] != "NA" else ""
+        P("critico" if crc > 0 else "alerta", x["device"], "Interfaces", f"{x['interface']}{desc} · CRC {int(crc)} · RX Err {x['rx_err']} · TX Err {x['tx_err']}")
+    if len(com_erro) > ACI_DASH_MAX_POR_TIPO:
+        P("alerta", "", "Interfaces", f"Mais {len(com_erro) - ACI_DASH_MAX_POR_TIPO} interfaces com erros em ACI › Interfaces")
+    # Transceivers: inserido, porta admin up e oper down
+    trx = R["trx"].get("trx") or []
+    trx_down = [t for t in trx if t["admin"] == "up" and t["oper"] != "up"]
+    for t in trx_down[:ACI_DASH_MAX_POR_TIPO]:
+        P("critico", t["node_nome"], "Transceivers", f"{t['interface']} {t['pid']} oper {t['oper']}" + (f" · {t['descricao']}" if t["descricao"] not in ("NA", "") else ""))
+    if len(trx_down) > ACI_DASH_MAX_POR_TIPO:
+        P("critico", "", "Transceivers", f"Mais {len(trx_down) - ACI_DASH_MAX_POR_TIPO} transceivers oper down em ACI › Transceivers")
+    criticos, alertas = sum(p["sev"] == "critico" for p in probs), sum(p["sev"] == "alerta" for p in probs)
+    status = "RED" if criticos or erros else "YELLOW" if alertas else "GREEN"
+    pior = max((t for t in temps if t["atual"] is not None), key=lambda t: (t["status"] == "MAJOR", t["status"] == "MINOR", t["atual"] / t["major"] if t["major"] else 0), default=None)
+    topo = lambda campo: sorted(({"device": d["device"], "v": num(d[campo])} for d in devs if num(d[campo]) is not None), key=lambda x: -x["v"])[:10]  # noqa: E731
+    base = R["inv"] if R["inv"].get("apic") else next((v for v in R.values() if v.get("apic")), R["inv"])
+    return {"id": f["id"], "nome": f["nome"], "apic": base.get("apic", ""), "duracao_ms": base.get("duracao_ms", 0), "quando": max((v.get("quando") or "") for v in R.values()),
+            "erros": erros, "status": status, "criticos": criticos, "alertas": alertas, "problemas": probs,
+            "bgp": {"total": len(peers), "up": sum(p["up"] for p in peers), "ebgp_down": len(ebgp_down), "ibgp_down": sum(1 for p in peers if not p["up"] and p["tipo"] == "ibgp")},
+            "nodes": {"total": len(nodes), "inativos": len(inativos), "controllers": sum(n["role"] == "controller" for n in nodes), "spines": sum(n["role"] == "spine" for n in nodes),
+                      "leafs": sum(n["role"] == "leaf" for n in nodes)},
+            "saude": {k: sum(d["status"] == k for d in devs) for k in ("GREEN", "YELLOW", "RED")},
+            "ifs": {"total": len(ifs), "up": sum(x["oper"] == "up" for x in ifs), "admin_down": sum(x["admin"] == "down" for x in ifs), "erros": len(com_erro),
+                    "crc": sum(1 for x in ifs if (num(x["crc"]) or 0) > 0)},
+            "trx": {"total": len(trx), "down": len(trx_down)},
+            "temp_pior": pior, "top_cpu": topo("cpu"), "top_mem": topo("memoria"),
+            "top_ifs": [{"device": x["device"], "interface": x["interface"], "descricao": x["descricao"], "crc": x["crc"], "rx_err": x["rx_err"]} for x in com_erro[:10]],
+            "top_temp": sorted((t for t in temps if t["atual"] is not None), key=lambda t: -(t["atual"] / t["major"] if t["major"] else t["atual"] / 100))[:10],
+            "versoes": [{"device": n["node_nome"], "role": n["role"], "versao": n["versao"]} for n in nodes if n["versao"] != "NA"],
+            "limites": ACI_DASH_LIMITES}
+
+
+async def aci_dash_api(req):
+    f = next((x for x in aci_fabrics() if x["id"] == req.query_params.get("id")), None)
+    if not f:
+        return erro("Fabric não encontrado.", 404)
+    return j({"ok": True, "fabric": await run_in_threadpool(aci_dash_fabric, f, req.query_params.get("forcar") == "1"), "ttl": 60})
+
+
 async def aci_inv_api(req):
     fabs = aci_fabrics()
     forcar = req.query_params.get("forcar") == "1"
@@ -16198,7 +16295,7 @@ routes = [
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
     Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet/{jid}/xlsx", ferr_ipsheet_xlsx_api), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]), Route("/api/ferramentas/interfaces", ferr_interfaces_api), Route("/api/ferramentas/mcast", ferr_mc_api, methods=["POST"]), Route("/api/ferramentas/mcast/{jid}", ferr_mc_job_api, methods=["GET", "POST"]),
-    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
+    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/dashboard", aci_dash_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
     Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
     Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]), Route("/api/cloud/coleta", cloud_coleta_api),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),
