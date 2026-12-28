@@ -596,6 +596,7 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .dz-r>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dz-r>span:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 @media(max-width:1500px){.dz-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}.dz-meio,.dz-baixo{grid-template-columns:1fr!important}}
+.sw-ocup{display:inline-flex;align-items:center;gap:10px;padding:6px 12px;border-radius:10px;background:var(--deep);border:1px solid var(--line2);font-size:12.5px;margin-right:6px}
 .sw-chip{display:flex;flex-direction:column;gap:2px;padding:8px 14px;border-radius:10px;background:var(--deep);border:1px solid var(--line)}
 .sw-chip span{font-size:11.5px;color:var(--muted)}.sw-chip b{font-size:13.5px;font-family:var(--mono);font-weight:600}
 .sw-lg{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted)}.sw-lg i{width:14px;height:11px;border-radius:3px;display:inline-block}
@@ -1925,8 +1926,8 @@ function aciBgpDesenhar() {
   let tt; $('#ab_q').oninput = e => { clearTimeout(tt); tt = setTimeout(() => { const pos = e.target.selectionStart; ACIB.busca = e.target.value; aciBgpDesenhar(); const n = $('#ab_q'); n.focus(); n.setSelectionRange(pos, pos); }, 200); };
 }
 // ---------------------------------------------------------------- ACI › Inventário (fabricNode de cada fabric)
-const ACII = {busca: '', k: '', fab: '', ord: '', dir: 1, d: null, t: null};
-const ACII_COLS = [['fabric', 'Fabric'], ['pod', 'Pod'], ['node', 'Node'], ['node_nome', 'NodeName'], ['role', 'Role'], ['modelo', 'Model'], ['serial', 'Serial'], ['endereco', 'Address'], ['versao', 'Version'], ['estado_fabric', 'Fabric State'], ['estado_admin', 'Admin State']];
+const ACII = {busca: '', k: '', fab: '', ord: '', dir: 1, d: null, t: null, portas: {}};
+const ACII_COLS = [['fabric', 'Fabric'], ['pod', 'Pod'], ['node', 'Node'], ['node_nome', 'NodeName'], ['role', 'Role'], ['modelo', 'Model'], ['serial', 'Serial'], ['endereco', 'Address'], ['versao', 'Version'], ['estado_fabric', 'Fabric State'], ['estado_admin', 'Admin State'], ['p_livres', 'Disponíveis'], ['p_pct', 'Ocupação']];
 const aciInativo = n => n.role !== 'controller' && n.estado_fabric !== 'active';
 const aciTs = t => { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d:\d\d)/.exec(t || ''); return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}` : (t || 'NA'); };
 async function viewAciInv() {
@@ -1952,6 +1953,11 @@ async function aciInvCarregar(forcar) {
     D.fabrics[i] = r.ok ? r.fabric : {...f, carregando: false, nodes: [], erro: r.erro || 'Falha na consulta.'};
     if (r.ttl) D.ttl = r.ttl;
     if (location.hash.startsWith('#/aci/inventario')) aciInvDesenhar();
+    if (!r.ok) return;
+    const pr = await api(`/api/aci/portas?id=${encodeURIComponent(f.id)}${forcar ? '&forcar=1' : ''}`);  // portas por switch (cache de Interfaces)
+    if (ACII.d !== D) return;
+    if (pr.ok) ACII.portas[f.id] = pr.portas;
+    if (location.hash.startsWith('#/aci/inventario')) aciInvDesenhar();
   }));
   if (ACII.d !== D || !location.hash.startsWith('#/aci/inventario')) return;
   if (b && document.body.contains(b)) { b.disabled = false; b.textContent = '↻ Atualizar agora'; }
@@ -1962,13 +1968,13 @@ function aciInvDesenhar() {
   const ult = d.fabrics.map(f => f.quando).filter(Boolean).sort().pop();
   $('#ai_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult).slice(6) : 'Ainda não consultado'} · atualiza sozinho a cada ${Math.round((d.ttl || 300) / 60)} min · ${d.fabrics.length} fabric${d.fabrics.length === 1 ? '' : 's'}`;
   if (!d.fabrics.length) { A.innerHTML = `<section class="card"><div class="vazio">Nenhum fabric cadastrado.${EU.perfil === 'admin' ? ' Clique em <b>Fabrics</b> para cadastrar os APICs.' : ' Peça a um administrador para cadastrar os APICs.'}</div></section>`; return; }
-  const T = d.fabrics.flatMap(f => f.nodes.map(n => ({...n, fabric: f.nome, fid: f.id})));
+  const T = d.fabrics.flatMap(f => f.nodes.map(n => { const p = (ACII.portas[f.id] || {})[n.node]; return {...n, fabric: f.nome, fid: f.id, p_total: p ? p.total : '', p_livres: p ? p.livres : '', p_up: p ? p.up : '', p_pct: p ? p.pct : ''}; }));
   const cont = {'': T.length, controller: T.filter(n => n.role === 'controller').length, spine: T.filter(n => n.role === 'spine').length, leaf: T.filter(n => n.role === 'leaf').length, inativo: T.filter(aciInativo).length};
   const kpi = (k, rot, cor) => `<button class="card kpi dm-k${ACII.k === k ? ' sel' : ''}" data-aik="${k}"><div class="sub">${rot}</div><div class="v"${cor ? ` style="color:${cor}"` : ''}>${nfmt(cont[k])}</div></button>`;
   const q = norm(ACII.busca);
   let L = T.filter(n => (!ACII.fab || n.fid === ACII.fab) && (!ACII.k || (ACII.k === 'inativo' ? aciInativo(n) : n.role === ACII.k)) && (!q || norm(Object.values(n).join(' ')).includes(q)));
   const cfBase = L; L = L.filter(r => cfPassa(r, ACII.cf, cfValPad));
-  if (ACII.ord) L = L.slice().sort((a, b) => { const x = a[ACII.ord], y = b[ACII.ord]; const c = !isNaN(+x) && !isNaN(+y) ? x - y : String(x).localeCompare(String(y), 'pt-BR', {numeric: true}); return c * ACII.dir; });
+  if (ACII.ord) L = L.slice().sort((a, b) => { const x = a[ACII.ord], y = b[ACII.ord]; if (x === '' || y === '') return x === y ? 0 : x === '' ? 1 : -1; const c = !isNaN(+x) && !isNaN(+y) ? x - y : String(x).localeCompare(String(y), 'pt-BR', {numeric: true}); return c * ACII.dir; });
   const est = n => `<span class="es-tag ${aciInativo(n) ? 'fa' : n.estado_fabric === 'active' ? 'ok' : ''}">${esc(n.estado_fabric)}</span>`;
   const falhas = d.fabrics.filter(f => f.erro), carreg = d.fabrics.filter(f => f.carregando);
   A.innerHTML = `${d.conta_ok ? '' : '<div class="falhou" style="margin-bottom:12px">Falta a conta do ACI: defina ACI_USUARIO e ACI_SENHA no .env e reinicie o Phantom.</div>'}
@@ -1978,7 +1984,7 @@ function aciInvDesenhar() {
       <input class="in" id="ai_q" style="flex:1 1 320px" placeholder="Busca: nome, modelo, serial, IP, versão…" value="${esc(ACII.busca)}" autocomplete="off" spellcheck="false"></div>
     <section class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
       <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACII_COLS.map(([k, t]) => `<th data-aio="${k}"><span class="cf-th">${t}${ACII.ord === k ? (ACII.dir > 0 ? ' ▲' : ' ▼') : ''}${cfIcone(ACII, k)}</span></th>`).join('')}</tr></thead><tbody>
-        ${L.length ? L.map(n => `<tr data-aif="${esc(n.fid)}" data-ain="${esc(n.node)}"><td>${esc(n.fabric)}</td><td>${esc(n.pod)}</td><td>${esc(n.node)}</td><td>${esc(n.node_nome)}</td><td>${esc(n.role)}</td><td class="m">${esc(n.modelo)}</td><td class="m">${esc(n.serial)}</td><td class="m">${esc(n.endereco)}</td><td class="m">${esc(n.versao)}</td><td>${est(n)}</td><td>${esc(n.estado_admin)}</td></tr>`).join('')
+        ${L.length ? L.map(n => `<tr data-aif="${esc(n.fid)}" data-ain="${esc(n.node)}"><td>${esc(n.fabric)}</td><td>${esc(n.pod)}</td><td>${esc(n.node)}</td><td>${esc(n.node_nome)}</td><td>${esc(n.role)}</td><td class="m">${esc(n.modelo)}</td><td class="m">${esc(n.serial)}</td><td class="m">${esc(n.endereco)}</td><td class="m">${esc(n.versao)}</td><td>${est(n)}</td><td>${esc(n.estado_admin)}</td>${n.role === 'controller' ? '<td class="sub">-</td><td class="sub">-</td>' : n.p_total === '' ? `<td class="sub" colspan="2">${ACII.portas[n.fid] ? 'sem dados' : 'calculando…'}</td>` : `<td class="m" style="text-align:right" data-dica="${nfmt(n.p_livres)} de ${nfmt(n.p_total)} portas disponíveis">${nfmt(n.p_livres)} <span class="sub">(${(100 - n.p_pct).toFixed(1)}%)</span></td><td style="min-width:110px" data-dica="${nfmt(n.p_up)} de ${nfmt(n.p_total)} portas ocupadas (Oper up)"><div style="display:flex;align-items:center;gap:8px"><div class="dz-bar" style="flex:1;height:7px"><i class="${n.p_pct >= 90 ? 'dz-fa' : n.p_pct >= 75 ? 'dz-al' : 'dz-ok'}" style="width:${Math.min(100, n.p_pct)}%"></i></div><span class="m" style="min-width:46px;text-align:right">${n.p_pct.toFixed(1)}%</span></div></td>`}</tr>`).join('')
           : `<tr><td colspan="${ACII_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhum node${q || ACII.k || ACII.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
       <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${cfRodape(ACII)}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
   cfLigar(A, ACII, cfBase, cfValPad, aciInvDesenhar);
@@ -2674,8 +2680,13 @@ function swDesenhar() {
   P.forEach(p => { if (p.nao_config) { cnt.nc++; return; } if (!swTemTrx(p)) cnt.vazio++; else cnt[swEst(p)]++; if (swErro(p)) cnt.erro++; });
   const nPeq = P.filter(p => p.forma === 'sfp').length, nRj = P.filter(p => p.forma === 'rj45').length, nRjC = P.filter(p => p.forma === 'rj45' && !p.nao_config).length, nLar = P.filter(p => p.forma === 'qsfp').length;
   const comp = [nRj ? `${nRj} RJ45` : '', nPeq ? `${nPeq} SFP` : '', nLar ? `${nLar} QSFP` : ''].filter(Boolean).join(' + ');
+  const pTot = P.length, pOc = P.filter(x => !x.nao_config && x.oper === 'up').length, pLiv = pTot - pOc, pPct = pTot ? pOc * 100 / pTot : 0;
+  const ocup = pTot ? `<div class="sw-ocup" data-dica="Ocupada: porta com Oper up. Disponível: todas as outras (down, admin down, sem transceiver e não configuradas).">
+      <span><b style="color:#8ee0b5">${(100 - pPct).toFixed(1)}%</b> disponíveis <span class="sub">(${nfmt(pLiv)})</span></span>
+      <div class="dz-bar" style="width:120px;height:7px"><i class="${pPct >= 90 ? 'dz-fa' : pPct >= 75 ? 'dz-al' : 'dz-ok'}" style="width:${Math.min(100, pPct)}%"></i></div>
+      <span><b>${pPct.toFixed(1)}%</b> ocupadas <span class="sub">(${nfmt(pOc)})</span></span></div>` : '';
   const painel = `<section class="card sw-painel" style="margin-top:12px;scroll-margin-top:calc(var(--tb-b, 80px) + 12px)"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px"><b style="font-size:14.5px">Painel frontal · ${P.length} portas${comp ? ` (${comp})` : ''}${cnt.nc ? `<span class="sub" style="font-weight:400;font-size:12.5px"> · ${P.length - cnt.nc} configuradas no APIC</span>` : ''}${d.catalogo ? '' : '<span class="sub" style="font-weight:400;font-size:12.5px"> · modelo fora do catálogo, layout deduzido</span>'}</b>
-    <div style="display:flex;gap:16px;flex-wrap:wrap"><span class="sw-lg"><i style="background:${SW_COR.up}"></i>Up ${cnt.up}</span><span class="sw-lg"><i style="background:${SW_COR.down}"></i>Down ${cnt.down}</span><span class="sw-lg"><i style="background:${SW_COR.adm}"></i>Admin down ${cnt.adm}</span><span class="sw-lg"><i style="background:#0b0f14;border:1px dashed #3a4352"></i>Sem transceiver ${cnt.vazio}</span><span class="sw-lg"><i style="background:#10141b;border:1px dashed #454d59"></i>Não configurada ${cnt.nc}</span><span class="sw-lg"><i style="background:#f5b874;border-radius:50%;width:10px;height:10px"></i>Com erros ${cnt.erro}</span></div></div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">${ocup}<span class="sw-lg"><i style="background:${SW_COR.up}"></i>Up ${cnt.up}</span><span class="sw-lg"><i style="background:${SW_COR.down}"></i>Down ${cnt.down}</span><span class="sw-lg"><i style="background:${SW_COR.adm}"></i>Admin down ${cnt.adm}</span><span class="sw-lg"><i style="background:#0b0f14;border:1px dashed #3a4352"></i>Sem transceiver ${cnt.vazio}</span><span class="sw-lg"><i style="background:#10141b;border:1px dashed #454d59"></i>Não configurada ${cnt.nc}</span><span class="sw-lg"><i style="background:#f5b874;border-radius:50%;width:10px;height:10px"></i>Com erros ${cnt.erro}</span></div></div>
     ${P.length ? `<div style="overflow-x:auto">${swPainel(d)}</div>` : '<div class="vazio">Nenhuma interface retornada para esse switch.</div>'}</section>`;
   const p = P.find(x => x.interface === ACISW.sel);
   let det;
