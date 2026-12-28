@@ -620,6 +620,24 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .at-esp.on{background:rgba(56,139,253,.16);border-color:#3d6fb3;color:#cfe3ff}
 .at-n{display:inline-block;min-width:22px;margin-left:6px;padding:1px 7px;border-radius:99px;background:var(--deep);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
 .at-esp.on .at-n{background:#1f4f8f;color:#fff}
+.cf-th{display:inline-flex;align-items:center;gap:5px}
+.cf-bt{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:6px;color:var(--muted);opacity:.55;cursor:pointer;transition:opacity .12s,background .12s,color .12s}
+.cf-bt:hover{opacity:1;background:rgba(56,139,253,.12)}.cf-bt.on{opacity:1;color:#58a6ff;background:rgba(56,139,253,.16)}
+.cf-pop{position:fixed;z-index:60;width:340px;background:#161c25;border:1px solid #2d3644;border-radius:12px;box-shadow:0 16px 40px rgba(0,0,0,.55);padding:12px;display:flex;flex-direction:column;gap:10px;font-size:13px}
+.cf-tit{font-weight:600;padding-bottom:8px;border-bottom:1px solid var(--line2)}
+.cf-l1{display:flex;gap:8px}.cf-opw{position:relative;flex:0 0 auto}
+.cf-opbt{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--line2);background:var(--deep);color:var(--ink);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+.cf-opm{position:absolute;top:calc(100% + 4px);left:0;z-index:2;min-width:140px;background:#161c25;border:1px solid #2d3644;border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,.5);padding:4px}
+.cf-opi{padding:7px 10px;border-radius:6px;cursor:pointer}.cf-opi:hover{background:rgba(56,139,253,.14)}
+.cf-qw{flex:1;display:flex;align-items:center;gap:6px;height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--line2);background:var(--deep);color:var(--muted)}
+.cf-q{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font:inherit}
+.cf-erro{color:#ffb3ae;font-size:12px}
+.cf-lista{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:1px;border-bottom:1px solid var(--line2);padding-bottom:8px}
+.cf-item{display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:6px;cursor:pointer}.cf-item:hover{background:rgba(56,139,253,.08)}
+.cf-item input,.cf-tudo input{width:15px;height:15px;accent-color:#388bfd;flex:0 0 auto}
+.cf-v{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:12.5px}.cf-c{color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums}
+.cf-tudo{display:flex;align-items:flex-start;gap:9px;padding:2px 8px;cursor:pointer}.cf-tudo span{display:flex;flex-direction:column;gap:2px}.cf-tudo .sub{font-size:12px}
+.cf-bts{display:flex;gap:8px}
 .ab-t{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:10px}
 .ab-t table{width:100%;border-collapse:collapse}
 .ab-t th{position:sticky;top:0;z-index:1;background:var(--card);text-align:left;font-size:12.5px;color:var(--muted);font-weight:600;padding:9px 10px;border-bottom:1px solid var(--line2);white-space:nowrap;cursor:pointer;user-select:none}
@@ -1949,6 +1967,7 @@ function aciInvDesenhar() {
   const kpi = (k, rot, cor) => `<button class="card kpi dm-k${ACII.k === k ? ' sel' : ''}" data-aik="${k}"><div class="sub">${rot}</div><div class="v"${cor ? ` style="color:${cor}"` : ''}>${nfmt(cont[k])}</div></button>`;
   const q = norm(ACII.busca);
   let L = T.filter(n => (!ACII.fab || n.fid === ACII.fab) && (!ACII.k || (ACII.k === 'inativo' ? aciInativo(n) : n.role === ACII.k)) && (!q || norm(Object.values(n).join(' ')).includes(q)));
+  const cfBase = L; L = L.filter(r => cfPassa(r, ACII.cf, cfValPad));
   if (ACII.ord) L = L.slice().sort((a, b) => { const x = a[ACII.ord], y = b[ACII.ord]; const c = !isNaN(+x) && !isNaN(+y) ? x - y : String(x).localeCompare(String(y), 'pt-BR', {numeric: true}); return c * ACII.dir; });
   const est = n => `<span class="es-tag ${aciInativo(n) ? 'fa' : n.estado_fabric === 'active' ? 'ok' : ''}">${esc(n.estado_fabric)}</span>`;
   const falhas = d.fabrics.filter(f => f.erro), carreg = d.fabrics.filter(f => f.carregando);
@@ -1958,16 +1977,129 @@ function aciInvDesenhar() {
     <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><select class="in" id="ai_f" style="flex:0 0 260px"><option value="">Todos os fabrics</option>${d.fabrics.map(f => `<option value="${esc(f.id)}" ${ACII.fab === f.id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}</select>
       <input class="in" id="ai_q" style="flex:1 1 320px" placeholder="Busca: nome, modelo, serial, IP, versão…" value="${esc(ACII.busca)}" autocomplete="off" spellcheck="false"></div>
     <section class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
-      <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACII_COLS.map(([k, t]) => `<th data-aio="${k}">${t}${ACII.ord === k ? (ACII.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>
+      <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACII_COLS.map(([k, t]) => `<th data-aio="${k}"><span class="cf-th">${t}${ACII.ord === k ? (ACII.dir > 0 ? ' ▲' : ' ▼') : ''}${cfIcone(ACII, k)}</span></th>`).join('')}</tr></thead><tbody>
         ${L.length ? L.map(n => `<tr data-aif="${esc(n.fid)}" data-ain="${esc(n.node)}"><td>${esc(n.fabric)}</td><td>${esc(n.pod)}</td><td>${esc(n.node)}</td><td>${esc(n.node_nome)}</td><td>${esc(n.role)}</td><td class="m">${esc(n.modelo)}</td><td class="m">${esc(n.serial)}</td><td class="m">${esc(n.endereco)}</td><td class="m">${esc(n.versao)}</td><td>${est(n)}</td><td>${esc(n.estado_admin)}</td></tr>`).join('')
           : `<tr><td colspan="${ACII_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhum node${q || ACII.k || ACII.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
-      <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
+      <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${cfRodape(ACII)}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
+  cfLigar(A, ACII, cfBase, cfValPad, aciInvDesenhar);
   A.querySelectorAll('[data-aik]').forEach(b => b.onclick = () => { ACII.k = ACII.k === b.dataset.aik ? '' : b.dataset.aik; aciInvDesenhar(); });
   A.querySelectorAll('[data-aio]').forEach(h => h.onclick = () => { const k = h.dataset.aio; ACII.dir = ACII.ord === k ? -ACII.dir : 1; ACII.ord = k; aciInvDesenhar(); });
   A.querySelectorAll('[data-ain]').forEach(tr => tr.onclick = () => { const n = T.find(x => x.fid === tr.dataset.aif && x.node === tr.dataset.ain); if (n) aciInvDetalhe(n); });
   $('#ai_f').onchange = e => { ACII.fab = e.target.value; aciInvDesenhar(); };
   let tt; $('#ai_q').oninput = e => { clearTimeout(tt); tt = setTimeout(() => { const pos = e.target.selectionStart; ACII.busca = e.target.value; aciInvDesenhar(); const n = $('#ai_q'); n.focus(); n.setSelectionRange(pos, pos); }, 200); };
 }
+// ---------------------------------------------------------------- filtro por coluna (como no Grafana): funil no cabeçalho, valores para marcar e operadores
+const cfValPad = (r, k) => r[k];
+const cfValSaude = (r, k) => k === 'psu' || k === 'fan' ? r[k].map((v, i) => `${k.toUpperCase()}${i + 1}=${v}`).filter(x => !x.endsWith('=NA')).join(' ') : k.startsWith('t_') ? (r.temps[k.slice(2)] ? r.temps[k.slice(2)].atual : 'NA') : r[k];
+const CF_OPS = [['contains', 'Contains'], ['=', '='], ['!=', '!='], ['>', '>'], ['>=', '>='], ['<', '<'], ['<=', '<='], ['expr', 'Expression']];
+const CF_FUNIL = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>';
+const cfNum = v => { const s = String(v ?? '').trim().replace(',', '.'); return s !== '' && !isNaN(+s) ? +s : NaN; };
+function cfCmp(a, op, b) {
+  const x = cfNum(a), y = cfNum(b), num = !isNaN(x) && !isNaN(y);
+  if (op === '=' || op === '==') return num ? x === y : norm(a) === norm(b);
+  if (op === '!=') return num ? x !== y : norm(a) !== norm(b);
+  const c = num ? x - y : String(a).localeCompare(String(b), 'pt-BR', {numeric: true, sensitivity: 'base'});
+  return op === '>' ? c > 0 : op === '>=' ? c >= 0 : op === '<' ? c < 0 : op === '<=' ? c <= 0 : false;
+}
+function cfExpr(src) {  // expressão com $ = valor da célula: $ > 10 && $ < 100, $ == "up" || $ == "down", !($ == "NA")
+  const tk = [], re = /\s*(\$|\d+(?:[.,]\d+)?|"[^"]*"|'[^']*'|&&|\|\||==|!=|>=|<=|>|<|!|\(|\)|\band\b|\bor\b|\bnot\b)/iy;
+  let i = 0; src = String(src || '');
+  while (i < src.length) { if (/^\s+$/.test(src.slice(i))) break; re.lastIndex = i; const m = re.exec(src); if (!m) throw new Error(`Não entendi a expressão perto de "${src.slice(i, i + 12).trim()}"`); tk.push(m[1]); i = re.lastIndex; }
+  if (!tk.length) throw new Error('Expressão vazia. Exemplo: $ > 10 && $ < 100');
+  let p = 0;
+  const ver = () => tk[p], tira = () => tk[p++];
+  const termo = () => {
+    const t = tira();
+    if (t === undefined) throw new Error('Expressão incompleta.');
+    if (t === '(') { const e = ou(); if (tira() !== ')') throw new Error('Falta fechar parêntese.'); return e; }
+    if (t === '$') return v => v;
+    if (/^["']/.test(t)) { const s = t.slice(1, -1); return () => s; }
+    if (/^\d/.test(t)) return () => t.replace(',', '.');
+    throw new Error(`Esperava $, número ou texto entre aspas e veio "${t}".`);
+  };
+  const cmp = () => { const a = termo(), op = ver(); if (['==', '!=', '>', '>=', '<', '<='].includes(op)) { tira(); const b = termo(); return v => cfCmp(a(v), op, b(v)); } return v => { const r = a(v); return r !== '' && r !== 'NA' && r !== '0'; }; };
+  const nao = () => { const t = ver(); if (t === '!' || (t && t.toLowerCase() === 'not')) { tira(); const e = nao(); return v => !e(v); } return cmp(); };
+  const e2 = () => { let a = nao(); while (ver() === '&&' || (ver() && ver().toLowerCase() === 'and')) { tira(); const x = a, b = nao(); a = v => x(v) && b(v); } return a; };
+  const ou = () => { let a = e2(); while (ver() === '||' || (ver() && ver().toLowerCase() === 'or')) { tira(); const x = a, b = e2(); a = v => x(v) || b(v); } return a; };
+  const fn = ou();
+  if (p < tk.length) throw new Error(`Sobrou "${tk[p]}" no fim da expressão.`);
+  return v => { try { return !!fn(v); } catch { return false; } };
+}
+function cfCond(v, op, txt, fn) {
+  if (op === 'contains') return !txt || norm(v).includes(norm(txt));
+  if (op === 'expr') return fn ? fn(v) : true;
+  return txt === '' ? true : cfCmp(v, op, txt);
+}
+function cfPassa(r, cf, val, exceto) {
+  for (const k in (cf || {})) {
+    if (k === exceto) continue;
+    const f = cf[k], v = String(val(r, k) ?? '');
+    if (f.vals ? !f.vals.has(v) : !cfCond(v, f.op, f.texto, f.fn)) return false;
+  }
+  return true;
+}
+const cfIcone = (st, k) => `<span class="cf-bt${st.cf && st.cf[k] ? ' on' : ''}" data-cf="${k}" data-dica="Filtrar esta coluna" role="button" aria-label="Filtrar coluna">${CF_FUNIL}</span>`;
+const cfQtde = st => Object.keys(st.cf || {}).length;
+const cfRodape = st => cfQtde(st) ? ` · ${cfQtde(st)} filtro${cfQtde(st) > 1 ? 's' : ''} de coluna · <a href="#" data-cflimpa style="color:#7cb7ff">limpar</a>` : '';
+function cfFechar() { const p = document.querySelector('.cf-pop'); if (p) { p.remove(); document.removeEventListener('mousedown', cfFora, true); } }
+function cfFora(e) { const p = document.querySelector('.cf-pop'); if (p && !p.contains(e.target) && !e.target.closest('.cf-bt')) cfFechar(); }
+function cfLigar(A, st, base, val, redesenhar) {  // liga os funis do cabeçalho e o "limpar" do rodapé de uma tabela
+  st.cf = st.cf || {};
+  A.querySelectorAll('[data-cf]').forEach(b => b.onclick = e => { e.stopPropagation(); const k = b.dataset.cf, ab = document.querySelector('.cf-pop'); if (ab && ab.dataset.k === k) return cfFechar(); cfAbrir(b, st, k, base.filter(r => cfPassa(r, st.cf, val, k)), val, redesenhar); });
+  A.querySelectorAll('[data-cflimpa]').forEach(a => a.onclick = e => { e.preventDefault(); st.cf = {}; redesenhar(); });
+}
+function cfAbrir(bt, st, k, rows, val, redesenhar) {
+  cfFechar();
+  const atual = st.cf[k];
+  let op = atual ? atual.op : 'contains', txt = atual ? atual.texto : '', fn = atual ? atual.fn : null, erro = '';
+  const cont = new Map(); rows.forEach(r => { const v = String(val(r, k) ?? ''); cont.set(v, (cont.get(v) || 0) + 1); });
+  const todos = [...cont.keys()].sort((a, b) => { const x = cfNum(a), y = cfNum(b); return !isNaN(x) && !isNaN(y) ? x - y : a.localeCompare(b, 'pt-BR', {numeric: true}); });
+  const marc = new Set(atual && atual.vals ? [...atual.vals] : []);
+  const pop = document.createElement('div'); pop.className = 'cf-pop'; pop.dataset.k = k;
+  pop.innerHTML = `<div class="cf-tit">Filtrar por valores:</div>
+    <div class="cf-l1"><div class="cf-opw"><button type="button" class="cf-opbt"></button><div class="cf-opm" hidden>${CF_OPS.map(([v, t]) => `<div class="cf-opi" data-op="${v}">${t}</div>`).join('')}</div></div>
+      <div class="cf-qw"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="cf-q" placeholder="Filtrar valores" autocomplete="off" spellcheck="false"></div></div>
+    <div class="cf-erro" hidden></div><div class="cf-lista"></div>
+    <label class="cf-tudo"><input type="checkbox"><span><b>Selecionar todos</b><span class="sub">Adiciona todos os valores exibidos ao filtro</span></span></label>
+    <div class="cf-bts"><button type="button" class="btn pri peq" data-cfok>Ok</button><button type="button" class="btn peq" data-cfcancela>Cancelar</button>${atual ? '<button type="button" class="btn peq" data-cflimpar style="margin-left:auto">Limpar filtro</button>' : ''}</div>`;
+  document.body.appendChild(pop);
+  const q = pop.querySelector('.cf-q'); q.value = txt;
+  const visiveis = () => todos.filter(v => cfCond(v, op, txt, fn));
+  const pintar = () => {
+    pop.querySelector('.cf-opbt').innerHTML = `${esc(CF_OPS.find(o => o[0] === op)[1])} <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+    q.placeholder = op === 'expr' ? 'Ex.: $ > 10 && $ < 100' : 'Filtrar valores';
+    const E = pop.querySelector('.cf-erro'); E.hidden = !erro; E.textContent = erro;
+    const vis = erro ? [] : visiveis(), mostra = vis.slice(0, 500);
+    pop.querySelector('.cf-lista').innerHTML = mostra.length ? mostra.map(v => `<label class="cf-item"><input type="checkbox" data-cfv="${todos.indexOf(v)}" ${marc.has(v) ? 'checked' : ''}><span class="cf-v">${v === '' ? '<i class="sub">(vazio)</i>' : esc(v)}</span><span class="cf-c">${nfmt(cont.get(v))}</span></label>`).join('') + (vis.length > 500 ? `<div class="sub" style="padding:6px 8px;font-size:12px">Mostrando 500 de ${nfmt(vis.length)} valores. Refine o filtro.</div>` : '')
+      : `<div class="sub" style="padding:8px">${erro ? 'Corrija a expressão.' : 'Nenhum valor.'}</div>`;
+    const tudo = pop.querySelector('.cf-tudo input'); tudo.checked = vis.length > 0 && vis.every(v => marc.has(v));
+    pop.querySelectorAll('[data-cfv]').forEach(c => c.onchange = () => { const v = todos[+c.dataset.cfv]; c.checked ? marc.add(v) : marc.delete(v); tudo.checked = visiveis().every(x => marc.has(x)); });
+  };
+  const posicionar = () => {
+    const r = bt.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+    let top = r.bottom + 8; if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 8);
+    pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left - 12)) + 'px'; pop.style.top = top + 'px';
+  };
+  const compilar = () => { erro = ''; fn = null; if (op === 'expr' && txt.trim()) { try { fn = cfExpr(txt); } catch (e) { erro = e.message; } } };
+  q.oninput = () => { txt = q.value; compilar(); pintar(); };
+  q.onkeydown = e => { if (e.key === 'Enter') pop.querySelector('[data-cfok]').click(); if (e.key === 'Escape') cfFechar(); };
+  const om = pop.querySelector('.cf-opm');
+  pop.querySelector('.cf-opbt').onclick = () => { om.hidden = !om.hidden; };
+  om.querySelectorAll('[data-op]').forEach(o => o.onclick = () => { op = o.dataset.op; om.hidden = true; compilar(); pintar(); q.focus(); });
+  pop.querySelector('.cf-tudo input').onchange = e => { visiveis().forEach(v => e.target.checked ? marc.add(v) : marc.delete(v)); pintar(); };
+  pop.querySelector('[data-cfok]').onclick = () => {
+    if (erro) return;
+    if (marc.size) st.cf[k] = {vals: new Set(marc), op, texto: txt, fn};
+    else if (txt.trim()) st.cf[k] = {op, texto: txt, fn};
+    else delete st.cf[k];
+    cfFechar(); redesenhar();
+  };
+  pop.querySelector('[data-cfcancela]').onclick = cfFechar;
+  const lp = pop.querySelector('[data-cflimpar]'); if (lp) lp.onclick = () => { delete st.cf[k]; cfFechar(); redesenhar(); };
+  compilar(); pintar(); posicionar(); q.focus();
+  setTimeout(() => document.addEventListener('mousedown', cfFora, true));
+}
+addEventListener('hashchange', cfFechar);
 // ---------------------------------------------------------------- ACI › Transceivers (ethpmFcot inseridos, com Admin/Oper Status da porta)
 const ACIT = {busca: '', k: '', fab: '', ord: '', dir: 1, d: null, t: null, esp: ''};
 const ACIT_COLS = [['fabric', 'Fabric'], ['pod', 'Pod'], ['node', 'Node'], ['node_nome', 'NodeName'], ['interface', 'Interface'], ['descricao', 'Description'], ['admin', 'Admin Status'], ['oper', 'Oper Status'], ['tipo', 'Type'], ['pid', 'Cisco PID'], ['serial', 'Serial']];
@@ -2016,6 +2148,7 @@ function aciTrxDesenhar() {
   const kpi = (k, rot, cor) => `<button class="card kpi dm-k${ACIT.k === k ? ' sel' : ''}" data-atk="${k}"><div class="sub">${rot}</div><div class="v"${cor ? ` style="color:${cor}"` : ''}>${nfmt(cont[k])}</div></button>`;
   const q = norm(ACIT.busca);
   let L = T.filter(t => (!ACIT.fab || t.fid === ACIT.fab) && (!ACIT.esp || (ACIT.esp === 'disp' ? aciTrxDisp(t) : aciTrxPoss(t))) && (!ACIT.k || (ACIT.k === 'up' ? t.oper === 'up' : ACIT.k === 'down' ? aciTrxDown(t) : t.admin === 'down')) && (!q || norm(Object.values(t).join(' ')).includes(q)));
+  const cfBase = L; L = L.filter(r => cfPassa(r, ACIT.cf, cfValPad));
   if (ACIT.ord) L = L.slice().sort((a, b) => { const x = a[ACIT.ord], y = b[ACIT.ord]; const c = !isNaN(+x) && !isNaN(+y) ? x - y : String(x).localeCompare(String(y), 'pt-BR', {numeric: true}); return c * ACIT.dir; });
   const st = (v, ruim) => `<span class="es-tag ${v === 'up' ? 'ok' : ruim ? 'fa' : ''}">${esc(v)}</span>`;
   const falhas = d.fabrics.filter(f => f.erro), carreg = d.fabrics.filter(f => f.carregando);
@@ -2028,10 +2161,11 @@ function aciTrxDesenhar() {
     <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><select class="in" id="at_f" style="flex:0 0 260px"><option value="">Todos os fabrics</option>${d.fabrics.map(f => `<option value="${esc(f.id)}" ${ACIT.fab === f.id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}</select>
       <input class="in" id="at_q" style="flex:1 1 320px" placeholder="Busca: node, interface, descrição, PID, serial…" value="${esc(ACIT.busca)}" autocomplete="off" spellcheck="false"></div>
     <section class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
-      <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACIT_COLS.map(([k, t]) => `<th data-ato="${k}">${t}${ACIT.ord === k ? (ACIT.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>
+      <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACIT_COLS.map(([k, t]) => `<th data-ato="${k}"><span class="cf-th">${t}${ACIT.ord === k ? (ACIT.dir > 0 ? ' ▲' : ' ▼') : ''}${cfIcone(ACIT, k)}</span></th>`).join('')}</tr></thead><tbody>
         ${V.length ? V.map(t => `<tr data-atf="${esc(t.fid)}" data-ati="${t.i}"><td>${esc(t.fabric)}</td><td>${esc(t.pod)}</td><td>${esc(t.node)}</td><td>${esc(t.node_nome)}</td><td class="m">${esc(t.interface)}</td><td>${esc(t.descricao)}</td><td>${st(t.admin, false)}</td><td>${st(t.oper, aciTrxDown(t))}</td><td>${esc(t.tipo)}</td><td class="m">${esc(t.pid)}</td><td class="m">${esc(t.serial)}</td></tr>`).join('')
           : `<tr><td colspan="${ACIT_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhum transceiver${q || ACIT.k || ACIT.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
-      <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${L.length > ACIT_MAX ? ` · mostrando os primeiros ${nfmt(ACIT_MAX)}, use a busca ou os filtros para achar o resto` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
+      <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${cfRodape(ACIT)}${L.length > ACIT_MAX ? ` · mostrando os primeiros ${nfmt(ACIT_MAX)}, use a busca ou os filtros para achar o resto` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
+  cfLigar(A, ACIT, cfBase, cfValPad, aciTrxDesenhar);
   A.querySelectorAll('[data-atk]').forEach(b => b.onclick = () => { ACIT.k = ACIT.k === b.dataset.atk ? '' : b.dataset.atk; if (ACIT.k) ACIT.esp = ''; aciTrxDesenhar(); });
   A.querySelectorAll('[data-ato]').forEach(h => h.onclick = () => { const k = h.dataset.ato; ACIT.dir = ACIT.ord === k ? -ACIT.dir : 1; ACIT.ord = k; aciTrxDesenhar(); });
   A.querySelectorAll('[data-ati]').forEach(tr => tr.onclick = () => { const t = T.find(x => x.fid === tr.dataset.atf && x.i === +tr.dataset.ati); if (t) aciTrxDetalhe(t); });
@@ -2086,6 +2220,7 @@ function aciIfDesenhar() {
   const q = norm(ACIF.busca);
   const passa = t => !ACIF.k || (ACIF.k === 'up' ? t.oper === 'up' : ACIF.k === 'down' ? aciIfDown(t) : ACIF.k === 'adm' ? t.admin === 'down' : aciIfErro(t));
   let L = T.filter(t => (!ACIF.fab || t.fid === ACIF.fab) && passa(t) && (!q || norm(Object.values(t).join(' ')).includes(q)));
+  const cfBase = L; L = L.filter(r => cfPassa(r, ACIF.cf, cfValPad));
   if (ACIF.ord) L = L.slice().sort((a, b) => { const x = a[ACIF.ord], y = b[ACIF.ord]; const c = x !== '' && y !== '' && !isNaN(+x) && !isNaN(+y) ? x - y : String(x).localeCompare(String(y), 'pt-BR', {numeric: true}); return c * ACIF.dir; });
   const st = (v, ruim) => `<span class="es-tag ${v === 'up' ? 'ok' : ruim ? 'fa' : ''}">${esc(v)}</span>`;
   const longo = (v, w) => `<td class="m" data-dica="${esc(v)}" data-dica-corte style="max-width:${w}px;overflow:hidden;text-overflow:ellipsis">${esc(v)}</td>`;
@@ -2098,10 +2233,11 @@ function aciIfDesenhar() {
     <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><select class="in" id="ax_f" style="flex:0 0 260px"><option value="">Todos os fabrics</option>${d.fabrics.map(f => `<option value="${esc(f.id)}" ${ACIF.fab === f.id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}</select>
       <input class="in" id="ax_q" style="flex:1 1 320px" placeholder="Busca: device, interface, descrição, VLAN, MAC, vizinho…" value="${esc(ACIF.busca)}" autocomplete="off" spellcheck="false"></div>
     <section class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
-      <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACIF_COLS.map(([k, t]) => `<th data-axo="${k}">${t}${ACIF.ord === k ? (ACIF.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>
+      <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACIF_COLS.map(([k, t]) => `<th data-axo="${k}"><span class="cf-th">${t}${ACIF.ord === k ? (ACIF.dir > 0 ? ' ▲' : ' ▼') : ''}${cfIcone(ACIF, k)}</span></th>`).join('')}</tr></thead><tbody>
         ${V.length ? V.map(t => `<tr data-axf="${esc(t.fid)}" data-axi="${t.i}"><td>${esc(t.fabric)}</td><td>${esc(t.device)}</td><td>${esc(t.node)}</td><td class="m">${esc(t.interface)}</td><td data-dica="${esc(t.descricao)}" data-dica-corte style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${esc(t.descricao)}</td>${longo(t.mac, 170)}<td>${st(t.admin, false)}</td><td>${st(t.oper, aciIfDown(t))}</td><td>${esc(t.modo)}</td>${longo(t.vlan, 200)}${longo(t.policy, 240)}<td class="m">${esc(t.trx)}</td><td>${esc(t.velocidade)}</td>${ACIF_CONT.map(k => num(t[k])).join('')}${longo(t.lldp, 220)}${longo(t.cdp, 220)}</tr>`).join('')
           : `<tr><td colspan="${ACIF_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhuma interface${q || ACIF.k || ACIF.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
-      <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${L.length > ACIF_MAX ? ` · mostrando as primeiras ${nfmt(ACIF_MAX)}, use a busca ou os filtros para achar o resto` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
+      <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${cfRodape(ACIF)}${L.length > ACIF_MAX ? ` · mostrando as primeiras ${nfmt(ACIF_MAX)}, use a busca ou os filtros para achar o resto` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
+  cfLigar(A, ACIF, cfBase, cfValPad, aciIfDesenhar);
   A.querySelectorAll('[data-axk]').forEach(b => b.onclick = () => { ACIF.k = ACIF.k === b.dataset.axk ? '' : b.dataset.axk; aciIfDesenhar(); });
   A.querySelectorAll('[data-axo]').forEach(h => h.onclick = () => { const k = h.dataset.axo; ACIF.dir = ACIF.ord === k ? -ACIF.dir : 1; ACIF.ord = k; aciIfDesenhar(); });
   A.querySelectorAll('[data-axi]').forEach(tr => tr.onclick = () => { const t = T.find(x => x.fid === tr.dataset.axf && x.i === +tr.dataset.axi); if (t) aciIfDetalhe(t); });
@@ -2164,6 +2300,7 @@ function aciSaudeDesenhar() {
   const kpi = (k, rot, cor) => `<button class="card kpi dm-k${ACIZ.k === k ? ' sel' : ''}" data-azk="${k}"><div class="sub">${rot}</div><div class="v"${cor ? ` style="color:${cor}"` : ''}>${nfmt(cont[k])}</div></button>`;
   const q = norm(ACIZ.busca);
   let L = T.filter(x => (!ACIZ.fab || x.fid === ACIZ.fab) && (!ACIZ.k || x.status === ACIZ.k) && (!q || norm([x.fabric, x.site, x.device, x.node, x.role, x.modelo, x.serial, x.versao, x.status].join(' ')).includes(q)));
+  const cfBase = L; L = L.filter(r => cfPassa(r, ACIZ.cf, cfValSaude));
   const ord = ACIZ.ord;
   L = L.slice().sort((a, b) => {
     if (!ord) return aciZPeso[a.status] - aciZPeso[b.status] || a.fabric.localeCompare(b.fabric) || (+a.node - +b.node);
@@ -2180,11 +2317,12 @@ function aciSaudeDesenhar() {
     <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><select class="in" id="az_f" style="flex:0 0 260px"><option value="">Todos os fabrics</option>${d.fabrics.map(f => `<option value="${esc(f.id)}" ${ACIZ.fab === f.id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}</select>
       <input class="in" id="az_q" style="flex:1 1 320px" placeholder="Busca: device, node, site, modelo, serial, versão…" value="${esc(ACIZ.busca)}" autocomplete="off" spellcheck="false"></div>
     <section class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
-      <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACIZ_COLS.map(([k, t]) => `<th data-azo="${k}">${t}${ACIZ.ord === k ? (ACIZ.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>
+      <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACIZ_COLS.map(([k, t]) => `<th data-azo="${k}"><span class="cf-th">${t}${ACIZ.ord === k ? (ACIZ.dir > 0 ? ' ▲' : ' ▼') : ''}${cfIcone(ACIZ, k)}</span></th>`).join('')}</tr></thead><tbody>
         ${L.length ? L.map(x => `<tr data-azf="${esc(x.fid)}" data-azi="${x.i}"><td><span class="es-tag ${ACIZ_COR[x.status]}">${esc(x.status)}</span></td><td>${esc(x.fabric)}</td><td>${esc(x.site)}</td><td>${esc(x.device)}</td><td>${esc(x.node)}</td><td>${esc(x.role)}</td><td class="m">${esc(x.modelo)}</td><td class="m">${esc(x.serial)}</td><td class="m">${esc(x.versao)}</td>
           <td>${st(x.estado, 'in-service')}</td><td>${st(x.chassis, 'online')}</td><td class="m" style="text-align:right">${esc(x.cpu)}</td><td class="m" style="text-align:right">${esc(x.memoria)}</td><td>${chips(x.psu, 'PSU')}</td><td>${chips(x.fan, 'F')}</td>${ACIZ_TEMPS.map(([k]) => tcel(x.temps[k])).join('')}<td class="m">${esc(x.uptime)}</td></tr>`).join('')
           : `<tr><td colspan="${ACIZ_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhum device${q || ACIZ.k || ACIZ.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
-      <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
+      <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${cfRodape(ACIZ)}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
+  cfLigar(A, ACIZ, cfBase, cfValSaude, aciSaudeDesenhar);
   A.querySelectorAll('[data-azk]').forEach(b => b.onclick = () => { ACIZ.k = ACIZ.k === b.dataset.azk ? '' : b.dataset.azk; aciSaudeDesenhar(); });
   A.querySelectorAll('[data-azo]').forEach(h => h.onclick = () => { const k = h.dataset.azo; ACIZ.dir = ACIZ.ord === k ? -ACIZ.dir : 1; ACIZ.ord = k; aciSaudeDesenhar(); });
   A.querySelectorAll('[data-azi]').forEach(tr => tr.onclick = () => { const x = T.find(y => y.fid === tr.dataset.azf && y.i === +tr.dataset.azi); if (x) aciSaudeDetalhe(x); });
@@ -2325,9 +2463,9 @@ function swTrxSvg(cat, w = 150) {
   const bail = {'fibra-mm': '#d8c79a', 'fibra-sm': '#3b7dd8', eletrico: '#8b949e', dac: '#1b1f24', outro: '#6e7681'}[cat] || '#6e7681';
   const L = 120, H = 40, y = 15, fx = L + 8;
   let ponta = '';
-  if (cat.startsWith('fibra')) ponta = `<rect x="${fx}" y="${y + 6}" width="14" height="10" rx="2" fill="#0b0f14"/><rect x="${fx}" y="${y + 24}" width="14" height="10" rx="2" fill="#0b0f14"/><path d="M${fx + 14} ${y + 20} q 10 0 14 -9" stroke="${cat === 'fibra-mm' ? '#2bb5c4' : '#e3b341'}" stroke-width="4" fill="none" stroke-linecap="round"/>`;
-  else if (cat === 'eletrico') ponta = `<rect x="${fx}" y="${y + 8}" width="14" height="${H - 16}" rx="2" fill="#0b0f14"/><path d="M${fx + 14} ${y + 20} h 8" stroke="#1f6feb" stroke-width="7" stroke-linecap="round"/>`;
-  else if (cat === 'dac') ponta = `<path d="M${fx - 2} ${y + 20} q 12 0 16 12" stroke="#0d0f12" stroke-width="9" fill="none" stroke-linecap="round"/>`;
+  if (cat.startsWith('fibra')) ponta = `<rect x="${fx}" y="${y + 6}" width="14" height="10" rx="2" fill="#0b0f14"/><rect x="${fx}" y="${y + 24}" width="14" height="10" rx="2" fill="#0b0f14"/>`;
+  else if (cat === 'eletrico') ponta = `<rect x="${fx}" y="${y + 8}" width="14" height="${H - 16}" rx="2" fill="#0b0f14"/>`;
+  else if (cat === 'dac') ponta = ``;
   return `<svg viewBox="0 0 150 70" width="${w}" height="${Math.round(w * 70 / 150)}"><rect x="6" y="${y}" width="${L}" height="${H}" rx="5" fill="#aeb6c2" stroke="#6e7681"/><rect x="10" y="${y + 4}" width="${L - 30}" height="${H - 8}" rx="3" fill="#c7ced8"/><rect x="${L - 8}" y="${y - 4}" width="12" height="${H + 8}" rx="3" fill="${bail}" stroke="#30363d"/>${ponta}</svg>`;
 }
 function swUptime(u) { const m = /^(\d+):(\d+):(\d+)/.exec(u || ''); return m ? `${+m[1]}d ${+m[2]}h ${+m[3]}m` : (u || 'NA'); }
