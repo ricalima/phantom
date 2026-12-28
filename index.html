@@ -601,9 +601,10 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .sw-lg{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted)}.sw-lg i{width:14px;height:11px;border-radius:3px;display:inline-block}
 .sw-pt{cursor:pointer}.sw-pt:hover rect.sw-c{filter:brightness(1.25)}
 .sw-busca{position:relative}
-.sw-lista{position:absolute;top:calc(100% + 6px);left:auto;right:0;min-width:100%;width:max-content;max-width:560px;z-index:30;background:var(--card);border:1px solid var(--line2);border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.5);padding:6px;max-height:360px;overflow:auto}
+.sw-lista{position:absolute;top:calc(100% + 6px);left:auto;right:0;min-width:100%;width:max-content;max-width:560px;max-height:min(440px,70vh)!important;z-index:30;background:var(--card);border:1px solid var(--line2);border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.5);padding:6px;overflow:auto}
 .sw-op{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13px}
-.sw-op b{white-space:nowrap}.sw-op .sub{white-space:nowrap}
+.sw-op b{white-space:nowrap}.sw-fab{position:sticky;top:-6px;z-index:1;background:var(--card);font-size:11.5px;font-weight:600;color:var(--muted);padding:8px 10px 4px;letter-spacing:.02em}
+.sw-rodape{position:sticky;bottom:-6px;background:var(--card);border-top:1px solid var(--line);margin:6px -6px -6px;padding:7px 14px;font-size:11.5px;color:var(--muted)}.sw-op .sub{white-space:nowrap}
 .sw-op:hover,.sw-op.on{background:rgba(56,139,253,.12)}.sw-op .sub{font-size:12px}
 .sw-tc{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px;background:var(--deep);text-align:center}
 .sw-tc{cursor:pointer;transition:border-color .15s,background .15s}.sw-tc:hover{border-color:#3d6fb3;background:rgba(56,139,253,.06)}
@@ -2200,7 +2201,7 @@ async function viewAciDash() {
   if ($('#ad_fab')) $('#ad_fab').onclick = () => aciFabricsEditar(() => aciDashCarregar(true));
   $('#ad_at').onclick = () => aciDashCarregar(true);
   swBuscaLigar($('#sw_q'));  // mesma busca da tela Switch: escolhe e abre o painel do switch
-  swListaCarregar().then(() => { const q = $('#sw_q'); if (q && q.value && document.activeElement === q) q.dispatchEvent(new Event('input')); });
+  swListaCarregar().then(() => { const q = $('#sw_q'); if (q && q._swPintar) q._swPintar(); });
   aciDashCarregar(false);
 }
 async function aciDashCarregar(forcar) {
@@ -2430,26 +2431,37 @@ async function swListaCarregar() {
   return ACISW.lista || [];
 }
 function swBuscaLigar(inp) {
-  const box = inp.parentElement; let lista = [], pos = -1;
-  const ir = s => { location.hash = `#/aci/switch/${encodeURIComponent(s.fid)}/${encodeURIComponent(s.node)}`; };
-  const pintar = () => {
+  // ao clicar mostra todos os switches (agrupados por fabric); digitando, vai filtrando
+  const box = inp.parentElement; let lista = [], pos = -1, aberta = false;
+  const ir = s => { fechar(); location.hash = `#/aci/switch/${encodeURIComponent(s.fid)}/${encodeURIComponent(s.node)}`; };
+  const fechar = () => { aberta = false; const L = box.querySelector('.sw-lista'); if (L) L.remove(); };
+  const pintar = (rolar) => {
+    if (!aberta) return;
     let L = box.querySelector('.sw-lista'); const q = norm(inp.value);
-    if (!q) { if (L) L.remove(); return; }
-    lista = (ACISW.lista || []).filter(s => norm(`${s.nome} ${s.node} ${s.fabric} ${s.modelo}`).includes(q)).slice(0, 12);
     if (!L) { L = document.createElement('div'); L.className = 'sw-lista'; box.appendChild(L); }
+    if (!ACISW.lista) { L.innerHTML = '<div class="sub" style="padding:10px">Carregando a lista de switches…</div>'; return; }
+    lista = ACISW.lista.filter(s => !q || norm(`${s.nome} ${s.node} ${s.fabric} ${s.modelo}`).includes(q)).slice(0, 400);
     pos = Math.min(pos, lista.length - 1);
-    L.innerHTML = lista.length ? lista.map((s, i) => `<div class="sw-op${i === pos ? ' on' : ''}" data-swi="${i}"><span class="es-tag ${s.estado === 'active' ? 'ok' : 'fa'}">${esc(s.role)}</span><b>${esc(s.nome)}</b><span class="sub">node ${esc(s.node)} · ${esc(s.fabric)}</span></div>`).join('') : '<div class="sub" style="padding:10px">Nenhum switch encontrado.</div>';
+    let fab = '';
+    L.innerHTML = (lista.length ? lista.map((s, i) => { const cab = s.fabric !== fab ? `<div class="sw-fab">${esc(s.fabric)}</div>` : ''; fab = s.fabric;
+      return `${cab}<div class="sw-op${i === pos ? ' on' : ''}" data-swi="${i}"><span class="es-tag ${s.estado === 'active' ? 'ok' : 'fa'}">${esc(s.role)}</span><b>${esc(s.nome)}</b><span class="sub">node ${esc(s.node)}</span></div>`; }).join('')
+      : '<div class="sub" style="padding:10px">Nenhum switch encontrado.</div>')
+      + `<div class="sw-rodape">${q ? `${nfmt(lista.length)} de ${nfmt(ACISW.lista.length)} switches` : `${nfmt(ACISW.lista.length)} switches · digite para filtrar`}</div>`;
     L.querySelectorAll('[data-swi]').forEach(el => el.onmousedown = e => { e.preventDefault(); ir(lista[+el.dataset.swi]); });
+    if (rolar) { const on = L.querySelector('.sw-op.on'); if (on) on.scrollIntoView({block: 'nearest'}); }
   };
-  inp.oninput = () => { pos = -1; pintar(); };
-  inp.onfocus = () => pintar();  // ao voltar para o campo com texto, a lista reaparece
+  const abrir = () => { aberta = true; pintar(); };
+  inp.oninput = () => { pos = -1; aberta = true; pintar(); };
+  inp.onfocus = abrir;
+  inp.onclick = () => { if (!aberta) abrir(); };
   inp.onkeydown = e => {
-    if (e.key === 'ArrowDown') { pos = Math.min(lista.length - 1, pos + 1); pintar(); e.preventDefault(); }
-    else if (e.key === 'ArrowUp') { pos = Math.max(0, pos - 1); pintar(); e.preventDefault(); }
-    else if (e.key === 'Enter' && lista.length) ir(lista[Math.max(0, pos)]);
-    else if (e.key === 'Escape') { inp.value = ''; pintar(); }
+    if (e.key === 'ArrowDown') { if (!aberta) abrir(); pos = Math.min(lista.length - 1, pos + 1); pintar(true); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { pos = Math.max(0, pos - 1); pintar(true); e.preventDefault(); }
+    else if (e.key === 'Enter' && aberta && lista.length) ir(lista[Math.max(0, pos)]);
+    else if (e.key === 'Escape') { if (inp.value) { inp.value = ''; pos = -1; pintar(); } else fechar(); }
   };
-  inp.onblur = () => setTimeout(() => { const L = box.querySelector('.sw-lista'); if (L) L.remove(); }, 120);
+  inp.onblur = () => setTimeout(() => { if (document.activeElement !== inp) fechar(); }, 120);
+  inp._swPintar = pintar;  // a lista chega depois: quem carrega chama para atualizar
 }
 async function viewAciSwitch() {
   clearTimeout(ACISW.t);
@@ -2462,7 +2474,7 @@ async function viewAciSwitch() {
   $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI › Switch</div><h1 style="margin-top:4px" id="sw_tit">${node ? 'Carregando…' : 'Switch'}</h1><div class="sub" id="sw_sub" style="margin-top:2px">${node ? '' : 'Visão de um switch com o painel frontal, interfaces e transceivers'}</div></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="sw-busca"><input class="in" id="sw_q" style="width:320px" placeholder="${node ? 'Trocar de switch: nome ou node…' : 'Buscar switch: nome ou node…'}" autocomplete="off" spellcheck="false"></div>${node ? '<button class="btn" id="sw_at">↻ Atualizar agora</button>' : ''}</div></div><div id="sw"><div class="vazio">${node ? 'Consultando os APICs…' : 'Carregando a lista de switches…'}</div></div></div>`;
   swBuscaLigar($('#sw_q'));
-  const lista = swListaCarregar().then(L => { const q = $('#sw_q'); if (q && q.value && document.activeElement === q) q.dispatchEvent(new Event('input')); return L; });
+  const lista = swListaCarregar().then(L => { const q = $('#sw_q'); if (q && q._swPintar) q._swPintar(); return L; });
   if (!node) {
     const L = await lista; if (!location.hash.startsWith('#/aci/switch') || !$('#sw')) return;
     const fabs = [...new Set(L.map(s => s.fabric))];
