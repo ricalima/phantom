@@ -617,6 +617,9 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .sw-sw{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:10px;background:var(--deep);border:1px solid var(--line);cursor:pointer;font-size:13px}
 [hidden].sw-sw,.sw-fabs>div[hidden]{display:none!important}
 .sw-sw:hover{border-color:#3d6fb3;background:rgba(56,139,253,.08)}
+.at-esp.on{background:rgba(56,139,253,.16);border-color:#3d6fb3;color:#cfe3ff}
+.at-n{display:inline-block;min-width:22px;margin-left:6px;padding:1px 7px;border-radius:99px;background:var(--deep);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.at-esp.on .at-n{background:#1f4f8f;color:#fff}
 .ab-t{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:10px}
 .ab-t table{width:100%;border-collapse:collapse}
 .ab-t th{position:sticky;top:0;z-index:1;background:var(--card);text-align:left;font-size:12.5px;color:var(--muted);font-weight:600;padding:9px 10px;border-bottom:1px solid var(--line2);white-space:nowrap;cursor:pointer;user-select:none}
@@ -1966,16 +1969,21 @@ function aciInvDesenhar() {
   let tt; $('#ai_q').oninput = e => { clearTimeout(tt); tt = setTimeout(() => { const pos = e.target.selectionStart; ACII.busca = e.target.value; aciInvDesenhar(); const n = $('#ai_q'); n.focus(); n.setSelectionRange(pos, pos); }, 200); };
 }
 // ---------------------------------------------------------------- ACI › Transceivers (ethpmFcot inseridos, com Admin/Oper Status da porta)
-const ACIT = {busca: '', k: '', fab: '', ord: '', dir: 1, d: null, t: null};
+const ACIT = {busca: '', k: '', fab: '', ord: '', dir: 1, d: null, t: null, esp: ''};
 const ACIT_COLS = [['fabric', 'Fabric'], ['pod', 'Pod'], ['node', 'Node'], ['node_nome', 'NodeName'], ['interface', 'Interface'], ['descricao', 'Description'], ['admin', 'Admin Status'], ['oper', 'Oper Status'], ['tipo', 'Type'], ['pid', 'Cisco PID'], ['serial', 'Serial']];
 const ACIT_MAX = 2000;
 const aciTrxDown = t => t.admin === 'up' && t.oper !== 'up';
+const aciTrxLivre = t => /LIVRE/i.test(t.descricao || '');
+// Disponível: admin down, oper down e descrição LIVRE. Possivelmente disponível: oper down, admin up ou down e descrição sem LIVRE.
+const aciTrxDisp = t => t.admin === 'down' && t.oper !== 'up' && aciTrxLivre(t);
+const aciTrxPoss = t => (t.admin === 'up' || t.admin === 'down') && t.oper !== 'up' && !aciTrxLivre(t);
 async function viewAciTrx() {
   clearTimeout(ACIT.t);
   $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI</div><h1 style="margin-top:4px">Transceivers</h1><div class="sub" id="at_sub" style="margin-top:2px">Carregando…</div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${EU.perfil === 'admin' ? '<button class="btn" id="at_fab">Fabrics</button>' : ''}<button class="btn" id="at_at">↻ Atualizar agora</button></div></div><div id="at"><div class="vazio">Consultando os APICs…</div></div></div>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn at-esp" id="at_disp" data-dica="Admin down, Oper down e descrição LIVRE">Transceivers disponíveis</button><button class="btn at-esp" id="at_poss" data-dica="Oper down, Admin up ou down e descrição sem LIVRE">Possivelmente disponíveis</button>${EU.perfil === 'admin' ? '<button class="btn" id="at_fab">Fabrics</button>' : ''}<button class="btn" id="at_at">↻ Atualizar agora</button></div></div><div id="at"><div class="vazio">Consultando os APICs…</div></div></div>`;
   if ($('#at_fab')) $('#at_fab').onclick = () => aciFabricsEditar(() => aciTrxCarregar(true));
   $('#at_at').onclick = () => aciTrxCarregar(true);
+  [['#at_disp', 'disp'], ['#at_poss', 'poss']].forEach(([id, k]) => $(id).onclick = () => { ACIT.esp = ACIT.esp === k ? '' : k; if (ACIT.esp) ACIT.k = ''; aciTrxDesenhar(); });
   aciTrxCarregar(false);
 }
 async function aciTrxCarregar(forcar) {
@@ -2007,11 +2015,13 @@ function aciTrxDesenhar() {
   const cont = {'': T.length, up: T.filter(t => t.oper === 'up').length, down: T.filter(aciTrxDown).length, adm: T.filter(t => t.admin === 'down').length};
   const kpi = (k, rot, cor) => `<button class="card kpi dm-k${ACIT.k === k ? ' sel' : ''}" data-atk="${k}"><div class="sub">${rot}</div><div class="v"${cor ? ` style="color:${cor}"` : ''}>${nfmt(cont[k])}</div></button>`;
   const q = norm(ACIT.busca);
-  let L = T.filter(t => (!ACIT.fab || t.fid === ACIT.fab) && (!ACIT.k || (ACIT.k === 'up' ? t.oper === 'up' : ACIT.k === 'down' ? aciTrxDown(t) : t.admin === 'down')) && (!q || norm(Object.values(t).join(' ')).includes(q)));
+  let L = T.filter(t => (!ACIT.fab || t.fid === ACIT.fab) && (!ACIT.esp || (ACIT.esp === 'disp' ? aciTrxDisp(t) : aciTrxPoss(t))) && (!ACIT.k || (ACIT.k === 'up' ? t.oper === 'up' : ACIT.k === 'down' ? aciTrxDown(t) : t.admin === 'down')) && (!q || norm(Object.values(t).join(' ')).includes(q)));
   if (ACIT.ord) L = L.slice().sort((a, b) => { const x = a[ACIT.ord], y = b[ACIT.ord]; const c = !isNaN(+x) && !isNaN(+y) ? x - y : String(x).localeCompare(String(y), 'pt-BR', {numeric: true}); return c * ACIT.dir; });
   const st = (v, ruim) => `<span class="es-tag ${v === 'up' ? 'ok' : ruim ? 'fa' : ''}">${esc(v)}</span>`;
   const falhas = d.fabrics.filter(f => f.erro), carreg = d.fabrics.filter(f => f.carregando);
   const V = L.slice(0, ACIT_MAX);
+  const TF = T.filter(t => !ACIT.fab || t.fid === ACIT.fab);
+  [['#at_disp', 'disp', 'Transceivers disponíveis', aciTrxDisp], ['#at_poss', 'poss', 'Possivelmente disponíveis', aciTrxPoss]].forEach(([id, k, rot, fn]) => { const b = $(id); if (!b) return; b.classList.toggle('on', ACIT.esp === k); b.innerHTML = `${rot} <span class="at-n">${nfmt(TF.filter(fn).length)}</span>`; });
   A.innerHTML = `${d.conta_ok ? '' : '<div class="falhou" style="margin-bottom:12px">Falta a conta do ACI: defina ACI_USUARIO e ACI_SENHA no .env e reinicie o Phantom.</div>'}
     <div class="kpis" style="grid-template-columns:repeat(4,minmax(0,1fr))">${kpi('', 'Total de transceivers')}${kpi('up', 'Oper Up', 'var(--up, #3fb950)')}${kpi('down', 'Oper Down', cont.down ? 'var(--down)' : '')}${kpi('adm', 'Admin Down')}</div>
     ${falhas.map(f => `<div class="falhou" style="margin-top:12px"><b>${esc(f.nome)}:</b> ${esc(f.erro)}</div>`).join('')}
@@ -2022,7 +2032,7 @@ function aciTrxDesenhar() {
         ${V.length ? V.map(t => `<tr data-atf="${esc(t.fid)}" data-ati="${t.i}"><td>${esc(t.fabric)}</td><td>${esc(t.pod)}</td><td>${esc(t.node)}</td><td>${esc(t.node_nome)}</td><td class="m">${esc(t.interface)}</td><td>${esc(t.descricao)}</td><td>${st(t.admin, false)}</td><td>${st(t.oper, aciTrxDown(t))}</td><td>${esc(t.tipo)}</td><td class="m">${esc(t.pid)}</td><td class="m">${esc(t.serial)}</td></tr>`).join('')
           : `<tr><td colspan="${ACIT_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhum transceiver${q || ACIT.k || ACIT.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
       <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${L.length > ACIT_MAX ? ` · mostrando os primeiros ${nfmt(ACIT_MAX)}, use a busca ou os filtros para achar o resto` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
-  A.querySelectorAll('[data-atk]').forEach(b => b.onclick = () => { ACIT.k = ACIT.k === b.dataset.atk ? '' : b.dataset.atk; aciTrxDesenhar(); });
+  A.querySelectorAll('[data-atk]').forEach(b => b.onclick = () => { ACIT.k = ACIT.k === b.dataset.atk ? '' : b.dataset.atk; if (ACIT.k) ACIT.esp = ''; aciTrxDesenhar(); });
   A.querySelectorAll('[data-ato]').forEach(h => h.onclick = () => { const k = h.dataset.ato; ACIT.dir = ACIT.ord === k ? -ACIT.dir : 1; ACIT.ord = k; aciTrxDesenhar(); });
   A.querySelectorAll('[data-ati]').forEach(tr => tr.onclick = () => { const t = T.find(x => x.fid === tr.dataset.atf && x.i === +tr.dataset.ati); if (t) aciTrxDetalhe(t); });
   $('#at_f').onchange = e => { ACIT.fab = e.target.value; aciTrxDesenhar(); };
