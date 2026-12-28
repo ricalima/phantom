@@ -2180,10 +2180,70 @@ def _ferr_cmd(tipo, alvo, qtd, continuo=False):
             raise RuntimeError("O comando ping não está instalado neste servidor (no Docker, refaça a imagem: ela instala iputils-ping).")
         return ["ping", "-O", "-W", "2", alvo] if continuo else ["ping", "-O", "-c", str(qtd), "-W", "2", alvo]  # -O mostra os pacotes sem resposta
     if win:
-        return ["tracert", "-d", "-h", "30", "-w", "1500", alvo]
-    if not shutil.which("traceroute"):
-        raise RuntimeError("O comando traceroute não está instalado neste servidor (no Docker, refaça a imagem: ela instala traceroute).")
-    return ["traceroute", "-n", "-m", "30", "-w", "2", "-q", "1", alvo]
+        return ["tracert", "-h", "30", "-w", "1500", alvo]
+    return ["traceroute", "(ICMP)", alvo]  # no Linux usa a sonda ICMP própria (_ferr_trace), no formato do tracert
+
+
+def _ferr_trace(jid, alvo, max_saltos=30, sondas=3):
+    """Traceroute por ICMP (como o tracert do Windows) usando a mesma sonda do MTR. O traceroute do Linux usa UDP,
+    que muitos firewalls e o NAT do Docker Desktop não devolvem; ICMP passa onde o ping passa."""
+    import socket
+    job = _ferr_jobs[jid]
+    out = job["linhas"]
+
+    def nome(ip):  # nome reverso sem limite de tempo: o salto espera a resposta do DNS, como o tracert
+        try:
+            return socket.gethostbyaddr(ip)[0]
+        except OSError:
+            return ""
+    try:
+        try:
+            destino = socket.getaddrinfo(alvo, None, socket.AF_INET)[0][4][0]
+        except OSError:
+            out.append(f"Não foi possível resolver o nome {alvo}.")
+            job["rc"] = 1
+            return
+        rot = alvo if alvo != destino else (nome(destino) or destino)
+        out.append(f"Rastreando a rota para {rot} [{destino}]" if rot != destino else f"Rastreando a rota para {destino}")
+        out.append(f"com no máximo {max_saltos} saltos:")
+        out.append("")
+        mudos, chegou = 0, False
+        for ttl in range(1, max_saltos + 1):
+            if job.get("parar"):
+                out.append("Interrompido pelo usuário.")
+                break
+            tempos, quem = [], ""
+            for _ in range(sondas):
+                ip, rtt, fim = mtr_sonda(destino, ttl, 1.5)
+                if ip:
+                    quem = quem or ip
+                    chegou = chegou or fim
+                    tempos.append("<1 ms" if rtt < 1 else f"{round(rtt)} ms")
+                else:
+                    tempos.append("*")
+            col = "".join(f"{t:>9}" for t in tempos)
+            if quem:
+                n = nome(quem)
+                out.append(f"{ttl:>3}{col}  {n} [{quem}]" if n else f"{ttl:>3}{col}  {quem}")
+                mudos = 0
+            else:
+                out.append(f"{ttl:>3}{col}  Esgotado o tempo limite do pedido.")
+                mudos += 1
+            if chegou:
+                break
+            if mudos >= 6:
+                out.append("")
+                out.append("Sem resposta nos últimos 6 saltos: o caminho a partir daqui não responde a ICMP ou bloqueia o rastreamento.")
+                break
+        out.append("")
+        out.append("Rastreamento concluído." if chegou else "Rastreamento encerrado sem alcançar o destino.")
+        job["rc"] = 0
+    except Exception as ex:  # noqa: BLE001
+        out.append(f"Falha no rastreamento: {type(ex).__name__}: {str(ex)[:200]}")
+        job["rc"] = 1
+    finally:
+        job["fim"] = True
+        job["fim_em"] = time.time()
 
 
 def _ferr_rodar(jid, cmd, limite):
@@ -2299,6 +2359,8 @@ async def ferr_executar_api(req):
         threading.Thread(target=_ferr_mtu, args=(jid, alvo, maximo), daemon=True, name="mtu").start()
     elif tipo == "tcping":
         threading.Thread(target=_ferr_tcping, args=(jid, alvo, porta, qtd, continuo), daemon=True, name="tcping").start()
+    elif tipo == "traceroute" and os.name != "nt":
+        threading.Thread(target=_ferr_trace, args=(jid, alvo), daemon=True, name="traceroute").start()
     else:
         limite = FERR_CONTINUO_SEG if continuo else 60 if tipo == "ping" else 150
         threading.Thread(target=_ferr_rodar, args=(jid, cmd, limite), daemon=True, name="ferramenta").start()
@@ -2746,6 +2808,63 @@ async def ferr_ipsheet_api(req):
     return j({"ok": True, "id": jid})
 
 
+async def ferr_ipsheet_xlsx_api(req):
+    """Baixa o resultado do IP Sheet em Excel: um endereço por linha, cores por situação."""
+    import io
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    job = _ferr_jobs.get(req.path_params["jid"])
+    if not job or job["usuario"] != req.state.usuario["usuario"] or job["tipo"] != "ipsheet":
+        return erro("Resultado não encontrado (expira 10 minutos depois de terminar). Rode a consulta de novo.", 404)
+    n = job["pings"]
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "IP Sheet"
+    cab = ["Host", "Nome", "Endereços", "Ping"] + [f"RTT {i + 1}" for i in range(n)] + ["Perda %"]
+    ws.append(cab)
+    fino = Side(style="thin", color="D0D7DE")
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="1F2937")
+        c.alignment = Alignment(horizontal="center", vertical="center")
+    cores = {"ok": ("E8F7EC", "1A7F37"), "al": ("FFF6DD", "9A6700"), "fa": ("FDECEC", "CF222E"), "pend": ("F6F8FA", "57606A")}
+    for it in job["itens"]:
+        r = it["rtts"]
+        okc = sum(1 for v in r if v is not None)
+        sit = "fa" if it["erro"] else "pend" if not r else "ok" if okc == len(r) else "al" if okc else "fa"
+        fundo, cor = cores[sit]
+        ips = it["ips"] or [""]
+        ini = ws.max_row + 1
+        for k, ip in enumerate(ips):
+            if k == 0:
+                ws.append([it["host"], it["nome"] or it["erro"] or it["obs"], ip, "".join("!" if v is not None else "." for v in r)]
+                          + [(r[i] if r[i] is not None else -1) if i < len(r) else None for i in range(n)]
+                          + [round((len(r) - okc) * 100 / len(r), 1) if r else None])
+            else:
+                ws.append([None, None, ip])
+        for row in ws.iter_rows(min_row=ini, max_row=ws.max_row):
+            for c in row:
+                c.fill = PatternFill("solid", fgColor=fundo)
+                c.border = Border(top=fino if c.row == ini else None, bottom=fino if c.row == ws.max_row else None)
+                c.alignment = Alignment(vertical="center", horizontal="right" if c.column > 4 else "left")
+        ws.cell(ini, 1).font = Font(bold=True, color=cor)
+        ws.cell(ini, 4).font = Font(name="Consolas", bold=True, color=cor)
+        if len(ips) > 1:  # host, nome, ping e tempos ocupam as linhas de todos os endereços
+            for col in [1, 2, 4] + list(range(5, 6 + n)):
+                ws.merge_cells(start_row=ini, start_column=col, end_row=ws.max_row, end_column=col)
+    for i, w in enumerate([28, 34, 18, 10] + [9] * n + [9], 1):
+        ws.column_dimensions[ws.cell(1, i).column_letter].width = w
+    for row in ws.iter_rows(min_row=2, min_col=5, max_col=4 + n):
+        for c in row:
+            c.number_format = "0.0"
+    ws.freeze_panes = "A2"
+    out = io.BytesIO()
+    wb.save(out)
+    auditar(req, "ferramentas", "exportou IP Sheet", f"{len(job['itens'])} host(s)", None)
+    return Response(out.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="ip-sheet-{agora_sp().strftime("%Y-%m-%d-%H%M")}.xlsx"', "Cache-Control": "no-store"})
+
+
 async def ferr_ipsheet_job_api(req):
     job = _ferr_jobs.get(req.path_params["jid"])
     if not job or job["usuario"] != req.state.usuario["usuario"] or job["tipo"] != "ipsheet":
@@ -3013,27 +3132,55 @@ def ferr_propagacao(nome, tipo):
     for ip, rot in srvs + aut:
         if ip not in vistos:
             vistos.add(ip)
-            lista.append((ip, rot))
+            lista.append((ip, rot, (ip, rot) in aut))
 
     def um(item):
-        ip, rot = item
+        ip, rot, eh_aut = item
         try:
             r = dns_consultar(nome, tipo, ip, 3)
-            vals = sorted(x["valor"] for x in r["registros"] if x["secao"] == "resposta" and x["tipo"] == tipo)
-            ttl = min((x["ttl"] for x in r["registros"] if x["secao"] == "resposta" and x["tipo"] == tipo), default=None)
-            return {"servidor": ip, "rotulo": rot, "rcode": r["rcode"], "valores": vals, "ttl": ttl, "ms": r["ms"], "autoritativa": r["autoritativa"]}
+            resp = [x for x in r["registros"] if x["secao"] == "resposta"]
+            # cadeia de CNAME a partir do nome consultado (ex.: www -> CDN); só quando o tipo pedido não é o próprio CNAME
+            cadeia, atual = [], nome.strip(".").lower()
+            if tipo != "CNAME":
+                for _ in range(10):
+                    prox = next((x["valor"].rstrip(".") for x in resp if x["tipo"] == "CNAME" and x["nome"].rstrip(".").lower() == atual), None)
+                    if not prox or prox.lower() in cadeia:
+                        break
+                    cadeia.append(prox.lower())
+                    atual = prox.lower()
+            vals = sorted(set(x["valor"] for x in resp if x["tipo"] == tipo))  # sem repetidos (o DNS do Docker às vezes repete)
+            ttls = [x["ttl"] for x in resp if x["tipo"] == tipo] or [x["ttl"] for x in resp if x["tipo"] == "CNAME"]
+            return {"servidor": ip, "rotulo": rot, "rcode": r["rcode"], "valores": vals, "cname": cadeia, "ttl": min(ttls) if ttls else None,
+                    "ms": r["ms"], "autoritativa": r["autoritativa"], "eh_aut": eh_aut}
         except (OSError, TimeoutError) as ex:
-            return {"servidor": ip, "rotulo": rot, "erro": "sem resposta" if isinstance(ex, TimeoutError) else str(ex)[:120]}
+            return {"servidor": ip, "rotulo": rot, "eh_aut": eh_aut, "erro": "sem resposta" if isinstance(ex, TimeoutError) else str(ex)[:120]}
     with ThreadPoolExecutor(max_workers=12) as pool:
         res = list(pool.map(um, lista))
+
+    def chave(r):  # com CNAME, o que vale é o destino do primeiro salto (os IPs finais de uma CDN variam por resolvedor)
+        return ("cname", r["cname"][0]) if r.get("cname") else ("valores", r["rcode"], tuple(r["valores"]))
+    ok = [r for r in res if "erro" not in r]
     grupos = {}
-    for r in res:
-        if "erro" not in r:
-            grupos.setdefault((r["rcode"], tuple(r["valores"])), []).append(r["servidor"])
-    maior = max(grupos.values(), key=len) if grupos else []
-    for r in res:
-        r["diverge"] = "erro" not in r and r["servidor"] not in maior and len(grupos) > 1
-    return {"nome": nome, "tipo": tipo, "resultados": res, "respostas_diferentes": len(grupos)}
+    for r in ok:
+        grupos.setdefault(chave(r), []).append(r)
+    auts = [r for r in ok if r["eh_aut"]]
+    if auts:  # a referência é a resposta do autoritativo (a mais comum entre eles, se divergirem)
+        ga = {}
+        for r in auts:
+            ga.setdefault(chave(r), []).append(r)
+        ref = max(ga, key=lambda k: len(ga[k]))
+    else:
+        ref = max(grupos, key=lambda k: len(grupos[k])) if grupos else None
+    cdn = False
+    for r in ok:
+        r["diverge"] = chave(r) != ref
+        # mesma cadeia de CNAME, mas IPs finais diferentes entre resolvedores: comportamento normal de CDN
+        if r.get("cname") and r["valores"] and not r["diverge"]:
+            sets = {tuple(x["valores"]) for x in grupos.get(chave(r), []) if x["valores"]}
+            r["cdn"] = len(sets) > 1
+            cdn = cdn or r["cdn"]
+    return {"nome": nome, "tipo": tipo, "resultados": res, "respostas_diferentes": len(grupos), "referencia": "autoritativo" if auts else "maioria",
+            "divergentes": sum(1 for r in ok if r["diverge"]), "cdn": cdn, "cname": ref[1] if ref and ref[0] == "cname" else ""}
 
 
 # --- IP público de saída
@@ -14304,7 +14451,7 @@ routes = [
     Route("/api/lg", lg_api), Route("/api/lg/atualizar", lg_atualizar_api, methods=["POST"]), Route("/api/lg/coleta", lg_coleta_api), Route("/api/lg/consulta", lg_consulta_api), Route("/api/lg/historico", lg_historico_api), Route("/api/lg/asn", lg_asn_api), Route("/api/lg/mapa", lg_mapa_api), Route("/api/lg/instante", lg_instante_api),
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
-    Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]),
+    Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet/{jid}/xlsx", ferr_ipsheet_xlsx_api), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]),
     Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
     Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]), Route("/api/cloud/coleta", cloud_coleta_api),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),
