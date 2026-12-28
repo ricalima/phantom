@@ -613,6 +613,7 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .sw-dt td{padding:7px 0;border-top:1px solid var(--line);vertical-align:top}.sw-dt td:first-child{width:140px;color:var(--muted);font-size:13px}.sw-dt td:last-child{font-family:var(--mono);font-size:13px;word-break:break-all}
 .sw-fabs{display:flex;flex-direction:column;gap:14px}.sw-fab-g{display:flex;flex-wrap:wrap;gap:8px}
 .sw-sw{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:10px;background:var(--deep);border:1px solid var(--line);cursor:pointer;font-size:13px}
+[hidden].sw-sw,.sw-fabs>div[hidden]{display:none!important}
 .sw-sw:hover{border-color:#3d6fb3;background:rgba(56,139,253,.08)}
 .ab-t{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:10px}
 .ab-t table{width:100%;border-collapse:collapse}
@@ -2438,6 +2439,7 @@ function swBuscaLigar(inp) {
     L.querySelectorAll('[data-swi]').forEach(el => el.onmousedown = e => { e.preventDefault(); ir(lista[+el.dataset.swi]); });
   };
   inp.oninput = () => { pos = -1; pintar(); };
+  inp.onfocus = () => pintar();  // ao voltar para o campo com texto, a lista reaparece
   inp.onkeydown = e => {
     if (e.key === 'ArrowDown') { pos = Math.min(lista.length - 1, pos + 1); pintar(); e.preventDefault(); }
     else if (e.key === 'ArrowUp') { pos = Math.max(0, pos - 1); pintar(); e.preventDefault(); }
@@ -2457,13 +2459,23 @@ async function viewAciSwitch() {
   $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI › Switch</div><h1 style="margin-top:4px" id="sw_tit">${node ? 'Carregando…' : 'Switch'}</h1><div class="sub" id="sw_sub" style="margin-top:2px">${node ? '' : 'Visão de um switch com o painel frontal, interfaces e transceivers'}</div></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="sw-busca"><input class="in" id="sw_q" style="width:320px" placeholder="${node ? 'Trocar de switch: nome ou node…' : 'Buscar switch: nome ou node…'}" autocomplete="off" spellcheck="false"></div>${node ? '<button class="btn" id="sw_at">↻ Atualizar agora</button>' : ''}</div></div><div id="sw"><div class="vazio">${node ? 'Consultando os APICs…' : 'Carregando a lista de switches…'}</div></div></div>`;
   swBuscaLigar($('#sw_q'));
-  const lista = swListaCarregar();
+  const lista = swListaCarregar().then(L => { const q = $('#sw_q'); if (q && q.value && document.activeElement === q) q.dispatchEvent(new Event('input')); return L; });
   if (!node) {
     const L = await lista; if (!location.hash.startsWith('#/aci/switch') || !$('#sw')) return;
     const fabs = [...new Set(L.map(s => s.fabric))];
     $('#sw').innerHTML = `<section class="card"><div class="dz-h"><b>Escolha um switch</b><span class="sub" style="font-size:12.5px">${nfmt(L.length)} switches · ${fabs.length} fabric${fabs.length === 1 ? '' : 's'}</span></div>
       ${L.length ? `<div class="sw-fabs">${fabs.map(fb => `<div><div class="sub" style="font-size:12.5px;margin-bottom:8px">${esc(fb)}</div><div class="sw-fab-g">${L.filter(s => s.fabric === fb).map(s => `<span class="sw-sw" data-swf="${esc(s.fid)}" data-swn="${esc(s.node)}"><span class="dz-dot ${s.estado === 'active' ? 'dz-ok' : 'dz-fa'}"></span>${esc(s.nome)}<span class="sub" style="font-size:11.5px">${esc(s.node)}</span></span>`).join('')}</div></div>`).join('')}</div>` : '<div class="vazio">Nenhum switch encontrado. Confira o cadastro dos fabrics em ACI › Inventário.</div>'}</section>`;
     $('#sw').querySelectorAll('[data-swf]').forEach(el => el.onclick = () => { location.hash = `#/aci/switch/${encodeURIComponent(el.dataset.swf)}/${encodeURIComponent(el.dataset.swn)}`; });
+    const filtrar = () => {  // a busca do topo também filtra os switches desta lista
+      const q = norm($('#sw_q').value); let vis = 0;
+      $('#sw').querySelectorAll('.sw-fabs > div').forEach(gr => {
+        let n = 0;
+        gr.querySelectorAll('[data-swf]').forEach(el => { const s = L.find(x => x.fid === el.dataset.swf && x.node === el.dataset.swn); const ok = !q || (s && norm(`${s.nome} ${s.node} ${s.fabric} ${s.modelo}`).includes(q)); el.hidden = !ok; if (ok) n++; });
+        gr.hidden = !n; vis += n;
+      });
+      let v = $('#sw_nada'); if (!vis && q) { if (!v) { v = document.createElement('div'); v.id = 'sw_nada'; v.className = 'vazio'; $('#sw .sw-fabs').after(v); } v.textContent = 'Nenhum switch com esse nome ou node.'; } else if (v) v.remove();
+    };
+    $('#sw_q').addEventListener('input', filtrar); filtrar();
     return;
   }
   $('#sw_at').onclick = () => swCarregar(fid, node, true);
@@ -6072,6 +6084,7 @@ function ferrMostrar() {
 async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
+  $('#tb_pag').replaceChildren();  // tira o cabeçalho da página anterior da barra de cima: senão um id repetido (ex.: #sw_q de switch para switch) acha o elemento antigo
   const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/dominios') ? 'dom' : h.startsWith('/ferramentas') ? 'ferr' : h.startsWith('/admin') ? 'admin' : 'home';
   const sub = sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/switch') ? 'aci-sw' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
