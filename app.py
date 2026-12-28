@@ -9031,8 +9031,8 @@ def aci_bgp_montar(entries, cfgs, bgps, nodes):
     return peers
 
 
-def aci_bgp_consultar(f):
-    """Tenta os APICs do fabric na ordem (o último que respondeu primeiro) até um responder às 4 consultas."""
+def aci_consultar(f, classes, montar):
+    """Tenta os APICs do fabric na ordem (o último que respondeu primeiro) até um responder a todas as classes."""
     porta = int(f.get("porta") or 443)
     apics = [x.strip() for x in str(f.get("apics") or "").split(",") if x.strip()]
     ult = _aci_bgp_ultimo.get(f["id"])
@@ -9040,7 +9040,7 @@ def aci_bgp_consultar(f):
         apics = [ult] + [x for x in apics if x != ult]
     t0, erros = time.time(), []
     for host in apics:
-        res, err, _ = aci_rodar(host, porta, ACI_BGP_CLASSES)
+        res, err, _ = aci_rodar(host, porta, classes)
         if err:
             erros.append(err)
             continue
@@ -9049,22 +9049,361 @@ def aci_bgp_consultar(f):
             erros.append(f"{host}: {ruim['error']}")
             continue
         _aci_bgp_ultimo[f["id"]] = host
-        peers = aci_bgp_montar(*(x["items"] for x in res))
-        return {"id": f["id"], "nome": f["nome"], "apic": host, "peers": peers, "erro": "", "quando": agora(), "duracao_ms": int((time.time() - t0) * 1000)}
-    return {"id": f["id"], "nome": f["nome"], "apic": "", "peers": [], "erro": " | ".join(erros) or "Nenhum APIC cadastrado.", "quando": agora(),
+        return {"id": f["id"], "nome": f["nome"], "apic": host, "itens": montar(*(x["items"] for x in res)), "erro": "", "quando": agora(),
+                "duracao_ms": int((time.time() - t0) * 1000)}
+    return {"id": f["id"], "nome": f["nome"], "apic": "", "itens": [], "erro": " | ".join(erros) or "Nenhum APIC cadastrado.", "quando": agora(),
             "duracao_ms": int((time.time() - t0) * 1000)}
 
 
-def aci_bgp_fabric(f, forcar=False):
-    lk = _aci_bgp_locks.setdefault(f["id"], threading.Lock())
-    with lk:  # quem chegar junto espera a mesma consulta em vez de abrir outra
-        c = _aci_bgp_cache.get(f["id"])
+def aci_cache(tipo, f, ttl, forcar, consulta):
+    """Cache por fabric e tipo de consulta; quem chegar junto espera a mesma consulta em vez de abrir outra no APIC."""
+    k = (tipo, f["id"])
+    lk = _aci_bgp_locks.setdefault(k, threading.Lock())
+    with lk:
+        c = _aci_bgp_cache.get(k)
         idade = time.time() - c[0] if c else None
-        if c and c[2] == (f.get("apics"), f.get("nome")) and (idade < ACI_BGP_TTL and not (forcar and idade > 10)):
+        if c and c[2] == (f.get("apics"), f.get("nome"), f.get("porta")) and (idade < ttl and not (forcar and idade > 10)):
             return c[1]
-        r = aci_bgp_consultar(f)
-        _aci_bgp_cache[f["id"]] = (time.time(), r, (f.get("apics"), f.get("nome")))
+        r = consulta(f)
+        _aci_bgp_cache[k] = (time.time(), r, (f.get("apics"), f.get("nome"), f.get("porta")))
         return r
+
+
+def aci_bgp_fabric(f, forcar=False):
+    def q(f):
+        r = aci_consultar(f, ACI_BGP_CLASSES, aci_bgp_montar)
+        r["peers"] = r.pop("itens")
+        return r
+    return aci_cache("bgp", f, ACI_BGP_TTL, forcar, q)
+
+
+# ---------- ACI › Inventário: nodes de cada fabric (mesma lógica do template do SolarWinds "API - ACI Fabric Inventory")
+ACI_INV_TTL = 300
+
+
+def aci_inv_montar(nodes):
+    v = lambda x: x if (x is not None and str(x).strip()) else "NA"  # noqa: E731
+    L = []
+    for n in nodes:
+        L.append({"pod": _rx1(r"pod-(\d+)", n.get("dn")), "node": v(n.get("id")), "node_nome": v(n.get("name")), "role": v(n.get("role")), "modelo": v(n.get("model")),
+                  "serial": v(n.get("serial")), "endereco": v(n.get("address")), "versao": v(n.get("version")), "fabricante": v(n.get("vendor")),
+                  "estado_fabric": v(n.get("fabricSt")), "estado_admin": v(n.get("adSt")), "apic_tipo": v(n.get("apicType")), "node_tipo": v(n.get("nodeType")),
+                  "anotacao": v(n.get("annotation")), "mudanca_estado": v(n.get("lastStateModTs")), "modificado": v(n.get("modTs"))})
+    ordem = {"controller": 0, "spine": 1, "leaf": 2}
+    L.sort(key=lambda x: (ordem.get(x["role"], 3), int(x["node"]) if x["node"].isdigit() else 0))
+    return L
+
+
+def aci_inv_fabric(f, forcar=False):
+    def q(f):
+        r = aci_consultar(f, ("/api/node/class/fabricNode.json",), aci_inv_montar)
+        r["nodes"] = r.pop("itens")
+        return r
+    return aci_cache("inv", f, ACI_INV_TTL, forcar, q)
+
+
+# ---------- ACI › Transceivers (mesma lógica do template do SolarWinds "API - ACI Fabric Transceivers")
+ACI_TRX_CLASSES = ("/api/node/class/fabricNode.json", "/api/node/class/l1PhysIf.json", "/api/node/class/ethpmPhysIf.json", "/api/node/class/ethpmFcot.json")
+
+
+def _aci_porta(dn):
+    """Interface entre 'phys-[' e ']' no DN, como o script faz."""
+    i = (dn or "").find("phys-[")
+    if i < 0:
+        return "NA"
+    k = dn.find("]", i + 6)
+    return dn[i + 6:k].strip() if k > i + 6 else "NA"
+
+
+def aci_trx_montar(nodes, l1s, ethpms, fcots):
+    v = lambda x: x if (x is not None and str(x).strip()) else "NA"  # noqa: E731
+    nome = {str(n.get("id")).strip(): str(n.get("name")).strip() for n in nodes if n.get("id") and n.get("name")}
+    l1 = {}
+    for x in l1s:
+        node, iface = _rx1(r"node-([0-9]+)", x.get("dn")), str(x.get("id") or "").strip()
+        if node != "NA" and iface:
+            l1[f"{node}|{iface}"] = (v(x.get("adminSt")), v(str(x.get("descr") or "").replace("|", "/")))
+    oper = {}
+    for x in ethpms:
+        node, iface = _rx1(r"node-([0-9]+)", x.get("dn")), _aci_porta(x.get("dn"))
+        if node != "NA" and iface != "NA":
+            oper[f"{node}|{iface}"] = v(x.get("operSt"))
+    L = []
+    for f in fcots:
+        if str(f.get("state") or "") != "inserted":  # só SFP realmente inserida
+            continue
+        dn = f.get("dn") or ""
+        node, iface = _rx1(r"node-([0-9]+)", dn), _aci_porta(dn)
+        k = f"{node}|{iface}"
+        adm, desc = l1.get(k, ("NA", "NA"))
+        L.append({"pod": _rx1(r"pod-([0-9]+)", dn), "node": node, "node_nome": nome.get(node, "NA"), "interface": iface, "descricao": desc,
+                  "admin": adm, "oper": oper.get(k, "NA"), "estado_sfp": "inserted", "tipo": v(f.get("actualType")),
+                  "pid": v(f.get("guiCiscoEID")) if str(f.get("guiCiscoEID") or "").strip() else v(f.get("guiCiscoPID")), "serial": v(f.get("guiSN"))})
+    num = lambda t: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", t)]  # noqa: E731
+    L.sort(key=lambda x: (int(x["node"]) if x["node"].isdigit() else 0, num(x["interface"])))
+    return L
+
+
+def aci_trx_fabric(f, forcar=False):
+    def q(f):
+        r = aci_consultar(f, ACI_TRX_CLASSES, aci_trx_montar)
+        r["trx"] = r.pop("itens")
+        return r
+    return aci_cache("trx", f, ACI_INV_TTL, forcar, q)
+
+
+async def aci_trx_api(req):
+    f = next((x for x in aci_fabrics() if x["id"] == req.query_params.get("id")), None)
+    if not f:
+        return erro("Fabric não encontrado.", 404)
+    return j({"ok": True, "fabric": await run_in_threadpool(aci_trx_fabric, f, req.query_params.get("forcar") == "1"), "ttl": ACI_INV_TTL})
+
+
+# ---------- ACI › Interfaces (mesma lógica do template do SolarWinds "API - ACI Interfaces status")
+ACI_IF_CLASSES = tuple(f"/api/node/class/{c}.json" for c in ("fabricNode", "l1PhysIf", "ethpmPhysIf", "ethpmFcot", "lldpAdjEp", "cdpAdjEp", "infraRsAccBaseGrp",
+                                                               "infraPortBlk", "pcAggrIf", "vpcRsVpcConf", "vpcIf", "rmonIfIn", "rmonIfOut", "rmonEtherStats", "fvCEp"))
+
+
+def _aci_entre(txt, ini, fim, salto=None):
+    """Texto entre 'ini' e o próximo 'fim' (como os IndexOf/Substring do script); '' se não achar."""
+    txt = txt or ""
+    i = txt.find(ini)
+    if i < 0:
+        return ""
+    i += salto if salto is not None else len(ini)
+    k = txt.find(fim, i)
+    return txt[i:k] if k > i else ""
+
+
+def _aci_vlans_modo(binds):
+    """VLANs em ordem numérica, sem repetir, e o modo como o script decide (regular = trunk, native = trunk-native, untagged = access)."""
+    vl = sorted({b[0] for b in binds}, key=lambda x: int(x) if x.isdigit() else 999999)
+    modos = {b[1] for b in binds if b[1]}
+    modo = "trunk" if "regular" in modos else "trunk-native" if "native" in modos else "access" if "untagged" in modos else None
+    return (",".join(vl) if vl else "NA"), modo
+
+
+def aci_if_montar(nodes, l1s, ethpms, fcots, lldps, cdps, accbase, portblks, pcs, vpcrels, vpcs, rx_in, rx_out, ether, ceps, paths):
+    nv = lambda x: x if (x is not None and str(x).strip()) else "NA"  # noqa: E731
+    n_ = lambda dn: _rx1(r"node-([0-9]+)", dn)  # noqa: E731
+    nome, dev_node = {}, {}
+    for n in nodes:
+        i, nm = str(n.get("id") or "").strip(), str(n.get("name") or "").strip()
+        if i and nm:
+            nome[i], dev_node[nm] = nm, i
+    l1 = {}
+    for x in l1s:
+        node, iface = n_(x.get("dn")), str(x.get("id") or "").strip()
+        if node != "NA" and iface:
+            l1[f"{node}|{iface}"] = {"node": node, "iface": iface, "desc": nv(x.get("descr")).replace("|", "/"), "admin": nv(x.get("adminSt")), "modo": nv(x.get("mode"))}
+    oper = {}
+    for x in ethpms:
+        node, iface = n_(x.get("dn")), _aci_entre(x.get("dn"), "/phys-[", "]", 7).strip()
+        if node != "NA" and iface:
+            oper[f"{node}|{iface}"] = (nv(x.get("operSt")), nv(x.get("operSpeed")))
+    trx = {}
+    for x in fcots:
+        if str(x.get("state") or "") != "inserted":
+            continue
+        node, iface = n_(x.get("dn")), _aci_entre(x.get("dn"), "/phys-[", "]", 7).strip()
+        if node != "NA" and iface:
+            trx[f"{node}|{iface}"] = nv(x.get("guiCiscoEID")) if str(x.get("guiCiscoEID") or "").strip() else nv(x.get("guiCiscoPID"))
+    def vizinhos(itens, montar):
+        m = {}
+        for x in itens:
+            node, iface = n_(x.get("dn")), _rx1(r"/if-\[([^\]]+)\]", x.get("dn"))
+            if node == "NA" or iface == "NA":
+                continue
+            v = montar(x).replace("|", "/").strip()
+            lst = m.setdefault(f"{node}|{iface}", [])
+            if v != "NA" and v not in lst:
+                lst.append(v)
+        return m
+    def lldp_txt(x):
+        sn = nv(x.get("sysName"))
+        ch = nv(x.get("chassisIdV")) if str(x.get("chassisIdV") or "") != "unspecified" else "NA"
+        return f"{sn} {ch}" if sn != "NA" and ch != "NA" else sn if sn != "NA" else ch
+    def cdp_txt(x):
+        g = lambda k: nv(x.get(k)) if str(x.get(k) or "") != "unspecified" else "NA"  # noqa: E731
+        partes = [v for v in (g("sysName"), g("portId"), g("platId")) if v != "NA"] + ([f"MTU={g('mtu')}"] if g("mtu") != "NA" else [])
+        return " ".join(partes) or "NA"
+    lldp, cdp = vizinhos(lldps, lldp_txt), vizinhos(cdps, cdp_txt)
+    sel_pol = {}
+    for x in accbase:
+        dn, tdn = str(x.get("dn") or ""), str(x.get("tDn") or "")
+        if dn and tdn:
+            sd = re.sub(r"/rsaccBaseGrp$", "", dn)
+            if sd:
+                sel_pol[sd] = tdn.replace("|", "/").strip()
+    polg = {}
+    for x in portblks:
+        dn = str(x.get("dn") or "")
+        sd = re.sub(r"/portblk-[^/]+$", "", dn)
+        if not dn or sd not in sel_pol:
+            continue
+        m = re.search(r"uni/infra/accportprof-(.+?)/hports-", sd)
+        node = dev_node.get(m.group(1)) if m else None  # o perfil de interface tem o nome do equipamento
+        if not node:
+            continue
+        try:
+            c1, c2, p1, p2 = (int(str(x.get(k))) for k in ("fromCard", "toCard", "fromPort", "toPort"))
+        except (TypeError, ValueError):
+            continue
+        for c in range(c1, c2 + 1):
+            for pp in range(p1, p2 + 1):
+                lst = polg.setdefault(f"{node}|eth{c}/{pp}", [])
+                if sel_pol[sd] not in lst:
+                    lst.append(sel_pol[sd])
+    pcm = {}
+    for x in pcs:
+        node, poid, fop = n_(x.get("dn")), str(x.get("id") or ""), str(x.get("fop") or "")
+        if node != "NA" and poid.strip() and fop.strip():
+            for mb in fop.split(","):
+                if mb.strip():
+                    pcm[f"{node}|{mb.strip()}"] = {"po": poid, "nome": str(x.get("name") or "")}
+    vrel = {}
+    for x in vpcrels:
+        dn, tdn = str(x.get("dn") or ""), str(x.get("tDn") or "")
+        node, poid = n_(dn), _aci_entre(tdn, "aggr-[", "]", 6) or "NA"
+        i = dn.find("/if-")
+        vid = "NA"
+        if i >= 0:
+            k = dn.find("/", i + 4)
+            vid = dn[i + 4:k] if k > i + 4 else dn[i + 4:]
+        if node != "NA" and poid != "NA" and vid and vid != "NA":
+            vrel[f"{node}|{poid}"] = vid
+    vpcm = {}
+    for x in vpcs:
+        node, vid = n_(x.get("dn")), str(x.get("id") or "")
+        if node != "NA" and vid.strip():
+            vpcm[f"{node}|{vid}"] = {"acesso": re.sub(r"^vlan-", "", nv(x.get("cfgdAccessVlan"))), "trunk": nv(x.get("cfgdTrunkVlans")), "cfgd": nv(x.get("cfgdVlans"))}
+    binds = {}
+    for x in paths:
+        tdn, enc = str(x.get("tDn") or ""), str(x.get("encap") or "")
+        if not tdn or not enc:
+            continue
+        modo = str(x.get("mode") or "") or "regular"
+        i = tdn.find("/paths-")
+        if i < 0:
+            continue
+        k = tdn.find("/", i + 7)
+        if k <= i + 7:
+            continue
+        pnode, pnome = tdn[i + 7:k], _aci_entre(tdn, "pathep-[", "]", 8)
+        if not pnome:
+            continue
+        vl = enc[5:] if enc.startswith("vlan-") else "NA"
+        if not vl or vl in ("NA", "unknown"):
+            continue
+        lst = binds.setdefault(f"{pnode}|{pnome}", [])
+        if (vl, modo) not in lst:
+            lst.append((vl, modo))
+    def contadores(itens, campos):
+        m = {}
+        for x in itens:
+            node, iface = n_(x.get("dn")), _aci_entre(x.get("dn"), "/phys-[", "]", 7)
+            if node != "NA" and iface:
+                m[f"{node}|{iface}"] = tuple(str(x.get(c) or "").strip() or "0" for c in campos)
+        return m
+    rin, rout, eth = contadores(rx_in, ("errors", "discards")), contadores(rx_out, ("errors", "discards")), contadores(ether, ("cRCAlignErrors", "dropEvents"))
+    macs = {}
+    for x in ceps:
+        pth, mac = str(x.get("fabricPathDn") or ""), str(x.get("mac") or "")
+        if pth.strip() and mac.strip():
+            node, iface = _rx1(r"paths-([0-9]+)", pth), _aci_entre(pth, "pathep-[", "]", 8)
+            if node != "NA" and iface:
+                lst = macs.setdefault(f"{node}|{iface}", [])
+                if mac not in lst:
+                    lst.append(mac)
+    L = []
+    for k, x in l1.items():
+        node, iface = x["node"], x["iface"]
+        op, vel = oper.get(k, ("NA", "NA"))
+        t = "sfpAbsent" if k not in trx else (trx[k] if trx[k] != "NA" else "sfpPresent")
+        vlan, modo = "NA", x["modo"]
+        if k in binds:  # binding direto da porta em EPG
+            vlan, m = _aci_vlans_modo(binds[k])
+            modo = m or modo
+        elif k in pcm:  # membro de port-channel / vPC
+            pc = pcm[k]
+            rk = f"{node}|{pc['po']}"
+            if rk in vrel:
+                v = vpcm.get(f"{node}|{vrel[rk]}")
+                if v:
+                    if v["acesso"] not in ("NA", "unknown") and v["acesso"].strip():
+                        modo, vlan = "access", v["acesso"]
+                    elif v["trunk"] != "NA":
+                        modo, vlan = "trunk", v["trunk"]
+                    elif v["cfgd"] != "NA":
+                        vlan = v["cfgd"]
+            elif f"{node}|{pc['nome']}" in binds:
+                vlan, m = _aci_vlans_modo(binds[f"{node}|{pc['nome']}"])
+                modo = m or modo
+            if vlan == "NA" and f"{node}|{pc['po']}" in binds:
+                vlan, m = _aci_vlans_modo(binds[f"{node}|{pc['po']}"])
+                modo = m or modo
+        rxe, rxd = rin.get(k, ("0", "0"))
+        txe, txd = rout.get(k, ("0", "0"))
+        crc, drop = eth.get(k, ("0", "0"))
+        L.append({"device": nome.get(node, "NA"), "node": node, "interface": iface, "descricao": x["desc"], "mac": ",".join(sorted(macs.get(k, []))) or "NA",
+                  "admin": x["admin"], "oper": op, "modo": modo, "vlan": vlan.replace("|", "/"), "policy": ";".join(sorted(set(polg.get(k, [])))) or "NA",
+                  "trx": t.replace("|", "/"), "velocidade": vel, "rx_err": rxe, "tx_err": txe, "rx_desc": rxd, "tx_desc": txd, "drop": drop, "crc": crc,
+                  "lldp": ";".join(sorted(lldp.get(k, []))) or "NA", "cdp": ";".join(sorted(cdp.get(k, []))) or "NA"})
+    num = lambda t: [int(a) if a.isdigit() else a for a in re.split(r"(\d+)", t)]  # noqa: E731
+    L.sort(key=lambda x: (int(x["node"]) if x["node"].isdigit() else 0, num(x["interface"])))
+    return L
+
+
+def aci_if_consultar(f):
+    """Duas etapas: as 15 classes gerais e, depois, o fvRsPathAtt filtrado por node (como o script faz, para não puxar tudo de uma vez)."""
+    def montar(*listas):
+        return list(listas)
+    r = aci_consultar(f, ACI_IF_CLASSES, montar)
+    if r["erro"]:
+        r["ifs"] = r.pop("itens")
+        return r
+    listas = r.pop("itens")
+    nos = sorted({_rx1(r"node-([0-9]+)", x.get("dn")) for x in listas[1]} - {"NA"}, key=lambda x: int(x))
+    import urllib.parse
+    cmds = [f"/api/node/class/fvRsPathAtt.json?query-target-filter=" + urllib.parse.quote(f'wcard(fvRsPathAtt.tDn,"paths-{n}/")', safe="") for n in nos]
+    paths = []
+    if cmds:
+        res, err, _ = aci_rodar(r["apic"], int(f.get("porta") or 443), cmds)
+        for x in res:  # falha num node é ignorada, como no script
+            if not x.get("error"):
+                paths.extend(x["items"])
+    r["ifs"] = aci_if_montar(*listas, paths)
+    return r
+
+
+def aci_if_fabric(f, forcar=False):
+    return aci_cache("if", f, ACI_INV_TTL, forcar, aci_if_consultar)
+
+
+async def aci_if_api(req):
+    f = next((x for x in aci_fabrics() if x["id"] == req.query_params.get("id")), None)
+    if not f:
+        return erro("Fabric não encontrado.", 404)
+    return j({"ok": True, "fabric": await run_in_threadpool(aci_if_fabric, f, req.query_params.get("forcar") == "1"), "ttl": ACI_INV_TTL})
+
+
+async def aci_inv_api(req):
+    fabs = aci_fabrics()
+    forcar = req.query_params.get("forcar") == "1"
+    if (fid := req.query_params.get("id")):
+        f = next((x for x in fabs if x["id"] == fid), None)
+        if not f:
+            return erro("Fabric não encontrado.", 404)
+        return j({"ok": True, "fabric": await run_in_threadpool(aci_inv_fabric, f, forcar), "ttl": ACI_INV_TTL})
+    from concurrent.futures import ThreadPoolExecutor
+
+    def todos():
+        if not fabs:
+            return []
+        with ThreadPoolExecutor(max_workers=min(8, len(fabs))) as ex:
+            return list(ex.map(lambda f: aci_inv_fabric(f, forcar), fabs))
+    R = await run_in_threadpool(todos)
+    return j({"ok": True, "fabrics": R, "total": sum(len(f["nodes"]) for f in R), "ttl": ACI_INV_TTL})
 
 
 async def aci_bgp_api(req):
@@ -9118,7 +9457,7 @@ async def aci_fabrics_api(req):
         L.append({"id": fid, "nome": nome, "apics": ", ".join(apics), "porta": porta})
     cfg_salvar({"aci_fabrics": json.dumps(L, ensure_ascii=False)})
     for k in list(_aci_bgp_cache):
-        if k not in {f["id"] for f in L}:
+        if k[1] not in {f["id"] for f in L}:
             _aci_bgp_cache.pop(k, None)
     auditar(req, "aci", "alterou os fabrics do ACI", "", {"fabrics": [f"{f['nome']} ({f['apics']})" for f in L]})
     return j({"ok": True, "fabrics": L})
@@ -15683,7 +16022,7 @@ routes = [
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
     Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet/{jid}/xlsx", ferr_ipsheet_xlsx_api), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]), Route("/api/ferramentas/interfaces", ferr_interfaces_api), Route("/api/ferramentas/mcast", ferr_mc_api, methods=["POST"]), Route("/api/ferramentas/mcast/{jid}", ferr_mc_job_api, methods=["GET", "POST"]),
-    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
+    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
     Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
     Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]), Route("/api/cloud/coleta", cloud_coleta_api),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),

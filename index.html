@@ -795,7 +795,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       </div>
       <div class="grp">
         <button type="button" id="btaci" class="pai" aria-expanded="false" aria-controls="subaci"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v10M11 6.5l-5 11M13 6.5l5 11"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">ACI <span class="tag">PROTÓTIPO</span></span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="subaci" hidden><a href="#/aci/bgp" data-r="aci-bgp">BGP</a><a href="#/aci" data-r="aci-nova">Nova mudança</a><a href="#/aci/historico" data-r="aci-hist">Histórico</a></div>
+        <div class="subm rot" id="subaci" hidden><a href="#/aci/bgp" data-r="aci-bgp">BGP</a><a href="#/aci/inventario" data-r="aci-inv">Inventário</a><a href="#/aci/interfaces" data-r="aci-int">Interfaces</a><a href="#/aci/transceivers" data-r="aci-trx">Transceivers</a><a href="#/aci" data-r="aci-nova">Nova mudança</a><a href="#/aci/historico" data-r="aci-hist">Histórico</a></div>
       </div>
       <div class="grp">
         <button type="button" id="btdns" class="pai" aria-expanded="false" aria-controls="subdns"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg><span class="rot" style="flex:1;text-align:left">DNS</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -1809,7 +1809,7 @@ async function viewAciBgp() {
   clearTimeout(ACIB.t);
   $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI</div><h1 style="margin-top:4px">BGP</h1><div class="sub" id="ab_sub" style="margin-top:2px">Carregando…</div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${EU.perfil === 'admin' ? '<button class="btn" id="ab_fab">Fabrics</button>' : ''}<button class="btn" id="ab_at">↻ Atualizar agora</button></div></div><div id="ab"><div class="vazio">Consultando os APICs…</div></div></div>`;
-  if ($('#ab_fab')) $('#ab_fab').onclick = aciFabricsEditar;
+  if ($('#ab_fab')) $('#ab_fab').onclick = () => aciFabricsEditar();
   $('#ab_at').onclick = () => aciBgpCarregar(true);
   aciBgpCarregar(false);
 }
@@ -1861,6 +1861,223 @@ function aciBgpDesenhar() {
   A.querySelectorAll('[data-abp]').forEach(tr => tr.onclick = () => aciBgpDetalhe(d.fabrics.find(f => f.id === tr.dataset.abf), +tr.dataset.abp));
   let tt; $('#ab_q').oninput = e => { clearTimeout(tt); tt = setTimeout(() => { const pos = e.target.selectionStart; ACIB.busca = e.target.value; aciBgpDesenhar(); const n = $('#ab_q'); n.focus(); n.setSelectionRange(pos, pos); }, 200); };
 }
+// ---------------------------------------------------------------- ACI › Inventário (fabricNode de cada fabric)
+const ACII = {busca: '', k: '', fab: '', ord: '', dir: 1, d: null, t: null};
+const ACII_COLS = [['fabric', 'Fabric'], ['pod', 'Pod'], ['node', 'Node'], ['node_nome', 'NodeName'], ['role', 'Role'], ['modelo', 'Model'], ['serial', 'Serial'], ['endereco', 'Address'], ['versao', 'Version'], ['estado_fabric', 'Fabric State'], ['estado_admin', 'Admin State']];
+const aciInativo = n => n.role !== 'controller' && n.estado_fabric !== 'active';
+const aciTs = t => { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d:\d\d)/.exec(t || ''); return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}` : (t || 'NA'); };
+async function viewAciInv() {
+  clearTimeout(ACII.t);
+  $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI</div><h1 style="margin-top:4px">Inventário</h1><div class="sub" id="ai_sub" style="margin-top:2px">Carregando…</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${EU.perfil === 'admin' ? '<button class="btn" id="ai_fab">Fabrics</button>' : ''}<button class="btn" id="ai_at">↻ Atualizar agora</button></div></div><div id="ai"><div class="vazio">Consultando os APICs…</div></div></div>`;
+  if ($('#ai_fab')) $('#ai_fab').onclick = () => aciFabricsEditar(() => aciInvCarregar(true));
+  $('#ai_at').onclick = () => aciInvCarregar(true);
+  aciInvCarregar(false);
+}
+async function aciInvCarregar(forcar) {
+  clearTimeout(ACII.t);
+  const b = $('#ai_at'); if (b) { b.disabled = true; b.textContent = 'Atualizando…'; }
+  const l = await api('/api/aci/fabrics');
+  if (!location.hash.startsWith('#/aci/inventario') || !$('#ai')) return;
+  if (!l.ok) { if (b) { b.disabled = false; b.textContent = '↻ Atualizar agora'; } $('#ai').innerHTML = `<div class="falhou">${esc(l.erro)}</div>`; return; }
+  const ant = ACII.d ? Object.fromEntries(ACII.d.fabrics.map(f => [f.id, f])) : {};
+  const D = ACII.d = {fabrics: l.fabrics.map(f => ant[f.id] && ant[f.id].nome === f.nome ? ant[f.id] : {id: f.id, nome: f.nome, apic: '', nodes: [], erro: '', quando: '', carregando: true}), conta_ok: l.conta_ok, ttl: 300};
+  aciInvDesenhar();
+  await Promise.all(D.fabrics.map(async (f, i) => {
+    const r = await api(`/api/aci/inventario?id=${encodeURIComponent(f.id)}${forcar ? '&forcar=1' : ''}`);
+    if (ACII.d !== D) return;
+    D.fabrics[i] = r.ok ? r.fabric : {...f, carregando: false, nodes: [], erro: r.erro || 'Falha na consulta.'};
+    if (r.ttl) D.ttl = r.ttl;
+    if (location.hash.startsWith('#/aci/inventario')) aciInvDesenhar();
+  }));
+  if (ACII.d !== D || !location.hash.startsWith('#/aci/inventario')) return;
+  if (b && document.body.contains(b)) { b.disabled = false; b.textContent = '↻ Atualizar agora'; }
+  ACII.t = setTimeout(() => { if (location.hash.startsWith('#/aci/inventario')) aciInvCarregar(false); }, (D.ttl || 300) * 1000);
+}
+function aciInvDesenhar() {
+  const d = ACII.d, A = $('#ai'); if (!d || !A) return;
+  const ult = d.fabrics.map(f => f.quando).filter(Boolean).sort().pop();
+  $('#ai_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult).slice(6) : 'Ainda não consultado'} · atualiza sozinho a cada ${Math.round((d.ttl || 300) / 60)} min · ${d.fabrics.length} fabric${d.fabrics.length === 1 ? '' : 's'}`;
+  if (!d.fabrics.length) { A.innerHTML = `<section class="card"><div class="vazio">Nenhum fabric cadastrado.${EU.perfil === 'admin' ? ' Clique em <b>Fabrics</b> para cadastrar os APICs.' : ' Peça a um administrador para cadastrar os APICs.'}</div></section>`; return; }
+  const T = d.fabrics.flatMap(f => f.nodes.map(n => ({...n, fabric: f.nome, fid: f.id})));
+  const cont = {'': T.length, controller: T.filter(n => n.role === 'controller').length, spine: T.filter(n => n.role === 'spine').length, leaf: T.filter(n => n.role === 'leaf').length, inativo: T.filter(aciInativo).length};
+  const kpi = (k, rot, cor) => `<button class="card kpi dm-k${ACII.k === k ? ' sel' : ''}" data-aik="${k}"><div class="sub">${rot}</div><div class="v"${cor ? ` style="color:${cor}"` : ''}>${nfmt(cont[k])}</div></button>`;
+  const q = norm(ACII.busca);
+  let L = T.filter(n => (!ACII.fab || n.fid === ACII.fab) && (!ACII.k || (ACII.k === 'inativo' ? aciInativo(n) : n.role === ACII.k)) && (!q || norm(Object.values(n).join(' ')).includes(q)));
+  if (ACII.ord) L = L.slice().sort((a, b) => { const x = a[ACII.ord], y = b[ACII.ord]; const c = !isNaN(+x) && !isNaN(+y) ? x - y : String(x).localeCompare(String(y), 'pt-BR', {numeric: true}); return c * ACII.dir; });
+  const est = n => `<span class="es-tag ${aciInativo(n) ? 'fa' : n.estado_fabric === 'active' ? 'ok' : ''}">${esc(n.estado_fabric)}</span>`;
+  const falhas = d.fabrics.filter(f => f.erro), carreg = d.fabrics.filter(f => f.carregando);
+  A.innerHTML = `${d.conta_ok ? '' : '<div class="falhou" style="margin-bottom:12px">Falta a conta do ACI: defina ACI_USUARIO e ACI_SENHA no .env e reinicie o Phantom.</div>'}
+    <div class="kpis" style="grid-template-columns:repeat(5,minmax(0,1fr))">${kpi('', 'Total de nodes')}${kpi('controller', 'Controllers')}${kpi('spine', 'Spines')}${kpi('leaf', 'Leafs')}${kpi('inativo', 'Inativos', cont.inativo ? 'var(--down)' : '')}</div>
+    ${falhas.map(f => `<div class="falhou" style="margin-top:12px"><b>${esc(f.nome)}:</b> ${esc(f.erro)}</div>`).join('')}
+    <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><select class="in" id="ai_f" style="flex:0 0 260px"><option value="">Todos os fabrics</option>${d.fabrics.map(f => `<option value="${esc(f.id)}" ${ACII.fab === f.id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}</select>
+      <input class="in" id="ai_q" style="flex:1 1 320px" placeholder="Busca: nome, modelo, serial, IP, versão…" value="${esc(ACII.busca)}" autocomplete="off" spellcheck="false"></div>
+    <section class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
+      <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACII_COLS.map(([k, t]) => `<th data-aio="${k}">${t}${ACII.ord === k ? (ACII.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>
+        ${L.length ? L.map(n => `<tr data-aif="${esc(n.fid)}" data-ain="${esc(n.node)}"><td>${esc(n.fabric)}</td><td>${esc(n.pod)}</td><td>${esc(n.node)}</td><td>${esc(n.node_nome)}</td><td>${esc(n.role)}</td><td class="m">${esc(n.modelo)}</td><td class="m">${esc(n.serial)}</td><td class="m">${esc(n.endereco)}</td><td class="m">${esc(n.versao)}</td><td>${est(n)}</td><td>${esc(n.estado_admin)}</td></tr>`).join('')
+          : `<tr><td colspan="${ACII_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhum node${q || ACII.k || ACII.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
+      <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
+  A.querySelectorAll('[data-aik]').forEach(b => b.onclick = () => { ACII.k = ACII.k === b.dataset.aik ? '' : b.dataset.aik; aciInvDesenhar(); });
+  A.querySelectorAll('[data-aio]').forEach(h => h.onclick = () => { const k = h.dataset.aio; ACII.dir = ACII.ord === k ? -ACII.dir : 1; ACII.ord = k; aciInvDesenhar(); });
+  A.querySelectorAll('[data-ain]').forEach(tr => tr.onclick = () => { const n = T.find(x => x.fid === tr.dataset.aif && x.node === tr.dataset.ain); if (n) aciInvDetalhe(n); });
+  $('#ai_f').onchange = e => { ACII.fab = e.target.value; aciInvDesenhar(); };
+  let tt; $('#ai_q').oninput = e => { clearTimeout(tt); tt = setTimeout(() => { const pos = e.target.selectionStart; ACII.busca = e.target.value; aciInvDesenhar(); const n = $('#ai_q'); n.focus(); n.setSelectionRange(pos, pos); }, 200); };
+}
+// ---------------------------------------------------------------- ACI › Transceivers (ethpmFcot inseridos, com Admin/Oper Status da porta)
+const ACIT = {busca: '', k: '', fab: '', ord: '', dir: 1, d: null, t: null};
+const ACIT_COLS = [['fabric', 'Fabric'], ['pod', 'Pod'], ['node', 'Node'], ['node_nome', 'NodeName'], ['interface', 'Interface'], ['descricao', 'Description'], ['admin', 'Admin Status'], ['oper', 'Oper Status'], ['tipo', 'Type'], ['pid', 'Cisco PID'], ['serial', 'Serial']];
+const ACIT_MAX = 2000;
+const aciTrxDown = t => t.admin === 'up' && t.oper !== 'up';
+async function viewAciTrx() {
+  clearTimeout(ACIT.t);
+  $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI</div><h1 style="margin-top:4px">Transceivers</h1><div class="sub" id="at_sub" style="margin-top:2px">Carregando…</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${EU.perfil === 'admin' ? '<button class="btn" id="at_fab">Fabrics</button>' : ''}<button class="btn" id="at_at">↻ Atualizar agora</button></div></div><div id="at"><div class="vazio">Consultando os APICs…</div></div></div>`;
+  if ($('#at_fab')) $('#at_fab').onclick = () => aciFabricsEditar(() => aciTrxCarregar(true));
+  $('#at_at').onclick = () => aciTrxCarregar(true);
+  aciTrxCarregar(false);
+}
+async function aciTrxCarregar(forcar) {
+  clearTimeout(ACIT.t);
+  const b = $('#at_at'); if (b) { b.disabled = true; b.textContent = 'Atualizando…'; }
+  const l = await api('/api/aci/fabrics');
+  if (!location.hash.startsWith('#/aci/transceivers') || !$('#at')) return;
+  if (!l.ok) { if (b) { b.disabled = false; b.textContent = '↻ Atualizar agora'; } $('#at').innerHTML = `<div class="falhou">${esc(l.erro)}</div>`; return; }
+  const ant = ACIT.d ? Object.fromEntries(ACIT.d.fabrics.map(f => [f.id, f])) : {};
+  const D = ACIT.d = {fabrics: l.fabrics.map(f => ant[f.id] && ant[f.id].nome === f.nome ? ant[f.id] : {id: f.id, nome: f.nome, apic: '', trx: [], erro: '', quando: '', carregando: true}), conta_ok: l.conta_ok, ttl: 300};
+  aciTrxDesenhar();
+  await Promise.all(D.fabrics.map(async (f, i) => {
+    const r = await api(`/api/aci/transceivers?id=${encodeURIComponent(f.id)}${forcar ? '&forcar=1' : ''}`);
+    if (ACIT.d !== D) return;
+    D.fabrics[i] = r.ok ? r.fabric : {...f, carregando: false, trx: [], erro: r.erro || 'Falha na consulta.'};
+    if (r.ttl) D.ttl = r.ttl;
+    if (location.hash.startsWith('#/aci/transceivers')) aciTrxDesenhar();
+  }));
+  if (ACIT.d !== D || !location.hash.startsWith('#/aci/transceivers')) return;
+  if (b && document.body.contains(b)) { b.disabled = false; b.textContent = '↻ Atualizar agora'; }
+  ACIT.t = setTimeout(() => { if (location.hash.startsWith('#/aci/transceivers')) aciTrxCarregar(false); }, (D.ttl || 300) * 1000);
+}
+function aciTrxDesenhar() {
+  const d = ACIT.d, A = $('#at'); if (!d || !A) return;
+  const ult = d.fabrics.map(f => f.quando).filter(Boolean).sort().pop();
+  $('#at_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult).slice(6) : 'Ainda não consultado'} · atualiza sozinho a cada ${Math.round((d.ttl || 300) / 60)} min · ${d.fabrics.length} fabric${d.fabrics.length === 1 ? '' : 's'}`;
+  if (!d.fabrics.length) { A.innerHTML = `<section class="card"><div class="vazio">Nenhum fabric cadastrado.${EU.perfil === 'admin' ? ' Clique em <b>Fabrics</b> para cadastrar os APICs.' : ' Peça a um administrador para cadastrar os APICs.'}</div></section>`; return; }
+  const T = d.fabrics.flatMap(f => f.trx.map((t, i) => ({...t, fabric: f.nome, fid: f.id, i})));
+  const cont = {'': T.length, up: T.filter(t => t.oper === 'up').length, down: T.filter(aciTrxDown).length, adm: T.filter(t => t.admin === 'down').length};
+  const kpi = (k, rot, cor) => `<button class="card kpi dm-k${ACIT.k === k ? ' sel' : ''}" data-atk="${k}"><div class="sub">${rot}</div><div class="v"${cor ? ` style="color:${cor}"` : ''}>${nfmt(cont[k])}</div></button>`;
+  const q = norm(ACIT.busca);
+  let L = T.filter(t => (!ACIT.fab || t.fid === ACIT.fab) && (!ACIT.k || (ACIT.k === 'up' ? t.oper === 'up' : ACIT.k === 'down' ? aciTrxDown(t) : t.admin === 'down')) && (!q || norm(Object.values(t).join(' ')).includes(q)));
+  if (ACIT.ord) L = L.slice().sort((a, b) => { const x = a[ACIT.ord], y = b[ACIT.ord]; const c = !isNaN(+x) && !isNaN(+y) ? x - y : String(x).localeCompare(String(y), 'pt-BR', {numeric: true}); return c * ACIT.dir; });
+  const st = (v, ruim) => `<span class="es-tag ${v === 'up' ? 'ok' : ruim ? 'fa' : ''}">${esc(v)}</span>`;
+  const falhas = d.fabrics.filter(f => f.erro), carreg = d.fabrics.filter(f => f.carregando);
+  const V = L.slice(0, ACIT_MAX);
+  A.innerHTML = `${d.conta_ok ? '' : '<div class="falhou" style="margin-bottom:12px">Falta a conta do ACI: defina ACI_USUARIO e ACI_SENHA no .env e reinicie o Phantom.</div>'}
+    <div class="kpis" style="grid-template-columns:repeat(4,minmax(0,1fr))">${kpi('', 'Total de transceivers')}${kpi('up', 'Oper Up', 'var(--up, #3fb950)')}${kpi('down', 'Oper Down', cont.down ? 'var(--down)' : '')}${kpi('adm', 'Admin Down')}</div>
+    ${falhas.map(f => `<div class="falhou" style="margin-top:12px"><b>${esc(f.nome)}:</b> ${esc(f.erro)}</div>`).join('')}
+    <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><select class="in" id="at_f" style="flex:0 0 260px"><option value="">Todos os fabrics</option>${d.fabrics.map(f => `<option value="${esc(f.id)}" ${ACIT.fab === f.id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}</select>
+      <input class="in" id="at_q" style="flex:1 1 320px" placeholder="Busca: node, interface, descrição, PID, serial…" value="${esc(ACIT.busca)}" autocomplete="off" spellcheck="false"></div>
+    <section class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
+      <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACIT_COLS.map(([k, t]) => `<th data-ato="${k}">${t}${ACIT.ord === k ? (ACIT.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>
+        ${V.length ? V.map(t => `<tr data-atf="${esc(t.fid)}" data-ati="${t.i}"><td>${esc(t.fabric)}</td><td>${esc(t.pod)}</td><td>${esc(t.node)}</td><td>${esc(t.node_nome)}</td><td class="m">${esc(t.interface)}</td><td>${esc(t.descricao)}</td><td>${st(t.admin, false)}</td><td>${st(t.oper, aciTrxDown(t))}</td><td>${esc(t.tipo)}</td><td class="m">${esc(t.pid)}</td><td class="m">${esc(t.serial)}</td></tr>`).join('')
+          : `<tr><td colspan="${ACIT_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhum transceiver${q || ACIT.k || ACIT.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
+      <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${L.length > ACIT_MAX ? ` · mostrando os primeiros ${nfmt(ACIT_MAX)}, use a busca ou os filtros para achar o resto` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
+  A.querySelectorAll('[data-atk]').forEach(b => b.onclick = () => { ACIT.k = ACIT.k === b.dataset.atk ? '' : b.dataset.atk; aciTrxDesenhar(); });
+  A.querySelectorAll('[data-ato]').forEach(h => h.onclick = () => { const k = h.dataset.ato; ACIT.dir = ACIT.ord === k ? -ACIT.dir : 1; ACIT.ord = k; aciTrxDesenhar(); });
+  A.querySelectorAll('[data-ati]').forEach(tr => tr.onclick = () => { const t = T.find(x => x.fid === tr.dataset.atf && x.i === +tr.dataset.ati); if (t) aciTrxDetalhe(t); });
+  $('#at_f').onchange = e => { ACIT.fab = e.target.value; aciTrxDesenhar(); };
+  let tt; $('#at_q').oninput = e => { clearTimeout(tt); tt = setTimeout(() => { const pos = e.target.selectionStart; ACIT.busca = e.target.value; aciTrxDesenhar(); const n = $('#at_q'); n.focus(); n.setSelectionRange(pos, pos); }, 200); };
+}
+// ---------------------------------------------------------------- ACI › Interfaces (mesmo cruzamento do template "API - ACI Interfaces status" do SolarWinds)
+const ACIF = {busca: '', k: '', fab: '', ord: '', dir: 1, d: null, t: null};
+const ACIF_COLS = [['fabric', 'Fabric'], ['device', 'Device'], ['node', 'Node'], ['interface', 'Interface'], ['descricao', 'Description'], ['mac', 'MAC'], ['admin', 'Admin'], ['oper', 'Oper'], ['modo', 'Mode'], ['vlan', 'VLAN'],
+  ['policy', 'PolicyGroup'], ['trx', 'Transceiver'], ['velocidade', 'Speed'], ['rx_err', 'RX Errors'], ['tx_err', 'TX Errors'], ['rx_desc', 'RX Discards'], ['tx_desc', 'TX Discards'], ['drop', 'Drop Events'], ['crc', 'CRC'], ['lldp', 'LLDP'], ['cdp', 'CDP']];
+const ACIF_CONT = ['rx_err', 'tx_err', 'rx_desc', 'tx_desc', 'drop', 'crc'];
+const ACIF_MAX = 2000;
+const aciIfDown = t => t.admin === 'up' && t.oper !== 'up';
+const aciIfErro = t => +t.rx_err > 0 || +t.tx_err > 0 || +t.crc > 0;
+async function viewAciInt() {
+  clearTimeout(ACIF.t);
+  $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI</div><h1 style="margin-top:4px">Interfaces</h1><div class="sub" id="ax_sub" style="margin-top:2px">Carregando…</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${EU.perfil === 'admin' ? '<button class="btn" id="ax_fab">Fabrics</button>' : ''}<button class="btn" id="ax_at">↻ Atualizar agora</button></div></div><div id="ax"><div class="vazio">Consultando os APICs…</div></div></div>`;
+  if ($('#ax_fab')) $('#ax_fab').onclick = () => aciFabricsEditar(() => aciIfCarregar(true));
+  $('#ax_at').onclick = () => aciIfCarregar(true);
+  aciIfCarregar(false);
+}
+async function aciIfCarregar(forcar) {
+  clearTimeout(ACIF.t);
+  const aqui = () => location.hash.startsWith('#/aci/interfaces');
+  const b = $('#ax_at'); if (b) { b.disabled = true; b.textContent = 'Atualizando…'; }
+  const l = await api('/api/aci/fabrics');
+  if (!aqui() || !$('#ax')) return;
+  if (!l.ok) { if (b) { b.disabled = false; b.textContent = '↻ Atualizar agora'; } $('#ax').innerHTML = `<div class="falhou">${esc(l.erro)}</div>`; return; }
+  const ant = ACIF.d ? Object.fromEntries(ACIF.d.fabrics.map(f => [f.id, f])) : {};
+  const D = ACIF.d = {fabrics: l.fabrics.map(f => ant[f.id] && ant[f.id].nome === f.nome ? ant[f.id] : {id: f.id, nome: f.nome, apic: '', ifs: [], erro: '', quando: '', carregando: true}), conta_ok: l.conta_ok, ttl: 300};
+  aciIfDesenhar();
+  await Promise.all(D.fabrics.map(async (f, i) => {
+    const r = await api(`/api/aci/interfaces?id=${encodeURIComponent(f.id)}${forcar ? '&forcar=1' : ''}`);
+    if (ACIF.d !== D) return;
+    D.fabrics[i] = r.ok ? r.fabric : {...f, carregando: false, ifs: [], erro: r.erro || 'Falha na consulta.'};
+    if (r.ttl) D.ttl = r.ttl;
+    if (aqui()) aciIfDesenhar();
+  }));
+  if (ACIF.d !== D || !aqui()) return;
+  if (b && document.body.contains(b)) { b.disabled = false; b.textContent = '↻ Atualizar agora'; }
+  ACIF.t = setTimeout(() => { if (aqui()) aciIfCarregar(false); }, (D.ttl || 300) * 1000);
+}
+function aciIfDesenhar() {
+  const d = ACIF.d, A = $('#ax'); if (!d || !A) return;
+  const ult = d.fabrics.map(f => f.quando).filter(Boolean).sort().pop();
+  $('#ax_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult).slice(6) : 'Ainda não consultado'} · atualiza sozinho a cada ${Math.round((d.ttl || 300) / 60)} min · ${d.fabrics.length} fabric${d.fabrics.length === 1 ? '' : 's'}`;
+  if (!d.fabrics.length) { A.innerHTML = `<section class="card"><div class="vazio">Nenhum fabric cadastrado.${EU.perfil === 'admin' ? ' Clique em <b>Fabrics</b> para cadastrar os APICs.' : ' Peça a um administrador para cadastrar os APICs.'}</div></section>`; return; }
+  const T = d.fabrics.flatMap(f => (f.ifs || []).map((t, i) => ({...t, fabric: f.nome, fid: f.id, i})));
+  const cont = {'': T.length, up: T.filter(t => t.oper === 'up').length, down: T.filter(aciIfDown).length, adm: T.filter(t => t.admin === 'down').length, err: T.filter(aciIfErro).length};
+  const kpi = (k, rot, cor) => `<button class="card kpi dm-k${ACIF.k === k ? ' sel' : ''}" data-axk="${k}"><div class="sub">${rot}</div><div class="v"${cor ? ` style="color:${cor}"` : ''}>${nfmt(cont[k])}</div></button>`;
+  const q = norm(ACIF.busca);
+  const passa = t => !ACIF.k || (ACIF.k === 'up' ? t.oper === 'up' : ACIF.k === 'down' ? aciIfDown(t) : ACIF.k === 'adm' ? t.admin === 'down' : aciIfErro(t));
+  let L = T.filter(t => (!ACIF.fab || t.fid === ACIF.fab) && passa(t) && (!q || norm(Object.values(t).join(' ')).includes(q)));
+  if (ACIF.ord) L = L.slice().sort((a, b) => { const x = a[ACIF.ord], y = b[ACIF.ord]; const c = x !== '' && y !== '' && !isNaN(+x) && !isNaN(+y) ? x - y : String(x).localeCompare(String(y), 'pt-BR', {numeric: true}); return c * ACIF.dir; });
+  const st = (v, ruim) => `<span class="es-tag ${v === 'up' ? 'ok' : ruim ? 'fa' : ''}">${esc(v)}</span>`;
+  const longo = (v, w) => `<td class="m" style="max-width:${w}px;overflow:hidden;text-overflow:ellipsis">${esc(v)}</td>`;
+  const num = v => `<td class="m" style="text-align:right${+v > 0 ? ';color:#ffb3ae;font-weight:600' : ''}">${esc(nfmt(+v || 0))}</td>`;
+  const falhas = d.fabrics.filter(f => f.erro), carreg = d.fabrics.filter(f => f.carregando);
+  const V = L.slice(0, ACIF_MAX);
+  A.innerHTML = `${d.conta_ok ? '' : '<div class="falhou" style="margin-bottom:12px">Falta a conta do ACI: defina ACI_USUARIO e ACI_SENHA no .env e reinicie o Phantom.</div>'}
+    <div class="kpis" style="grid-template-columns:repeat(5,minmax(0,1fr))">${kpi('', 'Total de interfaces')}${kpi('up', 'Oper Up', 'var(--up, #3fb950)')}${kpi('down', 'Oper Down', cont.down ? 'var(--down)' : '')}${kpi('adm', 'Admin Down')}${kpi('err', 'Com erros', cont.err ? 'var(--down)' : '')}</div>
+    ${falhas.map(f => `<div class="falhou" style="margin-top:12px"><b>${esc(f.nome)}:</b> ${esc(f.erro)}</div>`).join('')}
+    <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><select class="in" id="ax_f" style="flex:0 0 260px"><option value="">Todos os fabrics</option>${d.fabrics.map(f => `<option value="${esc(f.id)}" ${ACIF.fab === f.id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}</select>
+      <input class="in" id="ax_q" style="flex:1 1 320px" placeholder="Busca: device, interface, descrição, VLAN, MAC, vizinho…" value="${esc(ACIF.busca)}" autocomplete="off" spellcheck="false"></div>
+    <section class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
+      <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACIF_COLS.map(([k, t]) => `<th data-axo="${k}">${t}${ACIF.ord === k ? (ACIF.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>
+        ${V.length ? V.map(t => `<tr data-axf="${esc(t.fid)}" data-axi="${t.i}"><td>${esc(t.fabric)}</td><td>${esc(t.device)}</td><td>${esc(t.node)}</td><td class="m">${esc(t.interface)}</td><td style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${esc(t.descricao)}</td>${longo(t.mac, 170)}<td>${st(t.admin, false)}</td><td>${st(t.oper, aciIfDown(t))}</td><td>${esc(t.modo)}</td>${longo(t.vlan, 200)}${longo(t.policy, 240)}<td class="m">${esc(t.trx)}</td><td>${esc(t.velocidade)}</td>${ACIF_CONT.map(k => num(t[k])).join('')}${longo(t.lldp, 220)}${longo(t.cdp, 220)}</tr>`).join('')
+          : `<tr><td colspan="${ACIF_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhuma interface${q || ACIF.k || ACIF.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
+      <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${L.length > ACIF_MAX ? ` · mostrando as primeiras ${nfmt(ACIF_MAX)}, use a busca ou os filtros para achar o resto` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
+  A.querySelectorAll('[data-axk]').forEach(b => b.onclick = () => { ACIF.k = ACIF.k === b.dataset.axk ? '' : b.dataset.axk; aciIfDesenhar(); });
+  A.querySelectorAll('[data-axo]').forEach(h => h.onclick = () => { const k = h.dataset.axo; ACIF.dir = ACIF.ord === k ? -ACIF.dir : 1; ACIF.ord = k; aciIfDesenhar(); });
+  A.querySelectorAll('[data-axi]').forEach(tr => tr.onclick = () => { const t = T.find(x => x.fid === tr.dataset.axf && x.i === +tr.dataset.axi); if (t) aciIfDetalhe(t); });
+  $('#ax_f').onchange = e => { ACIF.fab = e.target.value; aciIfDesenhar(); };
+  let tt; $('#ax_q').oninput = e => { clearTimeout(tt); tt = setTimeout(() => { const pos = e.target.selectionStart; ACIF.busca = e.target.value; aciIfDesenhar(); const n = $('#ax_q'); n.focus(); n.setSelectionRange(pos, pos); }, 200); };
+}
+function aciIfDetalhe(t) {
+  const L = ACIF_COLS.map(([k, r]) => [r, t[k]]);
+  dialogo(`<div><div class="aviso">ACI · INTERFACES</div><h3 style="margin:4px 0 0">${esc(t.device)} ${esc(t.interface)} <span class="es-tag ${t.oper === 'up' ? 'ok' : aciIfDown(t) ? 'fa' : ''}" style="vertical-align:middle">${esc(t.oper)}</span></h3></div>
+    <div style="max-height:60vh;overflow:auto"><table class="dn-t"><tbody>${L.map(([k, v]) => `<tr><td class="sub" style="white-space:nowrap;width:150px">${k}</td><td style="font-family:var(--mono);font-size:13px;word-break:break-all">${esc(v)}</td></tr>`).join('')}</tbody></table></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="axd_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
+  $('#axd_cp').onclick = () => copiar(L.map(([k, v]) => `${k}: ${v}`).join('\n'), 'Detalhes copiados.');
+}
+function aciTrxDetalhe(t) {
+  const L = [['Fabric', t.fabric], ['Pod', t.pod], ['Node', t.node], ['NodeName', t.node_nome], ['Interface', t.interface], ['Description', t.descricao], ['Admin Status', t.admin], ['Oper Status', t.oper], ['SFP State', t.estado_sfp], ['Type', t.tipo], ['Cisco PID', t.pid], ['Serial', t.serial]];
+  dialogo(`<div><div class="aviso">ACI · TRANSCEIVERS</div><h3 style="margin:4px 0 0">${esc(t.node_nome)} ${esc(t.interface)} <span class="es-tag ${t.oper === 'up' ? 'ok' : aciTrxDown(t) ? 'fa' : ''}" style="vertical-align:middle">${esc(t.oper)}</span></h3></div>
+    <table class="dn-t"><tbody>${L.map(([k, v]) => `<tr><td class="sub" style="white-space:nowrap;width:150px">${k}</td><td style="font-family:var(--mono);font-size:13px;word-break:break-all">${esc(v)}</td></tr>`).join('')}</tbody></table>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="atd_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
+  $('#atd_cp').onclick = () => copiar(L.map(([k, v]) => `${k}: ${v}`).join('\n'), 'Detalhes copiados.');
+}
+function aciInvDetalhe(n) {
+  const L = [['Fabric', n.fabric], ['Pod', n.pod], ['Node', n.node], ['NodeName', n.node_nome], ['Role', n.role], ['Model', n.modelo], ['Serial', n.serial], ['Address', n.endereco], ['Version', n.versao], ['Vendor', n.fabricante],
+    ['Fabric State', n.estado_fabric], ['Admin State', n.estado_admin], ['APIC Type', n.apic_tipo], ['Node Type', n.node_tipo], ['Annotation', n.anotacao], ['Last State Change', aciTs(n.mudanca_estado)], ['Last Modified', aciTs(n.modificado)]];
+  dialogo(`<div><div class="aviso">ACI · INVENTÁRIO</div><h3 style="margin:4px 0 0">${esc(n.node_nome)} <span class="es-tag ${aciInativo(n) ? 'fa' : n.estado_fabric === 'active' ? 'ok' : ''}" style="vertical-align:middle">${esc(n.estado_fabric)}</span></h3></div>
+    <table class="dn-t"><tbody>${L.map(([k, v]) => `<tr><td class="sub" style="white-space:nowrap;width:170px">${k}</td><td style="font-family:var(--mono);font-size:13px;word-break:break-all">${esc(v)}</td></tr>`).join('')}</tbody></table>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="aid_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
+  $('#aid_cp').onclick = () => copiar(L.map(([k, v]) => `${k}: ${v}`).join('\n'), 'Detalhes copiados.');
+}
 function aciBgpDetalhe(f, i) {
   const p = f && f.peers[i]; if (!p) return;
   const L = [['Fabric', f.nome], ['Pod', p.pod], ['Node', p.node], ['NodeName', p.node_nome], ['Tenant', p.tenant], ['L3Out', p.l3out], ['Node Profile', p.node_profile], ['Interface Profile', p.interface_profile], ['Interface', p.interface],
@@ -1870,7 +2087,7 @@ function aciBgpDetalhe(f, i) {
     <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="abd_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
   $('#abd_cp').onclick = () => copiar(L.map(([k, v]) => `${k}: ${v}`).join('\n'), 'Detalhes copiados.');
 }
-async function aciFabricsEditar() {
+async function aciFabricsEditar(depois) {
   const d = await api('/api/aci/fabrics'); if (!d.ok) return toast(d.erro, true);
   let L = d.fabrics.map(f => ({...f}));
   const linha = (f, i) => `<div data-afi="${i}" style="border:1px solid var(--line2);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--deep)">
@@ -1893,7 +2110,7 @@ async function aciFabricsEditar() {
     ler();
     const r = await api('/api/aci/fabrics', {method: 'POST', body: JSON.stringify({fabrics: L})});
     if (!r.ok) return toast(r.erro, true);
-    fechar(); toast('Fabrics salvos.'); aciBgpCarregar(true);
+    fechar(); toast('Fabrics salvos.'); (depois || (() => aciBgpCarregar(true)))();
   };
 }
 function viewAciConfig() {
@@ -5373,7 +5590,7 @@ async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
   const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/dominios') ? 'dom' : h.startsWith('/ferramentas') ? 'ferr' : h.startsWith('/admin') ? 'admin' : 'home';
-  const sub = sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/bgp') ? 'aci-bgp' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
+  const sub = sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
@@ -5395,7 +5612,7 @@ async function rota() {
   if (sec === 'dom') { abrirSub('#btdom', '#subdom', true); return (sub === 'dom-config' ? viewDomConfig : viewDominios)(); }
   if (sec === 'cloud') { abrirSub('#btcloud', '#subcloud', true); return ({'cloud-hist': () => viewCloudHist(), 'cloud-config': viewCloudConfig}[sub] || viewCloudDash)(); }
   if (sec === 'syslog') { abrirSub('#btsys', '#subsys', true); return ({'sys-flap': viewSysFlap, 'sys-busca': viewSysBusca, 'sys-regras': viewSysRegras, 'sys-config': viewSysConfig, 'sys-api': viewSysApi}[sub] || viewSysDash)(); }
-  if (sec === 'aci') { abrirSub('#btaci', '#subaci', true); const ha = h.split('?')[0]; return ({'/aci/vlan': viewAciVlan, '/aci/portas': viewAciPortas, '/aci/historico': viewAciHistorico, '/aci/config': viewAciConfig, '/aci/bgp': viewAciBgp}[ha] || viewAciNova)(); }
+  if (sec === 'aci') { abrirSub('#btaci', '#subaci', true); const ha = h.split('?')[0]; return ({'/aci/vlan': viewAciVlan, '/aci/portas': viewAciPortas, '/aci/historico': viewAciHistorico, '/aci/config': viewAciConfig, '/aci/bgp': viewAciBgp, '/aci/inventario': viewAciInv, '/aci/transceivers': viewAciTrx, '/aci/interfaces': viewAciInt}[ha] || viewAciNova)(); }
   if (sec === 'f5') {
     abrirSub('#btf5', '#subf5', true);
     const hp = h.split('?')[0];
