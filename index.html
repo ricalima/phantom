@@ -2472,6 +2472,7 @@ function swUptime(u) { const m = /^(\d+):(\d+):(\d+)/.exec(u || ''); return m ? 
 // Frente desenhada como o equipamento real para modelos com layout próprio: metades (de cima e de baixo), cada uma com blocos [primeira porta, última porta]
 const SW_FRENTE = {
   'N9K-C93360YC-FX2': {titulo: 'NEXUS 93360YC-FX2', metades: [[[1, 16], [17, 32], [33, 48], [97, 102]], [[49, 64], [65, 80], [81, 96], [103, 108]]]},
+  'N9K-C9336C-FX2': {titulo: 'NEXUS 9336C-FX2', metades: [[[1, 36]]]},  // 1RU: 18 colunas seguidas, ímpar em cima e par embaixo
   'N9K-C93216TC-FX2': {titulo: 'NEXUS 93216TC-FX2', metades: [[[1, 16], [17, 32], [33, 48], [97, 102]], [[49, 64], [65, 80], [81, 96], [103, 108]]]},
 };
 function swPainel(d) {
