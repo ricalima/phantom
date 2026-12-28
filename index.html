@@ -574,6 +574,9 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .fr-linha{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}.fr-term{white-space:pre-wrap;margin:12px 0 0;max-height:60vh;overflow:auto;min-height:120px;font-size:13px;line-height:1.55}.fr-cursor{animation:frpisca 1s steps(2) infinite;color:var(--blue)}@keyframes frpisca{50%{opacity:0}}.fr-chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.fr-chip{display:flex;flex-direction:column;gap:2px;padding:8px 14px;border:1px solid var(--line);border-radius:12px}.fr-chip b{font-variant-numeric:tabular-nums}.fr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}.fr-kv{display:flex;flex-direction:column;gap:3px}
 .dm-kpis{grid-template-columns:repeat(6,minmax(0,1fr))}@media(max-width:1250px){.dm-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:700px){.dm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}.dm-custo{display:flex;flex-wrap:wrap;column-gap:14px;row-gap:4px;margin-top:4px}.dm-custo>div{display:flex;flex-direction:column;gap:2px}.dm-custo b{font-size:15.5px;font-variant-numeric:tabular-nums;white-space:nowrap}.dm-fr th{padding:4px 6px 8px;border-bottom:1px solid var(--line2)}.dm-fr .in{padding:6px 8px;font-size:12.5px;height:auto;min-width:80px;border-radius:8px}.dm-sc{overflow-x:auto}
 .hp{position:relative}
+.rx-pre{margin:0;max-height:420px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-family:var(--mono);font-size:13px;line-height:1.6;background:var(--deep);border:1px solid var(--line2);border-radius:10px;padding:12px}
+.rx-pre mark{color:#fff;background:rgba(56,139,253,.38);border-radius:4px;padding:1px 0;box-shadow:0 0 0 1px rgba(56,139,253,.55)}
+.rx-pre mark.b{background:rgba(163,113,247,.38);box-shadow:0 0 0 1px rgba(163,113,247,.6)}
 .hp-bt{display:flex;align-items:center;justify-content:space-between;gap:8px;width:140px;padding-right:6px}
 .hp-bt input{flex:1 1 auto;min-width:0;width:70px;border:0;outline:0;background:transparent;color:var(--ink);font-family:var(--mono,ui-monospace,monospace);font-weight:600;font-size:15px;padding:0}
 .hp-bt:focus-within,.hp-bt:has([aria-expanded="true"]){border-color:var(--blue)}
@@ -4165,12 +4168,12 @@ const FERR_GRUPOS = [
   ['Conectividade', [['ping', 'Ping'], ['multi', 'Multiping'], ['ipsheet', 'IP Sheet'], ['tcping', 'TCPing'], ['nping', 'Nping'], ['trace', 'Traceroute'], ['tcptrace', 'TCP Traceroute'], ['mtr', 'MTR'], ['mtu', 'MTU'], ['mcast', 'Multicast']]],
   ['Aplicação', [['http', 'Teste HTTP'], ['curl', 'cURL'], ['cert', 'Certificado SSL'], ['tls', 'Teste TLS'], ['ntp', 'NTP'], ['banner', 'Banner'], ['snmp', 'SNMP'], ['syslog', 'Syslog']]],
   ['DNS e internet', [['dns', 'Consulta DNS'], ['prop', 'Propagação DNS'], ['whois', 'Whois'], ['ip', 'IP público'], ['bgp', 'Rota BGP']]],
-  ['Cálculo', [['calc', 'Sub-rede'], ['mac', 'Fabricante MAC'], ['diff', 'Comparar texto']]]];
+  ['Utilitários', [['calc', 'Sub-rede'], ['mac', 'Fabricante MAC'], ['diff', 'Comparar texto'], ['senha', 'Gerador de senhas'], ['regex', 'Testador de regex']]]];
 const FERR_ICONES = {
   'Conectividade': '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   'Aplicação': '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/><circle cx="6.5" cy="6.5" r=".6"/><circle cx="9" cy="6.5" r=".6"/>',
   'DNS e internet': '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>',
-  'Cálculo': '<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8.5 7h7M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01M8.5 15h.01M12 15h.01M15.5 15h.01M8.5 18h.01M12 18h.01M15.5 18h.01"/>'};
+  'Utilitários': '<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V7M3 12.5h18M10 12.5v1.5h4v-1.5"/>'};
 const FERR_JOBS = ['ping', 'tcping', 'trace', 'mtu', 'tcptrace', 'nping'];
 // ---- calculadora de sub-rede (IPv4 e IPv6, sem rede)
 function calcIp(txt) {
@@ -4250,6 +4253,97 @@ function caTipo(v, r) {
   return r === 1n ? 'Loopback' : r === 0n ? 'Não especificado' : em('::ffff:0:0', 96) ? 'IPv4 mapeado' : em('fe80::', 10) ? 'Link-local' : em('fc00::', 7) ? 'Unique local (ULA)' : em('ff00::', 8) ? 'Multicast' : em('2001:db8::', 32) ? 'Documentação' : em('2000::', 3) ? 'Global unicast' : 'Reservado';
 }
 function caNum(n) { return n >= 10n ** 15n ? '2^' + (n.toString(2).length - 1) : n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+let RX_W = null;
+function rxErro(e) {  // traduz as mensagens mais comuns do motor de regex
+  const m = String(e).replace(/^Invalid regular expression: \/.*\/[a-z]*: /s, '');
+  const T = [[/Unterminated group/i, 'um parêntese foi aberto e não foi fechado'], [/Unmatched '\)'/i, 'há um ) sem o ( correspondente'], [/Nothing to repeat/i, 'um quantificador (*, + ou ?) não tem nada antes para repetir'],
+    [/Unterminated character class/i, 'um colchete [ foi aberto e não foi fechado'], [/Invalid group/i, 'grupo inválido'], [/Lone quantifier brackets/i, 'chaves { } sem nada antes para repetir'],
+    [/Invalid escape/i, 'sequência de escape inválida'], [/Duplicate capture group name/i, 'nome de grupo repetido'], [/Invalid capture group name/i, 'nome de grupo inválido'], [/numbers out of order/i, 'no intervalo { }, o primeiro número é maior que o segundo'], [/Range out of order/i, 'intervalo fora de ordem dentro de [ ]'], [/\\ at end of pattern/i, 'a expressão termina com \\']];
+  const t = T.find(([r]) => r.test(m)); return t ? t[1] : m;
+}
+function regexPainel(F) {  // roda num Worker com limite de tempo, para uma expressão ruim não travar a aba; o texto não é salvo
+  const P = Object.assign({p: '', i: false, m: true, s: false}, lsLer('regex') || {});
+  const ck = (id, rot, v, dica) => `<label class="fr-ck" data-dica="${dica}"><input type="checkbox" id="${id}" ${v ? 'checked' : ''}> ${rot}</label>`;
+  F.innerHTML = `<label class="f">Texto para testar<textarea class="in m" id="rx_t" rows="9" spellcheck="false" placeholder="Cole aqui o log, a saída de um show ou qualquer texto"></textarea></label>
+    <div class="fr-linha" style="margin-top:12px"><label class="f" style="flex:1 1 420px">Expressão regular<input class="in m" id="rx_p" value="${esc(P.p)}" placeholder="%LINEPROTO-5-UPDOWN: Line protocol on Interface (\\S+), changed state to (\\w+)" spellcheck="false" autocomplete="off"></label>
+      ${ck('rx_i', 'Ignorar maiúsculas', P.i, 'Flag i')}${ck('rx_m', 'Multilinha', P.m, 'Flag m: ^ e $ valem para cada linha')}${ck('rx_s', 'Ponto inclui quebra de linha', P.s, 'Flag s')}</div>
+    <div id="rx_res" style="margin-top:16px"></div>`;
+  let tt;
+  const rodar = () => {
+    const p = $('#rx_p').value, t = $('#rx_t').value, fl = ($('#rx_i').checked ? 'i' : '') + ($('#rx_m').checked ? 'm' : '') + ($('#rx_s').checked ? 's' : '');
+    lsGravar('regex', {p, i: $('#rx_i').checked, m: $('#rx_m').checked, s: $('#rx_s').checked});
+    const R = $('#rx_res');
+    if (!p) { R.innerHTML = ''; return; }
+    if (t.length > 1024 * 1024) { R.innerHTML = '<div class="falhou">Texto maior que 1 MB.</div>'; return; }
+    if (RX_W) RX_W.terminate();
+    RX_W = new Worker(URL.createObjectURL(new Blob([`onmessage = e => { const {p, f, t} = e.data; try { const re = new RegExp(p, f + 'g'), out = []; let m;
+      while ((m = re.exec(t)) && out.length < 1000) { out.push({i: m.index, v: m[0], g: m.slice(1), n: m.groups || null}); if (m[0] === '') re.lastIndex++; }
+      postMessage({ok: true, out, mais: !!m}); } catch (x) { postMessage({ok: false, erro: String(x.message || x)}); } };`], {type: 'text/javascript'})));
+    const w = RX_W, lim = setTimeout(() => { w.terminate(); if (RX_W === w) { RX_W = null; R.innerHTML = '<div class="falhou">A expressão demorou demais (mais de 2 segundos) e foi interrompida. Ela provavelmente tem repetições aninhadas, como (a+)+.</div>'; } }, 2000);
+    w.onmessage = e => {
+      clearTimeout(lim); w.terminate(); if (RX_W === w) RX_W = null;
+      const d = e.data;
+      if (!d.ok) { R.innerHTML = `<div class="falhou">Expressão inválida: ${esc(rxErro(d.erro))}</div>`; return; }
+      const L = d.out, ini = [0]; for (let k = 0; k < t.length; k++) if (t[k] === '\n') ini.push(k + 1);
+      const linha = i => { let a = 0, b = ini.length - 1; while (a < b) { const c = (a + b + 1) >> 1; if (ini[c] <= i) a = c; else b = c - 1; } return a + 1; };
+      let html = '', pos = 0;
+      L.forEach((m, k) => { if (!m.v) return; html += esc(t.slice(pos, m.i)) + `<mark class="${k % 2 ? 'b' : ''}">${esc(m.v)}</mark>`; pos = m.i + m.v.length; });
+      html += esc(t.slice(pos));
+      const nLin = new Set(L.map(m => linha(m.i))).size, temG = L.some(m => m.g.length);
+      const gTxt = m => m.n ? Object.entries(m.n).map(([k, v]) => `<b>${esc(k)}</b>: ${v == null ? '<span class="sub">vazio</span>' : esc(v)}`).join('<br>') : m.g.map((v, j) => `<b>$${j + 1}</b>: ${v == null ? '<span class="sub">vazio</span>' : esc(v)}`).join('<br>');
+      R.innerHTML = `<section class="card" style="display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="es-tag ${L.length ? 'ok' : 'fa'}">${L.length ? `${L.length}${d.mais ? '+' : ''} correspondência${L.length > 1 ? 's' : ''}` : 'Nenhuma correspondência'}</span>${L.length ? `<span class="sub">em ${nLin} linha${nLin > 1 ? 's' : ''}${d.mais ? ' · mostrando as primeiras 1000' : ''}</span>` : ''}${L.length ? '<button class="btn peq" id="rx_cp" style="margin-left:auto">Copiar correspondências</button>' : ''}</div>
+        ${t ? `<pre class="rx-pre">${html}</pre>` : ''}
+        ${L.length ? `<div style="max-height:360px;overflow:auto"><table class="dn-t"><thead><tr><th style="width:50px">#</th><th style="width:70px">Linha</th><th style="width:80px">Posição</th><th>Valor</th>${temG ? '<th>Grupos</th>' : ''}</tr></thead><tbody>${L.slice(0, 500).map((m, k) => `<tr><td>${k + 1}</td><td>${linha(m.i)}</td><td>${m.i}</td><td style="font-family:var(--mono);word-break:break-all">${m.v ? esc(m.v) : '<span class="sub">vazio</span>'}</td>${temG ? `<td style="font-family:var(--mono);font-size:12.5px;word-break:break-all">${gTxt(m)}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : ''}</section>`;
+      if ($('#rx_cp')) $('#rx_cp').onclick = () => copiar(L.map(m => m.v).join('\n'), 'Correspondências copiadas.');
+    };
+    w.postMessage({p, f: fl, t});
+  };
+  const agendar = () => { clearTimeout(tt); tt = setTimeout(rodar, 250); };
+  ['#rx_p', '#rx_t'].forEach(id => $(id).oninput = agendar);
+  ['#rx_i', '#rx_m', '#rx_s'].forEach(id => $(id).onchange = rodar);
+  rodar();
+}
+function senhaPainel(F) {  // gerado no navegador com crypto.getRandomValues; nada vai para o servidor nem fica salvo
+  const P = Object.assign({tipo: 'senha', tam: 20, qtd: 5, mai: true, min: true, num: true, sim: true, par: true, cli: true}, lsLer('senha') || {});
+  const ck = (id, rot, v, dica) => `<label class="fr-ck"${dica ? ` data-dica="${dica}"` : ''}><input type="checkbox" id="${id}" ${v ? 'checked' : ''}> ${rot}</label>`;
+  F.innerHTML = `<div class="fr-linha"><label class="f" style="flex:0 0 200px">Tipo<select class="in" id="sg_tipo">${[['senha', 'Senha'], ['hex', 'Chave hexadecimal'], ['b64', 'Chave Base64']].map(([v, t]) => `<option value="${v}" ${P.tipo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="f" style="flex:0 0 150px">Tamanho (caracteres)<input class="in m" id="sg_tam" type="number" min="8" max="128" value="${P.tam}" inputmode="numeric"></label>
+      <label class="f" style="flex:0 0 120px">Quantidade<input class="in m" id="sg_qtd" type="number" min="1" max="20" value="${P.qtd}" inputmode="numeric"></label>
+      <button class="btn pri" id="sg_ir" style="margin-left:auto">Gerar</button></div>
+    <div class="fr-linha" id="sg_ops" style="margin-top:12px">${ck('sg_mai', 'Maiúsculas', P.mai)}${ck('sg_min', 'Minúsculas', P.min)}${ck('sg_num', 'Números', P.num)}${ck('sg_sim', 'Símbolos', P.sim)}${ck('sg_par', 'Evitar caracteres parecidos', P.par, 'Remove 0, O, o, 1, l, I e |')}${ck('sg_cli', 'Compatível com CLI', P.cli, 'Remove ? &quot; \' \\ ` e espaço, que atrapalham em configurações de equipamentos')}</div>
+    <div id="sg_res" style="margin-top:16px"></div>`;
+  const rnd = n => { const lim = Math.floor(0x100000000 / n) * n, b = new Uint32Array(1); let x; do { crypto.getRandomValues(b); x = b[0]; } while (x >= lim); return x % n; };
+  const gerar = () => {
+    const tipo = $('#sg_tipo').value, tam = Math.max(8, Math.min(128, Math.round(+$('#sg_tam').value) || 20)), qtd = Math.max(1, Math.min(20, Math.round(+$('#sg_qtd').value) || 1));
+    const o = {tipo, tam, qtd, mai: $('#sg_mai').checked, min: $('#sg_min').checked, num: $('#sg_num').checked, sim: $('#sg_sim').checked, par: $('#sg_par').checked, cli: $('#sg_cli').checked};
+    $('#sg_tam').value = tam; $('#sg_qtd').value = qtd; lsGravar('senha', o);
+    let grupos = [], pool = '';
+    if (tipo === 'senha') {
+      const tira = t => [...t].filter(c => !(o.par && '0Oo1lI|'.includes(c)) && !(o.cli && '?"\'\\` '.includes(c))).join('');
+      grupos = [o.mai && 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', o.min && 'abcdefghijklmnopqrstuvwxyz', o.num && '0123456789', o.sim && '!@#$%&*()-_=+[]{};:,.<>/~^|?"\'\\`'].filter(Boolean).map(tira).filter(Boolean);
+      if (!grupos.length) { $('#sg_res').innerHTML = '<div class="falhou">Marque ao menos um tipo de caractere.</div>'; return; }
+      pool = grupos.join('');
+    } else pool = tipo === 'hex' ? '0123456789abcdef' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    const uma = () => {
+      for (let t = 0; t < 200; t++) {
+        const x = Array.from({length: tam}, () => pool[rnd(pool.length)]).join('');
+        if (tipo !== 'senha' || grupos.every(g => [...x].some(c => g.includes(c)))) return x;
+      }
+      return Array.from({length: tam}, () => pool[rnd(pool.length)]).join('');
+    };
+    const L = Array.from({length: qtd}, uma), bits = Math.round(tam * Math.log2(pool.length));
+    const [nivel, cor] = bits < 50 ? ['Fraca', 'var(--down)'] : bits < 80 ? ['Média', 'var(--warn, #f0b05e)'] : bits < 110 ? ['Forte', 'var(--up, #3fb950)'] : ['Muito forte', 'var(--up, #3fb950)'];
+    $('#sg_res').innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px"><span class="es-tag" style="color:${cor};border-color:${cor}">${nivel}</span><span class="sub">${bits} bits de entropia · ${pool.length} caracteres possíveis</span>${qtd > 1 ? '<button class="btn peq" id="sg_todas" style="margin-left:auto">Copiar todas</button>' : ''}</div>
+      <div style="display:flex;flex-direction:column;gap:8px">${L.map((x, i) => `<div style="display:flex;align-items:center;gap:10px;background:var(--deep);border:1px solid var(--line2);border-radius:10px;padding:8px 8px 8px 14px"><code style="flex:1;min-width:0;font-family:var(--mono);font-size:14px;word-break:break-all;user-select:all">${esc(x)}</code><button class="btn peq" data-sgc="${i}">Copiar</button></div>`).join('')}</div>`;
+    document.querySelectorAll('[data-sgc]').forEach(b => b.onclick = () => copiar(L[+b.dataset.sgc], 'Copiado.'));
+    if ($('#sg_todas')) $('#sg_todas').onclick = () => copiar(L.join('\n'), 'Copiadas.');
+  };
+  const ops = () => { const e = $('#sg_ops'); e.style.display = $('#sg_tipo').value === 'senha' ? 'flex' : 'none'; };
+  $('#sg_tipo').onchange = () => { ops(); gerar(); };
+  $('#sg_ir').onclick = gerar;
+  F.querySelectorAll('#sg_ops input').forEach(i => i.onchange = gerar);
+  ops(); gerar();
+}
 function calcPainel(F, ant) {
   const C = FERR.ca = {v: 4, n: null, p: 32, f6: ant.f6 || 'c'};
   try { const [ip, p] = String(ant.alvo || '').split('/'); const r = caLer(ip); Object.assign(C, r); C.p = p ? +p : (r.v === 4 ? 32 : 128); } catch (e) {}
@@ -4756,6 +4850,8 @@ async function ferrForm() {
     $('#fr_srv').onchange = ver; ver();
   }
   if (a === 'calc') { calcPainel(F, ant); return; }
+  if (a === 'senha') { senhaPainel(F); return; }
+  if (a === 'regex') { regexPainel(F); return; }
   if (a === 'diff') F.querySelectorAll('[data-arq]').forEach(b => b.onclick = () => {
     const inp = document.createElement('input'); inp.type = 'file';
     inp.onchange = async () => {
