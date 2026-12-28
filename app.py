@@ -353,7 +353,7 @@ def tok_hash(tok):
 
 # ---------------------------------------------------------------- configuração e TACACS+
 CFG_PADRAO = {
-    "dom_ativo": "1", "dom_intervalo_h": "12", "dom_modo": "intervalo", "dom_dias": "1,2,3,4,5", "dom_horas": "08:00", "dom_alerta_dias": "20", "dom_lote": "80", "dom_pausa_s": "2",
+    "aci_fabrics": "[]", "dom_ativo": "1", "dom_intervalo_h": "12", "dom_modo": "intervalo", "dom_dias": "1,2,3,4,5", "dom_horas": "08:00", "dom_alerta_dias": "20", "dom_lote": "80", "dom_pausa_s": "2",
     "dom_registrobr_url": "https://registro.br/v2/ajax/avail/raw", "dom_godaddy_url": "https://api.godaddy.com",
     "dom_namecheap_url": "https://api.namecheap.com/xml.response",
     "ferr_rdap_url": "https://rdap.org",
@@ -8933,6 +8933,12 @@ def _aci_erro_rede(ex, host):
                 "ou, em último caso, PHANTOM_ACI_TLS_VERIFICAR=0 no .env.")
     if "timed out" in s:
         return f"O APIC {host} não respondeu a tempo."
+    if "Connection refused" in s or "Errno 111" in s or "WinError 10061" in s:
+        return f"O APIC {host} recusou a conexão (porta fechada ou serviço fora)."
+    if "Name or service not known" in s or "getaddrinfo failed" in s or "Errno -2" in s:
+        return f"Não consegui resolver o nome {host}."
+    if "No route to host" in s or "unreachable" in s.lower():
+        return f"Sem rota até o APIC {host}."
     return f"Não consegui falar com o APIC {host}: {s}"
 
 
@@ -8962,6 +8968,160 @@ def aci_login(host, porta, forcar=False):
         raise ValueError(f"Resposta de login inesperada do APIC {host}.")
     ACI_SESS[chave] = (tok, time.time() + max(60, vida - 60))
     return tok
+
+
+# ---------- ACI › BGP: estado dos peers BGP de cada fabric (mesma lógica do script do SolarWinds "API - ACI BGP Status")
+ACI_BGP_TTL = 60  # segundos de cache por fabric: vários analistas olhando não multiplicam as consultas no APIC
+_aci_bgp_cache, _aci_bgp_locks, _aci_bgp_ultimo = {}, {}, {}
+ACI_BGP_CLASSES = ("/api/node/class/bgpPeerEntry.json", "/api/node/class/bgpPeerP.json", "/api/node/class/bgpPeer.json", "/api/node/class/fabricNode.json")
+
+
+def aci_fabrics():
+    try:
+        L = json.loads(cfg().get("aci_fabrics") or "[]")
+    except ValueError:
+        L = []
+    return [f for f in L if isinstance(f, dict) and f.get("id") and f.get("apics")]
+
+
+def _rx1(pad, txt, padrao="NA"):
+    m = re.search(pad, txt or "")
+    return m.group(1) if m else padrao
+
+
+def aci_bgp_montar(entries, cfgs, bgps, nodes):
+    """Cruza bgpPeerEntry (estado) com bgpPeerP (configuração), bgpPeer (ASN) e fabricNode (nome), por node e IP do peer."""
+    nome_node = {str(n.get("id")): n.get("name") for n in nodes if n.get("id") and n.get("name")}
+    cfg_np, cfg_p, bgp_np, bgp_p = {}, {}, {}, {}
+    for c in cfgs:
+        if not c.get("addr"):
+            continue
+        ip = c["addr"].split("/")[0]
+        dn = c.get("dn") or ""
+        node = _rx1(r"paths-(\d+)", dn, None) or _rx1(r"node-(\d+)", dn)
+        cfg_np.setdefault(f"{node}|{ip}", []).append(c)
+        cfg_p.setdefault(ip, []).append(c)
+    for b in bgps:
+        if not b.get("addr"):
+            continue
+        ip = b["addr"].split("/")[0]
+        node = _rx1(r"node-(\d+)", b.get("dn"))
+        bgp_np.setdefault(f"{node}|{ip}", []).append(b)
+        bgp_p.setdefault(ip, []).append(b)
+    vazio = lambda v: v if (v is not None and str(v).strip()) else "NA"  # noqa: E731
+    peers = []
+    for e in entries:
+        dn = e.get("dn") or ""
+        node = _rx1(r"node-(\d+)", dn)
+        ip = (e.get("addr") or "").split("/")[0]
+        k = f"{node}|{ip}"
+        c = (cfg_np.get(k) or cfg_p.get(ip) or [None])[0]
+        b = (bgp_np.get(k) or bgp_p.get(ip) or [None])[0]
+        cdn = (c or {}).get("dn") or ""
+        st = (e.get("operSt") or "").strip()
+        peers.append({
+            "pod": _rx1(r"pod-(\d+)", dn), "node": node, "node_nome": nome_node.get(node, "NA"),
+            "dominio": _rx1(r"/dom-([^/]+)", dn), "prefixo": _rx1(r"/peer-\[([^\]]+)\]", dn), "peer": _rx1(r"/ent-\[([^\]]+)\]", dn, e.get("addr") or "NA"),
+            "ip_local": vazio(e.get("localIp")), "status": st or "NA", "up": st.lower() == "established", "tipo": vazio(e.get("type")), "router_id": vazio(e.get("rtrId")),
+            "asn": vazio((b or {}).get("asn")), "nome": vazio((c or {}).get("name")), "alias": vazio((c or {}).get("nameAlias")),
+            "descricao": vazio((c or {}).get("descr")), "anotacao": vazio((c or {}).get("annotation")),
+            "tenant": _rx1(r"uni/tn-([^/]+)", cdn), "l3out": _rx1(r"/out-([^/]+)", cdn), "node_profile": _rx1(r"/lnodep-([^/]+)", cdn),
+            "interface_profile": _rx1(r"/lifp-([^/]+)", cdn), "interface": _rx1(r"/pathep-\[([^\]]+)\]", cdn)})
+    peers.sort(key=lambda x: (x["up"], int(x["node"]) if x["node"].isdigit() else 0, x["peer"]))
+    return peers
+
+
+def aci_bgp_consultar(f):
+    """Tenta os APICs do fabric na ordem (o último que respondeu primeiro) até um responder às 4 consultas."""
+    porta = int(f.get("porta") or 443)
+    apics = [x.strip() for x in str(f.get("apics") or "").split(",") if x.strip()]
+    ult = _aci_bgp_ultimo.get(f["id"])
+    if ult in apics:
+        apics = [ult] + [x for x in apics if x != ult]
+    t0, erros = time.time(), []
+    for host in apics:
+        res, err, _ = aci_rodar(host, porta, ACI_BGP_CLASSES)
+        if err:
+            erros.append(err)
+            continue
+        ruim = next((x for x in res if x.get("error")), None)
+        if ruim:
+            erros.append(f"{host}: {ruim['error']}")
+            continue
+        _aci_bgp_ultimo[f["id"]] = host
+        peers = aci_bgp_montar(*(x["items"] for x in res))
+        return {"id": f["id"], "nome": f["nome"], "apic": host, "peers": peers, "erro": "", "quando": agora(), "duracao_ms": int((time.time() - t0) * 1000)}
+    return {"id": f["id"], "nome": f["nome"], "apic": "", "peers": [], "erro": " | ".join(erros) or "Nenhum APIC cadastrado.", "quando": agora(),
+            "duracao_ms": int((time.time() - t0) * 1000)}
+
+
+def aci_bgp_fabric(f, forcar=False):
+    lk = _aci_bgp_locks.setdefault(f["id"], threading.Lock())
+    with lk:  # quem chegar junto espera a mesma consulta em vez de abrir outra
+        c = _aci_bgp_cache.get(f["id"])
+        idade = time.time() - c[0] if c else None
+        if c and c[2] == (f.get("apics"), f.get("nome")) and (idade < ACI_BGP_TTL and not (forcar and idade > 10)):
+            return c[1]
+        r = aci_bgp_consultar(f)
+        _aci_bgp_cache[f["id"]] = (time.time(), r, (f.get("apics"), f.get("nome")))
+        return r
+
+
+async def aci_bgp_api(req):
+    fabs = aci_fabrics()
+    forcar = req.query_params.get("forcar") == "1"
+    if (fid := req.query_params.get("id")):  # um fabric só: a tela pede cada um em paralelo e mostra conforme chegam
+        f = next((x for x in fabs if x["id"] == fid), None)
+        if not f:
+            return erro("Fabric não encontrado.", 404)
+        return j({"ok": True, "fabric": await run_in_threadpool(aci_bgp_fabric, f, forcar), "ttl": ACI_BGP_TTL})
+    from concurrent.futures import ThreadPoolExecutor
+
+    def todos():
+        if not fabs:
+            return []
+        with ThreadPoolExecutor(max_workers=min(8, len(fabs))) as ex:
+            return list(ex.map(lambda f: aci_bgp_fabric(f, forcar), fabs))
+    R = await run_in_threadpool(todos)
+    up = sum(1 for f in R for p in f["peers"] if p["up"])
+    tot = sum(len(f["peers"]) for f in R)
+    return j({"ok": True, "fabrics": R, "total": tot, "up": up, "down": tot - up, "ttl": ACI_BGP_TTL, "conta_ok": all(aci_credenciais())})
+
+
+async def aci_fabrics_api(req):
+    if req.method == "GET":
+        return j({"ok": True, "fabrics": aci_fabrics(), "conta_ok": all(aci_credenciais())})
+    if (e := so_admin(req)):
+        return erro(e, 403)
+    b = await corpo(req)
+    L, nomes = [], set()
+    for x in (b.get("fabrics") or [])[:20]:
+        nome = re.sub(r"\s+", " ", str(x.get("nome") or "")).strip()[:60]
+        if not nome:
+            return erro("Todo fabric precisa de um nome.")
+        if nome.lower() in nomes:
+            return erro(f"Nome repetido: {nome}.")
+        nomes.add(nome.lower())
+        apics = [a.strip() for a in re.split(r"[,;\s]+", str(x.get("apics") or "")) if a.strip()]
+        if not apics:
+            return erro(f"Informe ao menos um APIC em {nome}.")
+        if len(apics) > 5:
+            return erro(f"No máximo 5 APICs por fabric ({nome}).")
+        try:
+            apics = [ferr_alvo(a) for a in apics]
+            porta = int(x.get("porta") or 443)
+        except ValueError as ex:
+            return erro(f"{nome}: {ex}")
+        if not 1 <= porta <= 65535:
+            return erro(f"Porta inválida em {nome}.")
+        fid = str(x.get("id") or "") if re.fullmatch(r"[a-f0-9]{12}", str(x.get("id") or "")) else secrets.token_hex(6)
+        L.append({"id": fid, "nome": nome, "apics": ", ".join(apics), "porta": porta})
+    cfg_salvar({"aci_fabrics": json.dumps(L, ensure_ascii=False)})
+    for k in list(_aci_bgp_cache):
+        if k not in {f["id"] for f in L}:
+            _aci_bgp_cache.pop(k, None)
+    auditar(req, "aci", "alterou os fabrics do ACI", "", {"fabrics": [f"{f['nome']} ({f['apics']})" for f in L]})
+    return j({"ok": True, "fabrics": L})
 
 
 def aci_simplificar(item):
@@ -15523,6 +15683,7 @@ routes = [
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
     Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet/{jid}/xlsx", ferr_ipsheet_xlsx_api), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]), Route("/api/ferramentas/interfaces", ferr_interfaces_api), Route("/api/ferramentas/mcast", ferr_mc_api, methods=["POST"]), Route("/api/ferramentas/mcast/{jid}", ferr_mc_job_api, methods=["GET", "POST"]),
+    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
     Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
     Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]), Route("/api/cloud/coleta", cloud_coleta_api),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),
