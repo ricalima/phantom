@@ -2647,6 +2647,117 @@ async def ferr_mping_job_api(req):
     return j({"ok": True, "ciclos": job["ciclos"], "fim": job["fim"], "erro": job["erro"], "abandonado": job.get("abandonado", False), "segundos": round(agora_t - job["inicio"]), "alvos": alvos})
 
 
+# --- IP Sheet: lista de hosts, cada um com DNS (endereços, nome canônico ou PTR) e alguns pings, no estilo planilha
+IPSHEET_MAX = 50
+
+
+def _ipsheet_host(job, item, pings):
+    import ipaddress
+    import socket
+    alvo = item["host"]
+    item["estado"] = "consultando"
+    try:
+        ipaddress.ip_address(alvo)
+        eh_ip = True
+    except ValueError:
+        eh_ip = False
+    if eh_ip:
+        item["ips"] = [alvo] if ":" not in alvo else []
+        try:
+            item["nome"] = socket.gethostbyaddr(alvo)[0]
+        except OSError:
+            item["nome"] = ""
+            item["obs"] = "Sem registro reverso (PTR)"
+        if ":" in alvo:
+            item["erro"] = "Ping de IPv6 ainda não suportado aqui"
+            item["estado"] = "pronto"
+            return
+    else:
+        try:
+            nome, _, ips = socket.gethostbyname_ex(alvo)
+            item["nome"], item["ips"] = nome, list(dict.fromkeys(ips))  # o Windows às vezes repete os endereços
+        except OSError:
+            item["erro"] = "Nome não encontrado (sem endereço IPv4)"
+            item["estado"] = "pronto"
+            return
+    destino = item["ips"][0]
+    for i in range(pings):
+        if job["parar"]:
+            break
+        ip, rtt, chegou = mtr_sonda(destino, 64, 1.0)
+        item["rtts"].append(round(rtt, 1) if ip and chegou else None)
+        if i < pings - 1 and ip and chegou:
+            time.sleep(0.2)
+    item["estado"] = "pronto"
+
+
+def _ipsheet_rodar(jid, pings):
+    from concurrent.futures import ThreadPoolExecutor
+    job = _ferr_jobs[jid]
+    try:
+        with ThreadPoolExecutor(max_workers=max(1, min(25, len(job["itens"]))), thread_name_prefix="ipsheet") as pool:
+            list(pool.map(lambda it: job["parar"] or _ipsheet_host(job, it, pings), job["itens"]))
+    except Exception as ex:  # noqa: BLE001
+        job["erro"] = f"{type(ex).__name__}: {str(ex)[:200]}"
+    finally:
+        for it in job["itens"]:
+            if it["estado"] != "pronto":
+                it["estado"] = "parado"
+        job["fim"] = True
+        job["fim_em"] = time.time()
+
+
+async def ferr_ipsheet_api(req):
+    """POST {hosts (texto, um por linha), pings}: resolve e pinga cada host da lista."""
+    b = await corpo(req)
+    hosts, vistos = [], set()
+    for linha in str(b.get("hosts") or "").splitlines():
+        t = linha.strip().split()
+        if not t or t[0].startswith("#"):
+            continue
+        try:
+            h = ferr_alvo(t[0])
+        except ValueError:
+            return erro(f"Host inválido: {t[0][:60]}")
+        if h not in vistos:
+            vistos.add(h)
+            hosts.append(h)
+    if not hosts:
+        return erro("Informe pelo menos um host.")
+    if len(hosts) > IPSHEET_MAX:
+        return erro(f"No máximo {IPSHEET_MAX} hosts por consulta.")
+    pings = min(10, max(1, int(b.get("pings") or 5)))
+    quem = req.state.usuario["usuario"]
+    with _ferr_lock:
+        for k in [k for k, v in _ferr_jobs.items() if v["fim"] and time.time() - v.get("fim_em", 0) > 600]:
+            _ferr_jobs.pop(k, None)
+        ativos = [v for v in _ferr_jobs.values() if not v["fim"]]
+        if sum(1 for v in ativos if v["usuario"] == quem) >= FERR_MAX_USUARIO:
+            return erro("Você já tem execuções em andamento. Pare uma antes de começar outra.", 429)
+        if len(ativos) >= FERR_MAX_TOTAL:
+            return erro("Muitas execuções em andamento no Phantom agora. Tente de novo em instantes.", 429)
+        jid = secrets.token_hex(8)
+        _ferr_jobs[jid] = {"usuario": quem, "tipo": "ipsheet", "alvo": f"{len(hosts)} host(s)", "linhas": [], "parar": False, "erro": "", "fim": False,
+                           "rc": None, "inicio": time.time(), "pings": pings,
+                           "itens": [{"host": h, "estado": "fila", "nome": "", "ips": [], "rtts": [], "erro": "", "obs": ""} for h in hosts]}
+    threading.Thread(target=_ipsheet_rodar, args=(jid, pings), daemon=True, name="ipsheet").start()
+    ferr_vigia_iniciar()
+    auditar(req, "ferramentas", "executou IP Sheet", f"{len(hosts)} host(s)", {"hosts": hosts, "pings": pings})
+    return j({"ok": True, "id": jid})
+
+
+async def ferr_ipsheet_job_api(req):
+    job = _ferr_jobs.get(req.path_params["jid"])
+    if not job or job["usuario"] != req.state.usuario["usuario"] or job["tipo"] != "ipsheet":
+        return erro("Execução não encontrada.", 404)
+    if req.method == "POST":
+        job["parar"] = True
+        return j({"ok": True})
+    job["visto"] = time.time()
+    return j({"ok": True, "fim": job["fim"], "erro": job["erro"], "abandonado": job.get("abandonado", False), "pings": job["pings"],
+              "segundos": round((job.get("fim_em") or time.time()) - job["inicio"]), "itens": job["itens"]})
+
+
 # --- MTU do caminho: pings com "não fragmentar" e tamanho variável, em busca binária
 def _ferr_mtu(jid, alvo, maximo):
     import subprocess
@@ -4035,7 +4146,45 @@ def lg_asn(asn, rotulo="", max_pfx=None):
             "registro": (ov.get("block") or {}).get("desc", ""), "visib_v4": _lg_visib(rs.get("visibility"), "v4"), "visib_v6": _lg_visib(rs.get("visibility"), "v6"),
             "v4_prefixos": (esp.get("v4") or {}).get("prefixes", 0), "v4_ips": (esp.get("v4") or {}).get("ips", 0), "v6_prefixos": (esp.get("v6") or {}).get("prefixes", 0),
             "primeira": (rs.get("first_seen") or {}).get("time", ""), "upstreams": ups,
-            "downstreams": sum(1 for n in nb.get("neighbours") or [] if n.get("type") == "right"), "prefixos": prefixos, "grafos": grafos, "prefixos_total": len(todos), "quando": agora_sp().strftime("%Y-%m-%d %H:%M:%S")}
+            "downstreams": sum(1 for n in nb.get("neighbours") or [] if n.get("type") == "right"), "prefixos": prefixos, "grafos": grafos, "prefixos_total": len(todos),
+            "anunciados": [p["prefix"] for p in todos][:5000], "quando": agora_sp().strftime("%Y-%m-%d %H:%M:%S")}
+
+
+def lg_confirmar(ant, novo):
+    """Antes de dar um prefixo como retirado, confirma: o RIPEstat às vezes responde a lista incompleta e a consulta
+    de um prefixo pode falhar. Só fica de fora o prefixo que, consultado de novo sozinho, não é mais visto saindo do AS."""
+    if not ant or ant.get("pendente") or novo.get("tipo") != "asn":
+        return
+    asn = novo["asn"]
+    pa = {p["prefixo"]: p for p in ant.get("prefixos") or [] if not p.get("erro")}
+    pn = {p["prefixo"]: p for p in novo.get("prefixos") or []}
+    anunciados = set(novo.get("anunciados") or [])
+    mudou = False
+    for pfx, velho in pa.items():
+        atual = pn.get(pfx)
+        if atual and not atual.get("erro"):
+            continue
+        if not atual and pfx in anunciados:  # continua anunciado, só ficou fora do limite de prefixos consultados
+            novo["prefixos"].append(dict(velho, repetido=True))
+            mudou = True
+            continue
+        try:
+            conf = lg_prefixo(pfx, asn)
+        except Exception:  # noqa: BLE001
+            conf = None
+        if conf is None:  # não deu para confirmar: mantém o último estado conhecido, sem alarmar
+            nv = dict(velho, repetido=True)
+        elif any(o["asn"] == asn for o in conf.get("origens") or []) and (conf.get("visib") or [0])[0] > 0:
+            nv = dict(conf, confirmado=True)  # ainda visível: a lista veio incompleta
+        else:
+            continue  # confirmado: não é mais anunciado pelo AS
+        if atual:
+            novo["prefixos"][novo["prefixos"].index(atual)] = nv
+        else:
+            novo["prefixos"].append(nv)
+        mudou = True
+    if mudou:
+        novo["prefixos"].sort(key=lambda x: (x.get("familia", "v4"), x.get("prefixo")))
 
 
 def lg_prefixo_mon(obj, rotulo=""):
@@ -4078,6 +4227,7 @@ def _lg_coletar(quem):
             with closing(conectar()) as c:
                 r = c.execute("SELECT dados FROM lg_estado WHERE chave=?", (o["chave"],)).fetchone()
             ant = json.loads(r["dados"]) if r else None
+            lg_confirmar(ant, d)
             with _db_lock, closing(conectar()) as c, c:
                 c.execute("INSERT OR REPLACE INTO lg_estado(chave, dados, quando) VALUES(?,?,?)", (o["chave"], json.dumps(d, ensure_ascii=False), d["quando"]))
             lg_registrar(d["asn"], ant, d, o["chave"])
@@ -4267,10 +4417,22 @@ def lg_diff(ant, novo):
         ev.append(("", "New Upstream", f"{nm(a)} passou a aparecer como upstream", "al"))
     pa = {p["prefixo"]: p for p in ant.get("prefixos") or [] if not p.get("erro")}
     pn = {p["prefixo"]: p for p in novo.get("prefixos") or [] if not p.get("erro")}
+    def como(px):  # "visto por X% dos peers, via AS... e AS..."
+        partes = []
+        v = _lg_pct(px.get("visib"))
+        if v is not None:
+            partes.append(f"visto por {v:g}% dos peers")
+        ups = sorted((px.get("por_upstream") or {}).items(), key=lambda x: -x[1])[:2]
+        if ups:
+            nn = px.get("nomes") or {}
+            partes.append("via " + " e ".join(f"AS{a}" + (f" {nn.get(str(a)) or nomes.get(str(a)) or ''}".rstrip()) for a, _ in ups))
+        return ", ".join(partes)
     for p in sorted(set(pa) - set(pn)):
-        ev.append((p, "Prefix Withdrawn", "O prefixo deixou de ser anunciado", "fa"))
+        c_ = como(pa[p])
+        ev.append((p, "Prefix Withdrawn", f"{nome_as(novo['asn'])} deixou de anunciar o prefixo" + (f". Antes era {c_}" if c_ else ""), "fa"))
     for p in sorted(set(pn) - set(pa)):
-        ev.append((p, "New Prefix", "O prefixo passou a ser anunciado", "al"))
+        c_ = como(pn[p])
+        ev.append((p, "New Prefix", f"{nome_as(novo['asn'])} passou a anunciar o prefixo" + (f", {c_}" if c_ else ""), "al"))
     for p in sorted(set(pa) & set(pn)):
         a, n = pa[p], pn[p]
         va, vn = _lg_pct(a.get("visib")), _lg_pct(n.get("visib"))
@@ -4309,6 +4471,17 @@ def lg_registrar(asn, ant, novo, chave=None):
                                    "r": p.get("rpki") or ""} for p in novo.get("prefixos") or [] if not p.get("erro")}}
     with _db_lock, closing(conectar()) as c, c:
         c.execute("INSERT INTO lg_hist(chave, quando, dados) VALUES(?,?,?)", (chave, novo["quando"], json.dumps(snap, ensure_ascii=False)))
+        for i, e in enumerate(ev):
+            if e[1] == "New Prefix" and e[0]:  # tinha sumido antes? então "voltou", com o tempo fora
+                r = c.execute("SELECT tipo, quando FROM lg_eventos WHERE chave=? AND prefixo=? AND tipo IN ('Prefix Withdrawn','New Prefix') ORDER BY quando DESC LIMIT 1", (chave, e[0])).fetchone()
+                if r and r["tipo"] == "Prefix Withdrawn":
+                    try:
+                        mins = round((datetime.fromisoformat(novo["quando"]) - datetime.fromisoformat(r["quando"])).total_seconds() / 60)
+                        fora = f"{mins} min" if mins < 120 else f"{mins // 60} h {mins % 60:02d} min"
+                    except ValueError:
+                        fora = ""
+                    det = e[2].replace("passou a anunciar o prefixo", "voltou a anunciar o prefixo" + (f" após {fora}" if fora else ""), 1)
+                    ev[i] = (e[0], e[1], det, e[3]) + tuple(e[4:])
         for e in ev:
             pfx, tipo, det, sev = e[:4]
             c.execute("INSERT INTO lg_eventos(quando, asn, prefixo, tipo, detalhe, sev, extra, chave) VALUES(?,?,?,?,?,?,?,?)",
@@ -4827,6 +5000,28 @@ LG_EV_GRAVE = {"Adjacency Lost", "Upstream Lost", "Origin Change", "More-Specifi
 LG_EV_ATENCAO = {"Upstream Shift", "New Upstream", "New Adjacency", "New Prefix", "RPKI Change"}
 
 
+LG_VOLTA = {"Prefix Withdrawn": "New Prefix", "Visibility Drop": "Visibility Restored", "Upstream Lost": "New Upstream", "Adjacency Lost": "New Adjacency"}
+
+
+def _lg_ev_alvo(e):
+    """O que o evento afeta, para casar a queda com a volta: prefixo, ou os ASNs citados no detalhe."""
+    if e["tipo"] in ("Upstream Lost", "New Upstream", "Adjacency Lost", "New Adjacency"):
+        return tuple(re.findall(r"AS(\d+)", e.get("detalhe") or "")[:2])
+    return e.get("prefixo") or ""
+
+
+def lg_graves_abertos(evs):
+    """Eventos graves sem a volta correspondente depois deles (mais recentes primeiro) e o horário da última normalização."""
+    abertos, normalizado = {}, ""
+    for e in sorted(evs, key=lambda x: x["quando"]):
+        if e["tipo"] in LG_EV_GRAVE:
+            abertos[(e["tipo"], _lg_ev_alvo(e))] = e
+        for grave, volta in LG_VOLTA.items():
+            if e["tipo"] == volta and abertos.pop((grave, _lg_ev_alvo(e)), None):
+                normalizado = e["quando"]
+    return sorted(abertos.values(), key=lambda x: x["quando"], reverse=True), normalizado
+
+
 def lg_resumo_home():
     objs = lg_lista_objs()
     if not objs:
@@ -4851,6 +5046,7 @@ def lg_resumo_home():
                 vistos.add((e["tipo"], e["detalhe"]))
                 meus.append(e)
         meus = meus[:5]
+        abertos, normalizado = lg_graves_abertos([e for e in evs if (e.get("chave") or f"AS{e['asn']}") == o["chave"]])
         atuais = []  # condições que valem agora, mesmo sem evento recente
         for p in pfx:
             if len(p.get("origens") or []) > 1:
@@ -4860,10 +5056,11 @@ def lg_resumo_home():
                 atuais.append(("More-Specific", f"{outros[0]['prefixo']} anunciado por AS{outros[0]['origem']}"))
             if str(p.get("rpki")).startswith("invalid"):
                 atuais.append(("RPKI Invalid", f"{p['prefixo']} contradiz a ROA"))
-        grave = atuais or any(e["tipo"] in LG_EV_GRAVE for e in meus) or (vmin is not None and vmin < 80)
+        grave = atuais or abertos or (vmin is not None and vmin < 80)
         atencao = meus or (vmin is not None and vmin < LG_VIS_LIMITE)
         estado = "fa" if grave else "al" if atencao else "ok"
-        status = (atuais[0][0] if atuais else meus[0]["tipo"] if meus else (f"Visibility {vmin}%" if vmin is not None else "Sem prefixos"))
+        status = (atuais[0][0] if atuais else abertos[0]["tipo"] if abertos else f"Normalizado às {normalizado[11:16]}" if normalizado
+                  else meus[0]["tipo"] if meus else (f"Visibility {vmin}%" if vmin is not None else "Sem prefixos"))
         tot = {}
         for p in pfx:
             for a, n in (p.get("por_upstream") or {}).items():
@@ -14107,7 +14304,7 @@ routes = [
     Route("/api/lg", lg_api), Route("/api/lg/atualizar", lg_atualizar_api, methods=["POST"]), Route("/api/lg/coleta", lg_coleta_api), Route("/api/lg/consulta", lg_consulta_api), Route("/api/lg/historico", lg_historico_api), Route("/api/lg/asn", lg_asn_api), Route("/api/lg/mapa", lg_mapa_api), Route("/api/lg/instante", lg_instante_api),
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
-    Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]),
+    Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]),
     Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
     Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]), Route("/api/cloud/coleta", cloud_coleta_api),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),

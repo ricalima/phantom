@@ -525,6 +525,7 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .fr-dif>.f{display:flex;flex-direction:column;gap:10px}.fr-arqlin{display:flex;align-items:center;justify-content:space-between;gap:8px}.fr-arqlin label{cursor:pointer}.btn.fr-arq{height:32px!important;min-height:32px!important;padding:0 12px!important;font-size:12.5px;display:inline-flex;align-items:center;gap:6px;border-radius:9px;line-height:1}.fr-arq svg{width:14px;height:14px;opacity:.8}
 .cp-cx{position:relative}.cp-b,#fr_form textarea{scrollbar-color:#3a4250 transparent;scrollbar-width:thin}.cp-map{position:absolute;top:0;width:68px;cursor:pointer;z-index:2}.cp-map svg{position:absolute;left:4px;top:6px;width:calc(100% - 8px);height:calc(100% - 12px);display:block}.cp-mapf{fill:rgba(255,255,255,.05)}.cp-mapv{fill:rgba(88,166,255,.10);stroke:rgba(88,166,255,.55);stroke-width:1}.cp-mov{background:rgba(88,166,255,.13)}.cp-m.cp-mov{color:#58a6ff}.cp-movr{cursor:pointer}.cp-movr:hover .cp-mov{background:rgba(88,166,255,.22)}.es-tag.cp-tagmov{background:#14263d;color:#9cc8ff}@keyframes cppisca{0%,60%{box-shadow:inset 0 0 0 2px #58a6ff}100%{box-shadow:inset 0 0 0 2px transparent}}.cp-pisca{animation:cppisca 1.6s ease-out}
 .es-tag.cp-tagsim{background:#1c2433;color:#c9d6ea}.cp-tagsim b{color:#fff;font-weight:700}
+.ips-t td{vertical-align:middle}.ips-t th:nth-child(n+5),.ips-t td:nth-child(n+5){text-align:right}.ips-t th:nth-child(-n+4),.ips-t td:nth-child(-n+4){text-align:left}.ips-h{font-family:var(--mono);font-weight:600}.ips-ok .ips-h{color:#7ee2a8}.ips-al .ips-h{color:#f0c674}.ips-fa .ips-h{color:#ff9b95}.ips-ok td{background:rgba(63,185,80,.05)}.ips-al td{background:rgba(210,153,34,.06)}.ips-fa td{background:rgba(248,81,73,.06)}.ips-mono{font-family:var(--mono);font-size:12.5px}.ips-ips{display:flex;flex-direction:column;gap:2px}.ips-err{color:#ff9b95;font-size:12.5px}.ips-bangs{font-family:var(--mono);font-size:14px;letter-spacing:1px;white-space:nowrap}.ips-b{color:#3fb950}.ips-d{color:#f85149}.ips-c{color:var(--muted)}.ips-rtt{font-variant-numeric:tabular-nums;white-space:nowrap}.ips-x{color:var(--muted)}
 .fr-linha{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}.fr-term{white-space:pre-wrap;margin:12px 0 0;max-height:60vh;overflow:auto;min-height:120px;font-size:13px;line-height:1.55}.fr-cursor{animation:frpisca 1s steps(2) infinite;color:var(--blue)}@keyframes frpisca{50%{opacity:0}}.fr-chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.fr-chip{display:flex;flex-direction:column;gap:2px;padding:8px 14px;border:1px solid var(--line);border-radius:12px}.fr-chip b{font-variant-numeric:tabular-nums}.fr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}.fr-kv{display:flex;flex-direction:column;gap:3px}
 .dm-kpis{grid-template-columns:repeat(6,minmax(0,1fr))}@media(max-width:1250px){.dm-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:700px){.dm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}.dm-custo{display:flex;flex-wrap:wrap;column-gap:14px;row-gap:4px;margin-top:4px}.dm-custo>div{display:flex;flex-direction:column;gap:2px}.dm-custo b{font-size:15.5px;font-variant-numeric:tabular-nums;white-space:nowrap}.dm-fr th{padding:4px 6px 8px;border-bottom:1px solid var(--line2)}.dm-fr .in{padding:6px 8px;font-size:12.5px;height:auto;min-width:80px;border-radius:8px}.dm-t td{white-space:nowrap}.dm-t td.v{white-space:normal}
 .dm-k{display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;gap:2px;text-align:left;cursor:pointer;font:inherit;color:inherit;border:1px solid var(--line)}.dm-k:hover{border-color:var(--line2)}.dm-k.sel{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}.dm-th{cursor:pointer;user-select:none;white-space:nowrap}.dm-th:hover{color:var(--ink)}.dm-t input[type=checkbox]{width:16px;height:16px;accent-color:var(--blue);cursor:pointer}
@@ -1444,7 +1445,7 @@ function dnsNslookup(nomeIni) {
     if (!r.ok) { $('#nsr').innerHTML = `<div class="falhou">${esc(r.erro)}</div>`; return; }
     const txt = `${r.servidor}> nslookup ${r.nome}\n${r.saida || '(sem saída)'}`;
     $('#nsr').innerHTML = `<div style="position:relative"><pre class="dn-prev" id="nstx" style="white-space:pre-wrap;margin:0;max-height:52vh;overflow:auto">${esc(txt)}</pre><button class="btn peq" id="nscp" style="position:absolute;top:6px;right:6px">Copiar</button></div>`;
-    $('#nscp').onclick = async () => { try { await navigator.clipboard.writeText($('#nstx').textContent); toast('Copiado'); } catch (e) { toast('Não consegui copiar', true); } };
+    $('#nscp').onclick = () => copiar($('#nstx').textContent);
   }
   $('#nsok').onclick = consultar;
   $('#nsn').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); consultar(); } };
@@ -3967,7 +3968,7 @@ async function viewDomConfig() {
 
 // ---------------------------------------------------------------- Ferramentas de rede
 const FERR_GRUPOS = [
-  ['Conectividade', [['ping', 'Ping'], ['multi', 'Multiping'], ['tcping', 'TCPing'], ['trace', 'Traceroute'], ['mtr', 'MTR'], ['mtu', 'MTU']]],
+  ['Conectividade', [['ping', 'Ping'], ['multi', 'Multiping'], ['ipsheet', 'IP Sheet'], ['tcping', 'TCPing'], ['trace', 'Traceroute'], ['mtr', 'MTR'], ['mtu', 'MTU']]],
   ['Aplicação', [['http', 'Teste HTTP'], ['cert', 'Certificado SSL'], ['ntp', 'NTP'], ['banner', 'Banner']]],
   ['DNS e internet', [['dns', 'Consulta DNS'], ['prop', 'Propagação DNS'], ['whois', 'Whois'], ['ip', 'IP público'], ['bgp', 'Rota BGP']]],
   ['Cálculo', [['calc', 'Sub-rede'], ['mac', 'Fabricante MAC'], ['diff', 'Comparar texto']]]];
@@ -4352,6 +4353,7 @@ window.addEventListener('pagehide', () => {
   if (FERR.job && !FERR.job.fim) para(`/api/ferramentas/job/${FERR.job.id}/parar`);
   if (FERR.mtr && !FERR.mtr.fim) para(`/api/ferramentas/mtr/${FERR.mtr.id}`);
   if (FERR.mping && !FERR.mping.fim) para(`/api/ferramentas/multiping/${FERR.mping.id}`);
+  if (FERR.ips && !FERR.ips.fim) para(`/api/ferramentas/ipsheet/${FERR.ips.id}`);
 });
 function ferrResumoPingVivo(L) {  // conta resposta por resposta: serve para o modo contínuo, que não imprime estatística no fim
   let env = 0, t = [];
@@ -4383,11 +4385,12 @@ async function viewFerramentas() {
 async function ferrForm() {
   const a = FERR.aba, F = $('#fr_form'), ant = FERR.res[a] || {};
   const campo = (id, rot, ph, v, extra = '') => `<label class="f" style="flex:1 1 260px">${rot}<input class="in m" id="${id}" placeholder="${ph}" value="${esc(v || '')}" spellcheck="false" autocomplete="off" ${extra}></label>`;
-  const bt = rot => `<div style="display:flex;gap:8px;align-items:flex-end"><button class="btn pri" id="fr_ir">${rot}</button>${['ping', 'multi', 'tcping', 'trace', 'mtr', 'mtu'].includes(a) ? '<button class="btn" id="fr_parar" hidden>Parar</button>' : ''}</div>`;
+  const bt = rot => `<div style="display:flex;gap:8px;align-items:flex-end"><button class="btn pri" id="fr_ir">${rot}</button>${['ping', 'multi', 'ipsheet', 'tcping', 'trace', 'mtr', 'mtu'].includes(a) ? '<button class="btn" id="fr_parar" hidden>Parar</button>' : ''}</div>`;
   if (a === 'ping') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Destino', 'IP ou nome, exemplo 8.8.8.8', ant.alvo)}<label class="f" style="flex:0 0 130px">Pacotes<input class="in m" id="fr_qtd" type="number" min="1" max="20" value="${ant.qtd || 4}" inputmode="numeric"></label><label class="fr-ck" data-dica="Roda até clicar em Parar (no máximo 1 hora)"><input type="checkbox" id="fr_cont" ${ant.cont ? 'checked' : ''}> Contínuo</label>${bt('Executar')}</div>`;
   else if (a === 'tcping') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Destino', 'IP ou nome, exemplo www.xpi.com.br', ant.alvo)}<label class="f" style="flex:0 0 120px">Porta<input class="in m" id="fr_porta" type="number" min="1" max="65535" value="${ant.porta || 443}" inputmode="numeric"></label><label class="f" style="flex:0 0 130px">Tentativas<input class="in m" id="fr_qtd" type="number" min="1" max="50" value="${ant.qtd || 4}" inputmode="numeric"></label><label class="fr-ck" data-dica="Roda até clicar em Parar (no máximo 1 hora)"><input type="checkbox" id="fr_cont" ${ant.cont ? 'checked' : ''}> Contínuo</label>${bt('Executar')}</div>`;
   else if (a === 'trace') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Destino', 'IP ou nome, exemplo 8.8.8.8', ant.alvo)}${bt('Executar')}</div>`;
   else if (a === 'multi') F.innerHTML = `<label class="f">Destinos (um por linha, até 50; o nome depois do IP é opcional)<textarea class="in m" id="fr_alvo" rows="6" placeholder="8.8.8.8 Google DNS\n1.1.1.1 Cloudflare\n10.0.1.2 Vivo\nwww.xpi.com.br" spellcheck="false">${esc(ant.alvo ?? mpGuardado().alvo ?? '')}</textarea></label><div class="fr-linha" style="justify-content:flex-end;margin-top:12px"><label class="f" style="flex:0 0 150px">Intervalo<select class="in" id="fr_int">${[1, 2, 5].map(v => `<option value="${v}" ${String(v) === String(ant.int || mpGuardado().int || 1) ? 'selected' : ''}>${v} segundo${v > 1 ? 's' : ''}</option>`).join('')}</select></label>${bt('Iniciar')}</div>`;
+  else if (a === 'ipsheet') F.innerHTML = `<label class="f">Hosts (um por linha, até 50: nome ou IP)<textarea class="in m" id="fr_alvo" rows="6" placeholder="www.xpi.com.br\nwww.google.com\n8.8.8.8\n10.0.1.2" spellcheck="false">${esc(ant.alvo ?? lsLer('ipsheet').alvo ?? '')}</textarea></label><div class="fr-linha" style="justify-content:flex-end;margin-top:12px"><label class="f" style="flex:0 0 150px">Pings por host<select class="in" id="fr_qtd">${[1, 3, 5, 10].map(v => `<option value="${v}" ${String(v) === String(ant.qtd || lsLer('ipsheet').qtd || 5) ? 'selected' : ''}>${v}</option>`).join('')}</select></label>${bt('Consultar')}</div>`;
   else if (a === 'mtr') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Destino', 'IP ou nome, exemplo 8.8.8.8', ant.alvo)}<label class="f" style="flex:0 0 140px">Intervalo<select class="in" id="fr_int">${[1, 2, 5].map(v => `<option value="${v}" ${String(v) === String(ant.int || 1) ? 'selected' : ''}>${v} segundo${v > 1 ? 's' : ''}</option>`).join('')}</select></label><label class="fr-ck"><input type="checkbox" id="fr_nomes" ${ant.nomes === false ? '' : 'checked'}> Resolver nomes</label>${bt('Iniciar')}</div>`;
   else if (a === 'mtu') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Destino', 'IP ou nome, exemplo 8.8.8.8', ant.alvo)}<label class="f" style="flex:0 0 190px">Testar até<select class="in" id="fr_max"><option value="1500" ${ant.max !== '9000' ? 'selected' : ''}>1500 bytes (padrão)</option><option value="9000" ${ant.max === '9000' ? 'selected' : ''}>9000 bytes (jumbo)</option></select></label>${bt('Executar')}</div>`;
   else if (a === 'http') F.innerHTML = `<div class="fr-linha">${campo('fr_alvo', 'Endereço', 'https://www.xpi.com.br', ant.alvo)}<label class="f" style="flex:0 0 110px">Método<select class="in" id="fr_met"><option ${ant.met !== 'HEAD' ? 'selected' : ''}>GET</option><option ${ant.met === 'HEAD' ? 'selected' : ''}>HEAD</option></select></label><label class="fr-ck"><input type="checkbox" id="fr_ign" ${ant.ign ? 'checked' : ''}> Ignorar certificado</label>${bt('Testar')}</div>`;
@@ -4424,10 +4427,11 @@ async function ferrForm() {
     };
     inp.click();
   });
+  if (a === 'ipsheet') { const g = () => lsGravar('ipsheet', {alvo: $('#fr_alvo').value, qtd: $('#fr_qtd').value}); $('#fr_alvo').oninput = g; $('#fr_qtd').onchange = g; }
   if (a === 'mac') $('#fr_alvo').oninput = () => lsGravar('mac', {alvo: $('#fr_alvo').value});
   if (a === 'multi') { const g = () => mpGuardar($('#fr_alvo').value, $('#fr_int').value); $('#fr_alvo').oninput = g; $('#fr_int').onchange = g; }
   if ($('#fr_cont')) { const v = () => { $('#fr_qtd').disabled = $('#fr_cont').checked; }; $('#fr_cont').onchange = v; v(); }
-  const ir = a === 'mtr' ? ferrMtr : a === 'multi' ? ferrMping : FERR_NOVAS.includes(a) ? ferrExec2 : ferrExecutar;
+  const ir = a === 'mtr' ? ferrMtr : a === 'multi' ? ferrMping : a === 'ipsheet' ? ferrIps : FERR_NOVAS.includes(a) ? ferrExec2 : ferrExecutar;
   $('#fr_ir').onclick = ir;
   if ($('#fr_alvo') && $('#fr_alvo').tagName === 'INPUT') { $('#fr_alvo').onkeydown = e => { if (e.key === 'Enter') ir(); }; $('#fr_alvo').focus(); }
   ferrMostrar();
@@ -4510,6 +4514,62 @@ function lsGravar(nome, v) { try { localStorage.setItem('phantom.' + nome + '.' 
 function mpChave() { return 'phantom.multiping.' + ((typeof EU !== 'undefined' && EU && EU.usuario) || ''); }
 function mpGuardado() { try { return JSON.parse(localStorage.getItem(mpChave()) || '{}') || {}; } catch (e) { return {}; } }
 function mpGuardar(alvo, int) { try { localStorage.setItem(mpChave(), JSON.stringify({alvo, int})); } catch (e) {} }
+async function ferrIps() {
+  const alvo = $('#fr_alvo').value.trim();
+  if (!alvo) return toast('Informe pelo menos um host.', true);
+  if (FERR.ips && !FERR.ips.fim) return;
+  $('#fr_ir').disabled = true;
+  const r = await api('/api/ferramentas/ipsheet', {method: 'POST', body: JSON.stringify({hosts: alvo, pings: +$('#fr_qtd').value})});
+  if ($('#fr_ir')) $('#fr_ir').disabled = false;
+  if (!r.ok) return toast(r.erro, true);
+  const m = FERR.ips = {id: r.id, fim: false, d: {itens: [], pings: +$('#fr_qtd').value, segundos: 0}};
+  FERR.res.ipsheet = {alvo, qtd: $('#fr_qtd').value, m};
+  ferrMostrar();
+  while (!m.fim && FERR.ips === m) {
+    await ferrEspera(700);
+    const x = await api(`/api/ferramentas/ipsheet/${m.id}`);
+    if (!x.ok) { m.fim = true; break; }
+    m.d = x; m.fim = x.fim;
+    if (FERR.aba === 'ipsheet' && $('#fr_res')) ferrMostrar();
+  }
+  if (FERR.aba === 'ipsheet' && $('#fr_res')) ferrMostrar();
+}
+function ferrIpsMostrar(R, st) {
+  const m = st.m, d = m.d, rod = !m.fim, N = d.pings || 5;
+  if ($('#fr_parar')) { $('#fr_parar').hidden = !rod; $('#fr_parar').onclick = () => api(`/api/ferramentas/ipsheet/${m.id}`, {method: 'POST', body: '{}'}); }
+  if ($('#fr_ir')) $('#fr_ir').disabled = rod;
+  const ms = v => v == null ? '<span class="ips-x">—</span>' : (v < 10 ? v.toFixed(1) : Math.round(v)).toString().replace('.', ',');
+  const sit = it => {
+    if (it.erro) return 'fa';
+    if (it.estado !== 'pronto' && it.estado !== 'parado') return 'pend';
+    const ok = it.rtts.filter(v => v != null).length;
+    return !it.rtts.length ? 'pend' : ok === it.rtts.length ? 'ok' : ok ? 'al' : 'fa';
+  };
+  const prontos = d.itens.filter(it => it.estado === 'pronto' || it.estado === 'parado').length;
+  const cont = t => d.itens.filter(it => sit(it) === t).length;
+  const bangs = it => it.rtts.map(v => v == null ? '<b class="ips-d">.</b>' : '<b class="ips-b">!</b>').join('') + (it.estado === 'consultando' ? '<span class="ips-c">…</span>' : '');
+  R.innerHTML = `<section class="card"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span class="es-tag ${rod ? 'al' : d.erro ? 'fa' : 'ok'}">${rod ? 'Em andamento' : d.erro ? 'Falhou' : 'Concluído'}</span><span class="sub">${prontos} de ${d.itens.length} host(s) · ${shDur ? shDur(d.segundos) : d.segundos + ' s'}</span>
+      <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${prontos ? `<span class="es-tag ok">${cont('ok')} respondendo</span>${cont('al') ? `<span class="es-tag al">${cont('al')} com perda</span>` : ''}<span class="es-tag fa">${cont('fa')} com falha</span>` : ''}<button class="btn peq" id="fr_cp" ${prontos ? '' : 'disabled'}>Copiar resultado</button></div></div>
+    ${d.erro ? `<div class="falhou" style="margin-top:10px">${esc(d.erro)}</div>` : ''}
+    ${d.abandonado ? '<div class="sub" style="margin-top:8px">Parado automaticamente: a tela ficou mais de 90 segundos sem consultar o resultado.</div>' : ''}
+    <div style="overflow-x:auto;margin-top:12px"><table class="dn-t ips-t"><thead><tr><th>Host</th><th>Nome</th><th>Endereços</th><th>Ping</th>${Array.from({length: N}, (_, i) => `<th>RTT ${i + 1}</th>`).join('')}</tr></thead><tbody>
+    ${d.itens.length ? d.itens.map(it => { const s = sit(it); return `<tr class="ips-${s}">
+      <td><span class="ips-h">${esc(it.host)}</span></td>
+      <td>${it.erro && !it.nome ? `<span class="ips-err">${esc(it.erro)}</span>` : it.nome ? `<span class="ips-mono">${esc(it.nome)}</span>` : `<span class="sub">${esc(it.obs || (s === 'pend' ? 'Consultando…' : '—'))}</span>`}</td>
+      <td>${it.ips.length ? `<div class="ips-ips">${it.ips.map((ip, i) => `<span class="ips-mono${i ? ' sub' : ''}">${esc(ip)}</span>`).join('')}</div>` : it.erro && it.nome ? `<span class="ips-err">${esc(it.erro)}</span>` : '<span class="sub">—</span>'}</td>
+      <td class="ips-bangs">${bangs(it)}</td>
+      ${Array.from({length: N}, (_, i) => `<td class="ips-rtt">${i < it.rtts.length ? ms(it.rtts[i]) : ''}</td>`).join('')}</tr>`; }).join('')
+      : `<tr><td colspan="${4 + N}"><div class="vazio">Iniciando…</div></td></tr>`}</tbody></table></div>
+    <div class="sub" style="margin-top:8px">Ping no primeiro endereço de cada host, a partir do servidor do Phantom. Tempos em milissegundos; ! respondeu, . sem resposta.</div></section>`;
+  $('#fr_cp').onclick = async () => {
+    const cab = ['Host', 'Nome', 'Endereços', 'Ping', ...Array.from({length: N}, (_, i) => `RTT ${i + 1}`)];
+    // um endereço por linha: a primeira linha do host leva tudo, as seguintes só o endereço
+    const lin = d.itens.flatMap(it => [[it.host, it.nome || it.erro || it.obs || '', it.ips[0] || '', it.rtts.map(v => v == null ? '.' : '!').join(''), ...Array.from({length: N}, (_, i) => i < it.rtts.length ? (it.rtts[i] == null ? '-1' : String(it.rtts[i]).replace('.', ',')) : '')],
+      ...it.ips.slice(1).map(ip => ['', '', ip, ...Array(N + 1).fill('')])]);
+    copiar([cab, ...lin].map(l => l.join('\t')).join('\n'), 'Resultado copiado. Cole no Excel.');
+  };
+}
 async function ferrMping() {
   const alvo = $('#fr_alvo').value.trim();
   if (!alvo) return toast('Informe pelo menos um destino.', true);
@@ -4581,7 +4641,7 @@ function ferrMtrMostrar(R, st) {
       : `<tr><td colspan="9"><div class="vazio">${rod ? 'Descobrindo o caminho…' : 'Sem dados.'}</div></td></tr>`}
     ${corte.resto ? `<tr><td class="sub">${corte.resto[0]}-${corte.resto[1]}</td><td colspan="8" class="sub">Sem resposta</td></tr>` : ''}</tbody></table></div>
     <div class="sub" style="margin-top:8px">Tempos em milissegundos. Um salto com perda que não se repete nos seguintes costuma ser só o roteador limitando respostas ICMP, não perda real.</div></section>`;
-  $('#fr_cp').onclick = async () => { try { await navigator.clipboard.writeText(ferrMtrTexto(d)); toast('Resultado copiado.'); } catch (e) { toast('Não consegui copiar (o navegador bloqueou a área de transferência).', true); } };
+  $('#fr_cp').onclick = () => copiar(ferrMtrTexto(d), 'Resultado copiado.');
 }
 function ferrMostrar() {
   const a = FERR.aba, R = $('#fr_res'), st = FERR.res[a];
@@ -4589,6 +4649,7 @@ function ferrMostrar() {
   if (!st) { R.innerHTML = ''; return; }
   if (a === 'mtr') return ferrMtrMostrar(R, st);
   if (a === 'multi') return ferrMpingMostrar(R, st);
+  if (a === 'ipsheet') return ferrIpsMostrar(R, st);
   if (FERR_NOVAS.includes(a)) return ferrMostrar2(a, R, st);
   if (FERR_JOBS.includes(a)) {
     const job = st.job, rod = !job.fim;
@@ -7115,7 +7176,7 @@ function copiarAntigo(txt) {  // http:// por IP não é "contexto seguro": o nav
   let ok = false; try { ok = document.execCommand('copy'); } catch {} t.remove(); return ok;
 }
 function copiar(txt, msg) {
-  const falhou = () => toast('Não consegui copiar — selecione o texto e use Ctrl+C', true);
+  const falhou = () => toast('Não consegui copiar: selecione o texto e use Ctrl+C', true);
   if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(() => toast(msg || 'Copiado'), () => copiarAntigo(txt) ? toast(msg || 'Copiado') : falhou());
   else copiarAntigo(txt) ? toast(msg || 'Copiado') : falhou();
 }
