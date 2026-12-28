@@ -597,6 +597,19 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .dz-r>span:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 @media(max-width:1500px){.dz-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}.dz-meio,.dz-baixo{grid-template-columns:1fr!important}}
 .sw-ocup{display:inline-flex;align-items:center;gap:10px;padding:6px 12px;border-radius:10px;background:var(--deep);border:1px solid var(--line2);font-size:12.5px;margin-right:6px}
+.swf-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.swf-chip{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border-radius:99px;background:var(--card);border:1px solid var(--line2);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer}
+.swf-chip:hover{border-color:#3d6fb3}.swf-chip.on{background:rgba(56,139,253,.16);border-color:#3d6fb3;color:#cfe3ff}
+.swfab-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(620px,1fr));gap:14px}
+.swfab{display:flex;flex-direction:column}.swfab-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}
+.swfab-r{font-size:12px;margin-bottom:7px}
+.swfab-sp{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.swfab-sp .swc{width:160px}
+.swfab-lig{width:0;height:14px;border-left:2px dotted var(--line2);margin:6px auto}
+.swfab-lf{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.swc{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:11px;background:var(--deep);border:1px solid var(--line2);cursor:pointer;transition:border-color .12s,background .12s,transform .12s;min-width:0}
+.swc:hover,.swc:focus-visible{border-color:#3d6fb3;background:rgba(56,139,253,.07);outline:0;transform:translateY(-1px)}
+.swc-t{display:flex;align-items:center;justify-content:space-between}.swc-st{display:inline-block;width:9px;height:9px;border-radius:50%}
+.swc-n{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.swc-m{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sw-chip{display:flex;flex-direction:column;gap:2px;padding:8px 14px;border-radius:10px;background:var(--deep);border:1px solid var(--line)}
 .sw-chip span{font-size:11.5px;color:var(--muted)}.sw-chip b{font-size:13.5px;font-family:var(--mono);font-weight:600}
 .sw-lg{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted)}.sw-lg i{width:14px;height:11px;border-radius:3px;display:inline-block}
@@ -2618,6 +2631,48 @@ function swBuscaLigar(inp) {
   inp.onblur = () => setTimeout(() => { if (document.activeElement !== inp) fechar(); }, 120);
   inp._swPintar = pintar;  // a lista chega depois: quem carrega chama para atualizar
 }
+const swPapel = s => s.role === 'spine' ? 'spine' : /BDR|BORDER|-BE-|-BL-/i.test(s.nome) ? 'border' : 'leaf';
+function swMiniSvg(papel) {  // desenho pequeno do equipamento no card da tela de escolha
+  const c = papel === 'spine'
+    ? Array.from({length: 9}, (_, i) => `<rect x="${4 + i * 4.3}" y="5" width="3.4" height="5" rx="1" fill="#3a4352"/><rect x="${4 + i * 4.3}" y="12" width="3.4" height="5" rx="1" fill="#3a4352"/>`).join('')
+    : Array.from({length: 9}, (_, i) => `<rect x="${4 + i * 3.4}" y="5" width="2.6" height="5" rx=".8" fill="#3a4352"/><rect x="${4 + i * 3.4}" y="12" width="2.6" height="5" rx=".8" fill="#3a4352"/>`).join('') + '<rect x="35" y="5" width="7" height="12" rx="1" fill="#4a5363"/>';
+  return `<svg width="46" height="22" viewBox="0 0 46 22" aria-hidden="true"><rect x="1" y="1" width="44" height="20" rx="4" fill="#232a35" stroke="#3a4352"/>${c}</svg>`;
+}
+function swEscolhaDesenhar(L) {
+  const A = $('#sw'); if (!A) return;
+  const E = ACISW.esc, X = ACISW.extra || {}, q = norm(($('#sw_q') || {}).value || '');
+  const info = s => { const x = X[s.fid] || {}, st = (x.saude || {})[s.node], p = (x.portas || {})[s.node]; return {st: s.estado !== 'active' ? 'RED' : st || '', p}; };
+  const prob = s => { const i = info(s); return s.estado !== 'active' || i.st === 'RED' || i.st === 'YELLOW'; };
+  const passa = s => (!q || norm(`${s.nome} ${s.node} ${s.fabric} ${s.modelo}`).includes(q)) && (!E.role || swPapel(s) === E.role) && (!E.prob || prob(s)) && (!E.ocup || ((info(s).p || {}).pct || 0) >= 75);
+  const V = L.filter(passa);
+  const cor = {GREEN: '#3fb950', YELLOW: '#f5b874', RED: '#f85149'};
+  const card = s => {
+    const i = info(s), p = i.p, pct = p ? p.pct : null;
+    const bc = pct == null ? '' : pct >= 90 ? 'dz-fa' : pct >= 75 ? 'dz-al' : 'dz-ok';
+    const dica = `${s.nome} · node ${s.node} · ${s.modelo}${s.estado !== 'active' ? ' · ' + s.estado : i.st ? ' · ' + i.st : ''}${p ? ` · ${p.pct.toFixed(1)}% ocupado (${p.livres} de ${p.total} livres)` : ''}`;
+    return `<div class="swc" data-swf="${esc(s.fid)}" data-swn="${esc(s.node)}" data-dica="${esc(dica)}" tabindex="0">
+      <div class="swc-t">${swMiniSvg(swPapel(s))}<span class="swc-st" style="background:${cor[i.st] || '#3a4352'}"></span></div>
+      <b class="swc-n">${esc(s.nome.replace(/^SW-/, ''))}</b>
+      <span class="swc-m">${esc((s.modelo || '').replace(/^N9K-C/, ''))}${pct != null ? ` · ${pct.toFixed(0)}%` : ''}</span>
+      <div class="dz-bar" style="height:5px">${pct != null ? `<i class="${bc}" style="width:${Math.min(100, pct)}%"></i>` : ''}</div></div>`;
+  };
+  const fabs = [...new Set(L.map(s => s.fid))];
+  const chip = (k, v, rot) => `<button class="swf-chip${(k === 'role' ? E.role === v : E[k]) ? ' on' : ''}" data-swe="${k}" data-swv="${v}">${rot}</button>`;
+  const caixas = fabs.map(fid => {
+    const todos = L.filter(s => s.fid === fid), vis = V.filter(s => s.fid === fid); if (!vis.length) return '';
+    const nR = todos.filter(s => info(s).st === 'RED').length, nY = todos.filter(s => info(s).st === 'YELLOW').length;
+    const sp = vis.filter(s => swPapel(s) === 'spine'), lf = vis.filter(s => swPapel(s) !== 'spine');
+    const tag = nR || nY ? `<span class="es-tag ${nR ? 'fa' : 'al'}">${[nR ? nR + ' RED' : '', nY ? nY + ' YELLOW' : ''].filter(Boolean).join(' · ')}</span>` : X[fid] ? '<span class="es-tag ok">GREEN</span>' : '';
+    return `<section class="card swfab"><div class="swfab-h"><div><b>${esc(todos[0].fabric)}</b><div class="sub" style="font-size:12px;margin-top:2px">${nfmt(todos.length)} switches</div></div>${tag}</div>
+      ${sp.length ? `<div class="sub swfab-r">Spines</div><div class="swfab-sp">${sp.map(card).join('')}</div>` : ''}
+      ${sp.length && lf.length ? '<div class="swfab-lig"></div>' : ''}
+      ${lf.length ? `<div class="sub swfab-r">Leafs e borders</div><div class="swfab-lf">${lf.map(card).join('')}</div>` : ''}</section>`;
+  }).join('');
+  A.innerHTML = `<div class="swf-bar">${chip('role', '', 'Todos')}${chip('role', 'spine', 'Spines')}${chip('role', 'leaf', 'Leafs')}${chip('role', 'border', 'Borders')}<span style="width:10px"></span>${chip('prob', '1', '<span class="swc-st" style="background:#f85149;position:static"></span>Com problema')}${chip('ocup', '1', 'Ocupação ≥ 75%')}<span class="sub" style="margin-left:auto;font-size:12.5px">${nfmt(V.length)}${V.length !== L.length ? ` de ${nfmt(L.length)}` : ''} switches · ${fabs.length} fabric${fabs.length === 1 ? '' : 's'}</span></div>
+    ${caixas ? `<div class="swfab-g">${caixas}</div>` : '<section class="card"><div class="vazio">Nenhum switch com esse filtro.</div></section>'}`;
+  A.querySelectorAll('[data-swe]').forEach(b => b.onclick = () => { const k = b.dataset.swe; if (k === 'role') E.role = b.dataset.swv; else E[k] = !E[k]; swEscolhaDesenhar(L); });
+  A.querySelectorAll('.swc').forEach(el => { const ir = () => { location.hash = `#/aci/switch/${encodeURIComponent(el.dataset.swf)}/${encodeURIComponent(el.dataset.swn)}`; }; el.onclick = ir; el.onkeydown = e => { if (e.key === 'Enter') ir(); }; });
+}
 async function viewAciSwitch() {
   clearTimeout(ACISW.t);
   const [h, qs] = location.hash.slice(1).split('?');
@@ -2632,20 +2687,17 @@ async function viewAciSwitch() {
   const lista = swListaCarregar().then(L => { const q = $('#sw_q'); if (q && q._swPintar) q._swPintar(); return L; });
   if (!node) {
     const L = await lista; if (!location.hash.startsWith('#/aci/switch') || !$('#sw')) return;
-    const fabs = [...new Set(L.map(s => s.fabric))];
-    $('#sw').innerHTML = `<section class="card"><div class="dz-h"><b>Escolha um switch</b><span class="sub" style="font-size:12.5px">${nfmt(L.length)} switches · ${fabs.length} fabric${fabs.length === 1 ? '' : 's'}</span></div>
-      ${L.length ? `<div class="sw-fabs">${fabs.map(fb => `<div><div class="sub" style="font-size:12.5px;margin-bottom:8px">${esc(fb)}</div><div class="sw-fab-g">${L.filter(s => s.fabric === fb).map(s => `<span class="sw-sw" data-swf="${esc(s.fid)}" data-swn="${esc(s.node)}"><span class="dz-dot ${s.estado === 'active' ? 'dz-ok' : 'dz-fa'}"></span>${esc(s.nome)}<span class="sub" style="font-size:11.5px">${esc(s.node)}</span></span>`).join('')}</div></div>`).join('')}</div>` : '<div class="vazio">Nenhum switch encontrado. Confira o cadastro dos fabrics em ACI › Inventário.</div>'}</section>`;
-    $('#sw').querySelectorAll('[data-swf]').forEach(el => el.onclick = () => { location.hash = `#/aci/switch/${encodeURIComponent(el.dataset.swf)}/${encodeURIComponent(el.dataset.swn)}`; });
-    const filtrar = () => {  // a busca do topo também filtra os switches desta lista
-      const q = norm($('#sw_q').value); let vis = 0;
-      $('#sw').querySelectorAll('.sw-fabs > div').forEach(gr => {
-        let n = 0;
-        gr.querySelectorAll('[data-swf]').forEach(el => { const s = L.find(x => x.fid === el.dataset.swf && x.node === el.dataset.swn); const ok = !q || (s && norm(`${s.nome} ${s.node} ${s.fabric} ${s.modelo}`).includes(q)); el.hidden = !ok; if (ok) n++; });
-        gr.hidden = !n; vis += n;
-      });
-      let v = $('#sw_nada'); if (!vis && q) { if (!v) { v = document.createElement('div'); v.id = 'sw_nada'; v.className = 'vazio'; $('#sw .sw-fabs').after(v); } v.textContent = 'Nenhum switch com esse nome ou node.'; } else if (v) v.remove();
-    };
-    $('#sw_q').addEventListener('input', filtrar); filtrar();
+    if (!L.length) { $('#sw').innerHTML = '<section class="card"><div class="vazio">Nenhum switch encontrado. Confira o cadastro dos fabrics em ACI › Inventário.</div></section>'; return; }
+    ACISW.esc = ACISW.esc || {role: '', prob: false, ocup: false};
+    ACISW.extra = ACISW.extra || {};  // status (System Health) e ocupação (portas) por fabric
+    swEscolhaDesenhar(L);
+    $('#sw_q').addEventListener('input', () => swEscolhaDesenhar(L));
+    const fids = [...new Set(L.map(s => s.fid))];
+    await Promise.all(fids.map(async fid => {
+      const [h, pr] = await Promise.all([api(`/api/aci/health?id=${encodeURIComponent(fid)}`), api(`/api/aci/portas?id=${encodeURIComponent(fid)}`)]);
+      ACISW.extra[fid] = {saude: h.ok ? Object.fromEntries((h.fabric.devices || []).map(d => [d.node, d.status])) : {}, portas: pr.ok ? pr.portas : {}};
+      if (location.hash.split('?')[0] === '#/aci/switch' && $('#sw')) swEscolhaDesenhar(L);
+    }));
     return;
   }
   $('#sw_at').onclick = () => swCarregar(fid, node, true);
