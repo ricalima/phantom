@@ -621,15 +621,15 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .swfab-sp,.swfab-bd{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.swfab-sp .swc,.swfab-bd .swc{width:160px}
 .swfab-nv{border-radius:12px;padding:10px 12px 12px;background:rgba(255,255,255,.015);border:1px solid var(--line)}
 .swfab-bd-nv{background:rgba(163,113,247,.06);border-color:rgba(163,113,247,.28)}.swfab-bd-nv .swfab-r{color:#c9a7ff}
-.swfab-lf-nv{background:rgba(255,61,154,.05);border-color:rgba(255,61,154,.24)}.swfab-lf-nv .swfab-r{color:#ff8cc6}
+.swfab-lf-nv{background:rgba(46,230,214,.04);border-color:rgba(46,230,214,.22)}.swfab-lf-nv .swfab-r{color:#7df0e5}
 .swfab-sp-nv{background:rgba(56,139,253,.05);border-color:rgba(56,139,253,.22)}.swfab-sp-nv .swfab-r{color:#8cc0ff}
 .swfab-nv .swfab-r{text-align:center;font-weight:600;letter-spacing:.02em}
-.swfab-tr{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.swfab-tr{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}.swfab-tr .swc,.swfab-lf .swc{width:175px}
 .swfab-tr-nv{background:rgba(63,185,80,.04);border-color:rgba(63,185,80,.2)}.swfab-tr-nv .swfab-r{color:#8ee0b5}
 .swc-tor{align-self:flex-start;font-size:10.5px;font-weight:700;letter-spacing:.04em;padding:1px 7px;border-radius:99px}.swc-tor.oob{background:#2a2140;color:#c9a7ff}.swc-tor.inb{background:#12301f;color:#8ee0b5}
 .swc-oc{background:linear-gradient(90deg,#3d6fb3,#58a6ff)}
 .swfab-lig{width:0;height:14px;border-left:2px dotted var(--line2);margin:6px auto}
-.swfab-lf{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.swfab-lf{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .swc{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:11px;background:var(--deep);border:1px solid var(--line2);cursor:pointer;transition:border-color .12s,background .12s,transform .12s;min-width:0}
 .swc:hover,.swc:focus-visible{border-color:#3d6fb3;background:rgba(56,139,253,.07);outline:0;transform:translateY(-1px)}
 .swc-t{display:flex;align-items:center;justify-content:space-between}.swc-st{display:inline-block;width:9px;height:9px;border-radius:50%}
@@ -2698,7 +2698,7 @@ function swEscolhaDesenhar(L) {
     const niveis = [['Border leaves', bd, 'swfab-bd'], ['Spines', sp, 'swfab-sp'], ['Leafs', lf, 'swfab-lf'], ['TORs (OOB / INB)', tr, 'swfab-tr']].filter(n => n[1].length);
     const tag = nR || nY ? `<span class="es-tag ${nR ? 'fa' : 'al'}">${[nR ? nR + ' RED' : '', nY ? nY + ' YELLOW' : ''].filter(Boolean).join(' · ')}</span>` : X[fid] ? '<span class="es-tag ok">GREEN</span>' : '';
     const filtrando = !!(q || E.role || E.prob), aberto = filtrando || ACISW.fabSel === fid;
-    const qt = [['Border leaves', bd, '#a371f7'], ['Spines', sp, '#58a6ff'], ['Leafs', lf, '#ff3d9a'], ['TORs', tr, '#3fb950']].filter(x => x[1].length);
+    const qt = [['Border leaves', bd, '#a371f7'], ['Spines', sp, '#58a6ff'], ['Leafs', lf, '#2ee6d6'], ['TORs', tr, '#3fb950']].filter(x => x[1].length);
     const tile = `<div class="swq${aberto ? ' on' : ''}" data-swab="${esc(fid)}" role="button" tabindex="0" aria-expanded="${aberto}">
       <div class="swq-t"><b>${esc(todos[0].fabric)}</b>${tag}</div>
       ${swTopoSvg(qt, info)}
