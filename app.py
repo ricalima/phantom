@@ -993,7 +993,7 @@ SAUDE_TRAB = {  # trabalhador -> (nome exibido, segundos sem batimento até cons
     "cloud": ("Status das nuvens (AWS, Azure e Akamai)", 2400),
     "looking-glass": ("Looking Glass (RIPEstat)", 18000),
     "dominios": ("Domínios (Registro.br, GoDaddy e Namecheap)", 8 * 86400),
-    "aci-inventario": ("ACI: coleta do inventário e mudanças", 1800),
+    "aci-inventario": ("ACI: coleta do inventário, mudanças e contadores das interfaces", 1800),
 }
 
 
@@ -9178,6 +9178,9 @@ def aci_inv_registrar(f, nodes):
         c.execute("DELETE FROM aci_inv_mudancas WHERE quando < ?", (lim,))
 
 
+_aci_if_bg = {}
+
+
 def trabalhador_aci_inv():
     """Coleta o inventário de cada fabric no intervalo do cache, mesmo sem ninguém na tela, para o histórico de mudanças não ter buracos."""
     time.sleep(45)
@@ -9190,6 +9193,10 @@ def trabalhador_aci_inv():
                 batida("aci-inventario", "nenhum fabric cadastrado")
             else:
                 R = [aci_inv_fabric(f) for f in fabs]
+                if time.time() - _aci_if_bg.get("t", 0) >= ACI_IF_FOTO_S:  # contadores das interfaces: uma coleta por hora basta para as 24 h
+                    _aci_if_bg["t"] = time.time()
+                    for f in fabs:
+                        aci_if_fabric(f)
                 batida("aci-inventario", " · ".join(f"{r['nome']} {'ok' if not r.get('erro') else 'falhou'}" for r in R))
         except Exception as ex:
             print(f"[aci] coleta do inventário: {ex}", flush=True)
@@ -9318,7 +9325,7 @@ def aci_if_montar(nodes, l1s, ethpms, fcots, lldps, cdps, accbase, portblks, pcs
     for x in ethpms:
         node, iface = n_(x.get("dn")), _aci_entre(x.get("dn"), "/phys-[", "]", 7).strip()
         if node != "NA" and iface:
-            oper[f"{node}|{iface}"] = (nv(x.get("operSt")), nv(x.get("operSpeed")))
+            oper[f"{node}|{iface}"] = (nv(x.get("operSt")), nv(x.get("operSpeed")), str(x.get("resetCtr") or "").strip() or "0", nv(x.get("lastLinkStChg")))
     trx = {}
     for x in fcots:
         if str(x.get("state") or "") != "inserted":
@@ -9436,7 +9443,7 @@ def aci_if_montar(nodes, l1s, ethpms, fcots, lldps, cdps, accbase, portblks, pcs
     L = []
     for k, x in l1.items():
         node, iface = x["node"], x["iface"]
-        op, vel = oper.get(k, ("NA", "NA"))
+        op, vel, resets, ult_mud = oper.get(k, ("NA", "NA", "0", "NA"))
         t = "sfpAbsent" if k not in trx else (trx[k] if trx[k] != "NA" else "sfpPresent")
         vlan, modo = "NA", x["modo"]
         if k in binds:  # binding direto da porta em EPG
@@ -9465,7 +9472,7 @@ def aci_if_montar(nodes, l1s, ethpms, fcots, lldps, cdps, accbase, portblks, pcs
         crc, drop = eth.get(k, ("0", "0"))
         L.append({"device": nome.get(node, "NA"), "node": node, "interface": iface, "descricao": x["desc"], "mac": ",".join(sorted(macs.get(k, []))) or "NA",
                   "admin": x["admin"], "oper": op, "modo": modo, "vlan": vlan.replace("|", "/"), "policy": ";".join(sorted(set(polg.get(k, [])))) or "NA",
-                  "trx": t.replace("|", "/"), "velocidade": vel, "rx_err": rxe, "tx_err": txe, "rx_desc": rxd, "tx_desc": txd, "drop": drop, "crc": crc,
+                  "trx": t.replace("|", "/"), "velocidade": vel, "rx_err": rxe, "tx_err": txe, "rx_desc": rxd, "tx_desc": txd, "drop": drop, "crc": crc, "resets": resets, "ult_mud": ult_mud,
                   "lldp": ";".join(sorted(lldp.get(k, []))) or "NA", "cdp": ";".join(sorted(cdp.get(k, []))) or "NA"})
     num = lambda t: [int(a) if a.isdigit() else a for a in re.split(r"(\d+)", t)]  # noqa: E731
     L.sort(key=lambda x: (int(x["node"]) if x["node"].isdigit() else 0, num(x["interface"])))
@@ -9495,7 +9502,99 @@ def aci_if_consultar(f):
 
 
 def aci_if_fabric(f, forcar=False):
-    return aci_cache("if", f, ACI_INV_TTL, forcar, aci_if_consultar)
+    def q(f):
+        r = aci_if_consultar(f)
+        if r.get("apic") and not r.get("erro") and r.get("ifs"):
+            try:
+                aci_if_registrar(f, r["ifs"])
+            except Exception as ex:
+                print(f"[aci] contadores das interfaces ({f.get('nome')}): {ex}", flush=True)
+        return r
+    return aci_cache("if", f, ACI_INV_TTL, forcar, q)
+
+
+# ---------- ACI › Interfaces: contadores das últimas 24h (os do APIC são acumulados; guardamos uma foto por hora e subtraímos)
+ACI_IF_CONT = ("crc", "rx_err", "tx_err", "rx_desc", "tx_desc", "drop", "resets")
+ACI_IF_FOTO_S = 3600  # uma foto por hora por fabric
+_aci_if_ok = False
+_aci_if_lock = threading.Lock()
+
+
+def _aci_if_tabelas(c):
+    global _aci_if_ok
+    if _aci_if_ok:
+        return
+    c.execute("CREATE TABLE IF NOT EXISTS aci_if_foto(fid TEXT NOT NULL, quando TEXT NOT NULL, PRIMARY KEY(fid, quando))")
+    c.execute("CREATE TABLE IF NOT EXISTS aci_if_cont(fid TEXT NOT NULL, quando TEXT NOT NULL, node TEXT NOT NULL, iface TEXT NOT NULL, "
+              + ", ".join(f"c_{k} INTEGER DEFAULT 0" for k in ACI_IF_CONT) + ", PRIMARY KEY(fid, quando, node, iface))")
+    _aci_if_ok = True
+
+
+def _aci_int(v):
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return 0
+
+
+def aci_if_registrar(f, ifs):
+    """Grava a foto da hora (só interfaces com algum contador acima de zero, para o banco ficar pequeno) e apaga as de mais de 26 h."""
+    fid = f["id"]
+    agora_dt = datetime.now(FUSO)
+    with _aci_if_lock, closing(conectar()) as c, c:
+        _aci_if_tabelas(c)
+        ult = c.execute("SELECT MAX(quando) FROM aci_if_foto WHERE fid=?", (fid,)).fetchone()[0]
+        if ult and (agora_dt - datetime.strptime(ult, "%Y-%m-%d %H:%M:%S").replace(tzinfo=FUSO)).total_seconds() < ACI_IF_FOTO_S - 60:
+            return
+        q = agora_dt.strftime("%Y-%m-%d %H:%M:%S")
+        c.execute("INSERT OR IGNORE INTO aci_if_foto(fid, quando) VALUES(?,?)", (fid, q))
+        linhas = []
+        for t in ifs:
+            v = [_aci_int(t.get(k)) for k in ACI_IF_CONT]
+            if any(v):
+                linhas.append((fid, q, t.get("node"), t.get("interface"), *v))
+        c.executemany(f"INSERT OR REPLACE INTO aci_if_cont(fid, quando, node, iface, {', '.join('c_' + k for k in ACI_IF_CONT)}) VALUES({', '.join('?' * (4 + len(ACI_IF_CONT)))})", linhas)
+        lim = (agora_dt - timedelta(hours=26)).strftime("%Y-%m-%d %H:%M:%S")
+        c.execute("DELETE FROM aci_if_cont WHERE fid=? AND quando < ?", (fid, lim))
+        c.execute("DELETE FROM aci_if_foto WHERE fid=? AND quando < ?", (fid, lim))
+
+
+def aci_if_24h(f, ifs):
+    """Quanto cada contador subiu desde a foto de ~24 h atrás (ou a mais antiga que houver). Contador zerado no meio conta o valor atual."""
+    fid = f["id"]
+    alvo = (datetime.now(FUSO) - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+    with closing(conectar()) as c:
+        _aci_if_tabelas(c)
+        base = c.execute("SELECT MAX(quando) FROM aci_if_foto WHERE fid=? AND quando <= ?", (fid, alvo)).fetchone()[0] \
+            or c.execute("SELECT MIN(quando) FROM aci_if_foto WHERE fid=?", (fid,)).fetchone()[0]
+        if not base:
+            return None, {}
+        ant = {(r["node"], r["iface"]): r for r in c.execute("SELECT * FROM aci_if_cont WHERE fid=? AND quando=?", (fid, base))}
+    D = {}
+    for t in ifs:
+        o = ant.get((t.get("node"), t.get("interface")))
+        d = {}
+        for k in ACI_IF_CONT:
+            v = _aci_int(t.get(k))
+            a = o["c_" + k] if o else 0
+            d[k] = v - a if v >= a else v
+        if any(d.values()):
+            D[f"{t.get('node')}|{t.get('interface')}"] = d
+    return base, D
+
+
+async def aci_if_24h_api(req):
+    f = next((x for x in aci_fabrics() if x["id"] == req.query_params.get("id")), None)
+    if not f:
+        return erro("Fabric não encontrado.", 404)
+
+    def q():
+        r = aci_if_fabric(f)
+        if r.get("erro") or not r.get("ifs"):
+            return None, {}
+        return aci_if_24h(f, r["ifs"])
+    base, D = await run_in_threadpool(q)
+    return j({"ok": True, "desde": base or "", "delta": D})
 
 
 async def aci_if_api(req):
@@ -16623,7 +16722,7 @@ routes = [
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
     Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet/{jid}/xlsx", ferr_ipsheet_xlsx_api), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]), Route("/api/ferramentas/interfaces", ferr_interfaces_api), Route("/api/ferramentas/mcast", ferr_mc_api, methods=["POST"]), Route("/api/ferramentas/mcast/{jid}", ferr_mc_job_api, methods=["GET", "POST"]),
-    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/portas", aci_portas_api), Route("/api/aci/exportar", aci_exportar_api, methods=["POST"]), Route("/api/aci/mudancas", aci_mudancas_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/dashboard", aci_dash_api), Route("/api/aci/switch", aci_switch_api), Route("/api/aci/switches", aci_switches_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
+    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/portas", aci_portas_api), Route("/api/aci/exportar", aci_exportar_api, methods=["POST"]), Route("/api/aci/mudancas", aci_mudancas_api), Route("/api/aci/interfaces24h", aci_if_24h_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/dashboard", aci_dash_api), Route("/api/aci/switch", aci_switch_api), Route("/api/aci/switches", aci_switches_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
     Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
     Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]), Route("/api/cloud/coleta", cloud_coleta_api),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),
