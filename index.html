@@ -573,6 +573,12 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .tl-av{margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(210,153,34,.45);background:rgba(210,153,34,.08);color:#f0c674;font-size:13px;display:flex;flex-direction:column;gap:4px}.sl-msg{margin:0;padding:10px 12px;border-radius:10px;background:#0b0f14;border:1px solid var(--line);font-family:var(--mono);font-size:12.5px;white-space:pre-wrap;word-break:break-all;color:#7ee2a8}
 .fr-linha{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}.fr-term{white-space:pre-wrap;margin:12px 0 0;max-height:60vh;overflow:auto;min-height:120px;font-size:13px;line-height:1.55}.fr-cursor{animation:frpisca 1s steps(2) infinite;color:var(--blue)}@keyframes frpisca{50%{opacity:0}}.fr-chips{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.fr-chip{display:flex;flex-direction:column;gap:2px;padding:8px 14px;border:1px solid var(--line);border-radius:12px}.fr-chip b{font-variant-numeric:tabular-nums}.fr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}.fr-kv{display:flex;flex-direction:column;gap:3px}
 .dm-kpis{grid-template-columns:repeat(6,minmax(0,1fr))}@media(max-width:1250px){.dm-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:700px){.dm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}.dm-custo{display:flex;flex-wrap:wrap;column-gap:14px;row-gap:4px;margin-top:4px}.dm-custo>div{display:flex;flex-direction:column;gap:2px}.dm-custo b{font-size:15.5px;font-variant-numeric:tabular-nums;white-space:nowrap}.dm-fr th{padding:4px 6px 8px;border-bottom:1px solid var(--line2)}.dm-fr .in{padding:6px 8px;font-size:12.5px;height:auto;min-width:80px;border-radius:8px}.dm-sc{overflow-x:auto}
+.ab-kpis .dm-k .v{font-size:24px}.ab-pt{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.ab-ln{display:inline-block;width:18px;height:3px;border-radius:2px;margin-right:6px;vertical-align:3px}.ab-tr{background:repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 8px)}
+.ab-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 10px}.ab-tab{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:99px;background:var(--card);border:1px solid var(--line2);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer}.ab-tab:hover{border-color:#3d6fb3}.ab-tab.on{background:rgba(56,139,253,.16);border-color:#3d6fb3;color:#cfe3ff}
+.ab-mapa{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}@media(max-width:1300px){.ab-mapa{grid-template-columns:1fr}}
+.ab-no{cursor:pointer}.ab-no:hover rect{stroke:#58a6ff;stroke-width:1.8}
+.ab-prob{max-height:640px;overflow:auto}.ab-pi{padding:11px 12px;border-radius:12px;background:var(--deep);border:1px solid var(--line2);margin-bottom:8px;cursor:pointer;transition:border-color .12s}.ab-pi.fa{border-color:#5a2420}.ab-pi.al{border-color:#5a4320}.ab-pi:hover{border-color:#58a6ff}
 .ab-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,720px),1fr));gap:14px;margin-top:14px}
 .ab-f{display:flex;flex-direction:column;gap:10px;min-width:0}
 .dz-g{display:grid;gap:12px}
@@ -1924,7 +1930,47 @@ function viewAciHistorico() {
 }
 
 // ---------------------------------------------------------------- ACI › BGP (estado atual dos peers de cada fabric)
-const ACIB = {busca: '', st: '', ord: '', dir: 1, d: null, t: null};
+const ACIB = {busca: '', st: '', ord: '', dir: 1, d: null, t: null, mapa: ''};
+// tipo do vizinho BGP: multipod (iBGP), firewall, operadora, parceiro ou outros, pela descrição
+const BGP_OPS = /CLARO|EMBRATEL|VIVO|\bTIM\b|ALGAR|MUNDIVOX|CIRION|LUMEN|SIRION|INTERNEXA|UFINET|MEGA ?TELECOM|\bPTT\b|\bOI\b|LINK /i;
+const bgpTipo = p => p.tipo === 'ibgp' ? 'mp' : /\bFW|FIREWALL/i.test(p.descricao || '') ? 'fw' : /PARCEIRO|PARTNER/i.test(p.descricao || '') ? 'pa' : BGP_OPS.test(p.descricao || '') ? 'op' : 'out';
+const bgpSt = p => p.up ? 'ok' : /connect|active|opensent|openconfirm/i.test(p.status || '') ? 'al' : 'fa';
+const BGP_TIPO = {fw: ['Firewalls', '#a371f7'], op: ['Operadoras', '#58a6ff'], pa: ['Parceiros', '#2ee6d6'], out: ['Outros', '#c9d1d9'], mp: ['iBGP multipod', '#6e7681']};
+const BGP_COR = {ok: '#3fb950', al: '#f5b874', fa: '#f85149'};
+const bgpNome = p => p.descricao && p.descricao !== 'NA' ? p.descricao.replace(/^Link\s+/i, '') : p.peer;
+function bgpMapa(f) {  // mapa de peerings de um fabric: border leaves no meio e os vizinhos eBGP em volta
+  const E = f.peers.map((p, i) => ({p, i})).filter(x => x.p.tipo !== 'ibgp');
+  const bds = [...new Set(E.map(x => x.p.node_nome))].sort();
+  if (!bds.length) return '<div class="vazio" style="padding:40px 0">Nenhuma sessão eBGP nesse fabric.</div>';
+  const viz = new Map();
+  E.forEach(x => { const k = bgpTipo(x.p) + '|' + bgpNome(x.p); if (!viz.has(k)) viz.set(k, {nome: bgpNome(x.p), tipo: bgpTipo(x.p), s: []}); viz.get(k).s.push(x); });
+  const ord = {op: 0, out: 1, fw: 2, pa: 3}, V = [...viz.values()].sort((a, b) => ord[a.tipo] - ord[b.tipo] || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const pior = L => L.some(x => bgpSt(x.p) === 'fa') ? 'fa' : L.some(x => bgpSt(x.p) === 'al') ? 'al' : 'ok';
+  const cima = V.filter(v => v.tipo === 'op' || v.tipo === 'out'), baixo = V.filter(v => v.tipo === 'fw' || v.tipo === 'pa');
+  // vizinhos em fileiras centralizadas: operadoras e outros acima das borders, firewalls e parceiros abaixo
+  const W = 1100, bw = 158, bh = 34, passoX = bw + 16, passoY = 52, cap = Math.max(1, Math.floor((W - 40) / passoX)), fila = L => Math.ceil(L.length / cap);
+  const nC = fila(cima), nB = fila(baixo), cy = 30 + nC * passoY + 70, H = cy + 70 + nB * passoY + 30, cx = W / 2;
+  const pos = new Map();
+  const filas = (L, lado) => { for (let r = 0; r * cap < L.length; r++) { const F = L.slice(r * cap, r * cap + cap); F.forEach((v, j) => pos.set(v, [cx + (j - (F.length - 1) / 2) * passoX, cy + lado * (80 + r * passoY)])); } };
+  filas(cima, -1); filas(baixo, 1);
+  const bx = new Map(bds.map((b, i) => [b, [cx + (i - (bds.length - 1) / 2) * Math.min(190, (W - 200) / bds.length), cy]]));
+  let lin = '', nos = '';
+  V.forEach(v => {
+    const [vx, vy] = pos.get(v), porBd = new Map();
+    v.s.forEach(x => { const b = x.p.node_nome; if (!porBd.has(b)) porBd.set(b, []); porBd.get(b).push(x); });
+    porBd.forEach((L, b) => { const st = pior(L), [x0, y0] = bx.get(b), y1 = y0 + (vy < y0 ? -22 : 22);
+      lin += `<line x1="${x0.toFixed(1)}" y1="${y1}" x2="${vx.toFixed(1)}" y2="${vy.toFixed(1)}" stroke="${BGP_COR[st]}" stroke-width="${st === 'ok' ? 1.8 : 2.6}" stroke-opacity="${st === 'ok' ? .55 : .95}"${st === 'ok' ? '' : ' stroke-dasharray="7 5"'}/>`; });
+    const st = pior(v.s), x = v.s.find(z => bgpSt(z.p) !== 'ok') || v.s[0], curto = v.nome.replace(/^FW-[^-]+-[^-]+-/i, 'FW '), nome = curto.length > 19 ? curto.slice(0, 18) + '…' : curto;
+    const dica = `${v.nome} · ${BGP_TIPO[v.tipo][0].replace(/s$/, '')} · ${v.s.length} sessão${v.s.length > 1 ? 'ões' : ''} · ${v.s.filter(z => z.p.up).length} up${st !== 'ok' ? ' · ' + v.s.filter(z => !z.p.up).map(z => z.p.status).join(', ') : ''}`;
+    nos += `<g class="ab-no" data-abmi="${x.i}" data-dica="${esc(dica)}"><rect x="${(vx - bw / 2).toFixed(1)}" y="${(vy - bh / 2).toFixed(1)}" width="${bw}" height="${bh}" rx="11" fill="#161c25" stroke="${st === 'ok' ? '#2b3240' : BGP_COR[st]}" stroke-width="${st === 'ok' ? 1 : 1.8}"/>
+      <circle cx="${(vx - bw / 2 + 15).toFixed(1)}" cy="${vy.toFixed(1)}" r="5.5" fill="${BGP_TIPO[v.tipo][1]}"/><text x="${(vx - bw / 2 + 27).toFixed(1)}" y="${(vy + 4).toFixed(1)}" fill="#dfe6ee" font-size="12" font-weight="600" font-family="Inter,system-ui">${esc(nome)}</text></g>`;
+  });
+  const bds_ = bds.map(b => { const [x, y] = bx.get(b), nb = E.filter(z => z.p.node_nome === b), ruim = nb.filter(z => !z.p.up).length;
+    return `<g data-dica="${esc(b)} · ${nb.length} sessões eBGP · ${nb.length - ruim} up"><rect x="${x - 78}" y="${y - 24}" width="156" height="48" rx="14" fill="#1b2230" stroke="${ruim ? '#f5b874' : '#a371f7'}" stroke-width="1.6"/>
+      <text x="${x}" y="${y - 4}" text-anchor="middle" fill="#c9a7ff" font-size="9.5" font-weight="700" letter-spacing=".06em" font-family="Inter,system-ui">BORDER LEAF</text>
+      <text x="${x}" y="${y + 13}" text-anchor="middle" fill="#fff" font-size="12.5" font-weight="700" font-family="Inter,system-ui">${esc(b.replace(/^SW-[^-]+-[^-]+-/, ''))}</text></g>`; }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" style="display:block;width:100%;height:auto">${lin}${nos}${bds_}</svg>`;
+}
 const ACIB_COLS = [['pod', 'Pod'], ['node', 'Node'], ['node_nome', 'NodeName'], ['descricao', 'Description'], ['peer', 'Peer'], ['status', 'Status'], ['asn', 'ASN'], ['interface', 'Interface']];
 async function viewAciBgp() {
   clearTimeout(ACIB.t);
@@ -1964,11 +2010,24 @@ function aciBgpDesenhar() {
   }
   const kpi = (k, rot, v, cor) => `<button class="card kpi dm-k${ACIB.st === k ? ' sel' : ''}" data-abk="${k}"><div class="sub">${rot}</div><div class="v"${cor ? ` style="color:${cor}"` : ''}>${nfmt(v)}</div></button>`;
   const q = norm(ACIB.busca);
-  const passa = p => (!ACIB.st || (ACIB.st === 'up') === p.up) && (!q || norm(Object.values(p).join(' ')).includes(q));
+  const passa = p => (!ACIB.st || (ACIB.st === 'down' ? p.tipo !== 'ibgp' && !p.up : ACIB.st === 'up' ? p.up : bgpTipo(p) === ACIB.st)) && (!q || norm(Object.values(p).join(' ')).includes(q));
   const ordenar = L => !ACIB.ord ? L : L.slice().sort((a, b) => { const x = a[ACIB.ord], y = b[ACIB.ord]; const nx = +x, ny = +y; const c = !isNaN(nx) && !isNaN(ny) ? nx - ny : String(x).localeCompare(String(y), 'pt-BR', {numeric: true}); return c * ACIB.dir; });
   const tag = p => `<span class="es-tag ${p.up ? 'ok' : 'fa'}">${esc(p.status)}</span>`;
+  const todos = d.fabrics.flatMap(f => f.peers || []), eb = todos.filter(p => p.tipo !== 'ibgp'), mp = todos.filter(p => p.tipo === 'ibgp');
+  const eTot = eb.length, eUp = eb.filter(p => p.up).length, eDn = eTot - eUp, eAl = eb.filter(p => bgpSt(p) === 'al').length;
+  const tiposK = ['op', 'fw', 'pa', 'out'].filter(t => t !== 'out' || eb.some(p => bgpTipo(p) === 'out'));
   A.innerHTML = `${d.conta_ok ? '' : '<div class="falhou" style="margin-bottom:12px">Falta a conta do ACI: defina ACI_USUARIO e ACI_SENHA no .env e reinicie o Phantom.</div>'}
-    <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">${kpi('', 'Total BGP', d.total)}${kpi('up', 'BGP UP', d.up, 'var(--up, #3fb950)')}${kpi('down', 'BGP DOWN', d.down, d.down ? 'var(--down)' : '')}</div>
+    <div class="kpis ab-kpis" style="grid-template-columns:1.35fr repeat(${tiposK.length + 1},minmax(0,1fr))">
+      <button class="card kpi dm-k${ACIB.st === 'down' ? ' sel' : ''}" data-abk="down" style="${eDn ? 'border-color:#5a2420' : ''}" data-dica="Mostrar só as sessões eBGP que não estão Established"><div class="sub">eBGP (vizinhos externos)</div><div class="v"><span style="color:#8ee0b5">${nfmt(eUp)}</span> <span style="font-size:15px;color:var(--muted)">/ ${nfmt(eTot)} up</span></div><div class="sub" style="font-size:12px">${eDn - eAl ? `<span style="color:#ffb3ae">${nfmt(eDn - eAl)} down</span>` : '0 down'} · ${nfmt(eAl)} instáve${eAl === 1 ? 'l' : 'is'} (connect/active)</div></button>
+      ${tiposK.map(t => { const L = eb.filter(p => bgpTipo(p) === t), u = L.filter(p => p.up).length; return `<button class="card kpi dm-k${ACIB.st === t ? ' sel' : ''}" data-abk="${t}"><div class="sub"><i class="ab-pt" style="background:${BGP_TIPO[t][1]}"></i>${BGP_TIPO[t][0]}</div><div class="v" style="color:${u === L.length ? '#8ee0b5' : '#f5b874'}">${nfmt(u)}<span style="font-size:15px;color:var(--muted)"> / ${nfmt(L.length)}</span></div></button>`; }).join('')}
+      <button class="card kpi dm-k${ACIB.st === 'mp' ? ' sel' : ''}" data-abk="mp"><div class="sub">iBGP multipod</div><div class="v" style="color:var(--muted)">${nfmt(mp.length)}</div><div class="sub" style="font-size:12px">idle esperado · não conta como problema</div></button></div>
+    ${(() => { const F = d.fabrics.filter(f => !f.carregando && !f.erro); if (!F.length) return ''; const fs = F.find(f => f.id === ACIB.mapa) || F.find(f => f.peers.some(p => p.tipo !== 'ibgp' && !p.up)) || F[0]; ACIB.mapa = fs.id;
+      const prob = fs.peers.map((p, i) => ({p, i})).filter(x => x.p.tipo !== 'ibgp' && !x.p.up).sort((a, b) => (bgpSt(a.p) === 'fa' ? 0 : 1) - (bgpSt(b.p) === 'fa' ? 0 : 1));
+      return `<div class="ab-tabs">${F.map(f => { const n = f.peers.filter(p => p.tipo !== 'ibgp' && !p.up).length; return `<button class="ab-tab${f.id === fs.id ? ' on' : ''}" data-abmf="${esc(f.id)}">${esc(f.nome.replace(/^SRV-/, '').replace(/-APC-\d+$/, ''))}${n ? ` <span class="es-tag fa">${n}</span>` : ''}</button>`; }).join('')}</div>
+      <div class="ab-mapa"><section class="card" style="padding:10px 14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><b style="font-size:14.5px">${esc(fs.nome)} · mapa de peerings</b><span class="sub" style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px">${['op', 'fw', 'pa', 'out'].map(t => `<span><i class="ab-pt" style="background:${BGP_TIPO[t][1]}"></i>${BGP_TIPO[t][0]}</span>`).join('')}<span><i class="ab-ln" style="background:#3fb950"></i>Established</span><span><i class="ab-ln ab-tr" style="color:#f85149"></i>Down</span><span><i class="ab-ln ab-tr" style="color:#f5b874"></i>Instável</span></span></div>
+        ${bgpMapa(fs)}<div class="sub" style="text-align:center;font-size:12px;margin-top:-4px">Spines · ${nfmt(fs.peers.filter(p => p.tipo === 'ibgp').length)} sessões iBGP multipod (idle esperado)</div></section>
+        <section class="card ab-prob"><b style="font-size:14.5px">Vizinhos com problema</b><div class="sub" style="margin:3px 0 12px;font-size:12px">${esc(fs.nome)} · down primeiro, depois instáveis</div>
+          ${prob.length ? prob.map(x => `<div class="ab-pi ${bgpSt(x.p)}" data-abmi="${x.i}"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${esc(bgpNome(x.p))}</b><span class="es-tag ${bgpSt(x.p) === 'fa' ? 'fa' : 'al'}">${esc(x.p.status)}</span></div><div class="sub m" style="margin-top:4px;font-size:12px">${esc(x.p.peer)} · AS ${esc(x.p.asn)} · ${esc(x.p.node_nome.replace(/^SW-[^-]+-[^-]+-/, ''))}</div><div class="sub" style="margin-top:2px;font-size:12px">${BGP_TIPO[bgpTipo(x.p)][0].replace(/s$/, '')}</div></div>`).join('') : '<div class="vazio" style="padding:30px 0">Todas as sessões eBGP estão Established.</div>'}</section></div>`; })()}
     <div style="margin-top:14px"><input class="in" id="ab_q" placeholder="Busca em todos os fabrics: node, peer, ASN, interface, descrição…" value="${esc(ACIB.busca)}" autocomplete="off" spellcheck="false"></div>
     <div class="ab-grid">${d.fabrics.map(f => {
       const L = ordenar(f.peers.filter(passa)), up = f.peers.filter(p => p.up).length, dn = f.peers.length - up;
@@ -1977,6 +2036,8 @@ function aciBgpDesenhar() {
         ${f.carregando ? '<div class="vazio" style="padding:28px 0">Consultando o APIC…</div>' : f.erro ? `<div class="falhou" style="font-size:13px">${esc(f.erro)}</div>` : `<div class="ab-t"><table><thead><tr>${ACIB_COLS.map(([k, t]) => `<th data-abo="${k}">${t}${ACIB.ord === k ? (ACIB.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>
           ${L.length ? L.map(p => `<tr data-abf="${esc(f.id)}" data-abp="${f.peers.indexOf(p)}"><td>${esc(p.pod)}</td><td>${esc(p.node)}</td><td>${esc(p.node_nome)}</td><td>${esc(p.descricao)}</td><td class="m">${esc(p.peer)}</td><td>${tag(p)}</td><td>${esc(p.asn)}</td><td>${esc(p.interface)}</td></tr>`).join('') : `<tr><td colspan="8" class="sub" style="text-align:center;cursor:default">Nenhum peer${q || ACIB.st ? ' com esse filtro' : ''}.</td></tr>`}</tbody></table></div>`}
         ${f.carregando || f.erro ? '' : `<div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== f.peers.length ? ` de ${f.peers.length}` : ''}${f.apic ? ` · via APIC ${esc(f.apic)} · ${nfmt(f.duracao_ms)} ms` : ''}</div>`}</section>`; }).join('')}</div>`;
+  A.querySelectorAll('[data-abmf]').forEach(b => b.onclick = () => { ACIB.mapa = b.dataset.abmf; aciBgpDesenhar(); });
+  A.querySelectorAll('[data-abmi]').forEach(g => g.onclick = () => aciBgpDetalhe(d.fabrics.find(f => f.id === ACIB.mapa), +g.dataset.abmi));
   A.querySelectorAll('[data-abk]').forEach(b => b.onclick = () => { ACIB.st = ACIB.st === b.dataset.abk ? '' : b.dataset.abk; aciBgpDesenhar(); });
   A.querySelectorAll('[data-abo]').forEach(h => h.onclick = () => { const k = h.dataset.abo; ACIB.dir = ACIB.ord === k ? -ACIB.dir : 1; ACIB.ord = k; aciBgpDesenhar(); });
   A.querySelectorAll('[data-abp]').forEach(tr => tr.onclick = () => aciBgpDetalhe(d.fabrics.find(f => f.id === tr.dataset.abf), +tr.dataset.abp));
