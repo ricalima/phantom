@@ -10009,7 +10009,8 @@ def aci_switch_dados(f, node, forcar=False):
         t = fcot.get(x["interface"])
         portas.append({**x, "modulo": mod, "num": num, "sub": sub, "nao_config": False,
                        "fcot": {"pid": t["pid"], "serial": t["serial"], "tipo": t["tipo"], "tipo_nome": t.get("tipo_nome", "NA"),
-                                "categoria": aci_trx_categoria(t["pid"], t["tipo"], t.get("tipo_nome", ""))} if t else None})
+                                "categoria": aci_trx_categoria(t["pid"], t["tipo"], t.get("tipo_nome", "")),
+                                **{k: t.get(k) for k in ("rx", "tx", "temp", "rx_st", "tx_st", "temp_st", "rx_lanes", "tx_lanes", "temp_lanes", "dom") if k in t}} if t else None})
     if cat:  # modelo conhecido: forma pelo datasheet e as portas que faltam entram como não configuradas
         forma_de = {n: fm for fm, a, b in cat for n in range(a, b + 1)}
         tem = {p["num"] for p in portas if p["modulo"] == 1}

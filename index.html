@@ -588,6 +588,7 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .idb-r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:12.5px}.idb-r .sub{font-size:11.5px}.idb-r[data-aiin]{cursor:pointer;border-radius:8px}.idb-r[data-aiin]:hover{background:var(--deep)}.idb-v{font-size:12.5px;padding:6px 0}
 @media (max-width:1300px){.idb-g,.idb-g1{grid-template-columns:repeat(2,minmax(0,1fr))}.idb-g>.idb-c:nth-child(3){grid-column:span 2}}@media (max-width:800px){.idb-g,.idb-g1{grid-template-columns:1fr}}
 .aif-g{grid-template-columns:1fr 1.25fr 1.45fr}.aif-k{cursor:pointer;border-radius:8px;padding:2px 6px;margin:-2px -6px}.aif-k:hover{background:var(--deep)}.idb-r[data-aifi],.idb-r[data-atdi]{cursor:pointer;border-radius:8px}.idb-r[data-aifi]:hover,.idb-r[data-atdi]:hover{background:var(--deep)}.idb-b[data-atfb]{cursor:pointer;padding:2px 4px;margin:0 -4px}.idb-b[data-atfb]:hover{background:var(--deep)}@media (max-width:1300px){.aif-g{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (max-width:800px){.aif-g{grid-template-columns:1fr}.aif-g>.idb-c:nth-child(3){grid-column:auto}}
+.sw-ruim{border-color:rgba(244,112,103,.55)!important}.sw-ruim .at-n{background:rgba(244,112,103,.2);color:#ffb3ae}
 .ex-pe{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ex-pe>.sub{flex:1 1 auto;min-width:0}.ex-bt{margin-left:auto;display:inline-flex;align-items:center;gap:7px;border-radius:10px}.ex-bt:disabled{opacity:.6;cursor:wait}
 .ab-svg.ab-foco .ab-lins .ab-l{opacity:.07}.ab-svg.ab-foco .ab-nos .ab-no,.ab-svg.ab-foco .ab-bds .ab-bd{opacity:.3}
 .ab-svg .ab-topo{pointer-events:none}.ab-svg .ab-topo .ab-l path{stroke-width:3.4;stroke-opacity:1}.ab-svg .ab-topo .ab-l circle{r:4}.ab-svg .ab-topo .ab-no rect{stroke:#58a6ff;stroke-width:2}
@@ -2813,6 +2814,7 @@ const SW_COR = {up: '#2ea043', down: '#da3633', adm: '#4a5363'};
 const SW_CAT = [['fibra-mm', 'Fibra multimodo', 'SR, SR4, BIDI'], ['fibra-sm', 'Fibra monomodo', 'LR, LR4, ER'], ['eletrico', 'Elétrico RJ45', 'GLC-TE, SFP-10G-T'], ['dac', 'DAC (cobre twinax)', 'SFP-H10GB-CU, QSFP-CU']];
 const SW_CAT_NOME = {'fibra-mm': 'fibra multimodo', 'fibra-sm': 'fibra monomodo', eletrico: 'elétrico RJ45', dac: 'DAC cobre', outro: 'outro'};
 const swEst = p => p.admin === 'down' ? 'adm' : p.oper === 'up' ? 'up' : 'down';
+const swTrxRuim = p => !!p.fcot && p.oper === 'up' && (p.fcot.dom === 'alarm' || p.fcot.dom === 'warning');  // mesma regra do KPI Óptica fora do limite
 const swTemTrx = p => p.forma === 'rj45' || !!p.fcot || (p.trx && p.trx !== 'sfpAbsent' && p.trx !== 'NA');
 const swErro = p => (+p.rx_err || 0) > 0 || (+p.tx_err || 0) > 0 || (+p.crc || 0) > 0;
 function swTrxSvg(cat, w = 150) {
@@ -3224,11 +3226,11 @@ function swDesenhar() {
     const red = v => +v > 0 ? `<span style="color:#ffb3ae;font-weight:600">${esc(nfmt(+v))}</span>` : esc(nfmt(+v || 0));
     const L = [['Description', esc(p.descricao)], ['Admin / Oper', `<span class="es-tag ${p.admin === 'up' ? 'ok' : ''}">${esc(p.admin)}</span> <span class="es-tag ${p.oper === 'up' ? 'ok' : e === 'down' ? 'fa' : ''}">${esc(p.oper)}</span>`], ['Speed', esc(p.velocidade)], ['Mode', esc(p.modo)], ['VLAN', esc(p.vlan)], ['PolicyGroup', esc(p.policy)],
       ['Transceiver', p.fcot ? `${esc(p.fcot.pid)} · ${esc(SW_CAT_NOME[p.fcot.categoria] || p.fcot.categoria)}${p.fcot.tipo !== 'NA' ? ' · ' + esc(p.fcot.tipo) : ''}` : p.forma === 'rj45' ? 'Porta RJ45 (cobre)' : esc(p.trx === 'sfpAbsent' ? 'sem transceiver (sfpAbsent)' : p.trx)],
-      ['Serial', p.fcot ? esc(p.fcot.serial) : 'NA'], ['LLDP', esc(p.lldp)], ['CDP', esc(p.cdp)], ['MAC', esc(p.mac)], ['RX / TX Errors', `${red(p.rx_err)} / ${red(p.tx_err)}`], ['CRC', red(p.crc)], ['RX / TX Discards', `${esc(nfmt(+p.rx_desc || 0))} / ${esc(nfmt(+p.tx_desc || 0))}`], ['Drop Events', esc(nfmt(+p.drop || 0))]];
+      ['Serial', p.fcot ? esc(p.fcot.serial) : 'NA'], ...(p.fcot && p.fcot.dom && p.fcot.dom !== 'NA' ? [['Rx / Tx / Temp', swDomResumo(p)]] : []), ['LLDP', esc(p.lldp)], ['CDP', esc(p.cdp)], ['MAC', esc(p.mac)], ['RX / TX Errors', `${red(p.rx_err)} / ${red(p.tx_err)}`], ['CRC', red(p.crc)], ['RX / TX Discards', `${esc(nfmt(+p.rx_desc || 0))} / ${esc(nfmt(+p.tx_desc || 0))}`], ['Drop Events', esc(nfmt(+p.drop || 0))]];
     det = `<section class="card"><div style="display:flex;align-items:center;gap:14px;margin-bottom:8px">${p.forma === 'rj45' && !p.fcot ? `<svg viewBox="0 0 150 70" width="150" height="70"><rect x="40" y="12" width="70" height="46" rx="5" fill="${SW_COR[e]}" fill-opacity=".9"/><rect x="60" y="42" width="30" height="16" rx="2" fill="#0b0f14" fill-opacity=".5"/></svg>` : swTrxSvg(cat)}
-      <div><div class="sub" style="font-size:12px">Interface selecionada</div><b style="font-size:18px">${esc(p.interface)}</b> <span class="es-tag ${e === 'up' ? 'ok' : e === 'down' ? 'fa' : ''}" style="vertical-align:middle">${e === 'adm' ? 'admin down' : esc(p.oper)}</span>${err ? ' <span class="es-tag al" style="vertical-align:middle">com erros</span>' : ''}</div>
+      <div><div class="sub" style="font-size:12px">Interface selecionada</div><b style="font-size:18px">${esc(p.interface)}</b> <span class="es-tag ${e === 'up' ? 'ok' : e === 'down' ? 'fa' : ''}" style="vertical-align:middle">${e === 'adm' ? 'admin down' : esc(p.oper)}</span>${err ? ' <span class="es-tag al" style="vertical-align:middle">com erros</span>' : ''}${swTrxRuim(p) ? ` <span class="es-tag ${p.fcot.dom === 'alarm' ? 'fa' : 'al'}" style="vertical-align:middle">${p.fcot.dom === 'alarm' ? 'óptica em alarme' : 'óptica em atenção'}</span>` : ''}</div>
       <button class="btn" id="sw_cp" style="margin-left:auto">Copiar</button></div>
-      <table class="sw-dt" style="width:100%;border-collapse:collapse"><tbody>${L.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</tbody></table></section>`;
+      <table class="sw-dt" style="width:100%;border-collapse:collapse"><tbody>${L.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</tbody></table>${p.fcot && p.fcot.dom && p.fcot.dom !== 'NA' ? `<div style="margin-top:12px">${aciDomTabela(p.fcot)}</div>` : ''}</section>`;
   }
   const gaiolas = P.filter(x => x.forma !== 'rj45' && !x.nao_config);
   const vaz = gaiolas.filter(x => !swTemTrx(x)).length;
@@ -3239,7 +3241,7 @@ function swDesenhar() {
     + (cc.outro ? `<div class="card sw-tc" data-swmc="outro" data-dica="Mostrar no painel">${swTrxSvg('outro')}<b style="font-size:13.5px">Outros</b><div class="sub" style="font-size:12px">tipo não identificado</div><div class="q">${nfmt(cc.outro)}</div></div>` : '')
     + `<div class="card sw-tc" data-swmc="vazia" data-dica="Mostrar no painel">${swTrxSvg(null)}<b style="font-size:13.5px">Sem transceiver</b><div class="sub" style="font-size:12px">sfpAbsent</div><div class="q" style="color:var(--muted)">${nfmt(vaz)}</div></div>`;
   const nCards = SW_CAT.length + (cc.outro ? 1 : 0) + 1;
-  const trx = `<section class="card" style="min-width:0"><div style="display:flex;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px"><b style="font-size:14.5px">Transceivers deste switch</b><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn peq" data-swesp="disp" data-dica="Admin down, Oper down e descrição LIVRE">Transceiver disponível <span class="at-n">${nfmt(comTrx.filter(aciTrxDisp).length)}</span></button><button class="btn peq" data-swesp="poss" data-dica="Oper down, Admin up ou down e descrição sem LIVRE">Possivelmente disponível <span class="at-n">${nfmt(comTrx.filter(aciTrxPoss).length)}</span></button></span><span class="sub" style="font-size:12.5px">${nfmt(comTrx.length)} inseridos · ${nfmt(vaz)} portas vazias${nRjC ? ` · ${nRjC} portas RJ45 (cobre)` : ''}</span></div>
+  const trx = `<section class="card" style="min-width:0"><div style="display:flex;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px"><b style="font-size:14.5px">Transceivers deste switch</b><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn peq" data-swesp="disp" data-dica="Admin down, Oper down e descrição LIVRE">Transceiver disponível <span class="at-n">${nfmt(comTrx.filter(aciTrxDisp).length)}</span></button><button class="btn peq" data-swesp="poss" data-dica="Oper down, Admin up ou down e descrição sem LIVRE">Possivelmente disponível <span class="at-n">${nfmt(comTrx.filter(aciTrxPoss).length)}</span></button><button class="btn peq${comTrx.some(swTrxRuim) ? ' sw-ruim' : ''}" data-swesp="dom" data-dica="Link ativo com Rx, Tx ou temperatura fora dos limites do próprio módulo">Transceivers com problema <span class="at-n">${nfmt(comTrx.filter(swTrxRuim).length)}</span></button></span><span class="sub" style="font-size:12.5px">${nfmt(comTrx.length)} inseridos · ${nfmt(vaz)} portas vazias${nRjC ? ` · ${nRjC} portas RJ45 (cobre)` : ''}</span></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">${cards}</div>
     ${Object.keys(pc).length ? `<div style="margin-top:14px"><div class="sub" style="font-size:12.5px;margin-bottom:4px">Por modelo (Cisco PID)</div>${Object.entries(pc).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="dz-l sw-pidl" data-swmp="${esc(k)}" data-dica="Mostrar no painel"><span class="n" style="color:var(--ink);font-family:var(--mono)">${esc(k)}</span><span class="x">${nfmt(v)}</span></div>`).join('')}</div>` : ''}</section>`;
   A.innerHTML = `${erros.length ? `<div class="falhou" style="margin-bottom:12px">${erros.map(([k, v]) => `<b>${({inv: 'Inventário', saude: 'System Health', if: 'Interfaces', trx: 'Transceivers'})[k]}:</b> ${esc(v)}`).join('<br>')}</div>` : ''}${cab}${painel}
@@ -3255,13 +3257,18 @@ function swDesenhar() {
   if ($('#sw_vira')) $('#sw_vira').onclick = () => { ACISW.tras = !ACISW.tras; const pn = A.querySelector('.sw-painel'); pn.classList.toggle('tras', ACISW.tras); $('#sw_vira').setAttribute('aria-checked', ACISW.tras); };
   A.querySelectorAll('[data-swmp]').forEach(c => c.onclick = () => pular(g => g.dataset.swpid === c.dataset.swmp));
   A.querySelectorAll('[data-swesp]').forEach(c => c.onclick = () => {  // mesmas regras dos botões da tela Transceivers
-    const fn = c.dataset.swesp === 'disp' ? aciTrxDisp : aciTrxPoss;
+    const fn = c.dataset.swesp === 'disp' ? aciTrxDisp : c.dataset.swesp === 'dom' ? swTrxRuim : aciTrxPoss;
     const ifs = new Set(P.filter(x => x.fcot && !x.nao_config && fn(x)).map(x => x.interface));
     pular(g => ifs.has(g.dataset.swp));
   });
   if ($('#sw_cp') && p) $('#sw_cp').onclick = () => copiar(`${n.node_nome} ${p.interface}\n` + [...A.querySelectorAll('.sw-dt tr')].map(tr => `${tr.children[0].textContent}: ${tr.children[1].textContent}`).join('\n'), 'Detalhes copiados.');
 }
 const swLink = (fid, node, porta) => `#/aci/switch/${encodeURIComponent(fid)}/${encodeURIComponent(node)}${porta ? '?porta=' + encodeURIComponent(porta) : ''}`;
+function swDomResumo(p) {
+  const f = p.fcot, un = {rx: ' dBm', tx: ' dBm', temp: ' °C'};
+  return ['rx', 'tx', 'temp'].map(k => { const v = f[k]; if (v == null || v === 'NA') return '-'; const st = f[k + '_st'];
+    return `<span style="${st > 0 && p.oper === 'up' ? `color:${DOM_COR[st]};font-weight:600` : ''}">${esc((+v).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}))}${un[k]}</span>`; }).join(' / ') + (aciDomTexto(f) && p.oper === 'up' ? `<div class="sub" style="font-size:11.5px">${esc(aciDomTexto(f))}</div>` : '');
+}
 function aciDomTabela(t) {
   const ks = [['rx', 'Rx power', 'dBm'], ['tx', 'Tx power', 'dBm'], ['temp', 'Temperature', '°C']].filter(([k]) => (t[k + '_lanes'] || []).length);
   if (!ks.length) return '';
