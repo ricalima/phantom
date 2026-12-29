@@ -596,6 +596,21 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .ah-v{font-size:28px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}.ah-s{font-size:11.5px;margin-bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ah-fb{display:flex;gap:5px;margin-top:auto}.ah-fb span{flex:1;height:6px;border-radius:99px}
 .ah-pulse{width:8px;height:8px;border-radius:50%;background:var(--c);animation:ahp 1.8s infinite}@keyframes ahp{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 70%,transparent)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}@media (prefers-reduced-motion:reduce){.ah-pulse{animation:none}}
+.bz-w{padding:0 2px 12px}.bz-f{display:flex;align-items:center;gap:8px;height:40px;padding:0 10px 0 12px;border-radius:12px;background:var(--deep);border:1px solid var(--line2);color:var(--muted);cursor:text;transition:border-color .15s,box-shadow .15s}
+.bz-f:focus-within{border-color:#1f6feb;box-shadow:0 0 0 3px rgba(31,111,235,.18);color:var(--ink)}.bz-f input{all:unset;flex:1;min-width:0;font-size:13.5px;color:var(--ink)}.bz-f input::placeholder{color:var(--muted)}
+.bz-k{font-size:11px;font-family:var(--mono);padding:1px 6px;border-radius:6px;border:1px solid var(--line2);color:var(--muted);white-space:nowrap}.bz-f:focus-within .bz-k{display:none}
+aside.fechado .bz-w{display:flex;justify-content:center}aside.fechado .bz-f{width:44px;justify-content:center;padding:0;cursor:pointer}aside.fechado .bz-f input,aside.fechado .bz-k{display:none}
+#bz_p{position:fixed;z-index:70;width:680px;max-width:calc(100vw - 24px);max-height:calc(100vh - 40px);display:flex;flex-direction:column;background:#161b22;border:1px solid var(--line2);border-radius:18px;box-shadow:0 24px 60px -12px rgba(0,0,0,.75);overflow:hidden}
+#bz_p .bz-seta{position:absolute;left:-7px;top:16px;width:12px;height:12px;background:#161b22;border-left:1px solid var(--line2);border-bottom:1px solid var(--line2);transform:rotate(45deg)}
+.bz-top{padding:12px 18px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}.bz-top b{color:var(--ink)}
+.bz-l{overflow:auto;padding:4px 0}.bz-g{padding:8px 10px 2px}.bz-gt{display:flex;justify-content:space-between;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:6px 10px}
+.bz-r{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:12px;font-size:13.5px;color:var(--ink);text-decoration:none;cursor:pointer}.bz-r.sel{background:#1f2a44}
+.bz-ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none;font-size:10.5px;font-weight:700;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c);border:1px solid color-mix(in srgb,var(--c) 30%,transparent)}
+.bz-tx{min-width:0;flex:1}.bz-tx>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bz-tx .sub{font-size:12px}.bz-r mark{background:rgba(242,196,109,.22);color:#f2c46d;border-radius:4px;padding:0 2px}
+.bz-tag{font-size:11px;padding:2px 9px;border-radius:99px;white-space:nowrap;background:var(--deep);color:var(--ink2)}.bz-tag.ok{background:rgba(63,185,132,.14);color:#7ee2b0}.bz-tag.fa{background:rgba(244,112,103,.15);color:#ffb3ae}.bz-tag.al{background:rgba(224,163,58,.15);color:#f2c46d}
+.bz-mais{font-size:12px;color:var(--muted);padding:2px 10px 6px 52px}.bz-vz{padding:22px 18px;color:var(--muted);font-size:13px}
+.bz-pe{display:flex;gap:16px;padding:10px 18px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);align-items:center}.bz-pe kbd{font-family:var(--mono);border:1px solid var(--line2);border-radius:5px;padding:0 5px;margin-right:4px;font-size:11px}
+.bz-pe a{margin-left:auto;color:var(--muted)}
 .ex-pe{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ex-pe>.sub{flex:1 1 auto;min-width:0}.ex-bt{margin-left:auto;display:inline-flex;align-items:center;gap:7px;border-radius:10px}.ex-bt:disabled{opacity:.6;cursor:wait}
 .ab-svg.ab-foco .ab-lins .ab-l{opacity:.07}.ab-svg.ab-foco .ab-nos .ab-no,.ab-svg.ab-foco .ab-bds .ab-bd{opacity:.3}
 .ab-svg .ab-topo{pointer-events:none}.ab-svg .ab-topo .ab-l path{stroke-width:3.4;stroke-opacity:1}.ab-svg .ab-topo .ab-l circle{r:4}.ab-svg .ab-topo .ab-no rect{stroke:#58a6ff;stroke-width:2}
@@ -927,6 +942,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
     <div class="marca">
       <a href="#/" class="logo" aria-label="Phantom — início"><span id="logofant"></span> <svg class="rot" width="116" height="16" viewBox="0 0 532 72" role="img" aria-label="Phantom" style="flex:none"><g fill="#E6EDF3" transform="translate(1,71.00)"><path transform="translate(0.00,0) scale(0.10000,-0.10000)" d="M69 0V700H352Q418 700 468.0 674.0Q518 648 547.0 600.5Q576 553 576 488V474Q576 410 546.5 362.0Q517 314 466.5 288.0Q416 262 352 262H190V0ZM190 371H340Q392 371 423.5 399.0Q455 427 455 476V486Q455 535 424.0 563.0Q393 591 340 591H190Z"/><path transform="translate(70.30,0) scale(0.10000,-0.10000)" d="M69 0V700H190V406H466V700H587V0H466V296H190V0Z"/><path transform="translate(145.90,0) scale(0.10000,-0.10000)" d="M20 0 212 700H421L613 0H489L447 160H186L144 0ZM214 270H419L325 625H308Z"/><path transform="translate(219.20,0) scale(0.10000,-0.10000)" d="M69 0V700H299L464 81H480V700H599V0H370L205 619H188V0Z"/><path transform="translate(296.00,0) scale(0.10000,-0.10000)" d="M234 0V591H25V700H563V591H354V0Z"/><path transform="translate(364.80,0) scale(0.10000,-0.10000)" d="M337 -14Q207 -14 129.5 58.5Q52 131 52 267V433Q52 569 129.5 641.5Q207 714 337 714Q468 714 545.0 641.5Q622 569 622 433V267Q622 131 545.0 58.5Q468 -14 337 -14ZM337 94Q415 94 458.5 139.5Q502 185 502 263V437Q502 515 458.5 560.5Q415 606 337 606Q260 606 216.5 560.5Q173 515 173 437V263Q173 185 216.5 139.5Q260 94 337 94Z"/><path transform="translate(442.20,0) scale(0.10000,-0.10000)" d="M69 0V700H294L430 81H447L584 700H808V0H692V613H675L539 0H339L203 613H186V0Z"/></g></svg></a><button type="button" class="mn-bt" id="mn_bt" aria-label="Recolher menu" data-dica="Recolher menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 3v18"/><path class="mn-fe" d="M16 9l-3 3 3 3"/><path class="mn-ab" d="M13 9l3 3-3 3"/></svg></button>
     </div>
+    <div class="bz-w"><label class="bz-f" id="bz_f" data-dica-lado="dir"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="bz_q" type="search" placeholder="Buscar" aria-label="Busca geral" autocomplete="off" autocapitalize="off" spellcheck="false"><span class="bz-k">Ctrl K</span></label></div>
     <nav aria-label="Menu principal">
       <a href="#/" data-r="home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span class="rot">Home</span></a>
       <div class="grp">
@@ -6876,6 +6892,95 @@ async function rota() {
   return viewHome();
 }
 window.addEventListener('hashchange', rota);
+// ---------------------------------------------------------------- Busca geral (campo abaixo do logo, Ctrl K)
+const BZ = {q: '', d: null, sel: 0, itens: [], t: null, seq: 0};
+const BZ_GRUPOS = [['tela', 'Telas e Tools', '↗', '#9aa4b0'], ['bgp', 'BGP', 'BGP', '#a371f7'], ['switch', 'Switches ACI', 'SW', '#58a6ff'], ['interface', 'Interfaces ACI', 'IF', '#58a6ff'],
+  ['trx', 'Transceivers', 'TRX', '#2ee6d6'], ['link', 'Links', 'LK', '#2ee6d6'], ['f5', 'F5', 'F5', '#f0855e'], ['dns', 'DNS', 'DNS', '#7cb7ff'], ['lg', 'Looking Glass', 'LG', '#3fb984'],
+  ['dominio', 'Domínios', 'DOM', '#d2a8ff'], ['log', 'Logs', 'LOG', '#9aa4b0']];
+function bzTelas(q) {  // telas do menu e abas do Tools, para usar a busca como atalho
+  const qn = norm(q), L = [];
+  document.querySelectorAll('#menu nav a[href^="#/"]').forEach(a => {
+    const nome = (a.querySelector('.rot')?.firstChild?.textContent || a.textContent).trim(), grp = a.closest('.grp')?.querySelector('button.pai .rot')?.firstChild?.textContent?.trim() || '';
+    if (nome && norm(nome + ' ' + grp).includes(qn)) L.push({t: grp ? `${grp} › ${nome}` : nome, s: 'Abrir a tela', href: a.getAttribute('href')});
+  });
+  (typeof FERR_GRUPOS !== 'undefined' ? FERR_GRUPOS : []).forEach(([g, abas]) => abas.forEach(([k, n]) => { if (norm(n + ' ' + g + ' tools').includes(qn)) L.push({t: `Tools › ${n}`, s: g, aba: k}); }));
+  const vist = new Set(); return L.filter(x => { const k = x.t; if (vist.has(k)) return false; vist.add(k); return true; });
+}
+function bzMarca(txt, q) {
+  let h = esc(txt);
+  q.split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length).forEach(t => { const e = esc(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); h = h.replace(new RegExp(`(${e})(?![^<]*>)`, 'ig'), '<mark>$1</mark>'); });
+  return h;
+}
+function bzAbrirPainel() {
+  let p = $('#bz_p');
+  if (!p) { p = document.createElement('div'); p.id = 'bz_p'; p.setAttribute('role', 'listbox'); document.body.appendChild(p); }
+  const f = $('#bz_f').getBoundingClientRect();
+  if (innerWidth < 900) { p.style.left = '12px'; p.style.top = (f.bottom + 8) + 'px'; p.style.maxHeight = `calc(100vh - ${f.bottom + 20}px)`; }
+  else { p.style.left = (f.right + 14) + 'px'; p.style.top = Math.max(12, f.top - 6) + 'px'; p.style.maxHeight = `calc(100vh - ${Math.max(12, f.top - 6) + 20}px)`; }
+  return p;
+}
+function bzFechar() { const p = $('#bz_p'); if (p) p.remove(); }
+function bzDesenhar() {
+  const q = BZ.q; if (q.length < 2) { bzFechar(); return; }
+  const p = bzAbrirPainel(), G = Object.assign({tela: (() => { const L = bzTelas(q); return {total: L.length, itens: L.slice(0, 4)}; })()}, (BZ.d && BZ.d.q === q ? BZ.d.grupos : {}));
+  BZ.itens = []; let tot = 0, areas = 0;
+  const corpo = BZ_GRUPOS.filter(([k]) => G[k] && G[k].itens.length).map(([k, nome, ic, cor]) => {
+    const g = G[k]; tot += g.total; areas++;
+    return `<div class="bz-g"><div class="bz-gt"><span>${nome}</span><span>${g.total > g.itens.length ? `${nfmt(g.itens.length)} de ${nfmt(g.total)}` : nfmt(g.total) + (g.total === 1 ? ' resultado' : ' resultados')}</span></div>
+      ${g.itens.map(it => { const n = BZ.itens.push({k, it}) - 1; return `<div class="bz-r${n === BZ.sel ? ' sel' : ''}" data-bzi="${n}" role="option" aria-selected="${n === BZ.sel}"><span class="bz-ic" style="--c:${cor}">${ic}</span><div class="bz-tx"><div class="${['switch', 'interface', 'trx', 'bgp'].includes(k) ? 'm' : ''}">${bzMarca(it.t || '', q)}</div><div class="sub">${bzMarca(it.s || '', q)}</div></div>${it.tag && it.tag !== 'NA' ? `<span class="bz-tag ${it.st || ''}">${esc(it.tag)}</span>` : ''}</div>`; }).join('')}
+      ${g.total > g.itens.length && k !== 'log' ? `<div class="bz-mais">+ ${nfmt(g.total - g.itens.length)} na tela de ${nome}</div>` : ''}</div>`;
+  }).join('');
+  const carregando = !BZ.d || BZ.d.q !== q;
+  p.innerHTML = `<span class="bz-seta"${innerWidth < 900 ? ' hidden' : ''}></span><div class="bz-top">${carregando && !tot ? 'Procurando…' : `${nfmt(tot)} resultado${tot === 1 ? '' : 's'} para <b>${esc(q)}</b>${areas ? ` · em ${areas} área${areas === 1 ? '' : 's'}` : ''}${carregando ? ' · procurando…' : ''}`}</div>
+    <div class="bz-l">${corpo || (carregando ? '' : '<div class="bz-vz">Nada encontrado. A busca olha o que o Phantom já tem carregado (ACI, links, F5, DNS, Looking Glass, domínios e os logs dos últimos 7 dias).</div>')}</div>
+    <div class="bz-pe"><span><kbd>↑↓</kbd>navegar</span><span><kbd>Enter</kbd>abrir</span><span><kbd>Esc</kbd>fechar</span>${EU.perfil === 'admin' && q.length >= 3 ? `<a href="#/admin/logs/sistema" id="bz_logs">Buscar "${esc(q)}" nos logs do sistema →</a>` : ''}</div>`;
+  p.querySelectorAll('[data-bzi]').forEach(r => { r.onmousedown = e => e.preventDefault(); r.onclick = () => bzIr(+r.dataset.bzi); r.onmouseenter = () => { BZ.sel = +r.dataset.bzi; p.querySelectorAll('.bz-r').forEach(x => { x.classList.toggle('sel', x === r); x.setAttribute('aria-selected', x === r); }); }; });
+  const bl = $('#bz_logs'); if (bl) { bl.onmousedown = e => e.preventDefault(); bl.onclick = () => { SIS.busca = q; bzSair(); }; }
+}
+function bzSair() { bzFechar(); const i = $('#bz_q'); if (i) { i.value = ''; i.blur(); } BZ.q = ''; BZ.sel = 0; }
+function bzNavegar(h) { if (location.hash === h) rota(); else location.hash = h; }
+function bzIr(n) {
+  const x = BZ.itens[n]; if (!x) return;
+  const {k, it} = x, q = BZ.q;
+  bzSair();
+  if (k === 'tela') { if (it.aba) { FERR.aba = it.aba; bzNavegar('#/ferramentas'); } else bzNavegar(it.href); return; }
+  if (k === 'bgp') { ACIB.busca = it.peer || ''; ACIB.st = ''; ACIB.mapa = it.fid || ACIB.mapa; return bzNavegar('#/aci/bgp'); }
+  if (k === 'switch') { if (it.role === 'controller') { ACII.busca = it.t; ACII.k = ''; ACII.fab = it.fid; return bzNavegar('#/aci/inventario'); } return bzNavegar(swLink(it.fid, it.node)); }
+  if (k === 'interface' || k === 'trx') return bzNavegar(swLink(it.fid, it.node, it.iface));
+  if (k === 'link') { BUSCA = q; return bzNavegar('#/links'); }
+  if (k === 'f5') return bzNavegar(it.mud ? '#/f5/m/' + it.mud : '#/f5');
+  if (k === 'dns') return bzNavegar('#/dns');
+  if (k === 'lg') return bzNavegar('#/lg');
+  if (k === 'dominio') { DOM.busca = it.dominio; return bzNavegar('#/dominios'); }
+  if (k === 'log') { if (it.fonte === 'syslog') return bzNavegar(`#/syslog/busca?${new URLSearchParams({host: it.host || '', dia: it.dia || ''})}`); SIS.busca = q; return bzNavegar('#/admin/logs/sistema'); }
+}
+async function bzBuscar() {
+  const q = BZ.q, seq = ++BZ.seq;
+  const r = await api('/api/busca?q=' + encodeURIComponent(q));
+  if (seq !== BZ.seq || q !== BZ.q) return;
+  BZ.d = r.ok ? r : {q, grupos: {}};
+  bzDesenhar();
+}
+(() => {
+  const i = $('#bz_q'), f = $('#bz_f'); if (!i) return;
+  i.addEventListener('input', () => { BZ.q = i.value.trim(); BZ.sel = 0; clearTimeout(BZ.t); bzDesenhar(); if (BZ.q.length >= 2) BZ.t = setTimeout(bzBuscar, 220); });
+  i.addEventListener('focus', () => { if (BZ.q.length >= 2) bzDesenhar(); });
+  i.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== i) bzFechar(); }, 120));
+  i.addEventListener('keydown', e => {
+    const n = BZ.itens.length;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); bzSair(); }
+    else if (e.key === 'ArrowDown' && n) { e.preventDefault(); BZ.sel = (BZ.sel + 1) % n; bzDesenhar(); $('#bz_p .bz-r.sel')?.scrollIntoView({block: 'nearest'}); }
+    else if (e.key === 'ArrowUp' && n) { e.preventDefault(); BZ.sel = (BZ.sel - 1 + n) % n; bzDesenhar(); $('#bz_p .bz-r.sel')?.scrollIntoView({block: 'nearest'}); }
+    else if (e.key === 'Enter' && n) { e.preventDefault(); bzIr(BZ.sel); }
+  });
+  f.addEventListener('click', () => { if ($('#menu').classList.contains('fechado')) { menuRecolher(false); setTimeout(() => i.focus(), 60); } });
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if ($('#menu').classList.contains('fechado')) menuRecolher(false); i.focus(); i.select(); }
+  });
+  addEventListener('resize', () => { if ($('#bz_p')) bzDesenhar(); });
+  addEventListener('hashchange', bzFechar);
+})();
+
 async function carregar() { EST = await api('/api/estado'); return EST; }
 
 // ---------------------------------------------------------------- home

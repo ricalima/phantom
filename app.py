@@ -10176,6 +10176,113 @@ async def aci_resumo_api(req):
     return j({"ok": True, "fabrics": await run_in_threadpool(todos), "quando": agora()})
 
 
+# ---------------------------------------------------------------- Busca geral (campo do menu)
+BUSCA_MAX = 6  # por grupo
+
+
+def _bz_norm(t):
+    t = unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().lower()
+    return t
+
+
+def _bz_cache(tipo, f):
+    """Só o que já está em memória: a busca nunca dispara consulta nova no APIC."""
+    c = _aci_bgp_cache.get((tipo, f["id"]))
+    return c[1] if c else None
+
+
+def busca_geral(q, admin):
+    qn = _bz_norm(q).strip()
+    termos = [t for t in qn.split() if t]
+    bate = lambda *campos: all(t in _bz_norm(" ".join(str(x) for x in campos if x not in (None, "NA"))) for t in termos)  # noqa: E731
+    G = {}
+
+    def add(g, item):
+        L = G.setdefault(g, {"total": 0, "itens": []})
+        L["total"] += 1
+        if len(L["itens"]) < BUSCA_MAX:
+            L["itens"].append(item)
+    for f in aci_fabrics():
+        bgp = _bz_cache("bgp", f) or {}
+        for i, p in enumerate(bgp.get("peers") or []):
+            if bate(p.get("peer"), p.get("descricao"), p.get("nome"), p.get("alias"), p.get("asn"), p.get("node_nome"), p.get("l3out"), p.get("tenant")):
+                nome = p.get("descricao") if p.get("descricao") not in (None, "NA", "") else (p.get("nome") if p.get("nome") not in (None, "NA") else "")
+                add("bgp", {"t": f"{nome + ' · ' if nome else ''}{p.get('peer')}", "s": f"{p.get('node_nome')} · AS {p.get('asn')} · {f['nome']}",
+                            "tag": p.get("status"), "st": "ok" if p.get("up") else "fa", "fid": f["id"], "peer": p.get("peer"), "i": i})
+        inv = _bz_cache("inv", f) or {}
+        for n in inv.get("nodes") or []:
+            if bate(n.get("node_nome"), n.get("serial"), n.get("endereco"), n.get("modelo"), "node " + str(n.get("node"))):
+                add("switch", {"t": n.get("node_nome"), "s": f"Node {n.get('node')} · {n.get('role')} · {n.get('modelo')} · {n.get('serial')} · {f['nome']}",
+                               "tag": n.get("estado_fabric"), "st": "ok" if n.get("estado_fabric") == "active" else "" if n.get("role") == "controller" else "fa",
+                               "fid": f["id"], "node": n.get("node"), "role": n.get("role")})
+        ifs = _bz_cache("if", f) or {}
+        for t in ifs.get("ifs") or []:
+            if bate(t.get("device"), t.get("interface"), t.get("descricao"), t.get("mac"), t.get("lldp"), t.get("cdp")) and (
+                    any(x in _bz_norm(" ".join(str(t.get(k) or "") for k in ("descricao", "mac", "lldp", "cdp"))) for x in termos) or len(termos) > 1):
+                add("interface", {"t": f"{t.get('device')} · {t.get('interface')}", "s": f"Description: {t.get('descricao')} · {t.get('velocidade')} · {f['nome']}",
+                                  "tag": t.get("oper"), "st": "ok" if t.get("oper") == "up" else "fa" if t.get("admin") == "up" else "",
+                                  "fid": f["id"], "node": t.get("node"), "iface": t.get("interface")})
+        trx = _bz_cache("trx", f) or {}
+        for t in trx.get("trx") or []:
+            if bate(t.get("serial"), t.get("pid"), t.get("node_nome"), t.get("interface")) and any(x in _bz_norm(f"{t.get('serial')} {t.get('pid')}") for x in termos):
+                ruim = t.get("oper") == "up" and t.get("dom") in ("alarm", "warning")
+                add("trx", {"t": f"{t.get('pid')} · {t.get('serial')}", "s": f"{t.get('node_nome')} · {t.get('interface')} · {f['nome']}",
+                            "tag": ("óptica em alarme" if t.get("dom") == "alarm" else "óptica em atenção") if ruim else t.get("oper"),
+                            "st": ("fa" if t.get("dom") == "alarm" else "al") if ruim else "ok" if t.get("oper") == "up" else "",
+                            "fid": f["id"], "node": t.get("node"), "iface": t.get("interface")})
+    with closing(conectar()) as c:
+        for r in c.execute("SELECT c.id, c.nome, c.operadora, c.designacao, c.velocidade, c.host, c.equipamento, c.interface, c.papel, c.ligado, g.nome AS grupo, g.site "
+                           "FROM circuitos c JOIN grupos g ON g.id=c.grupo_id ORDER BY g.ordem, g.nome, c.nome"):
+            if bate(r["nome"], r["operadora"], r["designacao"], r["host"], r["equipamento"], r["interface"], r["grupo"], r["site"]):
+                add("link", {"t": f"{r['operadora'] + ' · ' if r['operadora'] else ''}{r['nome']}", "s": f"Grupo {r['grupo']} · {r['equipamento'] or r['host']} {r['interface']}"
+                             + (f" · designação {r['designacao']}" if r["designacao"] else ""), "tag": "ligado" if r["ligado"] else "desligado",
+                             "st": "ok" if r["ligado"] else "fa", "id": r["id"]})
+        for r in c.execute("SELECT id, nome, host, site FROM f5_devices ORDER BY nome"):
+            if bate(r["nome"], r["host"], r["site"]):
+                add("f5", {"t": r["nome"], "s": f"BIG-IP · {r['host']}{' · ' + r['site'] if r['site'] else ''}", "id": r["id"]})
+        for r in c.execute("SELECT id, nome, criado_por, status FROM f5_mudancas ORDER BY id DESC LIMIT 500"):
+            if bate(r["nome"], r["criado_por"]):
+                add("f5", {"t": r["nome"] or f"Mudança {r['id']}", "s": f"Mudança F5 · {r['status']} · {r['criado_por'] or ''}", "mud": r["id"]})
+        for r in c.execute("SELECT nome, host FROM dns_servidores ORDER BY nome"):
+            if bate(r["nome"], r["host"]):
+                add("dns", {"t": r["nome"], "s": f"Servidor DNS · {r['host']}"})
+        for r in c.execute("SELECT dominio, provedor, expira, status_desc FROM dominios ORDER BY dominio"):
+            if bate(r["dominio"]):
+                add("dominio", {"t": r["dominio"], "s": f"{r['provedor']} · {r['status_desc'] or ''}{' · expira ' + r['expira'][:10] if r['expira'] else ''}", "dominio": r["dominio"]})
+        nomes = {r["asn"]: r["nome"] for r in c.execute("SELECT asn, nome FROM lg_nomes")}
+        for o in lg_lista_objs():
+            nm = nomes.get(o["id"], "") if o["tipo"] == "asn" else ""
+            if bate(o["chave"].replace("P:", ""), o["rotulo"], nm):
+                add("lg", {"t": (f"AS{o['id']}" if o["tipo"] == "asn" else o["id"]), "s": " · ".join(x for x in (o["rotulo"], nm, "ASN" if o["tipo"] == "asn" else "Prefixo / IP") if x)})
+        if admin and len(qn) >= 3:
+            ini = (datetime.now(FUSO) - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+            like = f"%{q.strip()}%"
+            for r in c.execute("SELECT quando, usuario, categoria, acao, alvo FROM auditoria WHERE quando >= ? AND (acao LIKE ? OR alvo LIKE ? OR usuario LIKE ? OR detalhe LIKE ?) "
+                               "ORDER BY quando DESC LIMIT 5", (ini, like, like, like, like)):
+                add("log", {"t": f"{r['quando'][8:10]}/{r['quando'][5:7]} {r['quando'][11:16]} · {r['acao']}", "s": f"sistema · {r['usuario'] or '-'} · {r['categoria']}{' · ' + r['alvo'] if r['alvo'] else ''}", "fonte": "sistema"})
+    if len(qn) >= 3:
+        s_ = syslog_db()
+        if s_:
+            try:
+                with closing(s_):
+                    ini = (datetime.now(FUSO) - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+                    like = f"%{q.strip()}%"
+                    for r in s_.execute("SELECT quando, ip, equipamento, regra, linha FROM eventos WHERE quando >= ? AND (equipamento LIKE ? OR ip LIKE ? OR regra LIKE ? OR linha LIKE ?) "
+                                        "ORDER BY quando DESC LIMIT 5", (ini, like, like, like, like)):
+                        add("log", {"t": f"{r['quando'][8:10]}/{r['quando'][5:7]} {r['quando'][11:16]} · {r['regra'] or 'syslog'}", "s": f"syslog · {r['equipamento'] or r['ip']} · {(r['linha'] or '')[:140]}",
+                                    "fonte": "syslog", "host": r["equipamento"] or "", "ip": r["ip"] or "", "dia": r["quando"][:10]})
+            except sqlite3.Error:
+                pass
+    return G
+
+
+async def busca_api(req):
+    q = (req.query_params.get("q") or "").strip()[:80]
+    if len(q) < 2:
+        return j({"ok": True, "q": q, "grupos": {}})
+    return j({"ok": True, "q": q, "grupos": await run_in_threadpool(busca_geral, q, pode(req, "admin"))})
+
+
 async def aci_portas_api(req):
     f = next((x for x in aci_fabrics() if x["id"] == req.query_params.get("id")), None)
     if not f:
@@ -16830,7 +16937,7 @@ routes = [
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
     Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet/{jid}/xlsx", ferr_ipsheet_xlsx_api), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]), Route("/api/ferramentas/interfaces", ferr_interfaces_api), Route("/api/ferramentas/mcast", ferr_mc_api, methods=["POST"]), Route("/api/ferramentas/mcast/{jid}", ferr_mc_job_api, methods=["GET", "POST"]),
-    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/portas", aci_portas_api), Route("/api/aci/exportar", aci_exportar_api, methods=["POST"]), Route("/api/aci/mudancas", aci_mudancas_api), Route("/api/aci/resumo", aci_resumo_api), Route("/api/aci/interfaces24h", aci_if_24h_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/dashboard", aci_dash_api), Route("/api/aci/switch", aci_switch_api), Route("/api/aci/switches", aci_switches_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
+    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/portas", aci_portas_api), Route("/api/aci/exportar", aci_exportar_api, methods=["POST"]), Route("/api/aci/mudancas", aci_mudancas_api), Route("/api/busca", busca_api), Route("/api/aci/resumo", aci_resumo_api), Route("/api/aci/interfaces24h", aci_if_24h_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/dashboard", aci_dash_api), Route("/api/aci/switch", aci_switch_api), Route("/api/aci/switches", aci_switches_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
     Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
     Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]), Route("/api/cloud/coleta", cloud_coleta_api),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),
