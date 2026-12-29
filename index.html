@@ -589,6 +589,13 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 @media (max-width:1300px){.idb-g,.idb-g1{grid-template-columns:repeat(2,minmax(0,1fr))}.idb-g>.idb-c:nth-child(3){grid-column:span 2}}@media (max-width:800px){.idb-g,.idb-g1{grid-template-columns:1fr}}
 .aif-g{grid-template-columns:1fr 1.25fr 1.45fr}.aif-k{cursor:pointer;border-radius:8px;padding:2px 6px;margin:-2px -6px}.aif-k:hover{background:var(--deep)}.idb-r[data-aifi],.idb-r[data-atdi]{cursor:pointer;border-radius:8px}.idb-r[data-aifi]:hover,.idb-r[data-atdi]:hover{background:var(--deep)}.idb-b[data-atfb]{cursor:pointer;padding:2px 4px;margin:0 -4px}.idb-b[data-atfb]:hover{background:var(--deep)}@media (max-width:1300px){.aif-g{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (max-width:800px){.aif-g{grid-template-columns:1fr}.aif-g>.idb-c:nth-child(3){grid-column:auto}}
 .sw-ruim{border-color:rgba(244,112,103,.55)!important}.sw-ruim .at-n{background:rgba(244,112,103,.2);color:#ffb3ae}
+.ah-g{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}@media (max-width:1200px){.ah-g{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (max-width:640px){.ah-g{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ah-t{box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;min-height:150px;padding:14px 15px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(160deg,color-mix(in srgb,var(--c) 13%,var(--deep)) 0%,var(--deep) 55%);color:inherit;text-decoration:none;transition:transform .15s,border-color .15s,box-shadow .15s;min-width:0}
+.ah-t:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--c) 55%,var(--line));box-shadow:0 8px 24px -12px color-mix(in srgb,var(--c) 60%,transparent)}
+.ah-ic{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);border:1px solid color-mix(in srgb,var(--c) 30%,transparent)}
+.ah-v{font-size:28px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}.ah-s{font-size:11.5px;margin-bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ah-fb{display:flex;gap:5px;margin-top:auto}.ah-fb span{flex:1;height:6px;border-radius:99px}
+.ah-pulse{width:8px;height:8px;border-radius:50%;background:var(--c);animation:ahp 1.8s infinite}@keyframes ahp{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 70%,transparent)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}@media (prefers-reduced-motion:reduce){.ah-pulse{animation:none}}
 .ex-pe{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ex-pe>.sub{flex:1 1 auto;min-width:0}.ex-bt{margin-left:auto;display:inline-flex;align-items:center;gap:7px;border-radius:10px}.ex-bt:disabled{opacity:.6;cursor:wait}
 .ab-svg.ab-foco .ab-lins .ab-l{opacity:.07}.ab-svg.ab-foco .ab-nos .ab-no,.ab-svg.ab-foco .ab-bds .ab-bd{opacity:.3}
 .ab-svg .ab-topo{pointer-events:none}.ab-svg .ab-topo .ab-l path{stroke-width:3.4;stroke-opacity:1}.ab-svg .ab-topo .ab-l circle{r:4}.ab-svg .ab-topo .ab-no rect{stroke:#58a6ff;stroke-width:2}
@@ -6933,6 +6940,7 @@ async function viewHome(semF5) {
   if (!$('#dash')) return;  // saiu da Home enquanto carregava
   if (!d.ok) { $('#dash').innerHTML = `<div class="card falhou">${esc(d.erro || 'Não consegui ler o dashboard.')}</div>`; return; }
   dashDesenhar(d);
+  dashAciCarregar();
   DASH_T = setInterval(() => { if (!$('#dash') || document.hidden || $('#app').hidden) return; viewHome(); }, 60000);
   // F5: lê o status ao abrir a Home e depois a cada 5 minutos (o resto do dashboard é a cada minuto)
   if (!semF5 && d.f5.devices && (entrando || Date.now() - DASH_F5 > 300000)) dashF5Ler();
@@ -7033,6 +7041,48 @@ function dashCloud(c) {
   return `<section class="card dcl" style="display:flex;flex-direction:column;gap:10px"><div class="topo"><h2>Status das clouds</h2><a href="#/cloud" class="sub">abrir Cloud →</a></div>
     <div class="dcl-g">${c.provedores.map(tile).join('')}</div></section>`;
 }
+// ---------------------------------------------------------------- Home: card do ACI (só aparece com fabric cadastrado)
+const DASH_ACI = {html: '', d: null};
+const DASH_ACI_IC = {
+  bgp: '<path d="M4 12h4l2-5 4 10 2-5h4"/>', int: '<rect x="4" y="7" width="16" height="10" rx="2"/><path d="M8 11h.01M12 11h.01M16 11h.01"/>',
+  hw: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="5"/>', node: '<rect x="3" y="5" width="18" height="6" rx="2"/><rect x="3" y="13" width="18" height="6" rx="2"/><path d="M7 8h.01M7 16h.01"/>',
+  opt: '<path d="M3 12h7"/><path d="M14 12h7"/><circle cx="12" cy="12" r="2"/><path d="M6 8l-3 4 3 4M18 8l3 4-3 4"/>', ok: '<path d="M5 12l4 4 10-10"/>'};
+async function dashAciCarregar() {
+  const r = await api('/api/aci/resumo');
+  const el = $('#dash_aci'); if (!el || !r.ok) return;
+  DASH_ACI.d = r; DASH_ACI.html = dashAci(r);
+  el.innerHTML = DASH_ACI.html; el.hidden = !DASH_ACI.html;
+  dashAciLigar(el);
+}
+function dashAci(r) {
+  const F = r.fabrics || []; if (!F.length) return '';
+  const C = {up: '#3fb984', st: '#e0a33a', dn: '#f47067'};
+  const soma = k => F.reduce((a, f) => a + (+f[k] || 0), 0);
+  const swT = soma('sw_total'), swOk = soma('sw_ok'), bgpT = soma('bgp_total'), bgpD = soma('bgp_down'), intD = soma('int_down'), psu = soma('psu'), fan = soma('fan'), opt = soma('opt');
+  const inat = F.flatMap(f => f.inativos || []), pior = F.map(f => f.opt_pior).filter(Boolean)[0] || '';
+  const tile = (k, ic, rot, val, cor, sub, dist, href) => `<a class="ah-t" href="${href}" data-aik="${k}" style="--c:${val || ic === 'ok' ? cor : '#6e7681'}">
+    <div style="display:flex;align-items:center;justify-content:space-between"><span class="ah-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DASH_ACI_IC[ic]}</svg></span>${val && ic !== 'ok' ? '<span class="ah-pulse"></span>' : ''}</div>
+    <div class="sub" style="font-size:12.5px;margin-top:10px">${rot}</div><div class="ah-v" style="color:${val || ic === 'ok' ? cor : 'var(--ink)'}">${nfmt(val)}</div><div class="sub ah-s">${sub}</div>
+    ${dist ? `<div class="ah-fb">${F.map((f, i) => `<span data-dica="${esc(f.nome)}: ${nfmt(dist[i])}" style="background:${dist[i] ? cor : '#2a313b'}"></span>`).join('')}</div>` : ''}</a>`;
+  const falha = F.filter(f => f.erro);
+  return `<section class="card" style="border-radius:18px"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:10px;flex-wrap:wrap"><h2 style="margin:0">ACI <span class="sub" style="font-weight:400;font-size:12.5px">· ${nfmt(F.length)} fabric${F.length === 1 ? '' : 's'} · ${nfmt(swT)} switches</span></h2><a href="#/aci/dashboard" class="sub">abrir ACI →</a></div>
+    <div class="ah-g">
+      ${tile('bgp', 'bgp', 'BGP down', bgpD, C.dn, `de ${nfmt(bgpT)} sessões eBGP`, F.map(f => f.bgp_down || 0), '#/aci/bgp')}
+      ${tile('int', 'int', 'Interfaces down', intD, C.st, 'admin up e sem link', F.map(f => f.int_down || 0), '#/aci/interfaces')}
+      ${tile('hw', 'hw', 'Fontes e ventoinhas', psu + fan, C.st, psu + fan ? `${nfmt(psu)} PSU · ${nfmt(fan)} FAN com falha` : 'nenhuma falha', F.map(f => (f.psu || 0) + (f.fan || 0)), '#/aci/health')}
+      ${tile('node', 'node', 'Nodes inativos', inat.length, C.dn, inat.length ? esc(inat.slice(0, 2).join(', ')) + (inat.length > 2 ? ` +${inat.length - 2}` : '') : 'todos ativos', F.map(f => (f.inativos || []).length), '#/aci/inventario')}
+      ${tile('opt', 'opt', 'Óptica fora do limite', opt, C.st, opt ? (pior ? 'pior: ' + esc(pior.replace(/^.* (Rx .*)$/, '$1')) : 'Rx, Tx ou temperatura') : 'todas dentro do limite', F.map(f => f.opt || 0), '#/aci/transceivers')}
+      ${tile('ok', 'ok', 'Switches saudáveis', swOk, swOk === swT ? C.up : C.st, `de ${nfmt(swT)} em ${nfmt(F.length)} fabric${F.length === 1 ? '' : 's'}`, null, '#/aci/health')}
+    </div>${falha.length ? `<div class="sub" style="font-size:11.5px;margin-top:10px;color:#ffb3ae">Sem resposta de ${esc(falha.map(f => f.nome).join(', '))}; os números desse fabric podem estar incompletos.</div>` : ''}</section>`;
+}
+function dashAciLigar(el) {  // o clique já abre a tela com o filtro certo
+  el.querySelectorAll('[data-aik]').forEach(a => a.onclick = () => {
+    const k = a.dataset.aik;
+    if (k === 'int') { ACIF.k = 'down'; ACIF.fab = ''; }
+    if (k === 'node') { ACII.k = 'inativo'; ACII.fab = ''; }
+    if (k === 'opt') { ACIT.k = 'dom'; ACIT.esp = ''; ACIT.fab = ''; }
+  });
+}
 function dashDesenhar(d) {
   const L = d.links, C = d.comutacoes, A = d.apis, F = d.f5, U = d.acesso, S = d.seguranca, H = d.saude;
   const per = {1: 'hoje', 7: 'nos últimos 7 dias', 30: 'nos últimos 30 dias'}[d.dias];
@@ -7057,6 +7107,7 @@ function dashDesenhar(d) {
       <div style="display:flex;flex-wrap:wrap;gap:16px;font-size:13px"><span><span class="dot" style="background:${DASH_COR.up}"></span>Em uso ${nfmt(L.ativos)}</span><span><span class="dot" style="background:${DASH_COR.stby}"></span>Standby ${nfmt(L.standby)}</span><span><span class="dot" style="background:${DASH_COR.down}"></span>Desligados ${nfmt(L.desligados)}</span></div>
       ${alertas.length ? `<div class="chips">${alertas.join('')}</div>` : '<div class="sub">Todos os grupos rodando no link principal.</div>'}` : '<div class="sub">Nenhum circuito cadastrado ainda.</div>'}
     </section>${d.cloud ? dashCloud(d.cloud) : ''}${d.rotas ? dashRotas(d.rotas) : ''}</div>
+    <div id="dash_aci"${DASH_ACI.html ? '' : ' hidden'}>${DASH_ACI.html}</div>
     ${d.bgp ? sdBgp(Object.assign(d.bgp, {q: 'dias=' + d.dias}), '') : ''}
     <div class="dgrade">
       <section class="card dcard"><div class="topo"><h2>Comutações</h2><span class="sub">${nfmt(C.total)} ${per}</span></div>

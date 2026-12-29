@@ -10139,6 +10139,43 @@ async def aci_exportar_api(req):
                     headers={"Content-Disposition": f'attachment; filename="{nome}"', "Cache-Control": "no-store"})
 
 
+def aci_resumo_fabric(f):
+    """Números do card ACI da Home, tirados do mesmo cache das telas (nada de consulta extra se alguém já abriu)."""
+    o = {"id": f["id"], "nome": f["nome"], "erro": ""}
+    try:
+        bgp, inv, sau, ifs, trx = (aci_bgp_fabric(f), aci_inv_fabric(f), aci_saude_fabric(f), aci_if_fabric(f), aci_trx_fabric(f))
+    except Exception as ex:
+        o["erro"] = str(ex)[:200]
+        return o
+    o["erro"] = next((r["erro"] for r in (bgp, inv, sau, ifs, trx) if r.get("erro")), "")
+    eb = [p for p in bgp.get("peers") or [] if str(p.get("tipo", "")).lower() != "ibgp"]
+    o.update({"bgp_total": len(eb), "bgp_down": sum(1 for p in eb if not p.get("up"))})
+    o["int_down"] = sum(1 for t in ifs.get("ifs") or [] if t.get("admin") == "up" and t.get("oper") != "up")
+    devs = sau.get("devices") or []
+    o["psu"] = sum(1 for d in devs for x in d.get("psu") or [] if x not in ("NA", "ok"))
+    o["fan"] = sum(1 for d in devs for x in d.get("fan") or [] if x not in ("NA", "ok"))
+    sw = [d for d in devs if not re.search("controller", str(d.get("role", "")), re.I)]
+    o.update({"sw_total": len(sw), "sw_ok": sum(1 for d in sw if d.get("status") == "GREEN")})
+    o["inativos"] = [n["node_nome"] for n in inv.get("nodes") or [] if n.get("role") != "controller" and n.get("estado_fabric") != "active"]
+    ruins = [t for t in trx.get("trx") or [] if t.get("oper") == "up" and t.get("dom") in ("alarm", "warning")]
+    o["opt"] = len(ruins)
+    pior = min((t for t in ruins if t.get("rx") not in (None, "NA")), key=lambda t: float(t["rx"]), default=None)
+    o["opt_pior"] = f"{pior['node_nome']} {pior['interface']} Rx {pior['rx'].replace('.', ',')} dBm" if pior else ""
+    return o
+
+
+async def aci_resumo_api(req):
+    fabs = aci_fabrics()
+    if not fabs or not all(aci_credenciais()):
+        return j({"ok": True, "fabrics": [], "quando": agora()})
+    from concurrent.futures import ThreadPoolExecutor
+
+    def todos():
+        with ThreadPoolExecutor(max_workers=min(8, len(fabs))) as ex:
+            return list(ex.map(aci_resumo_fabric, fabs))
+    return j({"ok": True, "fabrics": await run_in_threadpool(todos), "quando": agora()})
+
+
 async def aci_portas_api(req):
     f = next((x for x in aci_fabrics() if x["id"] == req.query_params.get("id")), None)
     if not f:
@@ -16793,7 +16830,7 @@ routes = [
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
     Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet/{jid}/xlsx", ferr_ipsheet_xlsx_api), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]), Route("/api/ferramentas/interfaces", ferr_interfaces_api), Route("/api/ferramentas/mcast", ferr_mc_api, methods=["POST"]), Route("/api/ferramentas/mcast/{jid}", ferr_mc_job_api, methods=["GET", "POST"]),
-    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/portas", aci_portas_api), Route("/api/aci/exportar", aci_exportar_api, methods=["POST"]), Route("/api/aci/mudancas", aci_mudancas_api), Route("/api/aci/interfaces24h", aci_if_24h_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/dashboard", aci_dash_api), Route("/api/aci/switch", aci_switch_api), Route("/api/aci/switches", aci_switches_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
+    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/portas", aci_portas_api), Route("/api/aci/exportar", aci_exportar_api, methods=["POST"]), Route("/api/aci/mudancas", aci_mudancas_api), Route("/api/aci/resumo", aci_resumo_api), Route("/api/aci/interfaces24h", aci_if_24h_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/dashboard", aci_dash_api), Route("/api/aci/switch", aci_switch_api), Route("/api/aci/switches", aci_switches_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
     Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
     Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]), Route("/api/cloud/coleta", cloud_coleta_api),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),
