@@ -595,19 +595,32 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .dz-r{display:grid;grid-template-columns:minmax(0,170px) 1fr 64px;align-items:center;gap:10px;font-size:13px;padding:5px 0}
 .dz-r>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dz-r>span:last-child{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
-@media(max-width:1500px){.dz-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}.dz-meio,.dz-baixo{grid-template-columns:1fr!important}}
+@media(max-width:1500px){.dz-meio,.dz-baixo{grid-template-columns:1fr!important}}
+.dzf-w{container-type:inline-size}  /* KPIs e cards dos fabrics sempre na mesma linha; tamanho acompanha a largura (zoom) */
+.dzf-w .dz-g{gap:clamp(6px,.75cqi,16px)}
+.dzf-g{grid-template-columns:repeat(var(--n,4),minmax(0,1fr))}
+.dzf-w .card{padding:clamp(10px,1.05cqi,22px)}
+.dzf-w .dz-k .v{font-size:clamp(17px,1.75cqi,36px)}.dzf-w .dz-k .v span{font-size:.62em!important}
+.dzf-w .dz-k .s,.dzf-w .dz-k>span:first-child{font-size:clamp(10px,.78cqi,15px)}
+.dzf-w .dz-fab b{font-size:clamp(10.5px,.92cqi,18px)!important}
+.dzf-w .dz-fab .sub{font-size:clamp(9.5px,.75cqi,14px)!important}
+.dzf-w .dz-l{font-size:clamp(10px,.82cqi,16px);padding:clamp(4px,.45cqi,9px) 0}
+.dzf-w .dz-fab .es-tag{font-size:clamp(9px,.68cqi,13px)}
+.dzf-w .dz-fab .falhou{font-size:clamp(10px,.8cqi,15px)}
 .sw-ocup{display:inline-flex;align-items:center;gap:10px;padding:6px 12px;border-radius:10px;background:var(--deep);border:1px solid var(--line2);font-size:12.5px;margin-right:6px}
 .swf-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 .swf-chip{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border-radius:99px;background:var(--card);border:1px solid var(--line2);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer}
 .swf-chip:hover{border-color:#3d6fb3}.swf-chip.on{background:rgba(56,139,253,.16);border-color:#3d6fb3;color:#cfe3ff}
-.swq-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,300px));gap:16px;margin-bottom:16px}
-.swq{display:flex;flex-direction:column;gap:11px;padding:18px;border-radius:20px;background:var(--card);border:1px solid var(--line2);cursor:pointer;transition:border-color .15s,background .15s,transform .15s,box-shadow .15s}
+.swq-w{container-type:inline-size;margin-bottom:16px}
+.swq-g{display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:clamp(8px,1cqi,20px)}  /* todos os fabrics na mesma linha; tamanho acompanha a largura (zoom) */
+.swq{display:flex;flex-direction:column;gap:clamp(6px,.7cqi,14px);padding:clamp(10px,1.1cqi,24px);border-radius:clamp(14px,1.25cqi,24px);min-width:0;background:var(--card);border:1px solid var(--line2);cursor:pointer;transition:border-color .15s,background .15s,transform .15s,box-shadow .15s}
 .swq:hover,.swq:focus-visible{border-color:#3d6fb3;transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,.35);outline:0}
 .swq.on{border-color:#58a6ff;background:linear-gradient(180deg,rgba(56,139,253,.12),rgba(56,139,253,.03));box-shadow:0 0 0 1px #58a6ff inset}
-.swq-t{display:flex;flex-direction:column;gap:6px;align-items:flex-start}.swq-t b{font-size:14.5px;word-break:break-word}
-.swq-n{display:flex;align-items:baseline;gap:6px}.swq-n span:first-child{font-size:36px;font-weight:800;line-height:1}.swq-n .sub{font-size:13px}
-.swq-l{margin-top:auto;display:flex;flex-direction:column;gap:5px;font-size:13px}.swq-l div{display:flex;justify-content:space-between;padding-top:5px;border-top:1px solid var(--line)}
+.swq-t{display:flex;flex-direction:column;gap:6px;align-items:flex-start}.swq-t b{font-size:clamp(10.5px,.9cqi,19px);word-break:break-word}.swq-t .es-tag{font-size:clamp(9px,.68cqi,13px)}
+.swq-n{display:flex;align-items:baseline;gap:6px}.swq-n span:first-child{font-size:clamp(22px,2.25cqi,48px);font-weight:800;line-height:1}.swq-n .sub{font-size:clamp(10px,.8cqi,16px)}
+.swq-l{margin-top:auto;display:flex;flex-direction:column;gap:clamp(3px,.32cqi,7px);font-size:clamp(10px,.8cqi,16px)}.swq-l div{display:flex;justify-content:space-between;padding-top:5px;border-top:1px solid var(--line)}
 .swq-topo{width:100%;height:auto;display:block;margin:2px 0}.swq-topo text{fill:#8b949e;font-size:9px}
+.swq-l .sub{font-size:inherit}
 .swq-l span i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:1px}
 .swfab-ct{display:flex;align-items:center;gap:10px;margin-bottom:12px}
 .swfab-corpo+.swfab-corpo{margin-top:14px}
@@ -2465,15 +2478,15 @@ function aciDashDesenhar() {
   const fora = vSw.length > 1 ? vers.filter(v => v.role !== 'controller' && v.versao !== vSw[0][0]).map(v => v.device) : [];
   const vLinha = (lst, rot) => lst.map(([v, n], i) => linha(i === 0 ? 'ok' : 'al', `<span style="color:var(--ink)">${esc(v)}</span>`, `${nfmt(n)} ${rot}${n === 1 ? '' : 's'}`)).join('');
   A.innerHTML = `${d.conta_ok ? '' : '<div class="falhou" style="margin-bottom:12px">Falta a conta do ACI: defina ACI_USUARIO e ACI_SENHA no .env e reinicie o Phantom.</div>'}
-    <div class="dz-g dz-kpis" style="grid-template-columns:1.25fr repeat(5,minmax(0,1fr))">
+    <div class="dzf-w"><div class="dz-g dz-kpis" style="grid-template-columns:1.25fr repeat(5,minmax(0,1fr))">
       ${kpi('Saúde geral do ACI', `<span style="color:${geral[1]}">${geral[0]}</span>`, `${nfmt(crit)} crítico${crit === 1 ? '' : 's'} · ${nfmt(alert)} alerta${alert === 1 ? '' : 's'} · ${nRed} de ${F.length} fabric${F.length === 1 ? '' : 's'} com problema crítico`, bar([['ok', pct(stF.length - nRed - nYel, F.length)], ['al', pct(nYel, F.length)], ['fa', pct(nRed, F.length)]]), geral[2])}
       ${kpi('BGP Peers', `${nfmt(bgpU)} <span style="font-size:15px;color:var(--muted)">/ ${nfmt(bgpT)} up</span>`, `${bgpE ? red(nfmt(bgpE) + ' eBGP down') : '0 eBGP down'} · ${nfmt(bgpI)} iBGP multipod idle`, bar([['ok', pct(bgpU, bgpT)], ['fa', pct(bgpE, bgpT)], ['nd', pct(bgpI, bgpT)]]))}
       ${kpi('Nodes', `${nfmt(nT - nI)} <span style="font-size:15px;color:var(--muted)">ativos</span>`, `${nI ? red(nfmt(nI) + ' inativo' + (nI === 1 ? '' : 's')) : '0 inativos'} · ${soma(f => f.nodes.controllers)} APICs · ${soma(f => f.nodes.spines)} spines · ${soma(f => f.nodes.leafs)} leafs`, bar([['ok', pct(nT - nI, nT)], ['fa', pct(nI, nT)]]))}
       ${kpi('System Health', `<span style="color:#8ee0b5">${nfmt(sG)}</span> <span style="font-size:18px;color:#f5b874">${nfmt(sY)}</span> <span style="font-size:18px;color:#ffb3ae">${nfmt(sR)}</span>`, 'GREEN · YELLOW · RED', bar([['ok', pct(sG, sT)], ['al', pct(sY, sT)], ['fa', pct(sR, sT)]]))}
       ${kpi('Interfaces', `<span style="color:${iC ? '#ffb3ae' : iE ? '#f5b874' : 'inherit'}">${nfmt(iE)}</span> <span style="font-size:15px;color:var(--muted)">com erros</span>`, `${nfmt(iT)} total · ${nfmt(iU)} up · ${nfmt(iA)} admin down`, bar([['ok', pct(iU, iT)], [iC ? 'fa' : 'al', pct(iE, iT)], ['nd', pct(iT - iU - iE, iT)]]))}
       ${kpi('Transceivers', nfmt(tT), `${tD ? red(nfmt(tD) + ' oper down') : '0 oper down'} com admin up`, bar([['ok', pct(tT - tD, tT)], ['fa', pct(tD, tT)]]))}
-    </div>
-    <div class="dz-g" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr));margin-top:12px">${F.map(cardFab).join('')}</div>
+    </div></div>
+    <div class="dzf-w" style="margin-top:12px"><div class="dz-g dzf-g" style="--n:${Math.max(F.length, 1)}">${F.map(cardFab).join('')}</div></div>
     <div class="dz-g dz-meio" style="grid-template-columns:1.7fr 1fr;margin-top:12px">
       <section class="card" style="display:flex;flex-direction:column;min-width:0"><div class="dz-h"><b>Problemas ativos</b><span class="sub" style="font-size:12.5px">${nfmt(probs.length)} ${probs.length === 1 ? 'item' : 'itens'} · ordenados por severidade</span></div>
         <div style="max-height:460px;overflow:auto"><table class="dz-t"><thead><tr><th>Severidade</th><th>Fabric</th><th>Device</th><th>Origem</th><th>Detalhe</th></tr></thead><tbody>
@@ -2708,7 +2721,7 @@ function swEscolhaDesenhar(L) {
     return {tile, corpo};
   }).filter(Boolean);
   A.innerHTML = `<div class="swf-bar">${chip('role', '', 'Todos')}${chip('role', 'spine', 'Spines')}${chip('role', 'leaf', 'Leafs')}${chip('role', 'border', 'Borders')}${chip('role', 'tor', 'TORs')}<span style="width:10px"></span>${chip('prob', '1', '<span class="swc-st" style="background:#f85149;position:static"></span>Com problema')}${chip('ocup', '1', 'Ocupação')}<span class="sub" style="margin-left:auto;font-size:12.5px">${nfmt(V.length)}${V.length !== L.length ? ` de ${nfmt(L.length)}` : ''} switches · ${fabs.length} fabric${fabs.length === 1 ? '' : 's'}</span></div>
-    ${caixas.length ? `<div class="swq-g">${caixas.map(c => c.tile).join('')}</div>${caixas.map(c => c.corpo).join('')}` : '<section class="card"><div class="vazio">Nenhum switch com esse filtro.</div></section>'}`;
+    ${caixas.length ? `<div class="swq-w"><div class="swq-g" style="--n:${Math.max(fabs.length, 1)}">${caixas.map(c => c.tile).join('')}</div></div>${caixas.map(c => c.corpo).join('')}` : '<section class="card"><div class="vazio">Nenhum switch com esse filtro.</div></section>'}`;
   A.querySelectorAll('[data-swe]').forEach(b => b.onclick = () => { const k = b.dataset.swe; if (k === 'role') E.role = b.dataset.swv; else E[k] = !E[k]; swEscolhaDesenhar(L); });
   A.querySelectorAll('[data-swab]').forEach(h => { const tg = () => { const f = h.dataset.swab; ACISW.fabSel = ACISW.fabSel === f ? '' : f; try { localStorage.setItem('phantom.aci-sw-fabric', ACISW.fabSel); } catch (e) {} swEscolhaDesenhar(L); const c = $('#sw .swfab-corpo'); if (ACISW.fabSel && c) c.scrollIntoView({behavior: 'smooth', block: 'nearest'}); }; h.onclick = tg; h.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tg(); } }; });
   A.querySelectorAll('.swc').forEach(el => { const ir = () => { location.hash = `#/aci/switch/${encodeURIComponent(el.dataset.swf)}/${encodeURIComponent(el.dataset.swn)}`; }; el.onclick = ir; el.onkeydown = e => { if (e.key === 'Enter') ir(); }; });
