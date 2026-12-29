@@ -607,6 +607,13 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .dzf-w .dz-l{font-size:clamp(10px,.82cqi,16px);padding:clamp(4px,.45cqi,9px) 0}
 .dzf-w .dz-fab .es-tag{font-size:clamp(9px,.68cqi,13px)}
 .dzf-w .dz-fab .falhou{font-size:clamp(10px,.8cqi,15px)}
+.sw-vira{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;align-items:center;padding:3px;border-radius:99px;background:var(--deep);border:1px solid var(--line2);cursor:pointer;font:inherit;font-size:12px;font-weight:600;color:var(--muted)}
+.sw-vira span{position:relative;z-index:1;padding:5px 12px;text-align:center;transition:color .2s}.sw-vira i{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:99px;background:#1f4f8f;transition:transform .25s ease}
+.sw-vira span:first-child{color:#fff}.sw-painel.tras .sw-vira span:first-child{color:var(--muted)}.sw-painel.tras .sw-vira span:nth-child(2){color:#fff}.sw-painel.tras .sw-vira i{transform:translateX(100%)}
+.sw-painel .sw-lt{display:none}.sw-painel.tras .sw-lt{display:flex}.sw-painel.tras b.sw-lt{display:inline}.sw-painel.tras .sw-lf{display:none}.sw-painel div.sw-lf{display:flex}
+.sw-flip{perspective:1600px}.sw-flip-in{display:grid;transition:transform .45s cubic-bezier(.4,.1,.2,1);transform-style:preserve-3d}
+.sw-face{grid-area:1/1;backface-visibility:hidden;-webkit-backface-visibility:hidden;align-self:center}.sw-tr{transform:rotateY(180deg)}
+.sw-painel.tras .sw-flip-in{transform:rotateY(180deg)}.sw-painel.tras .sw-fr,.sw-painel:not(.tras) .sw-tr{pointer-events:none}
 .sw-ocup{display:inline-flex;align-items:center;gap:10px;padding:6px 12px;border-radius:10px;background:var(--deep);border:1px solid var(--line2);font-size:12.5px;margin-right:6px}
 .swf-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 .swf-chip{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border-radius:99px;background:var(--card);border:1px solid var(--line2);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer}
@@ -2507,7 +2514,7 @@ function aciDashDesenhar() {
     </div>`;
 }
 // ---------------------------------------------------------------- ACI › Switch: painel frontal com as portas, detalhe da interface e transceivers
-const ACISW = {d: null, t: null, sel: '', lista: null, listaEm: 0, chave: ''};
+const ACISW = {d: null, t: null, sel: '', lista: null, listaEm: 0, chave: '', tras: false};
 const SW_COR = {up: '#2ea043', down: '#da3633', adm: '#4a5363'};
 const SW_CAT = [['fibra-mm', 'Fibra multimodo', 'SR, SR4, BIDI'], ['fibra-sm', 'Fibra monomodo', 'LR, LR4, ER'], ['eletrico', 'Elétrico RJ45', 'GLC-TE, SFP-10G-T'], ['dac', 'DAC (cobre twinax)', 'SFP-H10GB-CU, QSFP-CU']];
 const SW_CAT_NOME = {'fibra-mm': 'fibra multimodo', 'fibra-sm': 'fibra monomodo', eletrico: 'elétrico RJ45', dac: 'DAC cobre', outro: 'outro'};
@@ -2767,6 +2774,34 @@ async function swCarregar(fid, node, forcar) {
   ACISW.d = r; swDesenhar();
   ACISW.t = setTimeout(() => { if (aqui()) swCarregar(fid, node, false); }, (r.ttl || 60) * 1000);
 }
+const swModSt = t => { const v = String(t || 'NA').toLowerCase(); return v === 'ok' ? 'ok' : v === 'na' ? 'nd' : /absent|notpresent|missing|empty/.test(v) ? 'aus' : 'fa'; };
+const SW_MOD_COR = {ok: ['#3fb950', '#12301f', 'OK'], fa: ['#f85149', '#3a1715', 'Falha'], aus: ['#6e7681', '#10141b', 'Ausente'], nd: ['#6e7681', '#161b22', 'Sem dados']};
+function swTraseira(d, W) {  // painel traseiro: fans e fontes (PSU) com o status do System Health
+  const sa = d.saude || {}, alto = /93360|93216|9364C/.test(d.modelo || '');
+  const psuL = (sa.psu || []).map((t, i) => [i + 1, t]).filter(x => x[1] !== 'NA'), fanL = (sa.fan || []).map((t, i) => [i + 1, t]).filter(x => x[1] !== 'NA');
+  const psus = psuL.length ? psuL : [[1, 'NA'], [2, 'NA']], fans = fanL.length ? fanL : [1, 2, 3, 4].map(i => [i, 'NA']);
+  W = Math.max(W || 1200, 900); const H = alto ? 240 : 170, top = 30, mh = H - top - 34;
+  const psW = Math.min(230, W * 0.16), fanArea = W - 40 - psus.length * (psW + 14) - 30, fw = Math.min(150, (fanArea - (fans.length - 1) * 12) / fans.length);
+  let o = '';
+  fans.forEach(([n, t], i) => {
+    const st = swModSt(t), [c, bg, rot] = SW_MOD_COR[st], x = 28 + i * (fw + 12), cx = x + fw / 2, cy = top + mh / 2 - 6, rr = Math.min(fw, mh) * .34;
+    o += `<g data-dica="FAN ${n}: ${rot}${st === 'fa' ? ' (' + esc(t) + ')' : ''}"><rect x="${x}" y="${top}" width="${fw}" height="${mh}" rx="8" fill="${bg}" stroke="${c}" stroke-width="1.6"${st === 'aus' || st === 'nd' ? ' stroke-dasharray="4 3"' : ''}/>
+      ${st === 'aus' ? '' : `<circle cx="${cx}" cy="${cy}" r="${rr}" fill="#0b0f14" stroke="#2f3846"/>${[0, 60, 120].map(a => `<line x1="${cx - rr * .8 * Math.cos(a * Math.PI / 180)}" y1="${cy - rr * .8 * Math.sin(a * Math.PI / 180)}" x2="${cx + rr * .8 * Math.cos(a * Math.PI / 180)}" y2="${cy + rr * .8 * Math.sin(a * Math.PI / 180)}" stroke="#2f3846" stroke-width="1.4"/>`).join('')}<circle cx="${cx}" cy="${cy}" r="${rr * .22}" fill="#232a35"/>`}
+      <circle cx="${x + fw - 12}" cy="${top + 12}" r="4" fill="${st === 'ok' ? c : st === 'fa' ? c : '#2b3240'}"/>
+      <text x="${cx}" y="${top + mh - 9}" text-anchor="middle" fill="#c9d1d9" font-size="11" font-weight="700" font-family="Inter,system-ui">FAN ${n}</text></g>`;
+  });
+  psus.forEach(([n, t], i) => {
+    const st = swModSt(t), [c, bg, rot] = SW_MOD_COR[st], x = W - 28 - (psus.length - i) * (psW + 14) + 14;
+    o += `<g data-dica="PSU ${n}: ${rot}${st === 'fa' ? ' (' + esc(t) + ')' : ''}"><rect x="${x}" y="${top}" width="${psW}" height="${mh}" rx="8" fill="${bg}" stroke="${c}" stroke-width="1.6"${st === 'aus' || st === 'nd' ? ' stroke-dasharray="4 3"' : ''}/>
+      ${st === 'aus' ? '' : `${Array.from({length: Math.floor((psW - 70) / 9)}, (_, k) => `<rect x="${x + 14 + k * 9}" y="${top + 14}" width="5" height="${mh - 44}" rx="2" fill="#0b0f14"/>`).join('')}<rect x="${x + psW - 46}" y="${top + 14}" width="32" height="${mh - 44}" rx="5" fill="#0b0f14" stroke="#2f3846"/><circle cx="${x + psW - 30}" cy="${top + 26}" r="4.5" fill="#2b3240"/>`}
+      <circle cx="${x + psW - 12}" cy="${top + mh - 14}" r="4" fill="${st === 'ok' || st === 'fa' ? c : '#2b3240'}"/>
+      <text x="${x + 14}" y="${top + mh - 10}" fill="#c9d1d9" font-size="11" font-weight="700" font-family="Inter,system-ui">PSU ${n}</text><text x="${x + 58}" y="${top + mh - 10}" fill="${c}" font-size="10.5" font-weight="600" font-family="Inter,system-ui">${rot}</text></g>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" style="display:block;width:100%;max-width:${W}px"><defs><linearGradient id="swtr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262d38"/><stop offset="1" stop-color="#171c24"/></linearGradient></defs>
+    <rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="12" fill="url(#swtr)" stroke="#3a4352"/>
+    <text x="16" y="20" fill="#8b949e" font-size="9" font-weight="700" font-family="Inter,system-ui">REAR · ${esc(d.modelo || '')}</text>${o}
+    <text x="${W - 16}" y="${H - 12}" text-anchor="end" fill="#6e7681" font-size="10" font-family="Inter,system-ui">${fanL.length || psuL.length ? 'status do System Health' : 'sem dados de PSU e FAN no System Health'}</text></svg>`;
+}
 function swDesenhar() {
   const d = ACISW.d, A = $('#sw'); if (!d || !A) return;
   const n = d.node, s = d.saude, P = d.portas;
@@ -2790,9 +2825,10 @@ function swDesenhar() {
       <span><b style="color:#8ee0b5">${(100 - pPct).toFixed(1)}%</b> disponíveis <span class="sub">(${nfmt(pLiv)})</span></span>
       <div class="dz-bar" style="width:120px;height:7px"><i class="${pPct >= 90 ? 'dz-fa' : pPct >= 75 ? 'dz-al' : 'dz-ok'}" style="width:${Math.min(100, pPct)}%"></i></div>
       <span><b>${pPct.toFixed(1)}%</b> ocupadas <span class="sub">(${nfmt(pOc)})</span></span></div>` : '';
-  const painel = `<section class="card sw-painel" style="margin-top:12px;scroll-margin-top:calc(var(--tb-b, 80px) + 12px)"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px"><b style="font-size:14.5px">Painel frontal · ${P.length} portas${comp ? ` (${comp})` : ''}${cnt.nc ? `<span class="sub" style="font-weight:400;font-size:12.5px"> · ${P.length - cnt.nc} configuradas no APIC</span>` : ''}${d.catalogo ? '' : '<span class="sub" style="font-weight:400;font-size:12.5px"> · modelo fora do catálogo, layout deduzido</span>'}</b>
-    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">${ocup}<span class="sw-lg"><i style="background:${SW_COR.up}"></i>Up ${cnt.up}</span><span class="sw-lg"><i style="background:${SW_COR.down}"></i>Down ${cnt.down}</span><span class="sw-lg"><i style="background:${SW_COR.adm}"></i>Admin down ${cnt.adm}</span><span class="sw-lg"><i style="background:#0b0f14;border:1px dashed #3a4352"></i>Sem transceiver ${cnt.vazio}</span><span class="sw-lg"><i style="background:#10141b;border:1px dashed #454d59"></i>Não configurada ${cnt.nc}</span><span class="sw-lg"><i style="background:#f5b874;border-radius:50%;width:10px;height:10px"></i>Com erros ${cnt.erro}</span></div></div>
-    ${P.length ? `<div style="overflow-x:auto">${swPainel(d)}</div>` : '<div class="vazio">Nenhuma interface retornada para esse switch.</div>'}</section>`;
+  const painel = `<section class="card sw-painel${ACISW.tras ? ' tras' : ''}" style="margin-top:12px;scroll-margin-top:calc(var(--tb-b, 80px) + 12px)"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px"><span style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button type="button" class="sw-vira" id="sw_vira" role="switch" aria-checked="${ACISW.tras}" data-dica="Alternar entre a frente e a traseira do equipamento"><span>Frente</span><span>Traseira</span><i></i></button><b style="font-size:14.5px" class="sw-lf">Painel frontal · ${P.length} portas${comp ? ` (${comp})` : ''}${cnt.nc ? `<span class="sub" style="font-weight:400;font-size:12.5px"> · ${P.length - cnt.nc} configuradas no APIC</span>` : ''}${d.catalogo ? '' : '<span class="sub" style="font-weight:400;font-size:12.5px"> · modelo fora do catálogo, layout deduzido</span>'}</b><b style="font-size:14.5px" class="sw-lt">Painel traseiro · fans e fontes</b></span>
+    <div class="sw-lt" style="gap:16px;flex-wrap:wrap;align-items:center"><span class="sw-lg"><i style="background:#12301f;border:1px solid #3fb950"></i>OK</span><span class="sw-lg"><i style="background:#3a1715;border:1px solid #f85149"></i>Falha</span><span class="sw-lg"><i style="background:#10141b;border:1px dashed #6e7681"></i>Ausente</span></div>
+    <div class="sw-lf" style="gap:16px;flex-wrap:wrap;align-items:center">${ocup}<span class="sw-lg"><i style="background:${SW_COR.up}"></i>Up ${cnt.up}</span><span class="sw-lg"><i style="background:${SW_COR.down}"></i>Down ${cnt.down}</span><span class="sw-lg"><i style="background:${SW_COR.adm}"></i>Admin down ${cnt.adm}</span><span class="sw-lg"><i style="background:#0b0f14;border:1px dashed #3a4352"></i>Sem transceiver ${cnt.vazio}</span><span class="sw-lg"><i style="background:#10141b;border:1px dashed #454d59"></i>Não configurada ${cnt.nc}</span><span class="sw-lg"><i style="background:#f5b874;border-radius:50%;width:10px;height:10px"></i>Com erros ${cnt.erro}</span></div></div>
+    ${(() => { const fr = P.length ? swPainel(d) : '<div class="vazio">Nenhuma interface retornada para esse switch.</div>', w = +((fr.match(/viewBox="0 0 (\d+(?:\.\d+)?)/) || [])[1] || 1200); return `<div class="sw-flip"><div class="sw-flip-in"><div class="sw-face sw-fr" style="overflow-x:auto">${fr}</div><div class="sw-face sw-tr" style="overflow-x:auto">${swTraseira(d, w)}</div></div></div>`; })()}</section>`;
   const p = P.find(x => x.interface === ACISW.sel);
   let det;
   if (p && p.nao_config) det = `<section class="card" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:260px;text-align:center"><svg viewBox="0 0 150 70" width="150" height="70"><rect x="30" y="15" width="90" height="40" rx="5" fill="#10141b" stroke="#454d59" stroke-dasharray="3 3"/></svg><b style="font-size:18px">${esc(p.interface)}</b><span class="es-tag">não configurada</span><div class="sub" style="font-size:13px;max-width:420px">A porta existe no ${esc(d.modelo)}, mas o APIC não devolveu nenhuma informação dela (sem interface configurada para essa porta).</div></section>`;
@@ -2831,6 +2867,7 @@ function swDesenhar() {
     else toast('Nenhuma porta desse tipo neste switch.');
   };
   A.querySelectorAll('[data-swmc]').forEach(c => c.onclick = () => pular(g => g.dataset.swcat === c.dataset.swmc));
+  if ($('#sw_vira')) $('#sw_vira').onclick = () => { ACISW.tras = !ACISW.tras; const pn = A.querySelector('.sw-painel'); pn.classList.toggle('tras', ACISW.tras); $('#sw_vira').setAttribute('aria-checked', ACISW.tras); };
   A.querySelectorAll('[data-swmp]').forEach(c => c.onclick = () => pular(g => g.dataset.swpid === c.dataset.swmp));
   A.querySelectorAll('[data-swesp]').forEach(c => c.onclick = () => {  // mesmas regras dos botões da tela Transceivers
     const fn = c.dataset.swesp === 'disp' ? aciTrxDisp : aciTrxPoss;
