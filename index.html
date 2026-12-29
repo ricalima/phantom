@@ -2539,9 +2539,9 @@ const SW_FRENTE = {
   'N9K-C93108TC-FX': {titulo: 'NEXUS 93108TC-FX', metades: [[[1, 12], [13, 24], [25, 36], [37, 48], [49, 54]]]},  // 48 RJ45 (elétricas) em 4 blocos de 12 e 6 QSFP em 3 colunas
   'N9K-C93180YC-FX': {titulo: 'NEXUS 93180YC-FX', metades: [[[1, 16], [17, 32], [33, 48], [49, 50], [51, 52], [53, 54]]]},  // 48 SFP em 3 blocos de 16 e 6 QSFP em 3 colunas separadas
   'N9K-C93180YC-FX3': {titulo: 'NEXUS 93180YC-FX3', metades: [[[1, 24], [25, 48], [49, 50], [51, 52], [53, 54]]]},  // 48 SFP em 2 blocos de 24 e 6 QSFP em 3 colunas separadas
-  'N9K-C9364C': {titulo: 'NEXUS 9364C', recuo: [75, 0], metades: [[[1, 2], [5, 6], [9, 10], [13, 14], [17, 18], [21, 22], [25, 26], [29, 30], [33, 34], [37, 38], [41, 42], [45, 46], [49, 50], [53, 54], [57, 58], [61, 62]], [[65, 66], [3, 4], [7, 8], [11, 12], [15, 16], [19, 20], [23, 24], [27, 28], [31, 32], [35, 36], [39, 40], [43, 44], [47, 48], [51, 52], [55, 56], [59, 60], [63, 64]]]},  // 2RU: 16 colunas de QSFP; em cima 1-2, 5-6...; embaixo 3-4, 7-8...; SFP 65-66 à esquerda embaixo
-  'N9K-C9332C': {titulo: 'NEXUS 9332C', metades: [[[33, 34], [1, 2], [3, 4], [5, 6], [7, 8], [9, 10], [11, 12], [13, 14], [15, 16], [17, 18], [19, 20], [21, 22], [23, 24], [25, 26], [27, 28], [29, 30], [31, 32]]]},  // 1RU: SFP 33-34 à esquerda e 16 colunas de QSFP separadas
-  'N9K-C9364C-GX': {titulo: 'NEXUS 9364C-GX', metades: [[[1, 2], [5, 6], [9, 10], [13, 14], [17, 18], [21, 22], [25, 26], [29, 30], [33, 34], [37, 38], [41, 42], [45, 46], [49, 50], [53, 54], [57, 58], [61, 62]], [[3, 4], [7, 8], [11, 12], [15, 16], [19, 20], [23, 24], [27, 28], [31, 32], [35, 36], [39, 40], [43, 44], [47, 48], [51, 52], [55, 56], [59, 60], [63, 64]]]},  // 2RU: 16 colunas de QSFP; em cima 1-2, 5-6...; embaixo 3-4, 7-8...
+  'N9K-C9364C': {titulo: 'NEXUS 9364C', junto: true, recuo: [55, 0], metades: [[[1, 2], [5, 6], [9, 10], [13, 14], [17, 18], [21, 22], [25, 26], [29, 30], [33, 34], [37, 38], [41, 42], [45, 46], [49, 50], [53, 54], [57, 58], [61, 62]], [[65, 66], [3, 4], [7, 8], [11, 12], [15, 16], [19, 20], [23, 24], [27, 28], [31, 32], [35, 36], [39, 40], [43, 44], [47, 48], [51, 52], [55, 56], [59, 60], [63, 64]]]},  // 2RU: 16 colunas de QSFP; em cima 1-2, 5-6...; embaixo 3-4, 7-8...; SFP 65-66 à esquerda embaixo
+  'N9K-C9332C': {titulo: 'NEXUS 9332C', junto: true, metades: [[[33, 34], [1, 2], [3, 4], [5, 6], [7, 8], [9, 10], [11, 12], [13, 14], [15, 16], [17, 18], [19, 20], [21, 22], [23, 24], [25, 26], [27, 28], [29, 30], [31, 32]]]},  // 1RU: SFP 33-34 à esquerda e 16 colunas de QSFP separadas
+  'N9K-C9364C-GX': {titulo: 'NEXUS 9364C-GX', junto: true, metades: [[[1, 2], [5, 6], [9, 10], [13, 14], [17, 18], [21, 22], [25, 26], [29, 30], [33, 34], [37, 38], [41, 42], [45, 46], [49, 50], [53, 54], [57, 58], [61, 62]], [[3, 4], [7, 8], [11, 12], [15, 16], [19, 20], [23, 24], [27, 28], [31, 32], [35, 36], [39, 40], [43, 44], [47, 48], [51, 52], [55, 56], [59, 60], [63, 64]]]},  // 2RU: 16 colunas de QSFP; em cima 1-2, 5-6...; embaixo 3-4, 7-8...
   'N9K-C9348GC-FXP': {titulo: 'NEXUS 9348GC-FXP', metades: [[[1, 12], [13, 24], [25, 36], [37, 48], [49, 52], [53, 54]]]},  // 4 blocos de 12 RJ45, 4 SFP e 2 QSFP  // 1RU: 18 colunas seguidas, ímpar em cima e par embaixo
   'N9K-C93216TC-FX2': {titulo: 'NEXUS 93216TC-FX2', metades: [[[1, 16], [17, 32], [33, 48], [97, 102]], [[49, 64], [65, 80], [81, 96], [103, 108]]]},
 };
@@ -2590,8 +2590,8 @@ function swPainel(d) {
       const yTopo = 22 + mi * (metH + sep);
       let x = 34 + ((fr.recuo || [])[mi] || 0);  // recuo: desloca uma metade para alinhar com a outra (9364C)
       blocos.forEach(([a, b], bi) => {
-        const larga = porNum[a].forma === 'qsfp', w = larga ? 62 : 38, gap = larga ? 14 : 7;
-        if (bi) x += larga ? 30 : 16;
+        const larga = porNum[a].forma === 'qsfp', w = larga ? (fr.junto ? 76 : 62) : 38, gap = larga ? 14 : 7;
+        if (bi) x += fr.junto ? 10 : larga ? 30 : 16;  // junto: colunas de QSFP coladas, como no 9364C/9364C-GX/9332C
         const x0 = x, cols = Math.ceil((b - a + 1) / 2);
         for (let c = 0; c < cols; c++) {
           const n1 = a + c * 2, n2 = n1 + 1;
