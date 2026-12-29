@@ -4048,7 +4048,7 @@ def ferr_banner(host, porta):
 
 
 # --- propagação DNS: o mesmo nome em vários servidores, comparando as respostas
-DNS_PUBLICOS = [("8.8.8.8", "Google"), ("1.1.1.1", "Cloudflare"), ("9.9.9.9", "Quad9"), ("208.67.222.222", "OpenDNS")]
+DNS_PUBLICOS = [("8.8.8.8", "Google"), ("1.1.1.1", "Cloudflare"), ("208.67.222.222", "OpenDNS")]
 
 
 def ferr_propagacao(nome, tipo):
