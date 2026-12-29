@@ -6927,7 +6927,7 @@ async function viewHome(semF5) {
   if (entrando) {
     $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
     <div class="topo"><div style="display:flex;align-items:center;gap:14px"><button type="button" class="fant" id="dash_fant" aria-label="Phantom — atualizar o dashboard">${fantSvg(44)}</button><div><h1>Dashboard</h1><div class="sub" id="dash_quando" style="margin-top:2px">Carregando…</div></div></div>
-      <div class="pills bfil" style="align-items:center"><button class="btn peq" id="dash_tools" style="min-height:38px">Tools</button><button class="btn peq" id="dash_atv" style="min-height:38px">O que aconteceu no ambiente?</button>${[[1, 'Hoje'], [7, '7 dias'], [30, '30 dias']].map(([k, n]) => `<button class="pill" data-dd="${k}">${n}</button>`).join('')}<button class="btn peq" id="dash_at" style="min-height:38px" aria-label="Atualizar o dashboard">↻</button></div></div>
+      <div class="pills bfil" style="align-items:center"><button class="btn peq" id="dash_tools" style="min-height:38px">Tools</button><button class="btn peq" id="dash_atv" style="min-height:38px">Alterações no ambiente</button>${[[1, 'Hoje'], [7, '7 dias'], [30, '30 dias']].map(([k, n]) => `<button class="pill" data-dd="${k}">${n}</button>`).join('')}<button class="btn peq" id="dash_at" style="min-height:38px" aria-label="Atualizar o dashboard">↻</button></div></div>
     <div id="dash" style="display:flex;flex-direction:column;gap:14px"></div></div>`;
     document.querySelectorAll('[data-dd]').forEach(b => b.onclick = () => { DASH_DIAS = +b.dataset.dd; viewHome(); });
     $('#dash_at').onclick = () => viewHome();
@@ -6945,7 +6945,7 @@ async function viewHome(semF5) {
   // F5: lê o status ao abrir a Home e depois a cada 5 minutos (o resto do dashboard é a cada minuto)
   if (!semF5 && d.f5.devices && (entrando || Date.now() - DASH_F5 > 300000)) dashF5Ler();
 }
-// ---------------------------------------------------------------- Home: o que aconteceu no ambiente (janela)
+// ---------------------------------------------------------------- Home: alterações no ambiente (janela)
 // Botão no topo do Dashboard. Janela com a linha do tempo de comutações de link, mudanças aplicadas no F5 e registros DNS.
 const ATV_MOD = {link: {nome: 'Link', cor: '#3fb984', fundo: '#14301f', rota: '#/links/historico'},
   f5: {nome: 'F5', cor: '#f0a35e', fundo: '#3a2410', rota: '#/f5/historico'}, dns: {nome: 'DNS', cor: '#b392f0', fundo: '#2a1f45', rota: '#/dns/historico'}};
@@ -6970,7 +6970,7 @@ function atvLinhas(l) {
 async function atvJanela() {
   const per = {1: 'hoje', 7: 'nos últimos 7 dias', 30: 'nos últimos 30 dias'}[DASH_DIAS] || '';
   let f = 'all', d = null;
-  dialogo(`<div><div class="aviso">AMBIENTE</div><h3 style="margin:4px 0 0">O que aconteceu no ambiente?</h3><div class="sub">Mudanças ${per}. Clique numa linha para abrir o histórico do módulo.</div></div>
+  dialogo(`<div><div class="aviso">AMBIENTE</div><h3 style="margin:4px 0 0">Alterações no ambiente</h3><div class="sub">Mudanças ${per}. Clique numa linha para abrir o histórico do módulo.</div></div>
     <div id="atvj_k" class="atv-ks"></div>
     <input class="in" id="atvj_b" placeholder="Buscar por nome, usuário ou ticket..." autocapitalize="off" spellcheck="false">
     <div id="atvj_l" style="max-height:56vh;overflow:auto;padding-right:6px"><div class="vazio" style="padding:18px">Carregando…</div></div>
