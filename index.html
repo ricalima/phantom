@@ -2865,8 +2865,8 @@ function swTraseira(d, W) {  // painel traseiro: fans e fontes (PSU) com o statu
   const sa = d.saude || {}, alto = /93360|93216|9364C/.test(d.modelo || '');
   const psuL = (sa.psu || []).map((t, i) => [i + 1, t]).filter(x => x[1] !== 'NA'), fanL = (sa.fan || []).map((t, i) => [i + 1, t]).filter(x => x[1] !== 'NA');
   const psus = psuL.length ? psuL : [[1, 'NA'], [2, 'NA']], fans = fanL.length ? fanL : [1, 2, 3, 4].map(i => [i, 'NA']);
-  if (/9364C-GX$/.test(d.modelo || '')) return swTraseira2ru(d, Math.max(W || 1400, 1100), fanL.length ? fanL : [1, 2, 3, 4].map(i => [i, 'NA']), psus, 4);
-  if (/93360YC-FX2|93216TC-FX2|9364C$/.test(d.modelo || '')) return swTraseira2ru(d, Math.max(W || 1400, 1100), fanL.length ? fanL : [1, 2, 3].map(i => [i, 'NA']), psus);
+  if (/9364C-GX$|93216TC-FX2$/.test(d.modelo || '')) return swTraseira2ru(d, Math.max(W || 1400, 1100), fanL.length ? fanL : [1, 2, 3, 4].map(i => [i, 'NA']), psus, 4);
+  if (/93360YC-FX2|9364C$/.test(d.modelo || '')) return swTraseira2ru(d, Math.max(W || 1400, 1100), fanL.length ? fanL : [1, 2, 3].map(i => [i, 'NA']), psus);
   if (/93108TC-FX$|93180YC-FX3?$/.test(d.modelo || '')) return swTraseira1ru(d, Math.max(W || 1400, 1100), fanL.length ? fanL : [1, 2, 3, 4].map(i => [i, 'NA']), psus, /93180YC-FX$/.test(d.modelo || ''), /93180YC-FX3$/.test(d.modelo || ''));
   if (/9332C$/.test(d.modelo || '')) return swTraseira1ru(d, Math.max(W || 1400, 1100), fanL.length ? fanL : [1, 2, 3, 4, 5].map(i => [i, 'NA']), psus, true, true, 5, true, false, true);
   if (/9348GC-FXP$/.test(d.modelo || '')) return swTraseira1ru(d, Math.max(W || 1400, 1100), fanL.length ? fanL : [1, 2, 3].map(i => [i, 'NA']), psus, true, false, 3, false, true);
