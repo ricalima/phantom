@@ -9269,10 +9269,80 @@ def aci_trx_montar(nodes, l1s, ethpms, fcots):
     return L
 
 
+ACI_DOM_CLASSES = {"ethpmDOMRxPwrStats": "rx", "ethpmDOMTxPwrStats": "tx", "ethpmDOMTempStats": "temp"}
+
+
+def _aci_f(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def aci_dom_ler(x):
+    """Um objeto domstats (já em dBm ou °C): valores e limites de cada lane, e a pior situação entre elas."""
+    try:
+        lanes = max(1, min(8, int(x.get("lanes") or 1)))
+    except ValueError:
+        lanes = 1
+    L, pior = [], (0, None)
+    for k in range(1, lanes + 1):
+        sx = "" if k == 1 else str(k)
+        val = _aci_f(x.get("value" + sx))
+        lim = {c: _aci_f(x.get(c + sx)) for c in ("loAlarm", "loWarn", "hiWarn", "hiAlarm")}
+        if val is None:
+            continue
+        st = 0
+        if lim["loAlarm"] is not None and lim["hiAlarm"] is not None and (lim["loAlarm"] or lim["hiAlarm"]) and (val < lim["loAlarm"] or val > lim["hiAlarm"]):
+            st = 2
+        elif lim["loWarn"] is not None and lim["hiWarn"] is not None and (lim["loWarn"] or lim["hiWarn"]) and (val < lim["loWarn"] or val > lim["hiWarn"]):
+            st = 1
+        L.append({"lane": k, "valor": round(val, 2), "st": st, **{c: (round(v, 2) if v is not None else None) for c, v in lim.items()}})
+        if st > pior[0] or pior[1] is None:
+            pior = (st, L[-1]) if st >= pior[0] else pior
+    alerta = str(x.get("alert") or "none")
+    if alerta not in ("", "none") and pior[0] == 0:  # o próprio APIC marcou alerta
+        pior = (2 if "alarm" in alerta else 1, pior[1])
+    return {"lanes": L, "st": pior[0], "pior": pior[1], "alerta": alerta}
+
+
+def aci_dom_mapa(res):
+    """Junta rx/tx/temp por node|interface. Classe que o APIC não tiver só fica de fora."""
+    M = {}
+    for x in res:
+        if x.get("error"):
+            continue
+        nome = next((c for c in ACI_DOM_CLASSES if c in x.get("command", "")), None)
+        if not nome:
+            continue
+        for it in x["items"]:
+            dn = it.get("dn") or ""
+            node, iface = _rx1(r"node-([0-9]+)", dn), _aci_porta(dn)
+            if node != "NA" and iface != "NA":
+                M.setdefault(f"{node}|{iface}", {})[ACI_DOM_CLASSES[nome]] = aci_dom_ler(it)
+    return M
+
+
 def aci_trx_fabric(f, forcar=False):
     def q(f):
         r = aci_consultar(f, ACI_TRX_CLASSES, aci_trx_montar)
         r["trx"] = r.pop("itens")
+        r["dom_ok"] = False
+        if not r["erro"] and r["trx"]:  # DOM numa segunda etapa: se o APIC não tiver as classes, a tela continua sem os dBm
+            res, err, _ = aci_rodar(r["apic"], int(f.get("porta") or 443), tuple(f"/api/node/class/{c}.json" for c in ACI_DOM_CLASSES))
+            if not err:
+                M = aci_dom_mapa(res)
+                r["dom_ok"] = bool(M)
+                for t in r["trx"]:
+                    d = M.get(f"{t['node']}|{t['interface']}") or {}
+                    for k in ("rx", "tx", "temp"):
+                        o = d.get(k)
+                        val = o["pior"]["valor"] if o and o["pior"] else None
+                        t[k] = f"{val:.2f}" if val is not None else "NA"
+                        t[k + "_st"] = o["st"] if o else -1
+                        t[k + "_lanes"] = o["lanes"] if o else []
+                    sts = [t[k + "_st"] for k in ("rx", "tx", "temp")]
+                    t["dom"] = "NA" if max(sts) < 0 else ("alarm" if 2 in sts else "warning" if 1 in sts else "ok")
         return r
     return aci_cache("trx", f, ACI_INV_TTL, forcar, q)
 
