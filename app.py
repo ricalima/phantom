@@ -993,6 +993,7 @@ SAUDE_TRAB = {  # trabalhador -> (nome exibido, segundos sem batimento até cons
     "cloud": ("Status das nuvens (AWS, Azure e Akamai)", 2400),
     "looking-glass": ("Looking Glass (RIPEstat)", 18000),
     "dominios": ("Domínios (Registro.br, GoDaddy e Namecheap)", 8 * 86400),
+    "aci-inventario": ("ACI: coleta do inventário e mudanças", 1800),
 }
 
 
@@ -9098,8 +9099,124 @@ def aci_inv_fabric(f, forcar=False):
     def q(f):
         r = aci_consultar(f, ("/api/node/class/fabricNode.json",), aci_inv_montar)
         r["nodes"] = r.pop("itens")
+        if r.get("apic") and not r.get("erro") and r["nodes"]:
+            try:
+                aci_inv_registrar(f, r["nodes"])
+            except Exception as ex:
+                print(f"[aci] mudanças do inventário ({f.get('nome')}): {ex}", flush=True)
         return r
     return aci_cache("inv", f, ACI_INV_TTL, forcar, q)
+
+
+# ---------- ACI › Inventário: mudanças recentes (compara cada coleta com a foto anterior e grava só o que mudou)
+ACI_MUD_RETENCAO_DIAS = 730
+ACI_MUD_CONFIRMA = 2  # estado novo e node sumido só contam depois de 2 coletas seguidas (evita oscilação)
+_aci_mud_lock = threading.Lock()
+_aci_mud_ok = False
+
+
+def _aci_mud_tabelas(c):
+    global _aci_mud_ok
+    if _aci_mud_ok:
+        return
+    c.execute("CREATE TABLE IF NOT EXISTS aci_inv_foto(fid TEXT NOT NULL, node TEXT NOT NULL, nome TEXT, modelo TEXT, serial TEXT, versao TEXT, estado TEXT, "
+              "pend_estado TEXT DEFAULT '', pend_n INTEGER DEFAULT 0, ausente_n INTEGER DEFAULT 0, PRIMARY KEY(fid, node))")
+    c.execute("CREATE TABLE IF NOT EXISTS aci_inv_mudancas(id INTEGER PRIMARY KEY, quando TEXT NOT NULL, fid TEXT, fabric TEXT, node TEXT, nome TEXT, role TEXT, "
+              "tipo TEXT NOT NULL, antes TEXT, depois TEXT)")
+    c.execute("CREATE INDEX IF NOT EXISTS ix_aci_mud_quando ON aci_inv_mudancas(quando)")
+    _aci_mud_ok = True
+
+
+def aci_inv_registrar(f, nodes):
+    fid, fab, quando = f["id"], f.get("nome") or "", agora()
+    with _aci_mud_lock, closing(conectar()) as c, c:
+        _aci_mud_tabelas(c)
+        foto = {r["node"]: dict(r) for r in c.execute("SELECT * FROM aci_inv_foto WHERE fid=?", (fid,))}
+        atual = {n["node"]: n for n in nodes if n.get("node") not in (None, "", "NA")}
+        ev = []
+        add = lambda n, tipo, antes, depois: ev.append((quando, fid, fab, n.get("node"), n.get("node_nome") or n.get("nome"), n.get("role") or "", tipo, antes, depois))  # noqa: E731
+        base = not foto  # primeira coleta do fabric: só guarda a foto, sem eventos
+        for k, n in atual.items():
+            v = (n.get("node_nome"), n.get("modelo"), n.get("serial"), n.get("versao"), n.get("estado_fabric"))
+            o = foto.get(k)
+            if not o:
+                if not base:
+                    add(n, "novo", "", f"{n.get('modelo')} · {n.get('serial')}")
+                c.execute("INSERT OR REPLACE INTO aci_inv_foto(fid, node, nome, modelo, serial, versao, estado) VALUES(?,?,?,?,?,?,?)", (fid, k, *v))
+                continue
+            if o["serial"] != n.get("serial"):
+                add(n, "rma", o["serial"], n.get("serial"))
+            if o["versao"] != n.get("versao"):
+                add(n, "versao", o["versao"], n.get("versao"))
+            if o["modelo"] != n.get("modelo"):
+                add(n, "modelo", o["modelo"], n.get("modelo"))
+            if o["nome"] != n.get("node_nome"):
+                add(n, "nome", o["nome"], n.get("node_nome"))
+            estado, pend, pn = o["estado"], o["pend_estado"] or "", o["pend_n"] or 0
+            novo = n.get("estado_fabric")
+            if novo == estado:
+                pend, pn = "", 0
+            else:
+                pn = pn + 1 if pend == novo else 1
+                pend = novo
+                if pn >= ACI_MUD_CONFIRMA:
+                    add(n, "estado", estado, novo)
+                    estado, pend, pn = novo, "", 0
+            c.execute("UPDATE aci_inv_foto SET nome=?, modelo=?, serial=?, versao=?, estado=?, pend_estado=?, pend_n=?, ausente_n=0 WHERE fid=? AND node=?",
+                      (n.get("node_nome"), n.get("modelo"), n.get("serial"), n.get("versao"), estado, pend, pn, fid, k))
+        for k, o in foto.items():
+            if k in atual:
+                continue
+            if (o["ausente_n"] or 0) + 1 >= ACI_MUD_CONFIRMA:
+                ev.append((quando, fid, fab, k, o["nome"], "", "removido", f"{o['modelo']} · {o['serial']}", ""))
+                c.execute("DELETE FROM aci_inv_foto WHERE fid=? AND node=?", (fid, k))
+            else:
+                c.execute("UPDATE aci_inv_foto SET ausente_n=ausente_n+1 WHERE fid=? AND node=?", (fid, k))
+        if ev:
+            c.executemany("INSERT INTO aci_inv_mudancas(quando, fid, fabric, node, nome, role, tipo, antes, depois) VALUES(?,?,?,?,?,?,?,?,?)", ev)
+        lim = (datetime.now(FUSO) - timedelta(days=ACI_MUD_RETENCAO_DIAS)).strftime("%Y-%m-%d %H:%M:%S")
+        c.execute("DELETE FROM aci_inv_mudancas WHERE quando < ?", (lim,))
+
+
+def trabalhador_aci_inv():
+    """Coleta o inventário de cada fabric no intervalo do cache, mesmo sem ninguém na tela, para o histórico de mudanças não ter buracos."""
+    time.sleep(45)
+    while True:
+        try:
+            fabs = aci_fabrics()
+            if not all(aci_credenciais()):
+                batida("aci-inventario", "sem conta do ACI")
+            elif not fabs:
+                batida("aci-inventario", "nenhum fabric cadastrado")
+            else:
+                R = [aci_inv_fabric(f) for f in fabs]
+                batida("aci-inventario", " · ".join(f"{r['nome']} {'ok' if not r.get('erro') else 'falhou'}" for r in R))
+        except Exception as ex:
+            print(f"[aci] coleta do inventário: {ex}", flush=True)
+        time.sleep(ACI_INV_TTL + 5)
+
+
+async def aci_mudancas_api(req):
+    fid, tipo = req.query_params.get("id") or "", req.query_params.get("tipo") or ""
+    try:
+        lim = max(1, min(2000, int(req.query_params.get("limite") or 200)))
+    except ValueError:
+        lim = 200
+    w, a = [], []
+    if fid:
+        w.append("fid=?"); a.append(fid)
+    if tipo:
+        w.append("tipo=?"); a.append(tipo)
+
+    def q():
+        with closing(conectar()) as c:
+            _aci_mud_tabelas(c)
+            L = [dict(r) for r in c.execute(f"SELECT * FROM aci_inv_mudancas {'WHERE ' + ' AND '.join(w) if w else ''} ORDER BY quando DESC, id DESC LIMIT ?", (*a, lim))]
+            tot = c.execute("SELECT COUNT(*) FROM aci_inv_mudancas").fetchone()[0]
+            desde = (c.execute("SELECT MIN(quando) FROM aci_inv_mudancas").fetchone()[0] or "")
+            return L, tot, desde
+    L, tot, desde = await run_in_threadpool(q)
+    return j({"ok": True, "mudancas": L, "total": tot, "desde": desde, "retencao_dias": ACI_MUD_RETENCAO_DIAS})
 
 
 # ---------- ACI › Transceivers (mesma lógica do template do SolarWinds "API - ACI Fabric Transceivers")
@@ -16506,7 +16623,7 @@ routes = [
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
     Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet/{jid}/xlsx", ferr_ipsheet_xlsx_api), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]), Route("/api/ferramentas/interfaces", ferr_interfaces_api), Route("/api/ferramentas/mcast", ferr_mc_api, methods=["POST"]), Route("/api/ferramentas/mcast/{jid}", ferr_mc_job_api, methods=["GET", "POST"]),
-    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/portas", aci_portas_api), Route("/api/aci/exportar", aci_exportar_api, methods=["POST"]), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/dashboard", aci_dash_api), Route("/api/aci/switch", aci_switch_api), Route("/api/aci/switches", aci_switches_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
+    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/portas", aci_portas_api), Route("/api/aci/exportar", aci_exportar_api, methods=["POST"]), Route("/api/aci/mudancas", aci_mudancas_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/dashboard", aci_dash_api), Route("/api/aci/switch", aci_switch_api), Route("/api/aci/switches", aci_switches_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
     Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
     Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]), Route("/api/cloud/coleta", cloud_coleta_api),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),
@@ -16564,6 +16681,7 @@ if not _SO_CLI:  # comando de linha (--resetar-mfa) não sobe os trabalhadores
     threading.Thread(target=trabalhador_cloud, daemon=True, name="cloud").start()
     threading.Thread(target=trabalhador_lg, daemon=True, name="looking-glass").start()
     threading.Thread(target=trabalhador_dominios, daemon=True, name="dominios").start()
+    threading.Thread(target=trabalhador_aci_inv, daemon=True, name="aci-inventario").start()
 app = Starlette(routes=routes, middleware=[Middleware(Autenticacao)])
 
 if __name__ == "__main__":

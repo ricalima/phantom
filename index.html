@@ -579,6 +579,14 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .ab-mapa{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}@media(max-width:1300px){.ab-mapa{grid-template-columns:1fr}}
 .ab-no{cursor:pointer}.ab-no:hover rect{stroke:#58a6ff;stroke-width:1.8}.ab-bd{cursor:default}
 .ab-svg .ab-l,.ab-svg .ab-no,.ab-svg .ab-bd{transition:opacity .15s}
+.idb{display:flex;flex-direction:column;gap:12px;margin-top:14px}.idb-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.idb-g1{grid-template-columns:1.05fr 1.15fr 1.6fr}
+.idb-c{border-radius:16px;display:flex;flex-direction:column;gap:10px;min-width:0}.idb-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.idb-h b{font-size:14.5px}.idb-h .sub{font-size:12px;margin-top:2px}.idb-bt{padding:5px 12px;font-size:12.5px;border-radius:10px}
+.idb-b{display:grid;grid-template-columns:minmax(90px,150px) 1fr auto;gap:10px;align-items:center;font-size:12.5px;border-radius:8px}.idb-b>span{color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--mono)}.idb-b>b{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.idb-b[data-aifb]{cursor:pointer;padding:2px 4px;margin:0 -4px}.idb-b[data-aifb]:hover{background:var(--deep)}
+.idb-bt{white-space:nowrap}.idb-tr{height:10px;border-radius:99px;background:var(--deep);overflow:hidden}.idb-tr i{display:block;height:100%;border-radius:99px}
+.idb-dn{display:flex;align-items:center;gap:18px;flex-wrap:wrap}.idb-lg{display:flex;flex-direction:column;gap:7px;font-size:12.5px}.idb-lg i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:7px}.idb-lgh{flex-direction:row;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted)}.idb-lgh b{color:var(--ink)}
+.idb-hm{display:grid;grid-template-columns:repeat(auto-fill,minmax(22px,1fr));gap:4px}.idb-hm button{aspect-ratio:1;border-radius:6px;border:0;padding:0;cursor:pointer;transition:transform .12s}.idb-hm button:hover{transform:scale(1.18)}.idb-pl{display:flex;height:8px;border-radius:99px;overflow:hidden;gap:2px}
+.idb-r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:12.5px}.idb-r .sub{font-size:11.5px}.idb-r[data-aiin]{cursor:pointer;border-radius:8px}.idb-r[data-aiin]:hover{background:var(--deep)}.idb-v{font-size:12.5px;padding:6px 0}
+@media (max-width:1300px){.idb-g,.idb-g1{grid-template-columns:repeat(2,minmax(0,1fr))}.idb-g>.idb-c:nth-child(3){grid-column:span 2}}@media (max-width:800px){.idb-g,.idb-g1{grid-template-columns:1fr}}
 .ex-pe{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ex-pe>.sub{flex:1 1 auto;min-width:0}.ex-bt{margin-left:auto;display:inline-flex;align-items:center;gap:7px;border-radius:10px}.ex-bt:disabled{opacity:.6;cursor:wait}
 .ab-svg.ab-foco .ab-lins .ab-l{opacity:.07}.ab-svg.ab-foco .ab-nos .ab-no,.ab-svg.ab-foco .ab-bds .ab-bd{opacity:.3}
 .ab-svg .ab-topo{pointer-events:none}.ab-svg .ab-topo .ab-l path{stroke-width:3.4;stroke-opacity:1}.ab-svg .ab-topo .ab-l circle{r:4}.ab-svg .ab-topo .ab-no rect{stroke:#58a6ff;stroke-width:2}
@@ -2062,7 +2070,7 @@ function aciBgpDesenhar() {
   let tt; $('#ab_q').oninput = e => { clearTimeout(tt); tt = setTimeout(() => { const pos = e.target.selectionStart; ACIB.busca = e.target.value; aciBgpDesenhar(); const n = $('#ab_q'); n.focus(); n.setSelectionRange(pos, pos); }, 200); };
 }
 // ---------------------------------------------------------------- ACI › Inventário (fabricNode de cada fabric)
-const ACII = {busca: '', k: '', fab: '', ord: '', dir: 1, d: null, t: null, portas: {}};
+const ACII = {busca: '', k: '', fab: '', ord: '', dir: 1, d: null, t: null, portas: {}, mud: null};
 const ACII_COLS = [['fabric', 'Fabric'], ['pod', 'Pod'], ['node', 'Node'], ['node_nome', 'NodeName'], ['role', 'Role'], ['modelo', 'Model'], ['serial', 'Serial'], ['endereco', 'Address'], ['versao', 'Version'], ['estado_fabric', 'Fabric State'], ['estado_admin', 'Admin State'], ['p_livres', 'Disponíveis'], ['p_pct', 'Ocupação']];
 const aciInativo = n => n.role !== 'controller' && n.estado_fabric !== 'active';
 const aciTs = t => { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d:\d\d)/.exec(t || ''); return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}` : (t || 'NA'); };
@@ -2096,6 +2104,8 @@ async function aciInvCarregar(forcar) {
     if (location.hash.startsWith('#/aci/inventario')) aciInvDesenhar();
   }));
   if (ACII.d !== D || !location.hash.startsWith('#/aci/inventario')) return;
+  const mu = await api('/api/aci/mudancas?limite=5');
+  if (mu.ok && ACII.d === D) { ACII.mud = mu; if (location.hash.startsWith('#/aci/inventario')) aciInvDesenhar(); }
   if (b && document.body.contains(b)) { b.disabled = false; b.textContent = '↻ Atualizar agora'; }
   ACII.t = setTimeout(() => { if (location.hash.startsWith('#/aci/inventario')) aciInvCarregar(false); }, (D.ttl || 300) * 1000);
 }
@@ -2116,6 +2126,7 @@ function aciInvDesenhar() {
   A.innerHTML = `${d.conta_ok ? '' : '<div class="falhou" style="margin-bottom:12px">Falta a conta do ACI: defina ACI_USUARIO e ACI_SENHA no .env e reinicie o Phantom.</div>'}
     <div class="kpis" style="grid-template-columns:repeat(5,minmax(0,1fr))">${kpi('', 'Total de nodes')}${kpi('controller', 'Controllers')}${kpi('spine', 'Spines')}${kpi('leaf', 'Leafs')}${kpi('inativo', 'Inativos', cont.inativo ? 'var(--down)' : '')}</div>
     ${falhas.map(f => `<div class="falhou" style="margin-top:12px"><b>${esc(f.nome)}:</b> ${esc(f.erro)}</div>`).join('')}
+    ${aciInvPainel(d, T)}
     <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><select class="in" id="ai_f" style="flex:0 0 260px"><option value="">Todos os fabrics</option>${d.fabrics.map(f => `<option value="${esc(f.id)}" ${ACII.fab === f.id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}</select>
       <input class="in" id="ai_q" style="flex:1 1 320px" placeholder="Busca: nome, modelo, serial, IP, versão…" value="${esc(ACII.busca)}" autocomplete="off" spellcheck="false"></div>
     <section class="card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
@@ -2123,6 +2134,7 @@ function aciInvDesenhar() {
         ${L.length ? L.map(n => `<tr data-aif="${esc(n.fid)}" data-ain="${esc(n.node)}"><td>${esc(n.fabric)}</td><td>${esc(n.pod)}</td><td>${esc(n.node)}</td><td>${esc(n.node_nome)}</td><td>${esc(n.role)}</td><td class="m">${esc(n.modelo)}</td><td class="m">${esc(n.serial)}</td><td class="m">${esc(n.endereco)}</td><td class="m">${esc(n.versao)}</td><td>${est(n)}</td><td>${esc(n.estado_admin)}</td>${n.role === 'controller' ? '<td class="sub">-</td><td class="sub">-</td>' : n.p_total === '' ? `<td class="sub" colspan="2">${ACII.portas[n.fid] ? 'sem dados' : 'calculando…'}</td>` : `<td class="m" style="text-align:right" data-dica="${nfmt(n.p_livres)} de ${nfmt(n.p_total)} portas disponíveis">${nfmt(n.p_livres)} <span class="sub">(${(100 - n.p_pct).toFixed(1)}%)</span></td><td style="min-width:110px" data-dica="${nfmt(n.p_up)} de ${nfmt(n.p_total)} portas ocupadas (Oper up)"><div style="display:flex;align-items:center;gap:8px"><div class="dz-bar" style="flex:1;height:7px"><i class="${n.p_pct >= 90 ? 'dz-fa' : n.p_pct >= 75 ? 'dz-al' : 'dz-ok'}" style="width:${Math.min(100, n.p_pct)}%"></i></div><span class="m" style="min-width:46px;text-align:right">${n.p_pct.toFixed(1)}%</span></div></td>`}</tr>`).join('')
           : `<tr><td colspan="${ACII_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhum node${q || ACII.k || ACII.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
       <div class="ex-pe"><div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${cfRodape(ACII)}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div><button class="btn ex-bt" data-exp>${EX_ICO}Exportar</button></div></section>`;
+  aciInvPainelLigar(A, T);
   cfLigar(A, ACII, cfBase, cfValPad, aciInvDesenhar);
   A.querySelector('[data-exp]').onclick = e => aciExportar('inventario', ACII_COLS, L, cfValPad, e.currentTarget, ACII);
   A.querySelectorAll('[data-aik]').forEach(b => b.onclick = () => { ACII.k = ACII.k === b.dataset.aik ? '' : b.dataset.aik; aciInvDesenhar(); });
@@ -2130,6 +2142,84 @@ function aciInvDesenhar() {
   A.querySelectorAll('[data-ain]').forEach(tr => tr.onclick = () => { const n = T.find(x => x.fid === tr.dataset.aif && x.node === tr.dataset.ain); if (n) aciInvDetalhe(n); });
   $('#ai_f').onchange = e => { ACII.fab = e.target.value; aciInvDesenhar(); };
   let tt; $('#ai_q').oninput = e => { clearTimeout(tt); tt = setTimeout(() => { const pos = e.target.selectionStart; ACII.busca = e.target.value; aciInvDesenhar(); const n = $('#ai_q'); n.focus(); n.setSelectionRange(pos, pos); }, 200); };
+}
+// ---------------------------------------------------------------- ACI › Inventário: painel (versão, modelos, ocupação, portas livres, mudanças, inativos)
+const AIM_TIPO = {novo: ['Novo node', 'ok'], removido: ['Removido', 'fa'], rma: ['RMA', 'al'], versao: ['Versão', 'ok'], modelo: ['Modelo', 'al'], nome: ['Nome', ''], estado: ['Estado', 'al']};
+function aimTexto(m) {
+  return m.tipo === 'novo' ? `Entrou no fabric · ${m.depois}` : m.tipo === 'removido' ? `Saiu do fabric · ${m.antes}` : m.tipo === 'rma' ? `Serial trocado (RMA) · ${m.antes} → ${m.depois}`
+    : m.tipo === 'versao' ? `Versão ${m.antes} → ${m.depois}` : m.tipo === 'estado' ? `Fabric state ${m.antes} → ${m.depois}` : `${AIM_TIPO[m.tipo] ? AIM_TIPO[m.tipo][0] : m.tipo} ${m.antes} → ${m.depois}`;
+}
+function aimDt(q) { return q ? `${q.slice(8, 10)}/${q.slice(5, 7)}/${q.slice(0, 4)} ${q.slice(11, 16)}` : ''; }
+function aimTag(m) { const t = AIM_TIPO[m.tipo] || [m.tipo, '']; const cls = m.tipo === 'estado' ? (m.depois === 'active' ? 'ok' : 'fa') : t[1]; return `<span class="es-tag ${cls}">${esc(t[0])}</span>`; }
+function aciInvPainel(d, T0) {
+  const T = T0.filter(n => !ACII.fab || n.fid === ACII.fab);
+  const sw = T.filter(n => n.role === 'spine' || n.role === 'leaf');
+  if (!sw.length) return '';
+  const C = {up: '#3fb984', st: '#e0a33a', dn: '#f47067', bl: '#58a6ff'};
+  const card = (t, sub, corpo, extra) => `<section class="card idb-c"><div class="idb-h"><div><b>${t}</b>${sub ? `<div class="sub">${sub}</div>` : ''}</div>${extra || ''}</div>${corpo}</section>`;
+  const barras = L => { const m = Math.max(1, ...L.map(x => x[1])); return L.map(([n, v, c, ex, attr]) => `<div class="idb-b"${attr || ''}><span>${esc(n)}</span><div class="idb-tr"><i style="width:${v / m * 100}%;background:${c}"></i></div><b>${ex != null ? ex : nfmt(v)}</b></div>`).join(''); };
+  const vazio = t => `<div class="sub idb-v">${t}</div>`;
+  // versão: a mais comum entre spines e leafs é a referência
+  const cv = {}; sw.forEach(n => cv[n.versao] = (cv[n.versao] || 0) + 1);
+  const vs = Object.entries(cv).sort((a, b) => b[1] - a[1]), alvo = vs[0][0], nAlvo = vs[0][1], pct = Math.round(nAlvo * 100 / sw.length);
+  const cores = [C.up, C.st, '#f0855e', C.dn, '#a371f7'];
+  const seg = vs.slice(0, 4).concat(vs.length > 4 ? [['Outras', vs.slice(4).reduce((a, x) => a + x[1], 0)]] : []);
+  let ac = 0; const r = 46, cc = 2 * Math.PI * r;
+  const donut = `<div class="idb-dn"><svg width="128" height="128" viewBox="0 0 120 120" role="img" aria-label="${pct}% na versão ${esc(alvo)}"><circle cx="60" cy="60" r="${r}" fill="none" stroke="var(--deep)" stroke-width="14"/>${seg.map(([v, q], i) => { const l = q / sw.length * cc, x = `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${cores[i]}" stroke-width="14" stroke-dasharray="${Math.max(0.1, l - (seg.length > 1 ? 3 : 0))} ${cc}" stroke-dashoffset="${-ac}" transform="rotate(-90 60 60)" stroke-linecap="${seg.length > 1 ? 'round' : 'butt'}"/>`; ac += l; return x; }).join('')}<text x="60" y="60" text-anchor="middle" fill="#e6edf3" font-size="22" font-weight="700">${pct}%</text><text x="60" y="77" text-anchor="middle" fill="#9aa4b0" font-size="10.5">na referência</text></svg>
+    <div class="idb-lg">${seg.map(([v, q], i) => `<span><i style="background:${cores[i]}"></i><span class="m">${esc(v)}</span> <b>${nfmt(q)}</b></span>`).join('')}</div></div>`;
+  // modelos
+  const cm = {}; sw.forEach(n => cm[n.modelo] = (cm[n.modelo] || 0) + 1);
+  const ms = Object.entries(cm).sort((a, b) => b[1] - a[1]);
+  const modelos = barras(ms.slice(0, 6).map(([m, q]) => [m.replace(/^N9K-C/, ''), q, C.bl])) + (ms.length > 6 ? `<div class="sub" style="font-size:11.5px">+ ${ms.length - 6} modelo${ms.length - 6 > 1 ? 's' : ''}</div>` : '');
+  // ocupação de portas por switch
+  const comP = sw.map(n => ({n, p: (ACII.portas[n.fid] || {})[n.node]})).filter(x => x.p && x.p.total);
+  const corP = v => v < 50 ? C.up : v <= 80 ? C.st : C.dn;
+  const faixa = [comP.filter(x => x.p.pct < 50).length, comP.filter(x => x.p.pct >= 50 && x.p.pct <= 80).length, comP.filter(x => x.p.pct > 80).length];
+  const ocup = comP.length ? `<div class="idb-hm">${comP.sort((a, b) => a.n.fabric.localeCompare(b.n.fabric) || (+a.n.node - +b.n.node)).map(x => `<button data-aihm="${esc(x.n.fid)}|${esc(x.n.node)}" data-dica="${esc(x.n.node_nome)} · ${x.p.pct.toLocaleString('pt-BR')}% ocupado · ${nfmt(x.p.livres)} livres" style="background:${corP(x.p.pct)}" aria-label="${esc(x.n.node_nome)}"></button>`).join('')}</div>
+    <div class="idb-pl">${faixa.map((q, i) => q ? `<i style="flex:${q};background:${[C.up, C.st, C.dn][i]}"></i>` : '').join('')}</div>
+    <div class="idb-lg idb-lgh">${['Abaixo de 50%', '50 a 80%', 'Acima de 80%'].map((t, i) => `<span><i style="background:${[C.up, C.st, C.dn][i]}"></i>${t} <b>${faixa[i]}</b></span>`).join('')}</div>` : vazio('Carregando as portas…');
+  // portas livres por fabric
+  const fabs = d.fabrics.filter(f => !ACII.fab || f.id === ACII.fab).map(f => { const P = Object.values(ACII.portas[f.id] || {}); return [f, P.reduce((a, x) => a + x.livres, 0), P.reduce((a, x) => a + x.total, 0), P.length]; }).filter(x => x[3]);
+  const livres = fabs.length ? barras(fabs.sort((a, b) => b[1] - a[1]).map(([f, l, t]) => { const pl = t ? l * 100 / t : 0; return [f.nome, l, pl < 15 ? C.dn : pl < 30 ? C.st : C.up, `${nfmt(l)} <span class="sub">(${Math.round(pl)}%)</span>`, ` data-aifb="${esc(f.id)}" role="button" tabindex="0" data-dica="Filtrar ${esc(f.nome)}"`]; })) : vazio('Carregando as portas…');
+  // mudanças
+  const mu = ACII.mud, ML = mu ? mu.mudancas.filter(m => !ACII.fab || m.fid === ACII.fab).slice(0, 4) : [];
+  const mud = !mu ? vazio('Carregando…') : ML.length ? ML.map(m => `<div class="idb-r"><span><span class="m">${esc(m.nome || 'node ' + m.node)}</span><div class="sub">${esc(aimTexto(m))} · ${esc(sdBgpDt(m.quando))}</div></span>${aimTag(m)}</div>`).join('')
+    : vazio(mu.total ? 'Nenhuma mudança neste fabric.' : 'Nenhuma mudança registrada ainda. O histórico começa a contar a partir da primeira coleta.');
+  // inativos
+  const IN = T.filter(aciInativo);
+  const inat = IN.length ? IN.slice(0, 4).map(n => `<div class="idb-r" data-aiin="${esc(n.fid)}|${esc(n.node)}" role="button" tabindex="0"><span><span class="m">${esc(n.node_nome)}</span><div class="sub">${esc(n.fabric)} · desde ${esc(aciTs(n.mudanca_estado))}</div></span><span class="es-tag fa">${esc(n.estado_fabric)}</span></div>`).join('') + (IN.length > 4 ? `<div class="sub" style="font-size:11.5px;padding-top:6px">+ ${IN.length - 4} no filtro Inativos</div>` : '')
+    : vazio('Todos os nodes estão ativos.');
+  return `<div class="idb">
+    <div class="idb-g idb-g1">${card('Padronização de versão', `Referência: <span class="m">${esc(alvo)}</span> · ${nfmt(sw.length)} switches`, donut)}${card('Modelos em produção', 'Spines, leafs, borders e TORs', modelos)}${card('Ocupação de portas', 'Cada quadrado é um switch', ocup)}</div>
+    <div class="idb-g">${card('Portas livres por fabric', 'Capacidade para novas conexões', livres)}${card('Mudanças recentes', 'Node novo, RMA, versão e estado', mud, mu && mu.total ? '<button class="btn idb-bt" id="aim_tudo">Ver todas</button>' : '')}${card('Inativos', 'Nodes fora do fabric agora', inat)}</div></div>`;
+}
+function aciInvPainelLigar(A, T) {
+  const ach = v => { const [f, n] = v.split('|'); return T.find(x => x.fid === f && x.node === n); };
+  A.querySelectorAll('[data-aihm]').forEach(b => b.onclick = () => { const n = ach(b.dataset.aihm); if (n) aciInvDetalhe(n); });
+  A.querySelectorAll('[data-aiin]').forEach(b => { const go = () => { const n = ach(b.dataset.aiin); if (n) aciInvDetalhe(n); }; b.onclick = go; b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
+  A.querySelectorAll('[data-aifb]').forEach(b => { const go = () => { ACII.fab = ACII.fab === b.dataset.aifb ? '' : b.dataset.aifb; aciInvDesenhar(); }; b.onclick = go; b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
+  if ($('#aim_tudo')) $('#aim_tudo').onclick = () => aciInvMudancas();
+}
+async function aciInvMudancas() {
+  const fabs = ACII.d ? ACII.d.fabrics : [];
+  const st = {fid: ACII.fab || '', tipo: ''};
+  dialogo(`<div><div class="aviso">ACI · INVENTÁRIO</div><h3 style="margin:4px 0 0">Mudanças registradas</h3></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><select class="in" id="aim_f" style="flex:1 1 200px"><option value="">Todos os fabrics</option>${fabs.map(f => `<option value="${esc(f.id)}" ${st.fid === f.id ? 'selected' : ''}>${esc(f.nome)}</option>`).join('')}</select>
+      <select class="in" id="aim_t" style="flex:1 1 160px"><option value="">Todos os tipos</option>${Object.entries(AIM_TIPO).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select></div>
+    <div id="aim_l" class="ab-t" style="max-height:60vh;min-height:160px"><div class="vazio">Carregando…</div></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="sub" id="aim_r" style="font-size:12.5px"></span><button class="btn pri" data-fechar>Fechar</button></div>`);
+  const bx = $('#dlg .box'); if (bx) bx.style.maxWidth = '980px';
+  const carregar = async () => {
+    const r = await api(`/api/aci/mudancas?limite=1000${st.fid ? '&id=' + encodeURIComponent(st.fid) : ''}${st.tipo ? '&tipo=' + st.tipo : ''}`);
+    const el = $('#aim_l'); if (!el) return;
+    if (!r.ok) { el.innerHTML = `<div class="falhou">${esc(r.erro)}</div>`; return; }
+    el.innerHTML = r.mudancas.length ? `<table><thead><tr><th>Quando</th><th>Fabric</th><th>Node</th><th>NodeName</th><th>Tipo</th><th>Antes</th><th>Depois</th></tr></thead><tbody>${r.mudancas.map(m => `<tr style="cursor:default"><td class="m">${esc(aimDt(m.quando))}</td><td>${esc(m.fabric)}</td><td>${esc(m.node)}</td><td>${esc(m.nome || '')}</td><td>${aimTag(m)}</td><td class="m">${esc(m.antes || '-')}</td><td class="m">${esc(m.depois || '-')}</td></tr>`).join('')}</tbody></table>`
+      : '<div class="vazio">Nenhuma mudança com esse filtro.</div>';
+    $('#aim_r').textContent = `${nfmt(r.mudancas.length)} de ${nfmt(r.total)} mudanças${r.desde ? ' · desde ' + aimDt(r.desde) : ''} · guardadas por ${Math.round(r.retencao_dias / 365)} anos`;
+  };
+  $('#aim_f').onchange = e => { st.fid = e.target.value; carregar(); };
+  $('#aim_t').onchange = e => { st.tipo = e.target.value; carregar(); };
+  carregar();
 }
 // ---------------------------------------------------------------- exportar para Excel o que está na tela (busca, filtros de coluna e ordenação aplicados)
 const EX_ICO = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';
