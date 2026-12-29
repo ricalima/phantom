@@ -2535,7 +2535,10 @@ function swUptime(u) { const m = /^(\d+):(\d+):(\d+)/.exec(u || ''); return m ? 
 // Frente desenhada como o equipamento real para modelos com layout próprio: metades (de cima e de baixo), cada uma com blocos [primeira porta, última porta]
 const SW_FRENTE = {
   'N9K-C93360YC-FX2': {titulo: 'NEXUS 93360YC-FX2', metades: [[[1, 16], [17, 32], [33, 48], [97, 102]], [[49, 64], [65, 80], [81, 96], [103, 108]]]},
-  'N9K-C9336C-FX2': {titulo: 'NEXUS 9336C-FX2', metades: [[[1, 36]]]},  // 1RU: 18 colunas seguidas, ímpar em cima e par embaixo
+  'N9K-C9336C-FX2': {titulo: 'NEXUS 9336C-FX2', metades: [[[1, 36]]]},
+  'N9K-C93108TC-FX': {titulo: 'NEXUS 93108TC-FX', metades: [[[1, 12], [13, 24], [25, 36], [37, 48], [49, 54]]]},  // 48 RJ45 (elétricas) em 4 blocos de 12 e 6 QSFP em 3 colunas
+  'N9K-C93180YC-FX': {titulo: 'NEXUS 93180YC-FX', metades: [[[1, 16], [17, 32], [33, 48], [49, 50], [51, 52], [53, 54]]]},  // 48 SFP em 3 blocos de 16 e 6 QSFP em 3 colunas separadas
+  'N9K-C9348GC-FXP': {titulo: 'NEXUS 9348GC-FXP', metades: [[[1, 12], [13, 24], [25, 36], [37, 48], [49, 52], [53, 54]]]},  // 4 blocos de 12 RJ45, 4 SFP e 2 QSFP  // 1RU: 18 colunas seguidas, ímpar em cima e par embaixo
   'N9K-C93216TC-FX2': {titulo: 'NEXUS 93216TC-FX2', metades: [[[1, 16], [17, 32], [33, 48], [97, 102]], [[49, 64], [65, 80], [81, 96], [103, 108]]]},
 };
 function swPainel(d) {
@@ -2813,12 +2816,12 @@ function swTraseira2ru(d, W, fans, psus) {  // traseira do 93360YC-FX2 / 93216TC
     <text x="34" y="${H - 14}" fill="#c9d1d9" font-size="13" font-weight="700" letter-spacing=".5" ${F}>NEXUS ${esc((d.modelo || '').replace(/^N9K-C/, ''))} · REAR</text>
     <text x="${W - 28}" y="${H - 14}" fill="#6e7681" font-size="10" text-anchor="end" ${F}>status do System Health</text></svg>`;
 }
-function swTraseira1ru(d, W, fans, psus, mgRj = false, mgMeio = false, nf = 4, tomEsq = false) {  // nf: quantidade de fans; tomEsq: tomada à esquerda da PSU (9336C-FX2)  // mgMeio: gerência entre as fans e a PSU 2 (93180YC-FX3)  // mgRj: gerência com MGMT em RJ45 além da SFP (93180YC-FX)
+function swTraseira1ru(d, W, fans, psus, mgRj = false, mgMeio = false, nf = 4, tomEsq = false, mgEsq = false, tampa = false) {  // tampa: painel cego depois da PSU 1 e PSUs estreitas (9332C)  // mgEsq: gerência à esquerda e as 2 PSUs juntas à direita (9348GC-FXP)  // nf: quantidade de fans; tomEsq: tomada à esquerda da PSU (9336C-FX2)  // mgMeio: gerência entre as fans e a PSU 2 (93180YC-FX3)  // mgRj: gerência com MGMT em RJ45 além da SFP (93180YC-FX)
   // traseira 1RU (ex.: 93108TC-FX) no estilo minimalista da frente: PSU 1, 4 fans, PSU 2 e gerência à direita
   const H = 200, top = 30, mh = H - top - 40, F = 'font-family="Inter,system-ui"';
   const tra = st => st === 'aus' || st === 'nd' ? ' stroke-dasharray="4 3"' : '';
   const dica = (k, n, t, st, rot) => `data-dica="${k} ${n}: ${rot}${st === 'fa' ? ' (' + esc(t) + ')' : ''}"`;
-  const mgW = 150, psW = Math.min(250, W * 0.17), gap = 12, x0 = 28, fanArea = W - 28 - x0 - mgW - 2 * psW - 4 * gap, fw = (fanArea - (nf - 1) * gap) / nf;
+  const mgW = 150, psW = tampa ? Math.min(170, W * 0.11) : Math.min(250, W * 0.17), gap = 12, x0 = 28, tpW = tampa ? 80 : 0, fanArea = W - 28 - x0 - mgW - 2 * psW - 4 * gap - (tampa ? tpW + gap : 0), fw = (fanArea - (nf - 1) * gap) / nf;
   const psu = (i, x) => {
     const [n, t] = psus[i] || [i + 1, 'NA'], st = swModSt(t), [c, bg, rot] = SW_MOD_COR[st], y = top, h = mh;
     return `<g ${dica('PSU', n, t, st, rot)}><rect x="${x}" y="${y}" width="${psW}" height="${h}" rx="8" fill="${bg}" stroke="${c}" stroke-width="1.6"${tra(st)}/>
@@ -2827,8 +2830,10 @@ function swTraseira1ru(d, W, fans, psus, mgRj = false, mgMeio = false, nf = 4, t
       <circle cx="${x + psW - 12}" cy="${y + h - 14}" r="4" fill="${st === 'ok' || st === 'fa' ? c : '#2b3240'}"/>
       <text x="${x + 14}" y="${y + h - 10}" fill="#c9d1d9" font-size="11" font-weight="700" ${F}>PSU ${n}</text><text x="${x + 58}" y="${y + h - 10}" fill="${c}" font-size="10.5" font-weight="600" ${F}>${rot}</text></g>`;
   };
-  let o = psu(0, x0);
-  const fx = x0 + psW + gap;
+  let o = mgEsq ? '' : psu(0, x0);
+  const fx = mgEsq ? x0 + mgW + gap : x0 + psW + gap + (tampa ? tpW + gap : 0);
+  if (tampa) o += `<rect x="${x0 + psW + gap}" y="${top}" width="${tpW}" height="${mh}" rx="8" fill="#10141b" stroke="#2a313c"/>`;
+  if (mgEsq) o += psu(0, fx + nf * (fw + gap));
   for (let i = 0; i < nf; i++) {
     const [n, t] = fans[i] || [i + 1, 'NA'], st = swModSt(t), [c, bg, rot] = SW_MOD_COR[st], x = fx + i * (fw + gap), cx = x + fw / 2, cy = top + mh / 2 - 8, rr = Math.min(fw, mh) * .3;
     o += `<g ${dica('FAN', n, t, st, rot)}><rect x="${x}" y="${top}" width="${fw}" height="${mh}" rx="8" fill="${bg}" stroke="${c}" stroke-width="1.6"${tra(st)}/>
@@ -2836,9 +2841,9 @@ function swTraseira1ru(d, W, fans, psus, mgRj = false, mgMeio = false, nf = 4, t
       <circle cx="${x + fw - 12}" cy="${top + 12}" r="4" fill="${st === 'ok' || st === 'fa' ? c : '#2b3240'}"/>
       <text x="${cx}" y="${top + mh - 10}" text-anchor="middle" fill="#c9d1d9" font-size="11" font-weight="700" ${F}>FAN ${n}</text></g>`;
   }
-  o += psu(1, mgMeio ? W - 28 - psW : fx + nf * (fw + gap));
+  o += psu(1, mgMeio || mgEsq ? W - 28 - psW : fx + nf * (fw + gap));
   // gerência: console (RJ45), MGMT SFP, USB e LEDs BCN/STS
-  const mx = mgMeio ? fx + nf * (fw + gap) : W - 28 - mgW, st0 = d.saude ? d.saude.status : '', ledSts = {GREEN: '#3fb950', YELLOW: '#f5b874', RED: '#f85149'}[st0] || '#30363d';
+  const mx = mgEsq ? x0 : mgMeio ? fx + nf * (fw + gap) : W - 28 - mgW, st0 = d.saude ? d.saude.status : '', ledSts = {GREEN: '#3fb950', YELLOW: '#f5b874', RED: '#f85149'}[st0] || '#30363d';
   o += `<rect x="${mx}" y="${top}" width="${mgW}" height="${mh}" rx="8" fill="#10141b" stroke="#3a4352"/>
     ${mgMeio && !mgRj ? '' : `<rect x="${mx + 14}" y="${top + 14}" width="40" height="30" rx="4" fill="#0b0f14" stroke="#3a4352"/><rect x="${mx + 27}" y="${top + 37}" width="14" height="7" rx="1" fill="#3a4352"/><text x="${mx + 64}" y="${top + 33}" fill="#8b949e" font-size="9.5" font-weight="600" ${F}>CONSOLE</text>`}
     ${mgMeio && !mgRj ? [[0, 0, 'MGMT 0'], [0, 1, 'MGMT 1'], [1, 0, 'CONSOLE']].map(([lin, col, rot]) => { const x = mx + 14 + col * 66, y = top + 12 + lin * 50; return `<rect x="${x}" y="${y}" width="40" height="30" rx="4" fill="#0b0f14" stroke="#3a4352"/><rect x="${x + 13}" y="${y + 23}" width="14" height="7" rx="1" fill="#3a4352"/><text x="${x + 20}" y="${y + 42}" text-anchor="middle" fill="#8b949e" font-size="8.5" font-weight="600" ${F}>${rot}</text>`; }).join('') + `<rect x="${mx + 86}" y="${top + 72}" width="28" height="12" rx="2" fill="#0b0f14" stroke="#3a4352"/><rect x="${mx + 90}" y="${top + 75}" width="20" height="4" rx="1" fill="#3a4352"/><text x="${mx + 100}" y="${top + 96}" text-anchor="middle" fill="#8b949e" font-size="8.5" font-weight="600" ${F}>USB</text>` : mgRj ? `<rect x="${mx + 14}" y="${top + 50}" width="40" height="30" rx="4" fill="#0b0f14" stroke="#3a4352"/><rect x="${mx + 27}" y="${top + 73}" width="14" height="7" rx="1" fill="#3a4352"/><text x="${mx + 64}" y="${top + 69}" fill="#8b949e" font-size="9.5" font-weight="600" ${F}>MGMT</text>
@@ -2858,6 +2863,8 @@ function swTraseira(d, W) {  // painel traseiro: fans e fontes (PSU) com o statu
   const psus = psuL.length ? psuL : [[1, 'NA'], [2, 'NA']], fans = fanL.length ? fanL : [1, 2, 3, 4].map(i => [i, 'NA']);
   if (/93360YC-FX2|93216TC-FX2|9364C$/.test(d.modelo || '')) return swTraseira2ru(d, Math.max(W || 1400, 1100), fanL.length ? fanL : [1, 2, 3].map(i => [i, 'NA']), psus);
   if (/93108TC-FX$|93180YC-FX3?$/.test(d.modelo || '')) return swTraseira1ru(d, Math.max(W || 1400, 1100), fanL.length ? fanL : [1, 2, 3, 4].map(i => [i, 'NA']), psus, /93180YC-FX$/.test(d.modelo || ''), /93180YC-FX3$/.test(d.modelo || ''));
+  if (/9332C$/.test(d.modelo || '')) return swTraseira1ru(d, Math.max(W || 1400, 1100), fanL.length ? fanL : [1, 2, 3, 4, 5].map(i => [i, 'NA']), psus, true, true, 5, true, false, true);
+  if (/9348GC-FXP$/.test(d.modelo || '')) return swTraseira1ru(d, Math.max(W || 1400, 1100), fanL.length ? fanL : [1, 2, 3].map(i => [i, 'NA']), psus, true, false, 3, false, true);
   if (/9336C-FX2$/.test(d.modelo || '')) return swTraseira1ru(d, Math.max(W || 1400, 1100), fanL.length ? fanL : [1, 2, 3].map(i => [i, 'NA']), psus, true, true, 3, true);
   W = Math.max(W || 1200, 900); const H = alto ? 240 : 170, top = 30, mh = H - top - 34;
   const psW = Math.min(230, W * 0.16), fanArea = W - 40 - psus.length * (psW + 14) - 30, fw = Math.min(150, (fanArea - (fans.length - 1) * 12) / fans.length);
