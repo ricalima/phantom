@@ -600,14 +600,14 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .swf-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 .swf-chip{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border-radius:99px;background:var(--card);border:1px solid var(--line2);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer}
 .swf-chip:hover{border-color:#3d6fb3}.swf-chip.on{background:rgba(56,139,253,.16);border-color:#3d6fb3;color:#cfe3ff}
-.swq-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:18px;margin-bottom:16px}
-.swq{display:flex;flex-direction:column;gap:14px;padding:22px;border-radius:22px;background:var(--card);border:1px solid var(--line2);cursor:pointer;transition:border-color .15s,background .15s,transform .15s,box-shadow .15s}
+.swq-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,300px));gap:16px;margin-bottom:16px}
+.swq{display:flex;flex-direction:column;gap:11px;padding:18px;border-radius:20px;background:var(--card);border:1px solid var(--line2);cursor:pointer;transition:border-color .15s,background .15s,transform .15s,box-shadow .15s}
 .swq:hover,.swq:focus-visible{border-color:#3d6fb3;transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,.35);outline:0}
 .swq.on{border-color:#58a6ff;background:linear-gradient(180deg,rgba(56,139,253,.12),rgba(56,139,253,.03));box-shadow:0 0 0 1px #58a6ff inset}
-.swq-t{display:flex;flex-direction:column;gap:6px;align-items:flex-start}.swq-t b{font-size:16px;word-break:break-word}
-.swq-n{display:flex;align-items:baseline;gap:6px}.swq-n span:first-child{font-size:44px;font-weight:800;line-height:1}.swq-n .sub{font-size:14px}
-.swq-l{margin-top:auto;display:flex;flex-direction:column;gap:7px;font-size:14px}.swq-l div{display:flex;justify-content:space-between;padding-top:7px;border-top:1px solid var(--line)}
-.swq-topo{width:100%;height:auto;display:block;margin:6px 0}.swq-topo text{fill:#8b949e;font-size:9px}
+.swq-t{display:flex;flex-direction:column;gap:6px;align-items:flex-start}.swq-t b{font-size:14.5px;word-break:break-word}
+.swq-n{display:flex;align-items:baseline;gap:6px}.swq-n span:first-child{font-size:36px;font-weight:800;line-height:1}.swq-n .sub{font-size:13px}
+.swq-l{margin-top:auto;display:flex;flex-direction:column;gap:5px;font-size:13px}.swq-l div{display:flex;justify-content:space-between;padding-top:5px;border-top:1px solid var(--line)}
+.swq-topo{width:100%;height:auto;display:block;margin:2px 0}.swq-topo text{fill:#8b949e;font-size:9px}
 .swq-l span i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:1px}
 .swfab-ct{display:flex;align-items:center;gap:10px;margin-bottom:12px}
 .swfab-corpo+.swfab-corpo{margin-top:14px}
@@ -2663,7 +2663,7 @@ function swMiniSvg(papel) {  // desenho pequeno do equipamento no card da tela d
   return `<svg width="46" height="22" viewBox="0 0 46 22" aria-hidden="true"><rect x="1" y="1" width="44" height="20" rx="4" fill="#232a35" stroke="#3a4352"/>${c}</svg>`;
 }
 function swTopoSvg(qt, info) {  // miniatura da topologia: uma fileira por tipo, ligadas como spine-leaf; switch com problema fica vermelho ou amarelo
-  const W = 260, gap = 30, H = 16 + (qt.length - 1) * gap + 16, MAX = 16;
+  const W = 240, gap = 26, H = 16 + (qt.length - 1) * gap + 16, MAX = 16;
   const fil = qt.map(([, lst, c], i) => { const n = Math.min(lst.length, MAX), y = 14 + i * gap; return {y, pts: lst.slice(0, n).map((s, k) => { const st = info(s).st; return {x: W * (k + 1) / (n + 1), c: st === 'RED' ? '#f85149' : st === 'YELLOW' ? '#f5b874' : c}; }), mais: lst.length - n}; });
   let lin = '';
   for (let i = 0; i < fil.length - 1; i++) { const a = fil[i], b = fil[i + 1], tr = qt[i + 1][0] === 'TORs'; a.pts.forEach(p => b.pts.forEach((q, k) => { if (!tr || k % a.pts.length === a.pts.indexOf(p)) lin += `<line x1="${p.x.toFixed(1)}" y1="${a.y}" x2="${q.x.toFixed(1)}" y2="${b.y}"/>`; })); }
