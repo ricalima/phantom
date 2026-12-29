@@ -579,6 +579,7 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .ab-mapa{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}@media(max-width:1300px){.ab-mapa{grid-template-columns:1fr}}
 .ab-no{cursor:pointer}.ab-no:hover rect{stroke:#58a6ff;stroke-width:1.8}.ab-bd{cursor:default}
 .ab-svg .ab-l,.ab-svg .ab-no,.ab-svg .ab-bd{transition:opacity .15s}
+.ex-pe{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ex-pe>.sub{flex:1 1 auto;min-width:0}.ex-bt{margin-left:auto;display:inline-flex;align-items:center;gap:7px;border-radius:10px}.ex-bt:disabled{opacity:.6;cursor:wait}
 .ab-svg.ab-foco .ab-lins .ab-l{opacity:.07}.ab-svg.ab-foco .ab-nos .ab-no,.ab-svg.ab-foco .ab-bds .ab-bd{opacity:.3}
 .ab-svg .ab-topo{pointer-events:none}.ab-svg .ab-topo .ab-l path{stroke-width:3.4;stroke-opacity:1}.ab-svg .ab-topo .ab-l circle{r:4}.ab-svg .ab-topo .ab-no rect{stroke:#58a6ff;stroke-width:2}
 .ab-prob{max-height:640px;overflow:auto}.ab-pi{padding:11px 12px;border-radius:12px;background:var(--deep);border:1px solid var(--line2);margin-bottom:8px;cursor:pointer;transition:border-color .12s}.ab-pi.fa{border-color:#5a2420}.ab-pi.al{border-color:#5a4320}.ab-pi:hover{border-color:#58a6ff}
@@ -2121,13 +2122,32 @@ function aciInvDesenhar() {
       <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACII_COLS.map(([k, t]) => `<th data-aio="${k}"><span class="cf-th">${t}${ACII.ord === k ? (ACII.dir > 0 ? ' ▲' : ' ▼') : ''}${cfIcone(ACII, k)}</span></th>`).join('')}</tr></thead><tbody>
         ${L.length ? L.map(n => `<tr data-aif="${esc(n.fid)}" data-ain="${esc(n.node)}"><td>${esc(n.fabric)}</td><td>${esc(n.pod)}</td><td>${esc(n.node)}</td><td>${esc(n.node_nome)}</td><td>${esc(n.role)}</td><td class="m">${esc(n.modelo)}</td><td class="m">${esc(n.serial)}</td><td class="m">${esc(n.endereco)}</td><td class="m">${esc(n.versao)}</td><td>${est(n)}</td><td>${esc(n.estado_admin)}</td>${n.role === 'controller' ? '<td class="sub">-</td><td class="sub">-</td>' : n.p_total === '' ? `<td class="sub" colspan="2">${ACII.portas[n.fid] ? 'sem dados' : 'calculando…'}</td>` : `<td class="m" style="text-align:right" data-dica="${nfmt(n.p_livres)} de ${nfmt(n.p_total)} portas disponíveis">${nfmt(n.p_livres)} <span class="sub">(${(100 - n.p_pct).toFixed(1)}%)</span></td><td style="min-width:110px" data-dica="${nfmt(n.p_up)} de ${nfmt(n.p_total)} portas ocupadas (Oper up)"><div style="display:flex;align-items:center;gap:8px"><div class="dz-bar" style="flex:1;height:7px"><i class="${n.p_pct >= 90 ? 'dz-fa' : n.p_pct >= 75 ? 'dz-al' : 'dz-ok'}" style="width:${Math.min(100, n.p_pct)}%"></i></div><span class="m" style="min-width:46px;text-align:right">${n.p_pct.toFixed(1)}%</span></div></td>`}</tr>`).join('')
           : `<tr><td colspan="${ACII_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhum node${q || ACII.k || ACII.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
-      <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${cfRodape(ACII)}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
+      <div class="ex-pe"><div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${cfRodape(ACII)}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div><button class="btn ex-bt" data-exp>${EX_ICO}Exportar</button></div></section>`;
   cfLigar(A, ACII, cfBase, cfValPad, aciInvDesenhar);
+  A.querySelector('[data-exp]').onclick = e => aciExportar('inventario', ACII_COLS, L, cfValPad, e.currentTarget, ACII);
   A.querySelectorAll('[data-aik]').forEach(b => b.onclick = () => { ACII.k = ACII.k === b.dataset.aik ? '' : b.dataset.aik; aciInvDesenhar(); });
   A.querySelectorAll('[data-aio]').forEach(h => h.onclick = () => { const k = h.dataset.aio; ACII.dir = ACII.ord === k ? -ACII.dir : 1; ACII.ord = k; aciInvDesenhar(); });
   A.querySelectorAll('[data-ain]').forEach(tr => tr.onclick = () => { const n = T.find(x => x.fid === tr.dataset.aif && x.node === tr.dataset.ain); if (n) aciInvDetalhe(n); });
   $('#ai_f').onchange = e => { ACII.fab = e.target.value; aciInvDesenhar(); };
   let tt; $('#ai_q').oninput = e => { clearTimeout(tt); tt = setTimeout(() => { const pos = e.target.selectionStart; ACII.busca = e.target.value; aciInvDesenhar(); const n = $('#ai_q'); n.focus(); n.setSelectionRange(pos, pos); }, 200); };
+}
+// ---------------------------------------------------------------- exportar para Excel o que está na tela (busca, filtros de coluna e ordenação aplicados)
+const EX_ICO = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';
+async function aciExportar(tela, cols, L, val, b, st) {
+  if (!b || b.disabled) return;
+  if (!L.length) return toast('Não há linhas para exportar com esse filtro.', true);
+  const txt = b.innerHTML; b.disabled = true; b.innerHTML = `${EX_ICO}Gerando…`;
+  try {
+    const fx = v => Array.isArray(v) ? v.join(' ') : v == null ? '' : (typeof v === 'object' ? JSON.stringify(v) : v);
+    const nf = Object.keys(st.cf || {}).length;
+    const filtro = [st.busca ? `busca "${st.busca}"` : '', nf ? `${nf} filtro${nf > 1 ? 's' : ''} de coluna` : ''].filter(Boolean).join(' · ');
+    const r = await fetch('/api/aci/exportar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tela, filtro, colunas: cols.map(c => c[1]), linhas: L.map(x => cols.map(([k]) => fx(val(x, k))))})});
+    if (!r.ok) { let m = 'Falha ao gerar o Excel.'; try { m = (await r.json()).erro || m; } catch (e) {} return toast(m, true); }
+    const nome = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || `aci-${tela}.xlsx`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast(`${nfmt(L.length)} linha${L.length === 1 ? '' : 's'} exportada${L.length === 1 ? '' : 's'}`);
+  } catch (e) { toast('Falha ao gerar o Excel.', true); } finally { if (b.isConnected) { b.disabled = false; b.innerHTML = txt; } }
 }
 // ---------------------------------------------------------------- filtro por coluna (como no Grafana): funil no cabeçalho, valores para marcar e operadores
 const cfValPad = (r, k) => r[k];
@@ -2305,8 +2325,9 @@ function aciTrxDesenhar() {
       <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACIT_COLS.map(([k, t]) => `<th data-ato="${k}"><span class="cf-th">${t}${ACIT.ord === k ? (ACIT.dir > 0 ? ' ▲' : ' ▼') : ''}${cfIcone(ACIT, k)}</span></th>`).join('')}</tr></thead><tbody>
         ${V.length ? V.map(t => `<tr data-atf="${esc(t.fid)}" data-ati="${t.i}"><td>${esc(t.fabric)}</td><td>${esc(t.pod)}</td><td>${esc(t.node)}</td><td>${esc(t.node_nome)}</td><td class="m">${esc(t.interface)}</td><td>${esc(t.descricao)}</td><td>${st(t.admin, false)}</td><td>${st(t.oper, aciTrxDown(t))}</td><td>${esc(t.tipo)}</td><td class="m">${esc(t.pid)}</td><td class="m">${esc(t.serial)}</td></tr>`).join('')
           : `<tr><td colspan="${ACIT_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhum transceiver${q || ACIT.k || ACIT.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
-      <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${cfRodape(ACIT)}${L.length > ACIT_MAX ? ` · mostrando os primeiros ${nfmt(ACIT_MAX)}, use a busca ou os filtros para achar o resto` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
+      <div class="ex-pe"><div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${cfRodape(ACIT)}${L.length > ACIT_MAX ? ` · mostrando os primeiros ${nfmt(ACIT_MAX)}, use a busca ou os filtros para achar o resto` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div><button class="btn ex-bt" data-exp>${EX_ICO}Exportar</button></div></section>`;
   cfLigar(A, ACIT, cfBase, cfValPad, aciTrxDesenhar);
+  A.querySelector('[data-exp]').onclick = e => aciExportar('transceivers', ACIT_COLS, L, cfValPad, e.currentTarget, ACIT);
   A.querySelectorAll('[data-atk]').forEach(b => b.onclick = () => { ACIT.k = ACIT.k === b.dataset.atk ? '' : b.dataset.atk; if (ACIT.k) ACIT.esp = ''; aciTrxDesenhar(); });
   A.querySelectorAll('[data-ato]').forEach(h => h.onclick = () => { const k = h.dataset.ato; ACIT.dir = ACIT.ord === k ? -ACIT.dir : 1; ACIT.ord = k; aciTrxDesenhar(); });
   A.querySelectorAll('[data-ati]').forEach(tr => tr.onclick = () => { const t = T.find(x => x.fid === tr.dataset.atf && x.i === +tr.dataset.ati); if (t) aciTrxDetalhe(t); });
@@ -2377,8 +2398,9 @@ function aciIfDesenhar() {
       <div class="ab-t" style="max-height:calc(100vh - 380px);min-height:240px"><table><thead><tr>${ACIF_COLS.map(([k, t]) => `<th data-axo="${k}"><span class="cf-th">${t}${ACIF.ord === k ? (ACIF.dir > 0 ? ' ▲' : ' ▼') : ''}${cfIcone(ACIF, k)}</span></th>`).join('')}</tr></thead><tbody>
         ${V.length ? V.map(t => `<tr data-axf="${esc(t.fid)}" data-axi="${t.i}"><td>${esc(t.fabric)}</td><td>${esc(t.device)}</td><td>${esc(t.node)}</td><td class="m">${esc(t.interface)}</td><td data-dica="${esc(t.descricao)}" data-dica-corte style="max-width:260px;overflow:hidden;text-overflow:ellipsis">${esc(t.descricao)}</td>${longo(t.mac, 170)}<td>${st(t.admin, false)}</td><td>${st(t.oper, aciIfDown(t))}</td><td>${esc(t.modo)}</td>${longo(t.vlan, 200)}${longo(t.policy, 240)}<td class="m">${esc(t.trx)}</td><td>${esc(t.velocidade)}</td>${ACIF_CONT.map(k => num(t[k])).join('')}${longo(t.lldp, 220)}${longo(t.cdp, 220)}</tr>`).join('')
           : `<tr><td colspan="${ACIF_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhuma interface${q || ACIF.k || ACIF.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
-      <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${cfRodape(ACIF)}${L.length > ACIF_MAX ? ` · mostrando as primeiras ${nfmt(ACIF_MAX)}, use a busca ou os filtros para achar o resto` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
+      <div class="ex-pe"><div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${cfRodape(ACIF)}${L.length > ACIF_MAX ? ` · mostrando as primeiras ${nfmt(ACIF_MAX)}, use a busca ou os filtros para achar o resto` : ''}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div><button class="btn ex-bt" data-exp>${EX_ICO}Exportar</button></div></section>`;
   cfLigar(A, ACIF, cfBase, cfValPad, aciIfDesenhar);
+  A.querySelector('[data-exp]').onclick = e => aciExportar('interfaces', ACIF_COLS, L, cfValPad, e.currentTarget, ACIF);
   A.querySelectorAll('[data-axk]').forEach(b => b.onclick = () => { ACIF.k = ACIF.k === b.dataset.axk ? '' : b.dataset.axk; aciIfDesenhar(); });
   A.querySelectorAll('[data-axo]').forEach(h => h.onclick = () => { const k = h.dataset.axo; ACIF.dir = ACIF.ord === k ? -ACIF.dir : 1; ACIF.ord = k; aciIfDesenhar(); });
   A.querySelectorAll('[data-axi]').forEach(tr => tr.onclick = () => { const t = T.find(x => x.fid === tr.dataset.axf && x.i === +tr.dataset.axi); if (t) aciIfDetalhe(t); });
@@ -2462,8 +2484,9 @@ function aciSaudeDesenhar() {
         ${L.length ? L.map(x => `<tr data-azf="${esc(x.fid)}" data-azi="${x.i}"><td><span class="es-tag ${ACIZ_COR[x.status]}">${esc(x.status)}</span></td><td>${esc(x.fabric)}</td><td>${esc(x.site)}</td><td>${esc(x.device)}</td><td>${esc(x.node)}</td><td>${esc(x.role)}</td><td class="m">${esc(x.modelo)}</td><td class="m">${esc(x.serial)}</td><td class="m">${esc(x.versao)}</td>
           <td>${st(x.estado, 'in-service')}</td><td>${st(x.chassis, 'online')}</td><td class="m" style="text-align:right">${esc(x.cpu)}</td><td class="m" style="text-align:right">${esc(x.memoria)}</td><td>${chips(x.psu, 'PSU')}</td><td>${chips(x.fan, 'F')}</td>${ACIZ_TEMPS.map(([k]) => tcel(x.temps[k])).join('')}<td class="m">${esc(x.uptime)}</td></tr>`).join('')
           : `<tr><td colspan="${ACIZ_COLS.length}" class="sub" style="text-align:center;cursor:default">${carreg.length && !T.length ? 'Consultando os APICs…' : `Nenhum device${q || ACIZ.k || ACIZ.fab ? ' com esse filtro' : ''}.`}</td></tr>`}</tbody></table></div>
-      <div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${cfRodape(ACIZ)}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div></section>`;
+      <div class="ex-pe"><div class="sub" style="font-size:12.5px">Count <b style="color:var(--ink)">${L.length}</b>${L.length !== T.length ? ` de ${T.length}` : ''}${cfRodape(ACIZ)}${carreg.length ? ` · consultando ${carreg.length} fabric${carreg.length > 1 ? 's' : ''}…` : ''}</div><button class="btn ex-bt" data-exp>${EX_ICO}Exportar</button></div></section>`;
   cfLigar(A, ACIZ, cfBase, cfValSaude, aciSaudeDesenhar);
+  A.querySelector('[data-exp]').onclick = e => aciExportar('system-health', ACIZ_COLS, L, cfValSaude, e.currentTarget, ACIZ);
   A.querySelectorAll('[data-azk]').forEach(b => b.onclick = () => { ACIZ.k = ACIZ.k === b.dataset.azk ? '' : b.dataset.azk; aciSaudeDesenhar(); });
   A.querySelectorAll('[data-azo]').forEach(h => h.onclick = () => { const k = h.dataset.azo; ACIZ.dir = ACIZ.ord === k ? -ACIZ.dir : 1; ACIZ.ord = k; aciSaudeDesenhar(); });
   A.querySelectorAll('[data-azi]').forEach(tr => tr.onclick = () => { const x = T.find(y => y.fid === tr.dataset.azf && y.i === +tr.dataset.azi); if (x) aciSaudeDetalhe(x); });

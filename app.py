@@ -9785,6 +9785,73 @@ def aci_portas_resumo(f, forcar=False):
     return {"portas": R, "erro": ifs.get("erro") or inv.get("erro") or ""}
 
 
+ACI_EXPORTAR_TELAS = {"inventario": "Inventário", "interfaces": "Interfaces", "transceivers": "Transceivers", "system-health": "System Health"}
+
+
+def gerar_xlsx_aci(titulo, filtro, colunas, linhas, gerado_em, usuario):
+    """Planilha da tela do ACI como está (busca, filtros de coluna e ordenação já aplicados no navegador)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    F, AZUL = "Arial", "1F6FEB"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = titulo[:31]
+    ws["A1"] = f"ACI · {titulo}"
+    ws["A1"].font = Font(name=F, size=14, bold=True, color=AZUL)
+    ws["A2"] = f"{len(linhas)} linhas · gerado em {gerado_em} por {usuario} (Phantom)" + (f" · filtros: {filtro}" if filtro else "")
+    ws["A2"].font = Font(name=F, size=9, color="667085")
+    cab, fonte = 4, Font(name=F, size=10)
+    larg = [len(c) for c in colunas]
+    for i, nome in enumerate(colunas, 1):
+        c = ws.cell(row=cab, column=i, value=nome)
+        c.font = Font(name=F, bold=True, color="FFFFFF", size=10)
+        c.fill = PatternFill("solid", fgColor=AZUL)
+    for k, lin in enumerate(linhas, cab + 1):
+        for i, v in enumerate(lin, 1):
+            if isinstance(v, bool) or v is None:
+                v = "" if v is None else str(v)
+            elif isinstance(v, str) and re.fullmatch(r"-?\d{1,12}", v.strip()) and not (len(v.strip()) > 1 and v.strip().startswith("0")):
+                v = int(v.strip())  # node, pod, contagens: número de verdade para somar e ordenar no Excel
+            elif isinstance(v, str) and re.fullmatch(r"-?(0|[1-9]\d{0,11})\.\d{1,6}", v.strip()):
+                v = float(v.strip())  # CPU %, memória %, potência
+            ws.cell(row=k, column=i, value=v).font = fonte
+            larg[i - 1] = max(larg[i - 1], min(60, len(str(v))))
+    for i, w in enumerate(larg, 1):
+        ws.column_dimensions[get_column_letter(i)].width = max(8, w + 2)
+    ws.freeze_panes = ws.cell(row=cab + 1, column=1)
+    ws.auto_filter.ref = f"A{cab}:{get_column_letter(len(colunas))}{cab + max(1, len(linhas))}"
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+async def aci_exportar_api(req):
+    try:
+        d = await req.json()
+        tela = str(d.get("tela") or "")
+        if tela not in ACI_EXPORTAR_TELAS:
+            raise ValueError("Tela inválida.")
+        cols = d.get("colunas")
+        lins = d.get("linhas")
+        if not isinstance(cols, list) or not cols or len(cols) > 60 or not isinstance(lins, list) or len(lins) > 300000:
+            raise ValueError("Dados inválidos para exportar.")
+        cols = [str(c)[:80] for c in cols]
+        lins = [[(x if isinstance(x, (int, float)) and not isinstance(x, bool) else str(x if x is not None else "")[:2000]) for x in (l[:len(cols)] if isinstance(l, list) else [])] for l in lins]
+        filtro = str(d.get("filtro") or "")[:300]
+    except ValueError as ex:
+        return erro(str(ex))
+    except Exception:
+        return erro("Pedido inválido.")
+    agora_dt = datetime.now(FUSO)
+    titulo = ACI_EXPORTAR_TELAS[tela]
+    dados = await run_in_threadpool(gerar_xlsx_aci, titulo, filtro, cols, lins, agora_dt.strftime("%d/%m/%Y %H:%M"), req.state.usuario["usuario"])
+    nome = f"aci-{tela}-{agora_dt.strftime('%Y-%m-%d-%H%M')}.xlsx"
+    auditar(req, "aci", f"exportou {titulo} (Excel)", titulo, {"linhas": len(lins)})
+    return Response(dados, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{nome}"', "Cache-Control": "no-store"})
+
+
 async def aci_portas_api(req):
     f = next((x for x in aci_fabrics() if x["id"] == req.query_params.get("id")), None)
     if not f:
@@ -16439,7 +16506,7 @@ routes = [
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
     Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet/{jid}/xlsx", ferr_ipsheet_xlsx_api), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]), Route("/api/ferramentas/interfaces", ferr_interfaces_api), Route("/api/ferramentas/mcast", ferr_mc_api, methods=["POST"]), Route("/api/ferramentas/mcast/{jid}", ferr_mc_job_api, methods=["GET", "POST"]),
-    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/portas", aci_portas_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/dashboard", aci_dash_api), Route("/api/aci/switch", aci_switch_api), Route("/api/aci/switches", aci_switches_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
+    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/portas", aci_portas_api), Route("/api/aci/exportar", aci_exportar_api, methods=["POST"]), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/dashboard", aci_dash_api), Route("/api/aci/switch", aci_switch_api), Route("/api/aci/switches", aci_switches_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
     Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
     Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]), Route("/api/cloud/coleta", cloud_coleta_api),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),
