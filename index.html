@@ -2664,7 +2664,7 @@ function swMiniSvg(papel) {  // desenho pequeno do equipamento no card da tela d
 }
 function swTopoSvg(qt, info) {  // miniatura da topologia: uma fileira por tipo, ligadas como spine-leaf; switch com problema fica vermelho ou amarelo
   const W = 240, gap = 26, H = 16 + (qt.length - 1) * gap + 16, MAX = 16;
-  const fil = qt.map(([, lst, c], i) => { const n = Math.min(lst.length, MAX), y = 14 + i * gap; return {y, pts: lst.slice(0, n).map((s, k) => { const st = info(s).st; return {x: W * (k + 1) / (n + 1), c: st === 'RED' ? '#f85149' : st === 'YELLOW' ? '#f5b874' : c}; }), mais: lst.length - n}; });
+  const fil = qt.map(([, lst, c], i) => { const n = Math.min(lst.length, MAX), y = 14 + i * gap, w = lst.length > MAX ? W - 22 : W; return {y, pts: lst.slice(0, n).map((s, k) => { const st = info(s).st; return {x: w * (k + 1) / (n + 1), c: st === 'RED' ? '#f85149' : st === 'YELLOW' ? '#f5b874' : c}; }), mais: lst.length - n}; });
   let lin = '';
   for (let i = 0; i < fil.length - 1; i++) { const a = fil[i], b = fil[i + 1], tr = qt[i + 1][0] === 'TORs'; a.pts.forEach(p => b.pts.forEach((q, k) => { if (!tr || k % a.pts.length === a.pts.indexOf(p)) lin += `<line x1="${p.x.toFixed(1)}" y1="${a.y}" x2="${q.x.toFixed(1)}" y2="${b.y}"/>`; })); }
   const pon = fil.map(f => f.pts.map(p => `<circle cx="${p.x.toFixed(1)}" cy="${f.y}" r="5" fill="${p.c}"/>`).join('') + (f.mais > 0 ? `<text x="${W - 2}" y="${f.y + 4}" text-anchor="end">+${f.mais}</text>` : '')).join('');
