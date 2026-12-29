@@ -2783,13 +2783,13 @@ async function swCarregar(fid, node, forcar) {
 }
 const swModSt = t => { const v = String(t || 'NA').toLowerCase(); return v === 'ok' ? 'ok' : v === 'na' ? 'nd' : /absent|notpresent|missing|empty/.test(v) ? 'aus' : 'fa'; };
 const SW_MOD_COR = {ok: ['#3fb950', '#12301f', 'OK'], fa: ['#f85149', '#3a1715', 'Falha'], aus: ['#6e7681', '#10141b', 'Ausente'], nd: ['#6e7681', '#161b22', 'Sem dados']};
-function swTraseira2ru(d, W, fans, psus) {  // traseira do 93360YC-FX2 / 93216TC-FX2 no mesmo estilo minimalista da frente: 3 fans, gerência e 2 PSUs empilhadas
+function swTraseira2ru(d, W, fans, psus, nf = 3) {  // nf: 3 fans (93360YC-FX2, 9364C) ou 4 (9364C-GX)  // traseira do 93360YC-FX2 / 93216TC-FX2 no mesmo estilo minimalista da frente: 3 fans, gerência e 2 PSUs empilhadas
   const H = 250, top = 30, mh = H - top - 40, F = 'font-family="Inter,system-ui"';
   const tra = st => st === 'aus' || st === 'nd' ? ' stroke-dasharray="4 3"' : '';
   const dica = (k, n, t, st, rot) => `data-dica="${k} ${n}: ${rot}${st === 'fa' ? ' (' + esc(t) + ')' : ''}"`;
-  const mgW = 170, psW = Math.min(320, W * 0.22), fx0 = 28, fanArea = W - 28 - psW - 14 - mgW - 14 - fx0, fw = (fanArea - 2 * 12) / 3;
+  const mgW = 170, psW = Math.min(320, W * 0.22), fx0 = 28, fanArea = W - 28 - psW - 14 - mgW - 14 - fx0, fw = (fanArea - (nf - 1) * 12) / nf;
   let o = '';
-  [0, 1, 2].forEach(i => {
+  Array.from({length: nf}, (_, i) => i).forEach(i => {
     const [n, t] = fans[i] || [i + 1, 'NA'], st = swModSt(t), [c, bg, rot] = SW_MOD_COR[st], x = fx0 + i * (fw + 12), cx = x + fw / 2, cy = top + mh / 2 - 8, rr = Math.min(fw, mh) * .3;
     o += `<g ${dica('FAN', n, t, st, rot)}><rect x="${x}" y="${top}" width="${fw}" height="${mh}" rx="8" fill="${bg}" stroke="${c}" stroke-width="1.6"${tra(st)}/>
       ${st === 'aus' ? '' : `<circle cx="${cx}" cy="${cy}" r="${rr}" fill="#0b0f14" stroke="#2f3846"/>${[0, 60, 120].map(a => { const ca = Math.cos(a * Math.PI / 180) * rr * .8, sa = Math.sin(a * Math.PI / 180) * rr * .8; return `<line x1="${cx - ca}" y1="${cy - sa}" x2="${cx + ca}" y2="${cy + sa}" stroke="#2f3846" stroke-width="1.4"/>`; }).join('')}<circle cx="${cx}" cy="${cy}" r="${rr * .22}" fill="#232a35"/>`}
@@ -2797,7 +2797,7 @@ function swTraseira2ru(d, W, fans, psus) {  // traseira do 93360YC-FX2 / 93216TC
       <text x="${cx}" y="${top + mh - 10}" text-anchor="middle" fill="#c9d1d9" font-size="11" font-weight="700" ${F}>FAN ${n}</text></g>`;
   });
   // gerência: LEDs, console, mgmt (RJ45), SFP e USB
-  const mx = fx0 + 3 * (fw + 12) + 2, st0 = d.saude ? d.saude.status : '', ledSts = {GREEN: '#3fb950', YELLOW: '#f5b874', RED: '#f85149'}[st0] || '#30363d';
+  const mx = fx0 + nf * (fw + 12) + 2, st0 = d.saude ? d.saude.status : '', ledSts = {GREEN: '#3fb950', YELLOW: '#f5b874', RED: '#f85149'}[st0] || '#30363d';
   const rj = (x, y, rot) => `<rect x="${x}" y="${y}" width="40" height="30" rx="4" fill="#0b0f14" stroke="#3a4352"/><rect x="${x + 13}" y="${y + 23}" width="14" height="7" rx="1" fill="#3a4352"/><text x="${x + 50}" y="${y + 19}" fill="#8b949e" font-size="9.5" font-weight="600" ${F}>${rot}</text>`;
   o += `<rect x="${mx}" y="${top}" width="${mgW}" height="${mh}" rx="8" fill="#10141b" stroke="#3a4352"/>
     ${[['BCN', '#30363d'], ['STS', ledSts]].map(([t, c], i) => `<rect x="${mx + 14 + i * 46}" y="${top + 12}" width="14" height="12" rx="2" fill="${c}" stroke="#0b0f14"/><text x="${mx + 32 + i * 46}" y="${top + 22}" fill="#8b949e" font-size="8.5" font-weight="600" ${F}>${t}</text>`).join('')}
@@ -2865,6 +2865,7 @@ function swTraseira(d, W) {  // painel traseiro: fans e fontes (PSU) com o statu
   const sa = d.saude || {}, alto = /93360|93216|9364C/.test(d.modelo || '');
   const psuL = (sa.psu || []).map((t, i) => [i + 1, t]).filter(x => x[1] !== 'NA'), fanL = (sa.fan || []).map((t, i) => [i + 1, t]).filter(x => x[1] !== 'NA');
   const psus = psuL.length ? psuL : [[1, 'NA'], [2, 'NA']], fans = fanL.length ? fanL : [1, 2, 3, 4].map(i => [i, 'NA']);
+  if (/9364C-GX$/.test(d.modelo || '')) return swTraseira2ru(d, Math.max(W || 1400, 1100), fanL.length ? fanL : [1, 2, 3, 4].map(i => [i, 'NA']), psus, 4);
   if (/93360YC-FX2|93216TC-FX2|9364C$/.test(d.modelo || '')) return swTraseira2ru(d, Math.max(W || 1400, 1100), fanL.length ? fanL : [1, 2, 3].map(i => [i, 'NA']), psus);
   if (/93108TC-FX$|93180YC-FX3?$/.test(d.modelo || '')) return swTraseira1ru(d, Math.max(W || 1400, 1100), fanL.length ? fanL : [1, 2, 3, 4].map(i => [i, 'NA']), psus, /93180YC-FX$/.test(d.modelo || ''), /93180YC-FX3$/.test(d.modelo || ''));
   if (/9332C$/.test(d.modelo || '')) return swTraseira1ru(d, Math.max(W || 1400, 1100), fanL.length ? fanL : [1, 2, 3, 4, 5].map(i => [i, 'NA']), psus, true, true, 5, true, false, true);
