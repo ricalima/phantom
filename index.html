@@ -621,6 +621,7 @@ tr.lg-foco td{background:rgba(108,182,255,.08)}tr.lg-foco td:first-child{box-sha
 .swfab-sp,.swfab-bd{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.swfab-sp .swc,.swfab-bd .swc{width:160px}
 .swfab-nv{border-radius:12px;padding:10px 12px 12px;background:rgba(255,255,255,.015);border:1px solid var(--line)}
 .swfab-bd-nv{background:rgba(163,113,247,.06);border-color:rgba(163,113,247,.28)}.swfab-bd-nv .swfab-r{color:#c9a7ff}
+.swfab-lf-nv{background:rgba(255,61,154,.05);border-color:rgba(255,61,154,.24)}.swfab-lf-nv .swfab-r{color:#ff8cc6}
 .swfab-sp-nv{background:rgba(56,139,253,.05);border-color:rgba(56,139,253,.22)}.swfab-sp-nv .swfab-r{color:#8cc0ff}
 .swfab-nv .swfab-r{text-align:center;font-weight:600;letter-spacing:.02em}
 .swfab-tr{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
@@ -891,15 +892,15 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       </div>
       <div class="grp">
         <button type="button" id="btf5" class="pai" aria-expanded="false" aria-controls="subf5"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01"/></svg><span class="rot" style="flex:1;text-align:left">F5</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="subf5" hidden><a href="#/f5" data-r="f5-equip">Equipamentos</a><a href="#/f5/nova" data-r="f5-nova">Nova mudança</a><a href="#/f5/planilha" data-r="f5-planilha">Importar planilha</a><a href="#/f5/historico" data-r="f5-hist">Histórico</a></div>
+        <div class="subm rot" id="subf5" hidden><a href="#/f5" data-r="f5-equip">Equipamentos</a><a href="#/f5/nova" data-r="f5-nova">Nova mudança</a><a href="#/f5/planilha" data-r="f5-planilha">Importar planilha</a><a href="#/f5/historico" data-r="f5-hist">Histórico</a><a href="#/f5/config" data-r="f5-config" id="f5_cfg_lnk">Configuração</a></div>
       </div>
       <div class="grp">
         <button type="button" id="btaci" class="pai" aria-expanded="false" aria-controls="subaci"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v10M11 6.5l-5 11M13 6.5l5 11"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">ACI <span class="tag">PROTÓTIPO</span></span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="subaci" hidden><a href="#/aci/dashboard" data-r="aci-dash">Dashboard</a><a href="#/aci/switch" data-r="aci-sw">Switch</a><a href="#/aci/bgp" data-r="aci-bgp">BGP</a><a href="#/aci/inventario" data-r="aci-inv">Inventário</a><a href="#/aci/interfaces" data-r="aci-int">Interfaces</a><a href="#/aci/transceivers" data-r="aci-trx">Transceivers</a><a href="#/aci/health" data-r="aci-saude">System Health</a><a href="#/aci" data-r="aci-nova">Nova mudança</a><a href="#/aci/historico" data-r="aci-hist">Histórico</a></div>
+        <div class="subm rot" id="subaci" hidden><a href="#/aci/dashboard" data-r="aci-dash">Dashboard</a><a href="#/aci/switch" data-r="aci-sw">Switch</a><a href="#/aci/bgp" data-r="aci-bgp">BGP</a><a href="#/aci/inventario" data-r="aci-inv">Inventário</a><a href="#/aci/interfaces" data-r="aci-int">Interfaces</a><a href="#/aci/transceivers" data-r="aci-trx">Transceivers</a><a href="#/aci/health" data-r="aci-saude">System Health</a><a href="#/aci" data-r="aci-nova">Nova mudança</a><a href="#/aci/historico" data-r="aci-hist">Histórico</a><a href="#/aci/config" data-r="aci-config" id="aci_cfg_lnk">Configuração</a></div>
       </div>
       <div class="grp">
         <button type="button" id="btdns" class="pai" aria-expanded="false" aria-controls="subdns"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg><span class="rot" style="flex:1;text-align:left">DNS</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="subdns" hidden><a href="#/dns" data-r="dns-painel">Visão geral</a><a href="#/dns/registros" data-r="dns-reg">Criar Registros</a><a href="#/dns/historico" data-r="dns-hist">Histórico</a><a href="#/dns/statistics" data-r="dns-stats">Statistics</a></div>
+        <div class="subm rot" id="subdns" hidden><a href="#/dns" data-r="dns-painel">Visão geral</a><a href="#/dns/registros" data-r="dns-reg">Criar Registros</a><a href="#/dns/historico" data-r="dns-hist">Histórico</a><a href="#/dns/statistics" data-r="dns-stats">Statistics</a><a href="#/dns/config" data-r="dns-config" id="dns_cfg_lnk">Configuração</a></div>
       </div>
       <div class="grp">
         <button type="button" id="btsys" class="pai" aria-expanded="false" aria-controls="subsys"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 10h10M4 14h16M4 18h8"/><circle cx="19" cy="18" r="2"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">Syslog</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -1131,7 +1132,7 @@ async function viewDnsPainel(atualizar) {
   if (!S.length) {
     $('#dnp_q').textContent = 'Nenhum servidor DNS cadastrado';
     $('#dnp').innerHTML = `<section class="card" style="text-align:center;padding:48px 20px"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#58a6ff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg>
-      <h2 style="margin:14px 0 6px">Cadastre o servidor DNS</h2><div class="sub" style="margin-bottom:18px">O painel aparece quando houver um servidor cadastrado.</div>${adm ? '<button class="btn ok" id="dnp_cad">+ Cadastrar servidor</button>' : ''}</section>`;
+      <h2 style="margin:14px 0 6px">Cadastre o servidor DNS</h2><div class="sub" style="margin-bottom:18px">O painel aparece quando houver um servidor cadastrado.</div>${adm ? '<a class="btn ok" href="#/dns/config">Configuração</a>' : ''}</section>`;
     if ($('#dnp_cad')) $('#dnp_cad').onclick = dnsServidores;
     return;
   }
@@ -1418,12 +1419,12 @@ async function viewDns() {
     <div class="topo"><div><div class="sub"><a href="#/dns" style="text-decoration:none">DNS</a></div><h1 style="margin-top:4px">Registros DNS</h1>
       <div class="sub">${srv ? `Servidor <b style="font-family:var(--mono);color:var(--ink)">${esc(srv.nome)}</b> · ${esc(srv.host)}` : 'Nenhum servidor cadastrado'}</div></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">${S.length > 1 ? `<select class="in" id="dnsrv" style="width:auto;min-width:190px" aria-label="Servidor DNS">${S.map(x => `<option value="${x.id}" ${x.id === DNS.srv ? 'selected' : ''}>${esc(x.nome)} · ${esc(x.host)}</option>`).join('')}</select>` : ''}
-      ${srv ? '<button class="btn" id="dnnsl" title="Consultar um nome no DNS sem abrir o prompt">NSLookup</button>' : ''}${adm ? '<button class="btn" id="dnsrvs">Servidores</button>' : ''}${srv ? '<button class="btn ok" id="dnnovo">+ Novo registro</button>' : ''}</div></div>
+      ${srv ? '<button class="btn" id="dnnsl" title="Consultar um nome no DNS sem abrir o prompt">NSLookup</button>' : ''}${srv ? '<button class="btn ok" id="dnnovo">+ Novo registro</button>' : ''}</div></div>
     ${!I.pronto ? `<div class="card" style="border-color:#6b5317;background:#2a2311;display:flex;gap:12px;align-items:flex-start"><span style="font-size:20px">⚠</span><div><b>Falta a conta de serviço do DNS</b><div class="sub" style="margin-top:2px">${adm ? 'O Phantom precisa de um usuário do Windows com permissão no DNS (grupo DnsAdmins). Preencha <span style="font-family:var(--mono)">DNS_USUARIO</span> e <span style="font-family:var(--mono)">DNS_SENHA</span> no arquivo de configuração e reinicie o Phantom.' : 'Peça a um administrador para configurar a conta do DNS.'}</div></div></div>` : ''}
     <section class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px"><h2 style="margin:0;font-size:16px">Últimas alterações de DNS</h2><a href="#/dns/historico" class="sub" style="font-size:13px">histórico completo →</a></div><div id="dnhist"><div class="sub">Carregando…</div></div></section>
     ${!srv ? `<section class="card" style="text-align:center;padding:48px 20px"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#58a6ff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg>
       <h2 style="margin:14px 0 6px">Cadastre o servidor DNS</h2><div class="sub" style="max-width:460px;margin:0 auto 18px">Informe o Windows Server com o DNS (nome e IP). Depois as zonas e os registros aparecem aqui.</div>
-      ${adm ? '<button class="btn ok" id="dncad">+ Cadastrar servidor</button>' : '<div class="sub">Peça a um administrador para cadastrar.</div>'}</section>` : `
+      ${adm ? '<a class="btn ok" href="#/dns/config">Configuração</a>' : '<div class="sub">Peça a um administrador para cadastrar.</div>'}</section>` : `
     <div class="dn-grid">
       <section class="card"><h2 style="margin:0 0 10px;font-size:16px">Zonas</h2><input class="in" id="dnbz" placeholder="Buscar zona..." value="${esc(DNS.bz)}" style="margin-bottom:8px"><div id="dnzs"><div class="sub">Lendo zonas de ${esc(srv.nome)}…</div></div></section>
       <section class="card" id="dnregs"><div class="vazio">Escolha uma zona.</div></section>
@@ -1482,7 +1483,7 @@ function dnsServidores() {  // cadastro dos servidores DNS (só admin)
     });
   };
   viewDnsDepois = false; desenhar();
-  const obs = new MutationObserver(() => { if ($('#dlg').hidden) { obs.disconnect(); if (viewDnsDepois) viewDns(); } });
+  const obs = new MutationObserver(() => { if ($('#dlg').hidden) { obs.disconnect(); if (viewDnsDepois) (location.hash.startsWith('#/dns/config') ? viewDnsConfig : viewDns)(); } });
   obs.observe($('#dlg'), {attributes: true, attributeFilter: ['hidden']});
 }
 let viewDnsDepois = false;
@@ -1908,7 +1909,7 @@ const ACIB_COLS = [['pod', 'Pod'], ['node', 'Node'], ['node_nome', 'NodeName'], 
 async function viewAciBgp() {
   clearTimeout(ACIB.t);
   $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI</div><h1 style="margin-top:4px">BGP</h1><div class="sub" id="ab_sub" style="margin-top:2px">Carregando…</div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${EU.perfil === 'admin' ? '<button class="btn" id="ab_fab">Fabrics</button>' : ''}<button class="btn" id="ab_at">↻ Atualizar agora</button></div></div><div id="ab"><div class="vazio">Consultando os APICs…</div></div></div>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ab_at">↻ Atualizar agora</button></div></div><div id="ab"><div class="vazio">Consultando os APICs…</div></div></div>`;
   if ($('#ab_fab')) $('#ab_fab').onclick = () => aciFabricsEditar();
   $('#ab_at').onclick = () => aciBgpCarregar(true);
   aciBgpCarregar(false);
@@ -1969,7 +1970,7 @@ const aciTs = t => { const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d:\d\d)/.exec(t 
 async function viewAciInv() {
   clearTimeout(ACII.t);
   $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI</div><h1 style="margin-top:4px">Inventário</h1><div class="sub" id="ai_sub" style="margin-top:2px">Carregando…</div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${EU.perfil === 'admin' ? '<button class="btn" id="ai_fab">Fabrics</button>' : ''}<button class="btn" id="ai_at">↻ Atualizar agora</button></div></div><div id="ai"><div class="vazio">Consultando os APICs…</div></div></div>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ai_at">↻ Atualizar agora</button></div></div><div id="ai"><div class="vazio">Consultando os APICs…</div></div></div>`;
   if ($('#ai_fab')) $('#ai_fab').onclick = () => aciFabricsEditar(() => aciInvCarregar(true));
   $('#ai_at').onclick = () => aciInvCarregar(true);
   aciInvCarregar(false);
@@ -2154,7 +2155,7 @@ const aciTrxPoss = t => (t.admin === 'up' || t.admin === 'down') && t.oper !== '
 async function viewAciTrx() {
   clearTimeout(ACIT.t);
   $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI</div><h1 style="margin-top:4px">Transceivers</h1><div class="sub" id="at_sub" style="margin-top:2px">Carregando…</div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn at-esp" id="at_disp" data-dica="Admin down, Oper down e descrição LIVRE">Transceivers disponíveis</button><button class="btn at-esp" id="at_poss" data-dica="Oper down, Admin up ou down e descrição sem LIVRE">Possivelmente disponíveis</button>${EU.perfil === 'admin' ? '<button class="btn" id="at_fab">Fabrics</button>' : ''}<button class="btn" id="at_at">↻ Atualizar agora</button></div></div><div id="at"><div class="vazio">Consultando os APICs…</div></div></div>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn at-esp" id="at_disp" data-dica="Admin down, Oper down e descrição LIVRE">Transceivers disponíveis</button><button class="btn at-esp" id="at_poss" data-dica="Oper down, Admin up ou down e descrição sem LIVRE">Possivelmente disponíveis</button><button class="btn" id="at_at">↻ Atualizar agora</button></div></div><div id="at"><div class="vazio">Consultando os APICs…</div></div></div>`;
   if ($('#at_fab')) $('#at_fab').onclick = () => aciFabricsEditar(() => aciTrxCarregar(true));
   $('#at_at').onclick = () => aciTrxCarregar(true);
   [['#at_disp', 'disp'], ['#at_poss', 'poss']].forEach(([id, k]) => $(id).onclick = () => { ACIT.esp = ACIT.esp === k ? '' : k; if (ACIT.esp) ACIT.k = ''; aciTrxDesenhar(); });
@@ -2225,7 +2226,7 @@ const aciIfErro = t => +t.rx_err > 0 || +t.tx_err > 0 || +t.crc > 0;
 async function viewAciInt() {
   clearTimeout(ACIF.t);
   $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI</div><h1 style="margin-top:4px">Interfaces</h1><div class="sub" id="ax_sub" style="margin-top:2px">Carregando…</div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${EU.perfil === 'admin' ? '<button class="btn" id="ax_fab">Fabrics</button>' : ''}<button class="btn" id="ax_at">↻ Atualizar agora</button></div></div><div id="ax"><div class="vazio">Consultando os APICs…</div></div></div>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ax_at">↻ Atualizar agora</button></div></div><div id="ax"><div class="vazio">Consultando os APICs…</div></div></div>`;
   if ($('#ax_fab')) $('#ax_fab').onclick = () => aciFabricsEditar(() => aciIfCarregar(true));
   $('#ax_at').onclick = () => aciIfCarregar(true);
   aciIfCarregar(false);
@@ -2304,7 +2305,7 @@ const aciZPeso = {RED: 0, YELLOW: 1, GREEN: 2};
 async function viewAciSaude() {
   clearTimeout(ACIZ.t);
   $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI</div><h1 style="margin-top:4px">System Health</h1><div class="sub" id="az_sub" style="margin-top:2px">Carregando…</div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${EU.perfil === 'admin' ? '<button class="btn" id="az_fab">Fabrics</button>' : ''}<button class="btn" id="az_at">↻ Atualizar agora</button></div></div><div id="az"><div class="vazio">Consultando os APICs…</div></div></div>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="az_at">↻ Atualizar agora</button></div></div><div id="az"><div class="vazio">Consultando os APICs…</div></div></div>`;
   if ($('#az_fab')) $('#az_fab').onclick = () => aciFabricsEditar(() => aciSaudeCarregar(true));
   $('#az_at').onclick = () => aciSaudeCarregar(true);
   aciSaudeCarregar(false);
@@ -2387,7 +2388,7 @@ const ACID_ORIGEM = {'Inventário': 0, 'BGP': 1, 'System Health': 2, 'Transceive
 async function viewAciDash() {
   clearTimeout(ACID.t);
   $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI</div><h1 style="margin-top:4px">Dashboard</h1><div class="sub" id="ad_sub" style="margin-top:2px">Carregando…</div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><div class="sw-busca"><input class="in" id="sw_q" style="width:300px" placeholder="Buscar switch: nome ou node…" autocomplete="off" spellcheck="false"></div>${EU.perfil === 'admin' ? '<button class="btn" id="ad_fab">Fabrics</button>' : ''}<button class="btn" id="ad_at">↻ Atualizar agora</button></div></div><div id="ad"><div class="vazio">Consultando os APICs…</div></div></div>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><div class="sw-busca"><input class="in" id="sw_q" style="width:300px" placeholder="Buscar switch: nome ou node…" autocomplete="off" spellcheck="false"></div><button class="btn" id="ad_at">↻ Atualizar agora</button></div></div><div id="ad"><div class="vazio">Consultando os APICs…</div></div></div>`;
   if ($('#ad_fab')) $('#ad_fab').onclick = () => aciFabricsEditar(() => aciDashCarregar(true));
   $('#ad_at').onclick = () => aciDashCarregar(true);
   swBuscaLigar($('#sw_q'));  // mesma busca da tela Switch: escolhe e abre o painel do switch
@@ -2697,7 +2698,7 @@ function swEscolhaDesenhar(L) {
     const niveis = [['Border leaves', bd, 'swfab-bd'], ['Spines', sp, 'swfab-sp'], ['Leafs', lf, 'swfab-lf'], ['TORs (OOB / INB)', tr, 'swfab-tr']].filter(n => n[1].length);
     const tag = nR || nY ? `<span class="es-tag ${nR ? 'fa' : 'al'}">${[nR ? nR + ' RED' : '', nY ? nY + ' YELLOW' : ''].filter(Boolean).join(' · ')}</span>` : X[fid] ? '<span class="es-tag ok">GREEN</span>' : '';
     const filtrando = !!(q || E.role || E.prob), aberto = filtrando || ACISW.fabSel === fid;
-    const qt = [['Border leaves', bd, '#a371f7'], ['Spines', sp, '#58a6ff'], ['Leafs', lf, '#8b949e'], ['TORs', tr, '#3fb950']].filter(x => x[1].length);
+    const qt = [['Border leaves', bd, '#a371f7'], ['Spines', sp, '#58a6ff'], ['Leafs', lf, '#ff3d9a'], ['TORs', tr, '#3fb950']].filter(x => x[1].length);
     const tile = `<div class="swq${aberto ? ' on' : ''}" data-swab="${esc(fid)}" role="button" tabindex="0" aria-expanded="${aberto}">
       <div class="swq-t"><b>${esc(todos[0].fabric)}</b>${tag}</div>
       ${swTopoSvg(qt, info)}
@@ -2883,7 +2884,10 @@ function viewAciConfig() {
   if (EU.perfil !== 'admin') { location.replace('#/aci'); return; }
   const C = ACI_CFG;
   const campo = (rot, id, v, sub = '', w = '1 1 240px', mono = false) => `<label class="f" style="flex:${w}">${rot}<input class="in${mono ? ' m' : ''}" id="${id}" value="${esc(v)}">${sub ? `<span class="sub" style="font-size:12px">${sub}</span>` : ''}</label>`;
-  $('#view').innerHTML = `<div class="wrap" style="max-width:1000px">${aciTopo('Configuração do ACI <span class="tag" style="background:#3a1616;color:#ff9b93;vertical-align:middle">SÓ ADMIN</span>', 'Preenchida uma vez. Daqui saem os valores fixos das outras telas, que o operador não precisa ver.')}
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1000px">${aciTopo('Configuração do ACI <span class="tag" style="background:#3a1616;color:#ff9b93;vertical-align:middle">SÓ ADMIN</span>', 'Preenchida uma vez. Daqui saem os valores fixos das outras telas, que o operador não precisa ver.', 'ACI')}
+    <section class="card" style="display:flex;flex-direction:column;gap:12px;margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div class="aci-sec" style="margin:0">Fabrics</div><button class="btn" id="acf_fab">Editar fabrics</button></div>
+      <div id="acf_fl" class="sub">Carregando…</div></section>
     <section class="card" style="display:flex;flex-direction:column;gap:14px">
       <div class="aci-sec">Fabric</div>
       <div class="aci-ln">${campo('APIC', 'ac_apic', C.apic, 'vários IPs do cluster, separados por vírgula', '1 1 320px', true)}<label class="f" style="flex:1 1 240px">Conta de serviço<input class="in" value="do arquivo .env (ACI_USUARIO / ACI_SENHA)" disabled><span class="sub" style="font-size:12px">a senha não fica na tela</span></label>
@@ -2899,6 +2903,11 @@ function viewAciConfig() {
       <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="ac_l3"> <span>Permitir VLAN com gateway no ACI (L3) <span class="sub">· desligado: o gateway é o firewall e o caso raro fica direto no APIC</span></span></label>
       <div class="lrow"><span class="sub">Nada entra automático em VLAN nova: firewall e balanceador são liberados caso a caso.</span><button class="btn pri" id="ac_ok">Salvar configuração</button></div>
     </section></div>`;
+  const acfFabs = async () => {
+    const d = await api('/api/aci/fabrics'); const el = $('#acf_fl'); if (!el) return;
+    el.innerHTML = !d.ok ? esc(d.erro) : d.fabrics.length ? `<div class="tw"><table class="u" style="width:100%"><thead><tr><th>Nome</th><th>APICs</th><th>Porta</th></tr></thead><tbody>${d.fabrics.map(f => `<tr><td><b>${esc(f.nome)}</b></td><td class="m">${esc(f.apics)}</td><td class="m">${esc(f.porta)}</td></tr>`).join('')}</tbody></table></div>` : 'Nenhum fabric cadastrado.';
+  };
+  acfFabs(); $('#acf_fab').onclick = () => aciFabricsEditar(acfFabs);
   const ex = () => { $('#ac_ex').innerHTML = `Exemplo: <b class="m" style="color:var(--ink)">${esc(aciNome($('#ac_bd').value, 1438))}</b> e <b class="m" style="color:var(--ink)">${esc(aciNome($('#ac_epg').value, 1438))}</b>`; };
   $('#ac_bd').oninput = ex; $('#ac_epg').oninput = ex; ex();
   $('#ac_ok').onclick = () => aciProtoAviso('salvaria a configuração');
@@ -6357,7 +6366,7 @@ async function rota() {
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
   $('#tb_pag').replaceChildren();  // tira o cabeçalho da página anterior da barra de cima: senão um id repetido (ex.: #sw_q de switch para switch) acha o elemento antigo
   const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/dominios') ? 'dom' : h.startsWith('/ferramentas') ? 'ferr' : h.startsWith('/admin') ? 'admin' : 'home';
-  const sub = sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/switch') ? 'aci-sw' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
+  const sub = sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/config') ? 'aci-config' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/switch') ? 'aci-sw' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/config') ? 'dns-config' : h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : h.startsWith('/f5/config') ? 'f5-config' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
@@ -6387,11 +6396,12 @@ async function rota() {
     if (/^\/f5\/nova\/[a-z_]+$/.test(hp)) return viewF5NovaTipo(hp.split('/')[3]);
     if (hp === '/f5/planilha') return viewF5Planilha();
     if (hp === '/f5/historico') return viewF5Historico();
+    if (hp === '/f5/config') return viewF5Config();
     const mr = hp.match(/^\/f5\/m\/(\d+)\/revisar$/); if (mr) return viewF5Revisar(+mr[1]);
     const mm = hp.match(/^\/f5\/m\/(\d+)$/); if (mm) return viewF5Mudanca(+mm[1]);
     return viewF5();
   }
-  if (sec === 'dns') return h.startsWith('/dns/registros') ? viewDns() : h.startsWith('/dns/historico') ? viewDnsHistorico() : h.startsWith('/dns/statistics') ? viewDnsStats() : viewDnsPainel();
+  if (sec === 'dns') return h.startsWith('/dns/config') ? viewDnsConfig() : h.startsWith('/dns/registros') ? viewDns() : h.startsWith('/dns/historico') ? viewDnsHistorico() : h.startsWith('/dns/statistics') ? viewDnsStats() : viewDnsPainel();
   if (h.split('?')[0] === '/links/novo') return viewForm(null);
   const m = h.match(/^\/links\/editar\/(\d+)$/); if (m) return viewForm(+m[1]);
   if (h.startsWith('/links/historico')) return viewLogs('links');
@@ -9330,6 +9340,30 @@ async function f5api(url, opt, dev) {
   if (r.precisa_login) return new Promise(res => f5Login(dev, async () => res(await api(url, opt))));
   return r;
 }
+const f5Revisitar = () => (location.hash.startsWith('#/f5/config') ? viewF5Config : viewF5)();
+async function viewF5Config() {  // F5 › Configuração: cadastro dos BIG-IPs (só admin)
+  if (EU.perfil !== 'admin') { location.replace('#/f5'); return; }
+  const d = await f5Carregar();
+  if (!location.hash.startsWith('#/f5/config')) return;
+  if (!d.ok) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">${esc(d.erro)}</div></div>`; return; }
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1000px">
+    <div class="topo"><div><div class="sub">F5</div><h1 style="margin-top:4px">Configuração</h1><div class="sub">BIG-IPs cadastrados no Phantom.</div></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ok" id="f5add">+ Cadastrar BIG-IP</button></div></div>
+    <section class="card">${d.devices.length ? `<div class="tw"><table class="u" style="width:100%"><thead><tr><th>Nome</th><th>Host</th><th>Site</th><th></th></tr></thead><tbody>${d.devices.map(dv => `<tr><td><b>${esc(dv.nome)}</b></td><td class="m">${esc(dv.host || '')}</td><td>${esc(dv.site || '')}</td><td style="text-align:right"><button class="btn peq" data-f5ed="${dv.id}" aria-label="Editar ${esc(dv.nome)}">Editar</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="vazio">Nenhum BIG-IP cadastrado.</div>'}</section></div>`;
+  $('#f5add').onclick = () => f5CadDev(null);
+  document.querySelectorAll('[data-f5ed]').forEach(b => b.onclick = () => f5CadDev(f5Dev(b.dataset.f5ed)));
+}
+async function viewDnsConfig() {  // DNS › Configuração: servidores DNS (só admin)
+  if (EU.perfil !== 'admin') { location.replace('#/dns'); return; }
+  DNS.info = await api('/api/dns');
+  if (!location.hash.startsWith('#/dns/config')) return;
+  const S = (DNS.info && DNS.info.servidores) || [];
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1000px">
+    <div class="topo"><div><div class="sub">DNS</div><h1 style="margin-top:4px">Configuração</h1><div class="sub">Servidores DNS (Windows Server com a função DNS).</div></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ok" id="dnc_srv">Gerenciar servidores</button></div></div>
+    <section class="card">${S.length ? `<div class="tw"><table class="u" style="width:100%"><thead><tr><th>Nome</th><th>Host</th></tr></thead><tbody>${S.map(x => `<tr><td><b class="m">${esc(x.nome)}</b></td><td class="m">${esc(x.host)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="vazio">Nenhum servidor DNS cadastrado.</div>'}</section></div>`;
+  $('#dnc_srv').onclick = dnsServidores;
+}
 async function f5Carregar() { F5 = await api('/api/f5'); return F5; }
 const f5Dev = id => F5?.devices.find(d => d.id === +id);
 
@@ -9339,15 +9373,14 @@ async function viewF5() {
   if (!d.ok) { $('#view').innerHTML = `<div class="wrap"><div class="card vazio">${esc(d.erro)}</div></div>`; return; }
   $('#view').innerHTML = `<div class="wrap">
     <div class="topo"><div><h1>F5 · Equipamentos</h1><div class="sub" style="margin-top:2px">BIG-IPs cadastrados. ${d.conta_leitura ? 'O status vem da conta de leitura do .env.' : 'Para ver o status, entre com o seu usuário do F5 (ou configure F5_API_USUARIO no .env).'}</div></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="f5ult">Últimas mudanças</button>${d.admin ? '<button class="btn" id="f5add">+ Cadastrar BIG-IP</button>' : ''}${d.operador ? '<a class="btn pri" href="#/f5/nova">Nova mudança</a>' : ''}</div></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="f5ult">Últimas mudanças</button>${d.operador ? '<a class="btn pri" href="#/f5/nova">Nova mudança</a>' : ''}</div></div>
     ${d.devices.length ? `<div class="busca">
       <div class="bcampo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input id="f5busca" type="search" placeholder="Buscar BIG-IP: nome, IP, site, observação…" aria-label="Buscar BIG-IPs" value="${esc(BUSCA_F5)}" autocapitalize="off" autocorrect="off" spellcheck="false">
         <button id="f5limpa" class="bx" aria-label="Limpar busca" hidden>✕</button></div>
       <div class="pills bfil" style="align-items:center"><button class="btn peq" id="f5tudo" style="min-height:38px">↻ Atualizar tudo</button>${[['todos', 'Todos'], ['clusters', 'Clusters'], ['active', 'Active'], ['standby', 'Standby'], ['standalone', 'Standalone']].map(([k, n]) => `<button class="pill" data-f5f="${k}">${n}</button>`).join('')}<span class="sub" id="f5cont" style="align-self:center"></span></div></div>
-    <div id="f5grade">${f5Layout()}</div><div id="f5nada"></div>` : `<div class="card vazio">Nenhum BIG-IP cadastrado.${d.admin ? ' Clique em <b>+ Cadastrar BIG-IP</b>.' : ''}</div>`}</div>`;
+    <div id="f5grade">${f5Layout()}</div><div id="f5nada"></div>` : `<div class="card vazio">Nenhum BIG-IP cadastrado.${d.admin ? ' Cadastre em <a href="#/f5/config">F5 › Configuração</a>.' : ''}</div>`}</div>`;
   $('#f5ult').onclick = f5UltimasMudancas;
-  if (d.admin) $('#f5add').onclick = () => f5CadDev(null);
   f5LigarCards();
   if ($('#f5busca')) {
     $('#f5busca').oninput = e => { BUSCA_F5 = e.target.value; f5Filtrar(); };
@@ -9515,10 +9548,10 @@ function f5CadDev(dv) {
     const body = {nome: $('#dvn').value, host: $('#dvh').value, site: $('#dvs').value, obs: $('#dvo').value};
     const r = await api(dv ? `/api/f5/devices/${dv.id}` : '/api/f5/devices', {method: dv ? 'PUT' : 'POST', body: JSON.stringify(body)});
     if (!r.ok) { $('#dve').textContent = r.erro; $('#dve').hidden = false; return; }
-    fechar(); toast('BIG-IP salvo'); viewF5();
+    fechar(); toast('BIG-IP salvo'); f5Revisitar();
   };
   if (dv) $('#dvx').onclick = () => pedirSenha(`Apagar o BIG-IP "${dv.nome}" do Phantom? (não mexe no F5; o histórico continua)`, async () => {
-    const r = await api(`/api/f5/devices/${dv.id}`, {method: 'DELETE'}); if (!r.ok) return r.erro; toast('BIG-IP apagado'); viewF5();
+    const r = await api(`/api/f5/devices/${dv.id}`, {method: 'DELETE'}); if (!r.ok) return r.erro; toast('BIG-IP apagado'); f5Revisitar();
   });
 }
 function f5SyncDialog(dv, grupos, aoFim) {
@@ -10297,6 +10330,7 @@ async function iniciar() {
   $('#cloud_cfg_lnk').hidden = EU.perfil !== 'admin';
   $('#lg_cfg_lnk').hidden = EU.perfil !== 'admin';
   $('#dom_cfg_lnk').hidden = EU.perfil !== 'admin';
+  ['#f5_cfg_lnk', '#aci_cfg_lnk', '#dns_cfg_lnk'].forEach(k => { $(k).hidden = EU.perfil !== 'admin'; });
   $('#sys_api_lnk').hidden = EU.perfil !== 'admin';
   $('#eunome').textContent = EU.nome || EU.usuario; $('#euperfil').textContent = PERFIL[EU.perfil];
   $('#euav').textContent = (EU.nome || EU.usuario).trim().slice(0, 1).toUpperCase();
