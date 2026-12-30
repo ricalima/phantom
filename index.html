@@ -7713,6 +7713,39 @@ async function eqmAbrir(id, dia) {
   if (EQXM.modo !== 'editar') EQXM.lay = JSON.parse(JSON.stringify(d.mapa.layout));
   eqmDesenhar();
 }
+async function eqmExportar() {  // todos os mapas (só o desenho) num JSON para levar a outro Phantom
+  const mapas = [];
+  for (const m of EQXM.lista.mapas) {
+    const d = await api(`/api/equinix/mapa/${m.id}`);
+    if (!d.ok) { toast(`Falha ao ler o mapa ${m.nome}.`, true); return; }
+    mapas.push({nome: d.mapa.nome, ibx: d.mapa.ibx, cage: d.mapa.cage, layout: d.mapa.layout});
+  }
+  const blob = new Blob([JSON.stringify({tipo: 'phantom-mapas-equinix', versao: 1, exportado: new Date().toISOString(), mapas}, null, 1)], {type: 'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `phantom-mapas-equinix-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast(`${mapas.length} mapa${mapas.length > 1 ? 's' : ''} exportado${mapas.length > 1 ? 's' : ''}.`);
+}
+function eqmImportar() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    let dados; try { dados = JSON.parse(await f.text()); } catch { toast('Arquivo inválido.', true); return; }
+    const mapas = dados && dados.tipo === 'phantom-mapas-equinix' && Array.isArray(dados.mapas) ? dados.mapas : null;
+    if (!mapas || !mapas.length) { toast('O arquivo não contém mapas exportados do Phantom.', true); return; }
+    const chave = m => `${String(m.nome || '').trim().toLowerCase()}|${String(m.cage || '').trim().toLowerCase()}`;
+    const exist = new Map(EQXM.lista.mapas.map(m => [chave(m), m.id]));
+    const subs = mapas.filter(m => exist.has(chave(m))).length;
+    if (!confirm(`Importar ${mapas.length} mapa${mapas.length > 1 ? 's' : ''}?` + (subs ? `\n${subs} com o mesmo nome e cage ser${subs > 1 ? 'ão' : 'á'} substituído${subs > 1 ? 's' : ''}.` : ''))) return;
+    let ok = 0; const falhas = [];
+    for (const m of mapas) {
+      const r = await api('/api/equinix/mapas', {method: 'POST', body: JSON.stringify({id: exist.get(chave(m)) || undefined, nome: m.nome, cage: m.cage, ibx: m.ibx, layout: m.layout})});
+      r.ok ? ok++ : falhas.push(`${m.nome}: ${r.erro || 'falha'}`);
+    }
+    toast(falhas.length ? `${ok} importado${ok !== 1 ? 's' : ''}; falharam: ${falhas.join(' · ')}` : `${ok} mapa${ok > 1 ? 's' : ''} importado${ok > 1 ? 's' : ''}.`, !!falhas.length);
+    EQXM.cache = {}; viewEqxMapa();
+  };
+  inp.click();
+}
 function eqmSel(id) { EQXM.multi = new Set(id ? [id] : []); EQXM.sel = id || null; }
 function eqmSync() { EQXM.sel = EQXM.multi.size === 1 ? [...EQXM.multi][0] : null; }
 function eqmPode() { return EU.perfil !== 'leitura'; }
@@ -7720,10 +7753,12 @@ function eqmDesenhar() {
   const L = EQXM.lista, d = EQXM.d, ed = EQXM.modo === 'editar';
   const chip = (t, on, at) => `<button class="eqx-chip${on ? ' on' : ''}" ${at}>${t}</button>`;
   $('#eqm_ctl').innerHTML = (L.mapas.length ? L.mapas.map(m => chip(esc(m.nome), m.id === EQXM.id, `data-eqm-id="${m.id}"`)).join('') : '')
-    + (eqmPode() && !ed ? `<button class="btn" id="eqm_novo" style="border-radius:12px">+ Novo mapa</button>${EQXM.id ? `<button class="btn pri" id="eqm_ed" style="border-radius:12px">Editar mapa</button>` : ''}` : '')
+    + (eqmPode() && !ed ? `${L.mapas.length ? '<button class="btn" id="eqm_exp" style="border-radius:12px" data-dica="Baixa todos os mapas num arquivo para importar em outro Phantom">Exportar mapas</button>' : ''}<button class="btn" id="eqm_imp" style="border-radius:12px" data-dica="Carrega mapas exportados de outro Phantom.\nMapa com o mesmo nome e cage é substituído.">Importar mapas</button><button class="btn" id="eqm_novo" style="border-radius:12px">+ Novo mapa</button>${EQXM.id ? `<button class="btn pri" id="eqm_ed" style="border-radius:12px">Editar mapa</button>` : ''}` : '')
     + (ed ? `<button class="btn" id="eqm_canc" style="border-radius:12px">Cancelar</button><button class="btn ok" id="eqm_salv" style="border-radius:12px">Salvar mapa</button>` : '');
   document.querySelectorAll('[data-eqm-id]').forEach(b => b.onclick = async () => { if (ed && EQXM.sujo && !confirm('Descartar as alterações do mapa?')) return; EQXM.modo = 'ver'; EQXM.sujo = false; await eqmAbrir(+b.dataset.eqmId); });
   const nv = $('#eqm_novo'); if (nv) nv.onclick = eqmNovo;
+  const ex = $('#eqm_exp'); if (ex) ex.onclick = eqmExportar;
+  const im = $('#eqm_imp'); if (im) im.onclick = eqmImportar;
   const eb = $('#eqm_ed'); if (eb) eb.onclick = () => { EQXM.modo = 'editar'; EQXM.lay = JSON.parse(JSON.stringify(d.mapa.layout)); EQXM.hist = []; eqmSel(null); EQXM.ferr = 'sel'; eqmDesenhar(); };
   const cb = $('#eqm_canc'); if (cb) cb.onclick = () => { if (EQXM.sujo && !confirm('Descartar as alterações do mapa?')) return; EQXM.modo = 'ver'; EQXM.sujo = false; EQXM.lay = JSON.parse(JSON.stringify(d.mapa.layout)); eqmDesenhar(); };
   const sb = $('#eqm_salv'); if (sb) sb.onclick = eqmSalvar;
