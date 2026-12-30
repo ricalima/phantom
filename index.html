@@ -673,6 +673,7 @@ body.eqz-arr .ph-dica{display:none}
 .eqm-hd{margin-bottom:12px}.eqm-hd h2{margin:0;font-size:17px}.eqm-ds{margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .eqm-cams{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .eqm-av{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;background:rgba(8,11,15,.45)}.eqm-av>div{pointer-events:auto;max-width:420px;text-align:center;padding:20px 24px;border-radius:16px;border:1px solid var(--line2);background:#121821;box-shadow:0 14px 40px rgba(0,0,0,.5)}.eqm-av b{font-size:15px}.eqm-av .sub{margin-top:6px;line-height:1.5}
+.eqm-pt{cursor:grab}
 .eqm-box{fill:rgba(88,166,255,.12);stroke:#58a6ff;stroke-width:1.4;stroke-dasharray:5 4;pointer-events:none}
 .eqm-g{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}.eqm-g>.eqv-s,.eqm-lado>.eqv-s{margin-top:14px}.eqm-lado{display:flex;flex-direction:column}
 .eqm-area{border-radius:14px;overflow:hidden;background:#0b0f14;border:1px solid #1e2632}
@@ -7487,7 +7488,18 @@ function eqmSvg(lay, ver) {
   lay.itens.filter(it => fundo[it.tipo]).forEach(it => { const [c, o] = fundo[it.tipo]; g += `<g class="eqm-it" data-eqm-it="${it.id}"><rect x="${it.x * C}" y="${it.y * C}" width="${it.w * C}" height="${it.h * C}" rx="8" fill="${c}" fill-opacity="${o}" stroke="${!ver && EQXM.multi.has(it.id) ? '#58a6ff' : c}" stroke-opacity="${!ver && EQXM.multi.has(it.id) ? 1 : .45}" stroke-width="${!ver && EQXM.multi.has(it.id) ? 2.2 : 1}" stroke-dasharray="6 5"/><text x="${(it.x + it.w / 2) * C}" y="${(it.y + it.h / 2) * C}" fill="${c}" fill-opacity=".75" font-size="11" text-anchor="middle" dominant-baseline="middle">${esc(it.rot || EQM_TIPOS[it.tipo][0])}</text></g>`; });
   if (ver) g += eqmCalor(lay, cam);
   // grades: faixa do centro da primeira célula ao centro da última, em duas passadas (contorno e tela), para que as junções fiquem unidas sem sobras
-  const gr = lay.itens.filter(it => it.tipo === 'grade').map(it => { const vert = it.h > it.w, m = 5; return {it, vert, b: vert ? [(it.x + .5) * C - m, (it.y + .5) * C - m, 2 * m, (it.h - 1) * C + 2 * m] : [(it.x + .5) * C - m, (it.y + .5) * C - m, (it.w - 1) * C + 2 * m, 2 * m]}; });
+  // grades: faixa do centro da primeira célula ao centro da última, em duas passadas (contorno e tela), para que as junções fiquem unidas sem sobras.
+  // Onde há uma porta encostada a faixa é interrompida no vão da porta.
+  const portas = lay.itens.filter(p => p.tipo === 'porta').map(p => ({p, g: eqmPortaGrade(p, lay)})).filter(o => o.g);
+  const gr = [];
+  lay.itens.filter(it => it.tipo === 'grade').forEach(it => {
+    const vert = it.h > it.w, m = 5, a0 = ((vert ? it.y : it.x) + .5) * C - m, a1 = ((vert ? it.y + it.h : it.x + it.w) - .5) * C + m, c = ((vert ? it.x : it.y) + .5) * C;
+    const vaos = portas.filter(o => o.g === it).map(o => vert ? [o.p.y * C, (o.p.y + o.p.h) * C] : [o.p.x * C, (o.p.x + o.p.w) * C]).sort((a, b) => a[0] - b[0]);
+    let ini = a0; const seg = [];
+    vaos.forEach(([v0, v1]) => { if (v0 > ini) seg.push([ini, Math.min(v0, a1)]); ini = Math.max(ini, v1); });
+    if (a1 > ini) seg.push([ini, a1]);
+    seg.filter(([u, v]) => v - u > 1).forEach(([u, v]) => gr.push({it, b: vert ? [c - m, u, 2 * m, v - u] : [u, c - m, v - u, 2 * m]}));
+  });
   if (gr.length) {
     g += `<g pointer-events="none">` + gr.map(({it, b}) => { const sl = !ver && EQXM.multi.has(it.id), e = sl ? 1.8 : 1.2; return `<rect x="${b[0] - e}" y="${b[1] - e}" width="${b[2] + 2 * e}" height="${b[3] + 2 * e}" rx="${3 + e}" fill="${sl ? '#58a6ff' : '#7d8794'}" fill-opacity="${sl ? 1 : .75}"/>`; }).join('')
       + gr.map(({b}) => `<rect x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${b[3]}" rx="3" fill="#161c25"/><rect x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${b[3]}" rx="3" fill="url(#eqm_grade)"/>`).join('') + `</g>`;
@@ -7502,6 +7514,19 @@ function eqmSvg(lay, ver) {
         + (ver && v != null && h >= 40 ? `<text x="${x + w / 2}" y="${y + h / 2 + 8}" fill="#0b0f14" fill-opacity=".8" font-size="${Math.min(10, w / 3.8)}" text-anchor="middle" dominant-baseline="middle">${eqxN(v, un === 'kWh' ? 0 : 0)}</text>` : '') + `</g>`;
     } else if (it.tipo === 'parede') g += `<g class="eqm-it${s ? ' sel' : ''}" data-eqm-it="${it.id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#3a4352" stroke="${s ? '#58a6ff' : '#4b5566'}"/></g>`;
     else if (it.tipo === 'grade') g += `<g class="eqm-it${s ? ' sel' : ''}" data-eqm-it="${it.id}" data-dica="${esc(it.rot || 'Grade')}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent"/></g>`;  // desenho na passada das grades acima
+    else if (it.tipo === 'porta' && eqmPortaGrade(it, lay)) {  // porta na grade: batentes, folha aberta a 90° e arco de abertura
+      const vert = it.h > it.w, gd = eqmPortaGrade(it, lay), lado = it.lado || 0, cor = s ? '#58a6ff' : '#e3b341';
+      const c = ((vert ? gd.x : gd.y) + .5) * C, u0 = (vert ? it.y : it.x) * C, u1 = (vert ? it.y + it.h : it.x + it.w) * C, L = u1 - u0;
+      const meio = vert ? gd.x < lay.cols / 2 : gd.y < lay.rows / 2, sg = (meio ? 1 : -1) * (lado & 2 ? -1 : 1), dob = lado & 1 ? u1 : u0, ponta = lado & 1 ? u0 : u1;
+      const P = (u, v) => vert ? `${v},${u}` : `${u},${v}`;  // u ao longo da grade, v perpendicular
+      const folha = vert ? `<rect x="${Math.min(c, c + sg * L)}" y="${dob - 2}" width="${L}" height="4" rx="2"` : `<rect x="${dob - 2}" y="${Math.min(c, c + sg * L)}" width="4" height="${L}" rx="2"`;
+      const [ax, ay] = vert ? [0, ponta - dob] : [ponta - dob, 0], [bx, by] = vert ? [sg * L, 0] : [0, sg * L], varre = ax * by - ay * bx > 0 ? 1 : 0;
+      g += `<g class="eqm-it${s ? ' sel' : ''}" data-eqm-it="${it.id}" data-dica="${esc(it.rot || 'Porta')}">`
+        + `<path d="M${P(ponta, c)} A${L},${L} 0 0 ${varre} ${P(dob, c + sg * L)}" fill="none" stroke="${cor}" stroke-opacity=".55" stroke-width="1.2" stroke-dasharray="3 3"/>`
+        + `${folha} fill="${cor}" fill-opacity=".9"/>`
+        + [u0, u1].map(u => vert ? `<rect x="${c - 6}" y="${u - 2}" width="12" height="4" rx="2" fill="#7d8794"/>` : `<rect x="${u - 2}" y="${c - 6}" width="4" height="12" rx="2" fill="#7d8794"/>`).join('')
+        + `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent"/></g>`;
+    }
     else if (it.tipo === 'porta') g += `<g class="eqm-it${s ? ' sel' : ''}" data-eqm-it="${it.id}" data-dica="${esc(it.rot || 'Porta')}">${h > w ? `<rect x="${x + w / 2 - 4}" y="${y}" width="8" height="${h}" rx="4"` : `<rect x="${x}" y="${y + h / 2 - 4}" width="${w}" height="8" rx="4"`} fill="#e3b341" fill-opacity=".85" stroke="${s ? '#58a6ff' : 'none'}"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent"/></g>`;
     else if (it.tipo === 'texto') g += `<g class="eqm-it${s ? ' sel' : ''}" data-eqm-it="${it.id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent" stroke="${s ? '#58a6ff' : 'none'}" stroke-dasharray="4 3"/><text x="${x + w / 2}" y="${y + h / 2}" fill="#8b949e" font-size="12" font-weight="600" text-anchor="middle" dominant-baseline="middle">${esc(it.rot || 'Texto')}</text></g>`;
     else if (it.tipo === 'sensor') {
@@ -7510,7 +7535,10 @@ function eqmSvg(lay, ver) {
       g += `<g class="eqm-it${s ? ' sel' : ''}" data-eqm-it="${it.id}" data-dica="${esc(dica)}"><circle cx="${cx}" cy="${cy}" r="${C * .62}" fill="transparent"/><circle cx="${cx}" cy="${cy}" r="${C * .4}" fill="#0b0f14" fill-opacity=".45" stroke="${s ? '#58a6ff' : it.ref ? '#e6edf3' : '#f5b874'}" stroke-opacity="${s ? 1 : .6}" stroke-width="1.4" ${it.ref ? '' : 'stroke-dasharray="3 2"'}/><path d="M${cx + 1},${cy + 1}V${cy - 3.8}a1,1 0 0 0-2,0V${cy + 1}a2,2 0 1 0 2,0z" fill="none" stroke="#e6edf3" stroke-opacity=".75" stroke-width="1.1"/>`
         + (ver && z ? (() => { const pw = cam === 'umid' ? 46 : 54, px = cx + C * .5 + pw > W ? cx - C * .5 - pw : cx + C * .5; return `<rect x="${px}" y="${cy - 10}" width="${pw}" height="20" rx="10" fill="#0b0f14" fill-opacity=".85" stroke="#2d3644"/><text x="${px + pw / 2}" y="${cy + .5}" fill="#e6edf3" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="middle">${cam === 'umid' ? eqxN(z.u_med, 0) + '%' : eqxN(z.t_med, 1) + ' °C'}</text>`; })() : '') + `</g>`;
     }
-    if (s && EQXM.multi.size === 1) g += `<rect class="eqm-rs" data-eqm-rs="${it.id}" x="${x + w - 7}" y="${y + h - 7}" width="12" height="12" rx="3" fill="#58a6ff" stroke="#0b0f14" stroke-width="2"/>`;
+    if (s && EQXM.multi.size === 1 && eqmLinha(it)) {
+      const vert = it.h > it.w, c = ((vert ? it.x : it.y) + .5) * C, ends = vert ? [[c, (it.y + .5) * C], [c, (it.y + it.h - .5) * C]] : [[(it.x + .5) * C, c], [(it.x + it.w - .5) * C, c]];
+      g += ends.map(([px, py], k) => `<circle class="eqm-pt" data-eqm-pt="${it.id}:${k}" cx="${px}" cy="${py}" r="6" fill="#58a6ff" stroke="#0b0f14" stroke-width="2"/>`).join('');
+    } else if (s && EQXM.multi.size === 1) g += `<rect class="eqm-rs" data-eqm-rs="${it.id}" x="${x + w - 7}" y="${y + h - 7}" width="12" height="12" rx="3" fill="#58a6ff" stroke="#0b0f14" stroke-width="2"/>`;
   });
   const ar = !ver && EQXM.multi.size === 1 && lay.itens.find(i => EQXM.multi.has(i.id) && fundo[i.tipo]);
   if (ar) g += `<rect class="eqm-rs" data-eqm-rs="${ar.id}" x="${(ar.x + ar.w) * C - 7}" y="${(ar.y + ar.h) * C - 7}" width="12" height="12" rx="3" fill="#58a6ff" stroke="#0b0f14" stroke-width="2"/>`;
@@ -7575,7 +7603,7 @@ function eqmHtmlEditor() {
       ${it.tipo === 'sensor' ? `<label class="f">Zona do relatório (temperatura e umidade)<select class="in" id="eqm_p_ref"><option value="">Sem vínculo</option>${d.lista_zonas.map(z => `<option value="${esc(z)}" ${z === it.ref ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></label>${d.lista_zonas.length ? '' : `<div class="sub" style="font-size:12px;margin:-4px 0 10px">Os relatórios não trazem zonas de ${esc(d.mapa.ibx)}.</div>`}` : ''}
       ${['cab', 'frio', 'quente', 'porta', 'texto'].includes(it.tipo) ? `<label class="f">Rótulo<input class="in" id="eqm_p_rot" value="${esc(it.rot)}" maxlength="60" placeholder="${it.tipo === 'cab' ? 'Usa o final do nome do cabinet' : EQM_TIPOS[it.tipo][0]}"></label>` : ''}
       <div style="display:flex;gap:10px"><label class="f" style="flex:1">Largura<input class="in m" id="eqm_p_w" type="number" min="1" max="${lay.cols}" value="${it.w}"></label><label class="f" style="flex:1">Altura<input class="in m" id="eqm_p_h" type="number" min="1" max="${lay.rows}" value="${it.h}"></label></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="eqm_p_dup" style="border-radius:12px">Duplicar</button><button class="btn" id="eqm_p_gir" style="border-radius:12px">Girar</button><button class="btn" id="eqm_p_del" style="border-radius:12px;color:#ffb3ae">Excluir</button></div>`
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="eqm_p_dup" style="border-radius:12px">Duplicar</button><button class="btn" id="eqm_p_gir" style="border-radius:12px">Girar</button>${it.tipo === 'porta' && eqmPortaGrade(it, lay) ? '<button class="btn" id="eqm_p_abr" style="border-radius:12px">Inverter abertura</button>' : ''}<button class="btn" id="eqm_p_del" style="border-radius:12px;color:#ffb3ae">Excluir</button></div>`
     : EQXM.ferr === 'fila' ? `<div class="sub" style="margin-bottom:8px">Fileira: escolha os dados e clique na planta onde começa</div>
       <div style="display:flex;gap:10px"><label class="f" style="flex:1">Fileira<input class="in m" id="eqm_f_fila" value="${esc(f.fila)}" maxlength="4"></label><label class="f" style="flex:1">Primeiro número<input class="in m" id="eqm_f_ini" type="number" min="1" max="99" value="${f.ini}"></label></div>
       <div style="display:flex;gap:10px"><label class="f" style="flex:1">Quantidade<input class="in m" id="eqm_f_qtd" type="number" min="1" max="60" value="${f.qtd}"></label><label class="f" style="flex:1">Sentido<select class="in" id="eqm_f_ori"><option value="h" ${f.ori === 'h' ? 'selected' : ''}>Horizontal</option><option value="v" ${f.ori === 'v' ? 'selected' : ''}>Vertical</option></select></label></div>
@@ -7592,6 +7620,15 @@ function eqmHtmlEditor() {
         ${falta.length ? `<button class="btn" id="eqm_auto" style="margin-top:12px;border-radius:12px">Montar pelas fileiras do relatório</button>` : ''}</section></aside></div>`;
 }
 function eqmMarca() { EQXM.hist.push(JSON.stringify(EQXM.lay)); if (EQXM.hist.length > 60) EQXM.hist.shift(); EQXM.sujo = true; }
+// grade e parede de 1 célula de espessura são linhas: têm pontas que podem ser esticadas
+function eqmLinha(it) { return (it.tipo === 'grade' || it.tipo === 'parede') && (it.w === 1 || it.h === 1); }
+// porta encostada numa grade: mesma linha central e sobreposta a ela; vira vão com folha e arco de abertura
+function eqmPortaGrade(p, lay) {
+  if (p.tipo !== 'porta') return null;
+  const vert = p.h > p.w;
+  return lay.itens.find(g => g.tipo === 'grade' && (vert ? g.h > g.w && g.w === 1 && g.x >= p.x && g.x < p.x + p.w && g.y < p.y + p.h && g.y + g.h > p.y
+    : g.h === 1 && g.y >= p.y && g.y < p.y + p.h && g.x < p.x + p.w && g.x + g.w > p.x)) || null;
+}
 function eqmNovoId() { return Math.random().toString(36).slice(2, 10); }
 function eqmLigarEditor() {
   const lay = EQXM.lay, d = EQXM.d, svg = $('#eqm_svg'), C = EQM_C;
@@ -7605,6 +7642,7 @@ function eqmLigarEditor() {
     const pt = $('#eqm_p_rot'); if (pt) pt.onchange = () => { eqmMarca(); it.rot = pt.value.trim(); eqmDesenhar(); };
     ['w', 'h'].forEach(k => { $('#eqm_p_' + k).onchange = e => { eqmMarca(); it[k] = Math.max(1, Math.min(k === 'w' ? lay.cols - it.x : lay.rows - it.y, +e.target.value || 1)); eqmDesenhar(); }; });
     $('#eqm_p_del').onclick = () => { eqmMarca(); lay.itens = lay.itens.filter(x => x !== it); eqmSel(null); eqmDesenhar(); };
+    const pa = $('#eqm_p_abr'); if (pa) pa.onclick = () => { eqmMarca(); it.lado = ((it.lado || 0) + 1) % 4; eqmDesenhar(); };
     $('#eqm_p_gir').onclick = () => { eqmMarca(); [it.w, it.h] = [Math.min(it.h, lay.cols - it.x), Math.min(it.w, lay.rows - it.y)]; eqmDesenhar(); };
     $('#eqm_p_dup').onclick = () => { eqmMarca(); const n = {...it, id: eqmNovoId(), ref: it.tipo === 'cab' ? '' : it.ref, x: Math.min(lay.cols - it.w, it.x + it.w)}; lay.itens.push(n); eqmSel(n.id); eqmDesenhar(); };
   }
@@ -7633,7 +7671,21 @@ function eqmLigarEditor() {
     const [cx, cy] = cel(e), alvo = e.target.closest('[data-eqm-it]'), rs = e.target.closest('[data-eqm-rs]');
     if (rs) { const x = lay.itens.find(i => i.id === rs.dataset.eqmRs); eqmMarca(); A = {modo: 'rs', it: x}; svg.setPointerCapture(e.pointerId); return; }
     const sobre = alvo && lay.itens.find(i => i.id === alvo.dataset.eqmIt);
-    if (EQXM.ferr === 'sel' || (sobre && !['frio', 'quente'].includes(sobre.tipo) && EQXM.ferr !== 'fila' && !(EQXM.ferr === 'grade' && sobre.tipo === 'grade'))) {  // clicar num item existente seleciona e arrasta, em qualquer ferramenta
+    // ponta de grade ou parede: clicar e arrastar estica a linha (como no draw.io)
+    const pt = e.target.closest('[data-eqm-pt]');
+    let ponta = null;
+    if (pt) { const [pid, k] = pt.dataset.eqmPt.split(':'); ponta = {it: lay.itens.find(i => i.id === pid), k: +k}; }
+    else if (sobre && eqmLinha(sobre) && !(e.shiftKey || e.ctrlKey || e.metaKey) && (EQXM.ferr === 'sel' || EQXM.ferr === sobre.tipo)) {
+      const vert = sobre.h > sobre.w, L = vert ? sobre.h : sobre.w, t = vert ? cy - sobre.y : cx - sobre.x;
+      if (L >= 3 && t < .9) ponta = {it: sobre, k: 0}; else if (L >= 3 && t > L - .9) ponta = {it: sobre, k: 1};
+    }
+    if (ponta && ponta.it) {
+      const it = ponta.it, vert = it.h > it.w, fixo = ponta.k ? [it.x, it.y] : [it.x + it.w - 1, it.y + it.h - 1], solto = ponta.k ? [it.x + it.w - 1, it.y + it.h - 1] : [it.x, it.y];
+      eqmMarca(); eqmSel(it.id);
+      A = {modo: EQXM.ferr === it.tipo ? 'pt?' : 'pt', it, fixo, solto, eixo: it.w === 1 && it.h === 1 ? '' : vert ? 'v' : 'h', moveu: false}; svg.setPointerCapture(e.pointerId); eqmRedesenharSvg();
+      return;
+    }
+    if (EQXM.ferr === 'sel' || (sobre && !['frio', 'quente'].includes(sobre.tipo) && EQXM.ferr !== 'fila' && !(EQXM.ferr === 'grade' && sobre.tipo === 'grade') && !(EQXM.ferr === 'porta' && sobre.tipo === 'grade'))) {  // clicar num item existente seleciona e arrasta, em qualquer ferramenta
       const mod = e.shiftKey || e.ctrlKey || e.metaKey;
       if (!sobre) {  // área vazia: seleção por retângulo
         if (!mod) eqmSel(null);
@@ -7651,6 +7703,10 @@ function eqmLigarEditor() {
     eqmMarca();
     const livreZ = EQXM.ferr === 'sensor' ? d.lista_zonas.find(z => !lay.itens.some(i => i.tipo === 'sensor' && i.ref === z)) : '';
     const n = {id: eqmNovoId(), tipo: EQXM.ferr, x: Math.min(x0, lay.cols - w0), y: Math.min(y0, lay.rows - h0), w: w0, h: h0, ref: EQXM.colocar || livreZ || '', rot: ''};
+    if (n.tipo === 'porta' && sobre && sobre.tipo === 'grade') {  // porta colocada na grade segue a direção dela e encaixa na linha
+      if (sobre.h > sobre.w) { n.w = 1; n.h = Math.min(w0, sobre.h); n.x = sobre.x; n.y = Math.max(sobre.y, Math.min(sobre.y + sobre.h - n.h, y0)); }
+      else { n.h = 1; n.w = Math.min(w0, sobre.w); n.y = sobre.y; n.x = Math.max(sobre.x, Math.min(sobre.x + sobre.w - n.w, x0)); }
+    }
     lay.itens.push(n); eqmSel(n.id);
     A = {modo: 'novo', it: n, x0, y0, moveu: false}; svg.setPointerCapture(e.pointerId);
     eqmRedesenharSvg();
@@ -7670,17 +7726,35 @@ function eqmLigarEditor() {
       const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); r.setAttribute('class', 'eqm-box');
       r.setAttribute('x', x0 * C); r.setAttribute('y', y0 * C); r.setAttribute('width', (x1 - x0) * C); r.setAttribute('height', (y1 - y0) * C); r.setAttribute('rx', 4); svg.appendChild(r);
     }
+    else if (A.modo === 'pt' || A.modo === 'pt?') {
+      const fx = Math.max(0, Math.min(lay.cols - 1, Math.floor(cx))), fy = Math.max(0, Math.min(lay.rows - 1, Math.floor(cy)));
+      const dx = fx - A.solto[0], dy = fy - A.solto[1];
+      if (!dx && !dy) return;
+      if (A.modo === 'pt?' && !A.moveu) {  // com a ferramenta da própria linha: arrastar de lado começa uma linha nova a partir da ponta
+        const lado = A.eixo === 'h' ? Math.abs(dy) > Math.abs(dx) : A.eixo === 'v' ? Math.abs(dx) > Math.abs(dy) : false;
+        if (lado) {
+          const n = {id: eqmNovoId(), tipo: A.it.tipo, x: A.solto[0], y: A.solto[1], w: 1, h: 1, ref: '', rot: ''};
+          lay.itens.push(n); eqmSel(n.id); A = {modo: 'novo', it: n, x0: A.solto[0], y0: A.solto[1], moveu: false};
+          return svg.onpointermove(e);
+        }
+      }
+      A.moveu = true;
+      const eixo = A.eixo || (Math.abs(fx - A.fixo[0]) >= Math.abs(fy - A.fixo[1]) ? 'h' : 'v');
+      if (eixo === 'h') { x.y = A.fixo[1]; x.h = 1; x.x = Math.min(A.fixo[0], fx); x.w = Math.abs(fx - A.fixo[0]) + 1; }
+      else { x.x = A.fixo[0]; x.w = 1; x.y = Math.min(A.fixo[1], fy); x.h = Math.abs(fy - A.fixo[1]) + 1; }
+      eqmRedesenharSvg();
+    }
     else if (A.modo === 'rs') { const w = Math.max(1, Math.min(lay.cols - x.x, Math.ceil(cx - x.x))), h = Math.max(1, Math.min(lay.rows - x.y, Math.ceil(cy - x.y))); if (w !== x.w || h !== x.h) { x.w = w; x.h = h; eqmRedesenharSvg(); } }
     else if (A.modo === 'novo' && x.tipo !== 'sensor') {
       const fx = Math.max(0, Math.min(lay.cols - 1, Math.floor(cx))), fy = Math.max(0, Math.min(lay.rows - 1, Math.floor(cy)));
       if (fx !== A.x0 || fy !== A.y0) A.moveu = true;
       if (A.moveu) { x.x = Math.min(A.x0, fx); x.y = Math.min(A.y0, fy); x.w = Math.abs(fx - A.x0) + 1; x.h = Math.abs(fy - A.y0) + 1; eqmRedesenharSvg(); }
-      if (A.moveu && x.tipo === 'grade') { if (Math.abs(fx - A.x0) >= Math.abs(fy - A.y0)) { x.y = A.y0; x.h = 1; } else { x.x = A.x0; x.w = 1; } eqmRedesenharSvg(); }  // grade é desenhada como linha reta
+      if (A.moveu && (x.tipo === 'grade' || x.tipo === 'parede')) { if (Math.abs(fx - A.x0) >= Math.abs(fy - A.y0)) { x.y = A.y0; x.h = 1; } else { x.x = A.x0; x.w = 1; } eqmRedesenharSvg(); }  // grade é desenhada como linha reta
     }
   };
   svg.onpointerup = () => {
     if (!A) return; const m = A; A = null;
-    if (m.modo === 'mv' && !m.moveu) EQXM.hist.pop();
+    if ((m.modo === 'mv' || m.modo === 'pt' || m.modo === 'pt?') && !m.moveu) EQXM.hist.pop();
     if (m.modo === 'nada') return eqmDesenhar();
     if (m.modo === 'novo' && EQXM.colocar) { EQXM.colocar = null; EQXM.ferr = 'sel'; }
     eqmDesenhar();
