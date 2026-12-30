@@ -22,6 +22,7 @@ import hashlib
 import hmac
 import secrets
 import json
+import math
 import os
 import re
 import sqlite3
@@ -35,6 +36,10 @@ import io
 import queue
 import socket
 import ssl
+import csv
+import urllib.error
+import urllib.parse
+import urllib.request
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -353,6 +358,7 @@ def tok_hash(tok):
 
 # ---------------------------------------------------------------- configuração e TACACS+
 CFG_PADRAO = {
+    "eqx_relatorios": "", "eqx_ativo": "1", "eqx_modo": "intervalo", "eqx_intervalo_h": "6", "eqx_dias": "1,2,3,4,5,6,7", "eqx_horas": "08:00",  # JSON: [{"id", "rotulo", "nome"}]; vazio = relatórios padrão (EQX_PADRAO)
     "aci_fabrics": "[]", "dom_ativo": "1", "dom_intervalo_h": "12", "dom_modo": "intervalo", "dom_dias": "1,2,3,4,5", "dom_horas": "08:00", "dom_alerta_dias": "20", "dom_lote": "80", "dom_pausa_s": "2",
     "dom_registrobr_url": "https://registro.br/v2/ajax/avail/raw", "dom_godaddy_url": "https://api.godaddy.com",
     "dom_namecheap_url": "https://api.namecheap.com/xml.response",
@@ -994,6 +1000,7 @@ SAUDE_TRAB = {  # trabalhador -> (nome exibido, segundos sem batimento até cons
     "looking-glass": ("Looking Glass (RIPEstat)", 18000),
     "dominios": ("Domínios (Registro.br, GoDaddy e Namecheap)", 8 * 86400),
     "aci-inventario": ("ACI: coleta do inventário, mudanças e contadores das interfaces", 1800),
+    "equinix": ("Equinix: relatórios de energia e temperatura", 8 * 3600),
 }
 
 
@@ -10176,6 +10183,716 @@ async def aci_resumo_api(req):
     return j({"ok": True, "fabrics": await run_in_threadpool(todos), "quando": agora()})
 
 
+# ---------------------------------------------------------------- Equinix: relatórios de energia e temperatura (API Report Center da Equinix)
+EQX_BASE = (os.environ.get("EQUINIX_BASE_URL") or "https://api.equinix.com").strip().rstrip("/")
+EQX_PADRAO = [  # relatórios usados pelo Dashboard: o id liga ao tratamento (tabela) de cada um; o nome é o do agendamento no portal da Equinix
+    {"id": "circuito", "rotulo": "Power Consumption (Circuit)", "nome": "api-tech-redes-report-power-consumption-circuit-yerterday"},
+    {"id": "cabinet", "rotulo": "Power Consumption (Cabinet)", "nome": "api-tech-redes-report-power-consumption-cabinet-yerterday"},
+    {"id": "cage", "rotulo": "Power Consumption (Cage)", "nome": "api-tech-redes-report-cage-yerterday"},
+    {"id": "temp", "rotulo": "Environmental (Temperature)", "nome": "api-tech-redes-report-temperature-cage-yerterday"},
+    {"id": "umid", "rotulo": "Environmental (Humidity)", "nome": "api-tech-redes-report-humidity-cage-yerterday"}]
+EQX_FIXOS = {x["id"] for x in EQX_PADRAO}
+
+
+def eqx_lista_cfg():
+    """Relatórios configurados em Equinix › Configuração: os 4 do Dashboard (sempre presentes) e os adicionais, só armazenados."""
+    try:
+        L = json.loads(cfg().get("eqx_relatorios") or "[]")
+    except ValueError:
+        L = []
+    por_id = {x.get("id"): x for x in L if isinstance(x, dict)}
+    fixos = [dict(p, nome=str((por_id.get(p["id"]) or {}).get("nome") or p["nome"])) for p in EQX_PADRAO]
+    extras = [{"id": x["id"], "rotulo": str(x.get("rotulo") or ""), "nome": str(x.get("nome") or "")} for x in L
+              if isinstance(x, dict) and str(x.get("id") or "").startswith("x_") and x.get("nome")]
+    return fixos + extras
+
+
+def eqx_relatorios():
+    return {x["id"]: (x["nome"],) for x in eqx_lista_cfg() if x["nome"]}
+
+
+EQX_INTERVALO = 6 * 3600
+EQX_RETENCAO_DIAS = 730
+EQX_STATUS_FORA = {"IN_PROGRESS", "ERROR", "FAILED", "PENDING", "CANCELLED", "QUEUED", "DELAYED"}  # sem arquivo ainda: tenta de novo na próxima coleta
+EQX_JANELA_DIAS = 30  # na lista de relatórios da Equinix: importa todo relatório SUCCESS desse período que ainda não foi gravado
+_eqx_ok = False
+_eqx_lock = threading.Lock()
+_eqx_coleta_lock = threading.Lock()
+_eqx_tok = {"t": None, "exp": 0.0}
+_eqx_tok_lock = threading.Lock()
+
+
+def _eqx_cred():
+    lim = lambda k: (os.environ.get(k) or "").strip().strip('"').strip("'")
+    return lim("EQUINIX_CLIENT_ID"), lim("EQUINIX_CLIENT_SECRET")
+
+
+def eqx_url():
+    """True quando as credenciais da Equinix estão no .env (o nome ficou do tempo do coletor)."""
+    cid, sec = _eqx_cred()
+    return bool(cid and sec)
+
+
+def _eqx_token(forcar=False):
+    with _eqx_tok_lock:
+        if not forcar and _eqx_tok["t"] and time.time() < _eqx_tok["exp"]:
+            return _eqx_tok["t"]
+        cid, sec = _eqx_cred()
+        corpo = json.dumps({"client_id": cid, "client_secret": sec, "grant_type": "client_credentials", "password_encoding": "none"}).encode()
+        req = urllib.request.Request(f"{EQX_BASE}/oauth2/v1/token", data=corpo, method="POST",
+                                     headers={"Content-Type": "application/json", "Accept": "application/json"})
+        try:
+            with saida_abrir(req, 30) as r:
+                d = json.loads(r.read().decode("utf-8", "replace"))
+        except urllib.error.HTTPError as ex:
+            raise RuntimeError(f"Falha ao obter o token na Equinix (HTTP {ex.code}). Confira EQUINIX_CLIENT_ID e EQUINIX_CLIENT_SECRET.") from None
+        tok = (d.get("access_token") or "").strip()
+        if not tok:
+            raise RuntimeError("A Equinix não retornou access_token.")
+        try:
+            dur = int(d.get("token_timeout") or d.get("expires_in") or 3600)
+        except (TypeError, ValueError):
+            dur = 3600
+        _eqx_tok.update(t=tok, exp=time.time() + max(0, dur - 60))
+        return tok
+
+
+def _eqx_get(rota, params=None, timeout=60):
+    """GET autenticado na API da Equinix; renova o token e tenta de novo uma vez em caso de 401."""
+    url = EQX_BASE + rota + ("?" + urllib.parse.urlencode(params) if params else "")
+    for tentativa in (0, 1):
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {_eqx_token(forcar=tentativa == 1)}", "Accept": "application/json"})
+        try:
+            with saida_abrir(req, timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError as ex:
+            if ex.code == 401 and tentativa == 0:
+                continue
+            try:
+                det = ex.read().decode("utf-8", "replace")[:200]
+            except Exception:
+                det = ""
+            raise RuntimeError(f"HTTP {ex.code} em {rota}" + (f": {det}" if det else "")) from None
+
+
+def _eqx_csv_linhas(dados):
+    for cod in ("utf-8-sig", "utf-8"):
+        try:
+            txt = dados.decode(cod)
+            break
+        except UnicodeDecodeError:
+            txt = None
+    if txt is None:
+        txt = dados.decode("latin-1", "replace")
+    return [{str(k).strip(): v for k, v in r.items() if k is not None} for r in csv.DictReader(io.StringIO(txt))]
+
+
+def _eqx_listar():
+    """Relatórios do Report Center no período, do mais novo para o mais antigo."""
+    L, off, lim = [], 0, 50
+    for _ in range(40):
+        d = json.loads(_eqx_get("/v1/reportCenter/reports", {"duration": EQX_JANELA_DIAS, "limit": lim, "offset": off,
+                                                              "sorts": "-GENERATED_DATE", "statuses": "IN_PROGRESS,SUCCESS,ERROR"}).decode("utf-8", "replace"))
+        pag = d.get("data") or []
+        L += pag
+        off += len(pag)  # avança pelo que veio de fato: a Equinix pode devolver menos itens que o limit pedido
+        if not pag or off >= int((d.get("page") or {}).get("total") or 0):
+            break
+    return L
+
+
+def _eqx_tabelas(c):
+    global _eqx_ok
+    if _eqx_ok:
+        return
+    c.executescript("""
+    CREATE TABLE IF NOT EXISTS eqx_cage(dia TEXT NOT NULL, ibx TEXT, cage TEXT NOT NULL, asset TEXT, serial TEXT, usable_kva REAL, pec_cap REAL, pri_kva REAL, red_kva REAL,
+        avg_kva REAL, peak_kva REAL, peak30_kva REAL, peak30_pct REAL, kwh REAL, report_id TEXT, PRIMARY KEY(dia, cage));
+    CREATE TABLE IF NOT EXISTS eqx_cabinet(dia TEXT NOT NULL, ibx TEXT, cage TEXT, cabinet TEXT NOT NULL, ref TEXT, usable_kva REAL, pri_kva REAL, red_kva REAL, avg_kva REAL,
+        avg_pct REAL, peak_kva REAL, peak30_kva REAL, peak30_pct REAL, kwh REAL, report_id TEXT, PRIMARY KEY(dia, cabinet));
+    CREATE TABLE IF NOT EXISTS eqx_circuito(dia TEXT NOT NULL, ibx TEXT, cage TEXT, cabinet TEXT, serial TEXT NOT NULL, painel TEXT, circuito TEXT, lado TEXT, descricao TEXT,
+        sold_amp REAL, breaker_amp REAL, usable_kva REAL, breaker_kva REAL, draw_amp REAL, draw_kva REAL, draw_usable_pct REAL, draw_breaker_pct REAL, kwh REAL,
+        report_id TEXT, PRIMARY KEY(dia, serial));
+    CREATE TABLE IF NOT EXISTS eqx_temp(dia TEXT NOT NULL, ibx TEXT, zona TEXT NOT NULL, fuso TEXT, t_med REAL, t_min REAL, t_max REAL, u_med REAL, u_min REAL, u_max REAL,
+        report_id TEXT, PRIMARY KEY(dia, zona));
+    CREATE TABLE IF NOT EXISTS eqx_umid(dia TEXT NOT NULL, ibx TEXT, zona TEXT NOT NULL, fuso TEXT, u_med REAL, u_min REAL, u_max REAL, report_id TEXT, PRIMARY KEY(dia, zona));
+    DROP VIEW IF EXISTS eqx_amb;
+    CREATE VIEW eqx_amb AS  -- temperatura e umidade juntas: a umidade do relatório próprio tem prioridade sobre a que vem no de temperatura
+        SELECT t.dia, COALESCE(t.ibx, h.ibx) AS ibx, t.zona, COALESCE(t.fuso, h.fuso) AS fuso, t.t_med, t.t_min, t.t_max,
+               COALESCE(h.u_med, t.u_med) AS u_med, COALESCE(h.u_min, t.u_min) AS u_min, COALESCE(h.u_max, t.u_max) AS u_max
+        FROM eqx_temp t LEFT JOIN eqx_umid h ON h.dia = t.dia AND h.zona = t.zona
+        UNION ALL
+        SELECT h.dia, h.ibx, h.zona, h.fuso, NULL, NULL, NULL, h.u_med, h.u_min, h.u_max
+        FROM eqx_umid h WHERE NOT EXISTS (SELECT 1 FROM eqx_temp t WHERE t.dia = h.dia AND t.zona = h.zona);
+    CREATE TABLE IF NOT EXISTS eqx_coletas(id INTEGER PRIMARY KEY, quando TEXT NOT NULL, relatorio TEXT, report_id TEXT, gerado TEXT, linhas INTEGER, erro TEXT);
+    CREATE TABLE IF NOT EXISTS eqx_bruto(report_id TEXT PRIMARY KEY, relatorio TEXT NOT NULL, gerado TEXT, dia TEXT, linhas INTEGER, dados TEXT, quando TEXT);
+    CREATE INDEX IF NOT EXISTS ix_eqx_bruto ON eqx_bruto(relatorio, dia);
+    CREATE TABLE IF NOT EXISTS eqx_processados(report_id TEXT PRIMARY KEY, relatorio TEXT, gerado TEXT, linhas INTEGER, quando TEXT);
+    CREATE INDEX IF NOT EXISTS ix_eqx_cab_dia ON eqx_cabinet(dia);
+    CREATE INDEX IF NOT EXISTS ix_eqx_circ_dia ON eqx_circuito(dia);
+    """)
+    _eqx_ok = True
+
+
+def _eqx_chave(k):
+    return re.sub(r"[^a-z0-9%]", "", str(k or "").lower().lstrip("\ufeff"))
+
+
+def _eqx_linha(r):
+    """Chaves normalizadas (sem espaço, maiúscula ou pontuação) para tolerar pequenas mudanças de cabeçalho na Equinix."""
+    return {_eqx_chave(k): (v.strip() if isinstance(v, str) else v) for k, v in (r or {}).items()}
+
+
+def _eqx_num(v):
+    try:
+        if v in (None, "", "NA", "N/A", "-"):
+            return None
+        return float(str(v).replace(",", ""))
+    except ValueError:
+        return None
+
+
+def _eqx_dia(v):
+    for fmt in ("%d-%b-%y", "%d-%b-%Y", "%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(str(v).strip(), fmt).strftime("%Y-%m-%d")
+        except (ValueError, TypeError):
+            pass
+    return None
+
+
+def _eqx_txt(v):
+    v = (v or "").strip() if isinstance(v, str) else v
+    return None if v in ("", "NA", None) else v
+
+
+def eqx_gravar_bruto(rel, payload):
+    """Relatório adicional (sem tela ainda): guarda as linhas como vieram, para uma tela futura usar o histórico."""
+    rows, rid = payload.get("rows") or [], str(payload.get("reportId") or "")
+    dias = sorted({d for d in (_eqx_dia(_eqx_linha(r).get("date")) for r in rows) if d})
+    with _eqx_lock, closing(conectar()) as c, c:
+        _eqx_tabelas(c)
+        c.execute("INSERT OR REPLACE INTO eqx_bruto VALUES(?,?,?,?,?,?,?)", (rid, rel, str(payload.get("generatedDate") or ""), dias[-1] if dias else None, len(rows),
+                                                                          json.dumps(rows, ensure_ascii=False), agora()))
+        c.execute("INSERT INTO eqx_coletas(quando, relatorio, report_id, gerado, linhas, erro) VALUES(?,?,?,?,?,?)", (agora(), rel, rid, str(payload.get("generatedDate") or ""), len(rows), ""))
+        c.execute("DELETE FROM eqx_bruto WHERE quando < ?", ((datetime.now(FUSO) - timedelta(days=EQX_RETENCAO_DIAS)).strftime("%Y-%m-%d"),))
+    return len(rows)
+
+
+def eqx_gravar(rel, payload):
+    if rel not in EQX_FIXOS:
+        return eqx_gravar_bruto(rel, payload)
+    rows, rid = payload.get("rows") or [], str(payload.get("reportId") or "")
+    L = []
+    for r in rows:
+        x = _eqx_linha(r)
+        dia = _eqx_dia(x.get("date"))
+        if not dia:
+            continue
+        n = _eqx_num
+        if rel == "cage" and x.get("cage"):
+            L.append((dia, x.get("ibx"), x["cage"], _eqx_txt(x.get("cageasset")), _eqx_txt(x.get("cageserial")), n(x.get("usablekva")), n(x.get("drawcappeccap")),
+                      n(x.get("primarydrawkva")), n(x.get("redundantdrawkva")), n(x.get("averagedrawkva")), n(x.get("dailypeakdrawkva")), n(x.get("average30daypeakdrawkva")),
+                      n(x.get("average30daypeakdrawkvatodrawpeccap%")), n(x.get("totalkwh")), rid))
+        elif rel == "cabinet" and x.get("cabinet"):
+            L.append((dia, x.get("ibx"), x.get("cage"), x["cabinet"], _eqx_txt(x.get("customercabinetrefno")), n(x.get("usablekvainstalled")), n(x.get("primarydrawkva")),
+                      n(x.get("redundantdrawkva")), n(x.get("averagedrawkva")), n(x.get("averagedrawkvatousablekvainstalled%")), n(x.get("dailypeakdrawkva")),
+                      n(x.get("average30daypeakdrawkva")), n(x.get("average30daypeakdrawkvatousablekvainstalled%")), n(x.get("totalkwh")), rid))
+        elif rel == "circuito" and x.get("circuitserial"):
+            L.append((dia, x.get("ibx"), x.get("cage"), x.get("cabinet"), x["circuitserial"], _eqx_txt(x.get("electricalpanel")), _eqx_txt(x.get("circuit")), x.get("prired"),
+                      _eqx_txt(x.get("assetdescription")), n(x.get("soldamp")), n(x.get("breakeramp")), n(x.get("usablekva")), n(x.get("breakerkva")), n(x.get("drawamp")),
+                      n(x.get("drawkva")), n(x.get("drawtousablekva%")), n(x.get("drawtobreakerkva%")), n(x.get("kwh")), rid))
+        elif rel == "umid" and x.get("zone"):
+            L.append((dia, x.get("ibx"), x["zone"], _eqx_txt(x.get("timezone")), n(x.get("humidity%mean")), n(x.get("humidity%min")), n(x.get("humidity%max")), rid))
+        elif rel == "temp" and x.get("zone"):
+            L.append((dia, x.get("ibx"), x["zone"], _eqx_txt(x.get("timezone")), n(x.get("temperaturefmean")), n(x.get("temperaturefmin")), n(x.get("temperaturefmax")),
+                      n(x.get("humidity%mean")), n(x.get("humidity%min")), n(x.get("humidity%max")), rid))
+    sql = {"cage": "INSERT OR REPLACE INTO eqx_cage VALUES(" + ",".join("?" * 15) + ")",
+           "cabinet": "INSERT OR REPLACE INTO eqx_cabinet VALUES(" + ",".join("?" * 15) + ")",
+           "circuito": "INSERT OR REPLACE INTO eqx_circuito VALUES(" + ",".join("?" * 19) + ")",
+           "temp": "INSERT OR REPLACE INTO eqx_temp VALUES(" + ",".join("?" * 11) + ")",
+           "umid": "INSERT OR REPLACE INTO eqx_umid VALUES(" + ",".join("?" * 8) + ")"}[rel]
+    with _eqx_lock, closing(conectar()) as c, c:
+        _eqx_tabelas(c)
+        if L:
+            c.executemany(sql, L)
+        c.execute("INSERT INTO eqx_coletas(quando, relatorio, report_id, gerado, linhas, erro) VALUES(?,?,?,?,?,?)",
+                  (agora(), rel, rid, str(payload.get("generatedDate") or ""), len(L), "" if L or not rows else "Nenhuma linha reconhecida (cabeçalho diferente do esperado)."))
+        lim = (datetime.now(FUSO) - timedelta(days=EQX_RETENCAO_DIAS)).strftime("%Y-%m-%d")
+        for t in ("eqx_cage", "eqx_cabinet", "eqx_circuito", "eqx_temp", "eqx_umid"):
+            c.execute(f"DELETE FROM {t} WHERE dia < ?", (lim,))
+        c.execute("DELETE FROM eqx_coletas WHERE id NOT IN (SELECT id FROM eqx_coletas ORDER BY id DESC LIMIT 500)")
+    return len(L)
+
+
+def eqx_coletar():
+    """Lista os relatórios no Report Center da Equinix, baixa os CSVs SUCCESS ainda não gravados (no máximo EQX_JANELA_DIAS atrás) e grava no banco."""
+    if not eqx_url():
+        return {"ok": False, "erro": "Configure EQUINIX_CLIENT_ID e EQUINIX_CLIENT_SECRET no .env e reinicie o Phantom."}
+    if not _eqx_coleta_lock.acquire(blocking=False):
+        return {"ok": False, "erro": "Já existe uma coleta da Equinix em andamento."}
+    try:
+        REL = eqx_relatorios()
+        ROT = {x["id"]: x["rotulo"] for x in eqx_lista_cfg()}
+        R = {k: {"linhas": 0, "relatorios": 0} for k in REL}
+        try:
+            itens = _eqx_listar()
+        except Exception as ex:
+            msg = erro_saida(ex, "api.equinix.com") if not isinstance(ex, RuntimeError) else str(ex)
+            with closing(conectar()) as c, c:
+                _eqx_tabelas(c)
+                c.execute("INSERT INTO eqx_coletas(quando, relatorio, linhas, erro) VALUES(?,?,0,?)", (agora(), "lista", msg))
+            return {"ok": False, "erro": msg, "relatorios": {k: {"erro": msg} for k in REL}}
+        with closing(conectar()) as c:
+            _eqx_tabelas(c)
+            feitos = {r[0] for r in c.execute("SELECT report_id FROM eqx_processados")}
+        norm = lambda v: str(v or "").strip().casefold()
+        for rel, nomes in REL.items():
+            alvo = {norm(n) for n in nomes}
+            deste = [i for i in itens if norm(i.get("customReportName")) in alvo and i.get("reportId")]
+            # como o coletor: baixa qualquer relatório pronto, não só os marcados SUCCESS; ficam de fora os que ainda estão sendo gerados ou falharam
+            cand = [i for i in deste if str(i.get("status") or "").upper() not in EQX_STATUS_FORA and str(i["reportId"]) not in feitos]
+            if deste and not cand and not any(str(i["reportId"]) in feitos for i in deste):
+                st = {}
+                for i in deste:
+                    st[str(i.get("status") or "sem status")] = st.get(str(i.get("status") or "sem status"), 0) + 1
+                R[rel]["erro"] = (f"{len(deste)} relatório(s) de {ROT.get(rel, rel)} na Equinix, nenhum pronto para download (status: " + ", ".join(f"{k} {n}" for k, n in st.items()) + ")"
+                                  + (". A Equinix ainda não gerou o arquivo; o Phantom tenta de novo na próxima coleta." if any(k.upper() == "DELAYED" for k in st) else ""))
+                with closing(conectar()) as c, c:
+                    c.execute("INSERT INTO eqx_coletas(quando, relatorio, linhas, erro) VALUES(?,?,0,?)", (agora(), rel, R[rel]["erro"]))
+            cand.sort(key=lambda i: str(i.get("generatedDate") or ""))  # do mais antigo ao mais novo: o mais recente prevalece
+            for i in cand:
+                rid = str(i["reportId"])
+                try:
+                    linhas = _eqx_csv_linhas(_eqx_get(f"/v1/reportCenter/reports/{urllib.parse.quote(rid)}/file", timeout=180))
+                    n = eqx_gravar(rel, {"rows": linhas, "reportId": rid, "generatedDate": i.get("generatedDate")})
+                    R[rel]["linhas"] += n
+                    R[rel]["relatorios"] += 1
+                    if n or not linhas:
+                        with closing(conectar()) as c, c:
+                            c.execute("INSERT OR REPLACE INTO eqx_processados VALUES(?,?,?,?,?)", (rid, rel, str(i.get("generatedDate") or ""), n, agora()))
+                except Exception as ex:
+                    msg = str(ex)[:300] if isinstance(ex, RuntimeError) else erro_saida(ex, "api.equinix.com")
+                    R[rel]["erro"] = msg
+                    with closing(conectar()) as c, c:
+                        c.execute("INSERT INTO eqx_coletas(quando, relatorio, report_id, gerado, linhas, erro) VALUES(?,?,?,?,0,?)",
+                                  (agora(), rel, rid, str(i.get("generatedDate") or ""), f"{msg} (status {i.get('status') or '?'})"))
+        nada = [rel for rel, nomes in REL.items() if not any(norm(i.get("customReportName")) in {norm(n) for n in nomes} for i in itens)]
+        if nada:
+            vistos = {}
+            for i in itens:
+                k = f'{i.get("reportName") or "?"} / {i.get("customReportName") or "?"}'
+                vistos[k] = vistos.get(k, 0) + 1
+            msg = (f"Nenhum relatório de {', '.join(ROT.get(r, r) for r in nada)} na Equinix nos últimos {EQX_JANELA_DIAS} dias. Relatórios encontrados: "
+                   + "; ".join(f"{k} ({n})" for k, n in sorted(vistos.items()))[:900])
+            for rel in nada:
+                R[rel]["erro"] = "Relatório não encontrado na Equinix"
+            with closing(conectar()) as c, c:
+                c.execute("INSERT INTO eqx_coletas(quando, relatorio, linhas, erro) VALUES(?,?,0,?)", (agora(), "lista", msg))
+        with closing(conectar()) as c, c:
+            if not any("erro" in v for v in R.values()):
+                c.execute("INSERT INTO eqx_coletas(quando, relatorio, linhas, erro) VALUES(?,?,?,?)", (agora(), "lista", sum(v["linhas"] for v in R.values()), ""))
+            c.execute("DELETE FROM eqx_processados WHERE quando < ?", ((datetime.now(FUSO) - timedelta(days=EQX_RETENCAO_DIAS)).strftime("%Y-%m-%d"),))
+        return {"ok": not any("erro" in v for v in R.values()), "relatorios": R}
+    finally:
+        _eqx_coleta_lock.release()
+
+
+_eqx_agora = threading.Event()  # acorda o agendador quando a configuração muda
+
+
+def eqx_conf_agenda(conf=None):
+    """Agenda da coleta da Equinix no formato da agenda de domínios (reaproveita dom_agenda/dom_proxima/dom_agenda_txt)."""
+    conf = conf or cfg()
+    return {"dom_dias": conf.get("eqx_dias") or CFG_PADRAO["eqx_dias"], "dom_horas": conf.get("eqx_horas") or CFG_PADRAO["eqx_horas"]}
+
+
+def eqx_agenda_txt(conf=None):
+    conf = conf or cfg()
+    if conf.get("eqx_ativo", "1") != "1":
+        return "coleta automática desligada"
+    if conf.get("eqx_modo") == "agenda":
+        return "coleta automática " + dom_agenda_txt(eqx_conf_agenda(conf))
+    return f"coleta automática a cada {int(conf.get('eqx_intervalo_h') or 6)} h"
+
+
+def trabalhador_equinix():
+    time.sleep(90)
+    while True:
+        intervalo = EQX_INTERVALO
+        try:
+            conf = cfg()
+            if conf.get("eqx_modo") == "agenda":  # agenda: espera o próximo dia e horário escolhidos
+                prox = dom_proxima(eqx_conf_agenda(conf))
+                espera = (prox - agora_sp()).total_seconds() if prox else 3600
+                if _eqx_agora.wait(max(1, min(espera, 3600))):
+                    _eqx_agora.clear()
+                    continue  # configuração mudou: recalcula
+                if not prox or agora_sp() < prox:
+                    continue
+                intervalo = 0
+            else:
+                intervalo = max(1, min(168, int(conf.get("eqx_intervalo_h") or 6))) * 3600
+            if conf.get("eqx_ativo", "1") != "1":
+                batida("equinix", "coleta automática desligada")
+            elif not eqx_url():
+                batida("equinix", "sem EQUINIX_CLIENT_ID / EQUINIX_CLIENT_SECRET")
+            else:
+                r = eqx_coletar()
+                batida("equinix", r.get("erro") or " · ".join(f"{k} {v.get('relatorios', 0)} novo(s)" + (" com falha" if v.get("erro") else "") for k, v in r.get("relatorios", {}).items()))
+        except Exception as ex:  # noqa: BLE001
+            batida("equinix", f"erro: {str(ex)[:150]}")
+        if intervalo:
+            if _eqx_agora.wait(intervalo):
+                _eqx_agora.clear()
+        else:
+            time.sleep(61)  # não repete a mesma execução da agenda no mesmo minuto
+
+
+def _f2c(f):
+    return None if f is None else round((f - 32) * 5 / 9, 2)
+
+
+def eqx_dashboard(ibx, dias):
+    with closing(conectar()) as c:
+        _eqx_tabelas(c)
+        filt, a = ("AND ibx=?", [ibx]) if ibx else ("", [])
+        ibxs = eqx_ibxs(c, "eqx_cage", "eqx_cabinet", "eqx_circuito", "eqx_amb")
+        ult = lambda t: c.execute(f"SELECT MAX(dia) FROM {t} WHERE 1=1 {filt}", a).fetchone()[0]  # noqa: E731
+        d_cage, d_cab, d_circ, d_temp = ult("eqx_cage"), ult("eqx_cabinet"), ult("eqx_circuito"), ult("eqx_amb")
+        ref = max([x for x in (d_cage, d_cab, d_circ, d_temp) if x] or [datetime.now(FUSO).strftime("%Y-%m-%d")])
+        ini = (datetime.strptime(ref, "%Y-%m-%d") - timedelta(days=dias - 1)).strftime("%Y-%m-%d")
+        cages = [dict(r) for r in c.execute(f"SELECT * FROM eqx_cage WHERE dia=? {filt} ORDER BY peak30_pct DESC", [d_cage, *a])] if d_cage else []
+        serie_kwh = [dict(r) for r in c.execute(f"SELECT dia, ibx, SUM(kwh) kwh FROM eqx_cage WHERE dia>=? {filt} AND {EQX_ATU_CAGE} GROUP BY dia, ibx ORDER BY dia", [ini, *a])]
+        media30 = c.execute(f"SELECT AVG(t) FROM (SELECT SUM(kwh) t FROM eqx_cage WHERE dia>=? AND dia<? {filt} AND {EQX_ATU_CAGE} GROUP BY dia)",
+                            [(datetime.strptime(ref, "%Y-%m-%d") - timedelta(days=30)).strftime("%Y-%m-%d"), d_cage or ref, *a]).fetchone()[0]
+        temp_hoje = [dict(r) for r in c.execute(f"SELECT * FROM eqx_amb WHERE dia=? {filt} ORDER BY ibx, zona", [d_temp, *a])] if d_temp else []
+        serie_temp = [dict(r) for r in c.execute(f"SELECT dia, ibx, zona, t_med, t_min, t_max, u_med FROM eqx_amb WHERE dia>=? {filt} AND {EQX_ATU_ZONA} ORDER BY dia", [ini, *a])]
+        cabs = [dict(r) for r in c.execute(f"SELECT * FROM eqx_cabinet WHERE dia=? {filt} AND peak30_pct IS NOT NULL ORDER BY peak30_pct DESC LIMIT 8", [d_cab, *a])] if d_cab else []
+        circ = [dict(r) for r in c.execute(f"SELECT * FROM eqx_circuito WHERE dia=? {filt}", [d_circ, *a])] if d_circ else []
+        col = [dict(r) for r in c.execute("SELECT * FROM eqx_coletas ORDER BY id DESC LIMIT 8")]
+    for t in temp_hoje:
+        t.update(t_med_c=_f2c(t["t_med"]), t_min_c=_f2c(t["t_min"]), t_max_c=_f2c(t["t_max"]))
+    for t in serie_temp:
+        t.update(t_med_c=_f2c(t["t_med"]), t_min_c=_f2c(t["t_min"]), t_max_c=_f2c(t["t_max"]))
+    # risco de redundância: se um lado cair, o outro carrega a soma; compara com a capacidade do lado menor
+    G = {}
+    for x in circ:
+        if not x.get("cabinet"):
+            continue
+        g = G.setdefault(x["cabinet"], {"cabinet": x["cabinet"], "ibx": x["ibx"], "cage": x["cage"], "pri": 0.0, "red": 0.0, "cap_pri": 0.0, "cap_red": 0.0})
+        lado = "red" if str(x.get("lado") or "").lower().startswith("red") else "pri"
+        g[lado] += x.get("draw_kva") or 0
+        g["cap_" + lado] += x.get("usable_kva") or 0
+    risco = []
+    for g in G.values():
+        if g["cap_pri"] and g["cap_red"] and (g["pri"] + g["red"]) > 0:
+            cap = min(g["cap_pri"], g["cap_red"])
+            g.update(soma=round(g["pri"] + g["red"], 3), cap=round(cap, 3), pct=round((g["pri"] + g["red"]) * 100 / cap, 1), pri=round(g["pri"], 3), red=round(g["red"], 3))
+            if g["pct"] >= 80:
+                risco.append(g)
+    risco.sort(key=lambda g: -g["pct"])
+    k = {"kwh": sum(x["kwh"] or 0 for x in cages), "kwh_media30": media30, "avg_kva": sum(x["avg_kva"] or 0 for x in cages), "pec": sum(x["pec_cap"] or 0 for x in cages),
+         "max_pct": max(cages, key=lambda x: x["peak30_pct"] or 0) if cages else None,
+         "t_med": round(sum(t["t_med_c"] for t in temp_hoje if t["t_med_c"] is not None) / max(1, sum(1 for t in temp_hoje if t["t_med_c"] is not None)), 2) if temp_hoje else None,
+         "t_max": max(temp_hoje, key=lambda t: t["t_max_c"] or -99) if temp_hoje else None,
+         "u_med": round(sum(t["u_med"] for t in temp_hoje if t["u_med"] is not None) / max(1, sum(1 for t in temp_hoje if t["u_med"] is not None)), 1) if temp_hoje else None,
+         "u_fora": sum(1 for t in temp_hoje if t["u_med"] is not None and not 40 <= t["u_med"] <= 60), "risco": len(risco)}
+    return {"ok": True, "url": bool(eqx_url()), "ibxs": ibxs, "dias": {"cage": d_cage, "cabinet": d_cab, "circuito": d_circ, "temp": d_temp, "ref": ref, "ini": ini},
+            "kpi": k, "cages": cages, "serie_kwh": serie_kwh, "temp": temp_hoje, "serie_temp": serie_temp, "cabinets": cabs, "risco": risco[:8], "coletas": col,
+            "proxima": None, "agenda": eqx_agenda_txt()}
+
+
+EQX_ATU_CAGE = "cage IN (SELECT cage FROM eqx_cage WHERE dia=(SELECT MAX(dia) FROM eqx_cage))"  # só o que veio no último relatório
+EQX_ATU_ZONA = "zona IN (SELECT zona FROM eqx_amb WHERE dia=(SELECT MAX(dia) FROM eqx_amb))"
+
+
+def eqx_ibxs(c, *tabelas):
+    """IBX (data centers) presentes no último relatório de cada tipo: um site retirado dos relatórios some da tela sozinho."""
+    return sorted({r[0] for t in tabelas for r in c.execute(f"SELECT DISTINCT ibx FROM {t} WHERE ibx IS NOT NULL AND dia=(SELECT MAX(dia) FROM {t})")})
+
+
+def _eqx_periodo(c, tabelas, filt, a, dias):
+    ref = max([x for x in (c.execute(f"SELECT MAX(dia) FROM {t} WHERE 1=1 {filt}", a).fetchone()[0] for t in tabelas) if x] or [datetime.now(FUSO).strftime("%Y-%m-%d")])
+    return ref, (datetime.strptime(ref, "%Y-%m-%d") - timedelta(days=dias - 1)).strftime("%Y-%m-%d")
+
+
+def eqx_energia(ibx, dias):
+    """Equinix › Energia: cages, cabinets e circuitos do último relatório de cada tipo, mais a série do período."""
+    with closing(conectar()) as c:
+        _eqx_tabelas(c)
+        filt, a = ("AND ibx=?", [ibx]) if ibx else ("", [])
+        ibxs = eqx_ibxs(c, "eqx_cage", "eqx_cabinet", "eqx_circuito")
+        ref, ini = _eqx_periodo(c, ("eqx_cage", "eqx_cabinet", "eqx_circuito"), filt, a, dias)
+        ult = lambda t: c.execute(f"SELECT MAX(dia) FROM {t} WHERE 1=1 {filt}", a).fetchone()[0]  # noqa: E731
+        d_cage, d_cab, d_circ = ult("eqx_cage"), ult("eqx_cabinet"), ult("eqx_circuito")
+        cages = [dict(r) for r in c.execute(f"SELECT * FROM eqx_cage WHERE dia=? {filt} ORDER BY peak30_pct DESC", [d_cage, *a])] if d_cage else []
+        serie_cage = [dict(r) for r in c.execute(f"SELECT dia, cage, ibx, avg_kva, peak_kva, pri_kva, red_kva, peak30_pct, kwh FROM eqx_cage WHERE dia>=? {filt} AND {EQX_ATU_CAGE} ORDER BY dia", [ini, *a])]
+        cabs = [dict(r) for r in c.execute(f"SELECT * FROM eqx_cabinet WHERE dia=? {filt} ORDER BY cage, cabinet", [d_cab, *a])] if d_cab else []
+        circ = [dict(r) for r in c.execute(f"SELECT * FROM eqx_circuito WHERE dia=? {filt}", [d_circ, *a])] if d_circ else []
+        def serie(sql):  # {chave: [valor por dia do período]}, alinhado com a lista de dias devolvida
+            dl = [r[0] for r in c.execute(f"SELECT DISTINCT dia FROM ({sql}) ORDER BY dia", [ini, *a])]
+            ix, S = {d: i for i, d in enumerate(dl)}, {}
+            for k_, d_, v_ in c.execute(sql, [ini, *a]):
+                S.setdefault(k_, [None] * len(dl))[ix[d_]] = None if v_ is None else round(v_, 1)
+            return dl, S
+        dl_circ, serie_circ = serie(f"SELECT serial, dia, draw_usable_pct FROM eqx_circuito WHERE dia>=? {filt}")
+        dl_cab, serie_cab = serie(f"SELECT cabinet, dia, peak30_pct FROM eqx_cabinet WHERE dia>=? {filt}")
+        ant = {}  # circuito no relatório anterior: variação do uso
+        d_ant = c.execute(f"SELECT MAX(dia) FROM eqx_circuito WHERE dia<? {filt}", [d_circ or "0", *a]).fetchone()[0]
+        if d_ant:
+            ant = {r[0]: r[1] for r in c.execute(f"SELECT serial, draw_usable_pct FROM eqx_circuito WHERE dia=? {filt}", [d_ant, *a])}
+    for x in circ:
+        x["serie"] = serie_circ.get(x["serial"], [])
+        x["ant"] = ant.get(x["serial"])
+    for x in cabs:
+        x["serie"] = serie_cab.get(x["cabinet"], [])
+    G = {}  # risco de redundância por cabinet: se um lado cair, o outro carrega a soma
+    for x in circ:
+        if not x.get("cabinet"):
+            continue
+        g = G.setdefault(x["cabinet"], {"cabinet": x["cabinet"], "ibx": x["ibx"], "cage": x["cage"], "pri": 0.0, "red": 0.0, "cap_pri": 0.0, "cap_red": 0.0, "n": 0})
+        lado = "red" if str(x.get("lado") or "").lower().startswith("red") else "pri"
+        g[lado] += x.get("draw_kva") or 0
+        g["cap_" + lado] += x.get("usable_kva") or 0
+        g["n"] += 1
+    redund = []
+    for g in G.values():
+        if g["cap_pri"] and g["cap_red"] and (g["pri"] + g["red"]) > 0:
+            cap = min(g["cap_pri"], g["cap_red"])
+            g.update(soma=round(g["pri"] + g["red"], 3), cap=round(cap, 3), pct=round((g["pri"] + g["red"]) * 100 / cap, 1), pri=round(g["pri"], 3), red=round(g["red"], 3))
+            redund.append(g)
+    redund.sort(key=lambda g: -g["pct"])
+    dias_cage = sorted({x["dia"] for x in serie_cage})
+    tot_dia = {d: sum(x["kwh"] or 0 for x in serie_cage if x["dia"] == d) for d in dias_cage}
+    k = {"kwh": sum(x["kwh"] or 0 for x in cages), "kwh_media": (sum(tot_dia.values()) / len(tot_dia)) if tot_dia else None,
+         "kwh_periodo": sum(tot_dia.values()), "avg_kva": sum(x["avg_kva"] or 0 for x in cages), "peak_kva": sum(x["peak_kva"] or 0 for x in cages),
+         "pec": sum(x["pec_cap"] or 0 for x in cages), "usable": sum(x["usable_kva"] or 0 for x in cages),
+         "pri": sum(x["pri_kva"] or 0 for x in cages), "red": sum(x["red_kva"] or 0 for x in cages),
+         "max_cage": max(cages, key=lambda x: x["peak30_pct"] or 0) if cages else None,
+         "circ_total": len(circ), "circ_80": sum(1 for x in circ if (x.get("draw_usable_pct") or 0) >= 80),
+         "circ_60": sum(1 for x in circ if 60 <= (x.get("draw_usable_pct") or 0) < 80),
+         "cab_total": len(cabs), "cab_80": sum(1 for x in cabs if (x.get("peak30_pct") or 0) >= 80),
+         "risco": sum(1 for g in redund if g["pct"] >= 80)}
+    return {"ok": True, "url": bool(eqx_url()), "ibxs": ibxs, "dias": {"cage": d_cage, "cabinet": d_cab, "circuito": d_circ, "ref": ref, "ini": ini, "n": len(dias_cage)},
+            "kpi": k, "cages": cages, "serie_cage": serie_cage, "cabinets": cabs, "circuitos": circ, "redundancia": redund, "agenda": eqx_agenda_txt(),
+            "dias_circ": dl_circ, "dias_cab": dl_cab}
+
+
+EQX_T_FAIXA = (18.0, 27.0)  # ASHRAE, faixa recomendada de temperatura (°C)
+EQX_U_FAIXA = (8.0, 80.0)  # ASHRAE classe A1, umidade relativa permitida (%)
+EQX_U_REC = 60.0  # ASHRAE, umidade relativa máxima recomendada (%)
+EQX_ORV_FAIXA = (-9.0, 15.0)  # ASHRAE, ponto de orvalho recomendado (°C)
+EQX_ORV_MAX = 17.0  # ASHRAE classe A1, ponto de orvalho máximo permitido (°C)
+
+
+def eqx_orvalho(t, u):
+    """Ponto de orvalho (°C) pela fórmula de Magnus, a partir da temperatura (°C) e da umidade relativa (%)."""
+    if t is None or u is None or u <= 0:
+        return None
+    g = math.log(u / 100) + 17.62 * t / (243.12 + t)
+    return round(243.12 * g / (17.62 - g), 2)
+
+
+def eqx_temperatura(ibx, dias):
+    """Equinix › Temperatura: zonas do último relatório (temperatura e umidade) e série diária do período, em °C, com análise do ambiente."""
+    with closing(conectar()) as c:
+        _eqx_tabelas(c)
+        filt, a = ("AND ibx=?", [ibx]) if ibx else ("", [])
+        ibxs = eqx_ibxs(c, "eqx_amb")
+        ref, ini = _eqx_periodo(c, ("eqx_amb",), filt, a, dias)
+        d_temp = c.execute(f"SELECT MAX(dia) FROM eqx_amb WHERE 1=1 {filt}", a).fetchone()[0]
+        hoje = [dict(r) for r in c.execute(f"SELECT * FROM eqx_amb WHERE dia=? {filt} ORDER BY ibx, zona", [d_temp, *a])] if d_temp else []
+        serie = [dict(r) for r in c.execute(f"SELECT dia, ibx, zona, t_med, t_min, t_max, u_med, u_min, u_max FROM eqx_amb WHERE dia>=? {filt} AND {EQX_ATU_ZONA} ORDER BY dia, ibx, zona", [ini, *a])]
+    for x in hoje + serie:
+        x.update(t_med=_f2c(x["t_med"]), t_min=_f2c(x["t_min"]), t_max=_f2c(x["t_max"]))
+        x["orvalho"] = eqx_orvalho(x["t_med"], x["u_med"])
+    por = {}
+    for x in serie:
+        por.setdefault(x["zona"], []).append(x)
+    lo, hi = EQX_T_FAIXA
+    ulo, uhi = EQX_U_FAIXA
+    olo, ohi = EQX_ORV_FAIXA
+    med = lambda L: round(sum(L) / len(L), 2) if L else None  # noqa: E731
+    vals = lambda S, k: [x[k] for x in S if x[k] is not None]  # noqa: E731
+
+    def semana(S, k):  # média dos últimos 7 dias contra os 7 anteriores
+        v = vals(S, k)
+        return round(med(v[-7:]) - med(v[-14:-7]), 2) if len(v) >= 10 else None
+    for z in hoje:
+        S = por.get(z["zona"], [])
+        amp = [x["t_max"] - x["t_min"] for x in S if x["t_max"] is not None and x["t_min"] is not None]
+        z.update(p_max=max(vals(S, "t_max"), default=None), p_min=min(vals(S, "t_min"), default=None), p_med=med(vals(S, "t_med")),
+                 pu_max=max(vals(S, "u_max"), default=None), pu_min=min(vals(S, "u_min"), default=None), pu_med=med(vals(S, "u_med")),
+                 po_max=max(vals(S, "orvalho"), default=None), amp=med(amp), d7_t=semana(S, "t_med"), d7_u=semana(S, "u_med"),
+                 dias_fora=sum(1 for x in S if (x["t_max"] is not None and x["t_max"] > hi) or (x["t_min"] is not None and x["t_min"] < lo)),
+                 dias_u_rec=sum(1 for x in S if x["u_med"] is not None and x["u_med"] > EQX_U_REC),
+                 t_ok=None if z["t_med"] is None else lo <= z["t_med"] <= hi and (z["t_max"] or z["t_med"]) <= hi and (z["t_min"] or z["t_med"]) >= lo,
+                 u_ok=None if z["u_med"] is None else ulo <= z["u_med"] <= uhi and (z["orvalho"] is None or z["orvalho"] <= EQX_ORV_MAX),
+                 u_rec=None if z["u_med"] is None else z["u_med"] <= EQX_U_REC and (z["orvalho"] is None or olo <= z["orvalho"] <= ohi))
+    nome = lambda z: z["zona"]  # noqa: E731
+    lista = lambda L: ", ".join(nome(z) for z in L[:4]) + (f" e mais {len(L) - 4}" if len(L) > 4 else "")  # noqa: E731
+    br = lambda v: f"{v:.1f}".replace(".", ",")  # noqa: E731
+    ins = []  # análise do ambiente, em frases curtas
+    comT = [z for z in hoje if z["t_med"] is not None]
+    comU = [z for z in hoje if z["u_med"] is not None]
+    foraT = [z for z in comT if z["t_ok"] is False]
+    if comT:
+        ins.append({"nivel": "fa", "titulo": "Temperatura fora da faixa recomendada", "texto": f"{lista(foraT)} fora de {lo:g} a {hi:g} °C no último relatório."} if foraT else
+                   {"nivel": "ok", "titulo": "Temperatura dentro da faixa recomendada", "texto": f"As {len(comT)} zonas ficaram entre {lo:g} e {hi:g} °C no último relatório."})
+    foraU = [z for z in comU if z["u_ok"] is False]
+    acimaR = [z for z in comU if z["u_ok"] is not False and z["u_med"] > EQX_U_REC]
+    if foraU:
+        mot = lambda z: f"umidade {br(z['u_med'])}%" if not ulo <= z["u_med"] <= uhi else f"ponto de orvalho {br(z['orvalho'])} °C"  # noqa: E731
+        ins.append({"nivel": "fa", "titulo": "Umidade fora do permitido pela ASHRAE",
+                    "texto": "; ".join(f"{nome(z)}: {mot(z)}" for z in foraU[:4]) + f". O permitido é de {ulo:g} a {uhi:g}% com ponto de orvalho até {EQX_ORV_MAX:g} °C."})
+    if acimaR:
+        ins.append({"nivel": "al", "titulo": f"Umidade acima da recomendada ({EQX_U_REC:g}%)", "texto": f"{lista(sorted(acimaR, key=lambda z: -z['u_med']))}. Ainda dentro do permitido (até {uhi:g}%)."})
+    elif comU and not foraU:
+        ins.append({"nivel": "ok", "titulo": "Umidade dentro da faixa recomendada", "texto": f"As {len(comU)} zonas ficaram até {EQX_U_REC:g}% de umidade relativa."})
+    comO = [z for z in hoje if z["orvalho"] is not None]
+    if comO:
+        zo = max(comO, key=lambda z: z["orvalho"])
+        ins.append({"nivel": "fa" if zo["orvalho"] > EQX_ORV_MAX else "al" if zo["orvalho"] > ohi else "ok", "titulo": f"Ponto de orvalho máximo: {br(zo['orvalho'])} °C",
+                    "texto": f"{nome(zo)}. " + (f"Acima do limite permitido ({EQX_ORV_MAX:g} °C): aumenta o risco de condensação em superfícies frias." if zo["orvalho"] > EQX_ORV_MAX else
+                                                 f"Acima do recomendado ({ohi:g} °C), mas dentro do permitido ({EQX_ORV_MAX:g} °C)." if zo["orvalho"] > ohi else
+                                                 f"Dentro do recomendado ({olo:g} a {ohi:g} °C): sem risco de condensação.")})
+    tend = [z for z in hoje if z["d7_t"] is not None]
+    if tend:
+        zt = max(tend, key=lambda z: abs(z["d7_t"]))
+        if abs(zt["d7_t"]) >= 0.3:
+            ins.append({"nivel": "al" if zt["d7_t"] >= 1 else "info", "titulo": f"{'Aquecimento' if zt['d7_t'] > 0 else 'Resfriamento'} na última semana",
+                        "texto": f"{nome(zt)} {'subiu' if zt['d7_t'] > 0 else 'caiu'} {br(abs(zt['d7_t']))} °C na média dos últimos 7 dias contra os 7 anteriores."})
+        else:
+            ins.append({"nivel": "ok", "titulo": "Temperatura estável na última semana", "texto": "Nenhuma zona variou mais de 0,3 °C na média dos últimos 7 dias contra os 7 anteriores."})
+    tu = [z for z in hoje if z["d7_u"] is not None and abs(z["d7_u"]) >= 3]
+    if tu:
+        zu = max(tu, key=lambda z: abs(z["d7_u"]))
+        ins.append({"nivel": "info", "titulo": f"Umidade {'em alta' if zu['d7_u'] > 0 else 'em queda'} na última semana",
+                    "texto": f"{nome(zu)} {'subiu' if zu['d7_u'] > 0 else 'caiu'} {br(abs(zu['d7_u']))} pontos percentuais contra a semana anterior."})
+    am = [z for z in hoje if z["amp"] is not None]
+    if am:
+        za = max(am, key=lambda z: z["amp"])
+        ins.append({"nivel": "al" if za["amp"] >= 2 else "info", "titulo": "Maior oscilação diária", "texto": f"{nome(za)} varia em média {br(za['amp'])} °C entre a mínima e a máxima do dia."})
+    porIbx = {}
+    for z in comT:
+        porIbx.setdefault(z["ibx"], []).append(z["t_med"])
+    if len(porIbx) > 1:
+        mi = {k: sum(v) / len(v) for k, v in porIbx.items()}
+        q, f = max(mi, key=mi.get), min(mi, key=mi.get)
+        ins.append({"nivel": "info", "titulo": "Comparação entre IBX", "texto": f"{q} está {br(mi[q] - mi[f])} °C mais quente que {f} na média das zonas."})
+    dfora = [z for z in hoje if z["dias_fora"]]
+    if dfora:
+        ins.append({"nivel": "al", "titulo": "Dias fora da faixa no período", "texto": "; ".join(f"{nome(z)}: {z['dias_fora']} dia{'s' if z['dias_fora'] > 1 else ''}" for z in dfora[:4]) + "."})
+    k = {"t_med": med([z["t_med"] for z in comT]),
+         "t_max": max((z for z in hoje if z["t_max"] is not None), key=lambda z: z["t_max"], default=None),
+         "t_min": min((z for z in hoje if z["t_min"] is not None), key=lambda z: z["t_min"], default=None),
+         "u_med": med([z["u_med"] for z in comU]), "u_max": max(comU, key=lambda z: z["u_med"], default=None),
+         "orv_max": max(comO, key=lambda z: z["orvalho"], default=None),
+         "fora": sum(1 for z in hoje if z["t_ok"] is False or z["u_ok"] is False), "zonas": len(hoje)}
+    return {"ok": True, "url": bool(eqx_url()), "ibxs": ibxs, "dias": {"temp": d_temp, "ref": ref, "ini": ini, "n": len({x["dia"] for x in serie})},
+            "faixa_t": EQX_T_FAIXA, "faixa_u": EQX_U_FAIXA, "u_rec": EQX_U_REC, "faixa_orv": EQX_ORV_FAIXA, "orv_max": EQX_ORV_MAX,
+            "kpi": k, "zonas": hoje, "serie": serie, "insights": ins, "agenda": eqx_agenda_txt()}
+
+
+def _eqx_q(req):
+    try:
+        dias = max(7, min(365, int(req.query_params.get("dias") or 30)))
+    except ValueError:
+        dias = 30
+    return (req.query_params.get("ibx") or "").strip()[:10], dias
+
+
+async def eqx_energia_api(req):
+    return j(await run_in_threadpool(eqx_energia, *_eqx_q(req)))
+
+
+async def eqx_temperatura_api(req):
+    return j(await run_in_threadpool(eqx_temperatura, *_eqx_q(req)))
+
+
+async def eqx_dashboard_api(req):
+    try:
+        dias = max(7, min(365, int(req.query_params.get("dias") or 30)))
+    except ValueError:
+        dias = 30
+    ibx = (req.query_params.get("ibx") or "").strip()[:10]
+    return j(await run_in_threadpool(eqx_dashboard, ibx, dias))
+
+
+EQX_NOME_OK = re.compile(r"^[A-Za-z0-9 _:\-]{1,120}$")  # o que o portal da Equinix aceita no nome do relatório
+
+
+async def eqx_config_api(req):
+    if req.method == "GET":
+        def ler():
+            with closing(conectar()) as c:
+                _eqx_tabelas(c)
+                ult = {r["relatorio"]: dict(r) for r in c.execute("SELECT relatorio, MAX(gerado) AS gerado, COUNT(*) AS n FROM eqx_processados GROUP BY relatorio")}
+                for r in c.execute("SELECT relatorio, MAX(gerado) AS gerado, COUNT(*) AS n FROM eqx_bruto GROUP BY relatorio"):
+                    ult[r["relatorio"]] = dict(r)
+            return [dict(x, fixo=x["id"] in EQX_FIXOS, ultimo=(ult.get(x["id"]) or {}).get("gerado"), arquivos=(ult.get(x["id"]) or {}).get("n") or 0) for x in eqx_lista_cfg()]
+        conf = cfg()
+        return j({"ok": True, "relatorios": await run_in_threadpool(ler), "credencial": eqx_url(),
+                  "agenda": {k: conf.get(k, CFG_PADRAO[k]) for k in ("eqx_ativo", "eqx_modo", "eqx_intervalo_h", "eqx_dias", "eqx_horas")}})
+    if (e := so_admin(req)):
+        return erro(e, 403)
+    b = await corpo(req)
+    L, vistos, nomes = [], set(), set()
+    for x in (b.get("relatorios") or [])[:30]:
+        rid, rot, nome = str(x.get("id") or "").strip(), " ".join(str(x.get("rotulo") or "").split())[:60], " ".join(str(x.get("nome") or "").split())
+        if rid not in EQX_FIXOS:
+            if not nome and not rot:
+                continue
+            if not rot:
+                return erro("Informe a descrição de cada relatório adicional.")
+            rid = rid if re.fullmatch(r"x_[a-z0-9_]{1,40}", rid) else "x_" + (re.sub(r"[^a-z0-9]+", "_", _bz_norm(rot)).strip("_")[:30] or "rel")
+            while rid in vistos:
+                rid += "_2"
+        if not EQX_NOME_OK.match(nome):
+            return erro(f"Nome de relatório inválido em {rot or rid}: use letras, números, espaço e os caracteres - _ : (até 120).")
+        if nome.casefold() in nomes:
+            return erro(f"O relatório {nome} está repetido.")
+        vistos.add(rid)
+        nomes.add(nome.casefold())
+        L.append({"id": rid, "rotulo": rot if rid not in EQX_FIXOS else next(p["rotulo"] for p in EQX_PADRAO if p["id"] == rid), "nome": nome})
+    if not EQX_FIXOS <= vistos:
+        return erro("Os 4 relatórios do Dashboard precisam ter nome.")
+    try:
+        ih = int(str(b.get("eqx_intervalo_h", 6)).strip())
+    except ValueError:
+        return erro("Intervalo de coleta inválido.")
+    if not 1 <= ih <= 168:
+        return erro("O intervalo de coleta deve ficar entre 1 e 168 horas.")
+    modo = "agenda" if b.get("eqx_modo") == "agenda" else "intervalo"
+    dias, horas = dom_agenda({"dom_dias": ",".join(str(x) for x in (b.get("eqx_dias") or [])), "dom_horas": ",".join(str(x) for x in (b.get("eqx_horas") or []))})
+    brutos = [str(x).strip() for x in (b.get("eqx_horas") or []) if str(x).strip()]
+    if len(horas) != len(set(brutos)):
+        return erro("Horário inválido. Use o formato HH:MM, de 00:00 a 23:59.")
+    if len(horas) > 24:
+        return erro("Informe no máximo 24 horários.")
+    if modo == "agenda" and (not dias or not horas):
+        return erro("Na agenda, escolha ao menos um dia e um horário.")
+    conf = cfg()
+    agenda = {"eqx_ativo": "1" if b.get("eqx_ativo") else "0", "eqx_modo": modo, "eqx_intervalo_h": str(ih),
+              "eqx_dias": ",".join(map(str, dias)) or conf.get("eqx_dias", CFG_PADRAO["eqx_dias"]), "eqx_horas": ",".join(horas) or conf.get("eqx_horas", CFG_PADRAO["eqx_horas"])}
+    antes = {x["id"]: x["nome"] for x in eqx_lista_cfg()}
+    cfg_salvar(dict(agenda, eqx_relatorios=json.dumps(L, ensure_ascii=False)))
+    _eqx_agora.set()
+    mud = {x["rotulo"]: x["nome"] for x in L if antes.get(x["id"]) != x["nome"]}
+    rem = [k for k in antes if k not in vistos]
+    auditar(req, "equinix", "alterou a configuração de relatórios da Equinix", "Equinix", {"alterados": mud, "removidos": rem, "agenda": agenda})
+    return j({"ok": True})
+
+
+async def eqx_coletar_api(req):
+    if not pode(req, "operador"):
+        return erro("Sem permissão.", 403)
+    r = await run_in_threadpool(eqx_coletar)
+    auditar(req, "equinix", "coletou relatórios da Equinix", "Equinix", {k: v.get("erro") or f"{v.get('relatorios', 0)} relatório(s), {v.get('linhas', 0)} linha(s)" for k, v in (r.get("relatorios") or {}).items()})
+    return j(r) if r.get("ok") or any(v.get("relatorios") for v in (r.get("relatorios") or {}).values()) else erro(r.get("erro") or next((v["erro"] for v in r["relatorios"].values() if v.get("erro")), "Falha na coleta."))
+
+
 # ---------------------------------------------------------------- Busca geral (campo do menu)
 BUSCA_MAX = 6  # por grupo
 
@@ -16937,7 +17654,7 @@ routes = [
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
     Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet/{jid}/xlsx", ferr_ipsheet_xlsx_api), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]), Route("/api/ferramentas/interfaces", ferr_interfaces_api), Route("/api/ferramentas/mcast", ferr_mc_api, methods=["POST"]), Route("/api/ferramentas/mcast/{jid}", ferr_mc_job_api, methods=["GET", "POST"]),
-    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/portas", aci_portas_api), Route("/api/aci/exportar", aci_exportar_api, methods=["POST"]), Route("/api/aci/mudancas", aci_mudancas_api), Route("/api/busca", busca_api), Route("/api/aci/resumo", aci_resumo_api), Route("/api/aci/interfaces24h", aci_if_24h_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/dashboard", aci_dash_api), Route("/api/aci/switch", aci_switch_api), Route("/api/aci/switches", aci_switches_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
+    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/portas", aci_portas_api), Route("/api/aci/exportar", aci_exportar_api, methods=["POST"]), Route("/api/aci/mudancas", aci_mudancas_api), Route("/api/busca", busca_api), Route("/api/equinix/dashboard", eqx_dashboard_api), Route("/api/equinix/coletar", eqx_coletar_api, methods=["POST"]), Route("/api/equinix/config", eqx_config_api, methods=["GET", "POST"]), Route("/api/equinix/energia", eqx_energia_api), Route("/api/equinix/temperatura", eqx_temperatura_api), Route("/api/aci/resumo", aci_resumo_api), Route("/api/aci/interfaces24h", aci_if_24h_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/dashboard", aci_dash_api), Route("/api/aci/switch", aci_switch_api), Route("/api/aci/switches", aci_switches_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
     Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
     Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]), Route("/api/cloud/coleta", cloud_coleta_api),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),
@@ -16996,6 +17713,7 @@ if not _SO_CLI:  # comando de linha (--resetar-mfa) não sobe os trabalhadores
     threading.Thread(target=trabalhador_lg, daemon=True, name="looking-glass").start()
     threading.Thread(target=trabalhador_dominios, daemon=True, name="dominios").start()
     threading.Thread(target=trabalhador_aci_inv, daemon=True, name="aci-inventario").start()
+    threading.Thread(target=trabalhador_equinix, daemon=True, name="equinix").start()
 app = Starlette(routes=routes, middleware=[Middleware(Autenticacao)])
 
 if __name__ == "__main__":
