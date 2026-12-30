@@ -7388,11 +7388,14 @@ const EQM_CAMADAS = [
   ['circ', 'Uso dos circuitos', '%', 0, 100, 'Maior Draw-to-Usable kVA entre os circuitos do cabinet'],
   ['redund', 'Risco de redundância', '%', 0, 150, 'Carga do cabinet se um lado (Primary ou Redundant) cair'],
   ['consumo', 'Consumo', 'kWh', 0, null, 'Energia consumida no dia'],
-  ['temp', 'Temperatura', '°C', 16, 30, 'Interpolada a partir dos sensores de zona posicionados'],
-  ['umid', 'Umidade', '%', 20, 80, 'Interpolada a partir dos sensores de zona posicionados']];
+  ['temp', 'Temperatura', '°C', 16, 32, 'Estimada a partir dos sensores de temperatura e umidade vinculados'],
+  ['umid', 'Umidade', '%', 20, 80, 'Estimada a partir dos sensores de temperatura e umidade vinculados']];
 const EQM_TIPOS = {cab: ['Cabinet', 1, 2], frio: ['Corredor frio', 6, 2], quente: ['Corredor quente', 6, 2], parede: ['Parede', 1, 1], porta: ['Porta', 2, 1], sensor: ['Sensor de temperatura e umidade', 1, 1], texto: ['Texto', 4, 1]};
 const EQM_ESC = [[0, [56, 120, 220]], [.25, [46, 190, 200]], [.45, [63, 185, 132]], [.62, [227, 179, 65]], [.8, [240, 136, 62]], [1, [244, 80, 80]]];
-const eqmCor = f => { f = Math.max(0, Math.min(1, f)); let i = 1; while (i < EQM_ESC.length - 1 && f > EQM_ESC[i][0]) i++; const [a, ca] = EQM_ESC[i - 1], [b, cb] = EQM_ESC[i], t = (f - a) / (b - a || 1); return ca.map((v, k) => Math.round(v + (cb[k] - v) * t)); };
+const EQM_ESC_AMB = {  // temperatura (16 a 32 °C): azul frio, verde na faixa ASHRAE, âmbar e vermelho acima de 27 °C; umidade (20 a 80%): âmbar seco, verde-água ideal, azul úmido
+  temp: [[0, [88, 166, 255]], [.25, [46, 196, 182]], [.5, [72, 190, 130]], [.6875, [214, 170, 80]], [.875, [235, 120, 70]], [1, [230, 80, 80]]],
+  umid: [[0, [214, 160, 80]], [.17, [190, 180, 90]], [.33, [72, 190, 140]], [.58, [46, 170, 200]], [.83, [88, 130, 240]], [1, [150, 110, 230]]]};
+const eqmCor = (f, cam = EQXM.camada) => { const E = EQM_ESC_AMB[cam] || EQM_ESC; f = Math.max(0, Math.min(1, f)); let i = 1; while (i < E.length - 1 && f > E[i][0]) i++; const [a, ca] = E[i - 1], [b, cb] = E[i], t = (f - a) / (b - a || 1); return ca.map((v, k) => Math.round(v + (cb[k] - v) * t)); };
 const eqmRgb = f => `rgb(${eqmCor(f).join(',')})`;
 const eqmCurto = r => String(r || '').split(':').pop();
 
@@ -7460,14 +7463,14 @@ function eqmCalor(lay, cam) {  // mapa de calor por interpolação (IDW) numa im
   const W = lay.cols * R, H = lay.rows * R, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d'), img = ctx.createImageData(W, H), bloq = new Uint8Array(lay.cols * lay.rows);
   lay.itens.forEach(it => { if (it.tipo === 'parede') for (let y = it.y; y < Math.min(lay.rows, it.y + it.h); y++) for (let x = it.x; x < Math.min(lay.cols, it.x + it.w); x++) bloq[y * lay.cols + x] = 1; });
-  const alcance = amb ? 1e9 : 4.5;
+  const alcance = amb ? Math.max(6, Math.hypot(lay.cols, lay.rows) / 2.2) : 4.5;
   for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
     const cx = (px + .5) / R, cy = (py + .5) / R;
     if (bloq[Math.floor(cy) * lay.cols + Math.floor(cx)]) continue;
     let sw = 0, sv = 0, dm = 1e9;
     for (const s of src) { const d2 = (s.x - cx) ** 2 + (s.y - cy) ** 2; dm = Math.min(dm, d2); const w = 1 / (d2 + .35) ** (amb ? 1 : 1.4); sw += w; sv += w * s.v; }
-    const dd = Math.sqrt(dm); if (dd > alcance) continue;
-    const a = amb ? .72 : Math.max(0, 1 - dd / alcance) ** 1.2 * .85, [r, g, b] = eqmCor((sv / sw - mn) / (mx - mn || 1)), o = (py * W + px) * 4;
+    const dd = Math.sqrt(dm); if (!amb && dd > alcance) continue;
+    const a = amb ? .1 + Math.max(0, 1 - dd / alcance) ** 1.6 * .5 : Math.max(0, 1 - dd / alcance) ** 1.2 * .85, [r, g, b] = eqmCor((sv / sw - mn) / (mx - mn || 1)), o = (py * W + px) * 4;
     img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = Math.round(a * 255);
   }
   ctx.putImageData(img, 0, 0);
