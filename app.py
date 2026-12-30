@@ -11113,6 +11113,46 @@ def busca_geral(q, admin):
         for r in c.execute("SELECT dominio, provedor, expira, status_desc FROM dominios ORDER BY dominio"):
             if bate(r["dominio"]):
                 add("dominio", {"t": r["dominio"], "s": f"{r['provedor']} · {r['status_desc'] or ''}{' · expira ' + r['expira'][:10] if r['expira'] else ''}", "dominio": r["dominio"]})
+        try:  # Equinix: cages, cabinets (com a descrição do mapa), circuitos, zonas e mapas do último relatório
+            noref = {}  # cabinet -> (id do mapa, descrição)
+            for r in c.execute("SELECT id, nome, cage, layout FROM eqx_mapas ORDER BY nome"):
+                if bate(r["nome"], r["cage"]):
+                    add("eqx", {"t": r["nome"], "s": f"Mapa da cage {r['cage']}", "tipo": "mapa", "mapa": r["id"]})
+                try:
+                    for it in json.loads(r["layout"] or "{}").get("itens") or []:
+                        if it.get("tipo") == "cab" and it.get("ref"):
+                            noref[it["ref"]] = (r["id"], it.get("desc") or "")
+                except (ValueError, TypeError):
+                    pass
+            ult = lambda t: (c.execute(f"SELECT MAX(dia) FROM {t}").fetchone() or [None])[0]  # noqa: E731
+            d_ = ult("eqx_cage")
+            for r in c.execute("SELECT ibx, cage, asset, serial, peak30_pct, kwh FROM eqx_cage WHERE dia=? ORDER BY cage", [d_]) if d_ else []:
+                if bate(r["cage"], r["ibx"], r["asset"], r["serial"]):
+                    add("eqx", {"t": r["cage"], "s": f"Cage · {r['ibx'] or ''} · contrato {(r['peak30_pct'] or 0):.1f}% no pico de 30 dias · {(r['kwh'] or 0):.0f} kWh no dia".replace(".", ",", 1),
+                                "tipo": "cage", "cage": r["cage"]})
+            d_ = ult("eqx_cabinet")
+            for r in c.execute("SELECT ibx, cage, cabinet, peak30_pct FROM eqx_cabinet WHERE dia=? ORDER BY cabinet", [d_]) if d_ else []:
+                mp, ds = noref.get(r["cabinet"], (None, ""))
+                if bate(r["cabinet"], r["cage"], r["ibx"], ds):
+                    pct = f"{(r['peak30_pct'] or 0):.1f}".replace(".", ",")
+                    add("eqx", {"t": r["cabinet"], "s": f"Cabinet · {ds + ' · ' if ds else ''}pico de 30 dias {pct}% do Usable kVA",
+                                "tipo": "cabinet", "cage": r["cage"], "ref": r["cabinet"], "mapa": mp,
+                                "tag": "alto" if (r["peak30_pct"] or 0) >= 80 else None, "st": "fa" if (r["peak30_pct"] or 0) >= 80 else ""})
+            d_ = ult("eqx_circuito")
+            for r in c.execute("SELECT cage, cabinet, serial, painel, circuito, lado, descricao, draw_usable_pct FROM eqx_circuito WHERE dia=? ORDER BY cabinet, lado", [d_]) if d_ else []:
+                if bate(r["serial"], r["circuito"], r["painel"], r["descricao"], r["cabinet"], r["lado"]) and (
+                        any(x in _bz_norm(" ".join(str(r[k] or "") for k in ("serial", "circuito", "painel", "descricao"))) for x in termos) or len(termos) > 1):
+                    u = r["draw_usable_pct"] or 0
+                    add("eqx", {"t": f"{r['cabinet']} · {r['lado'] or 'circuito'}", "s": f"Circuito · serial {r['serial']} · painel {r['painel'] or '-'} · uso {str(round(u, 1)).replace('.', ',')}% do Usable kVA",
+                                "tipo": "circuito", "cage": r["cage"], "serial": r["serial"], "tag": "acima de 80%" if u >= 80 else None, "st": "fa" if u >= 80 else ""})
+            d_ = ult("eqx_temp")
+            for r in c.execute("SELECT ibx, zona, t_med, u_med FROM eqx_temp WHERE dia=? ORDER BY zona", [d_]) if d_ else []:
+                if bate(r["zona"], r["ibx"]):
+                    tc = (r["t_med"] - 32) * 5 / 9 if r["t_med"] is not None else None
+                    add("eqx", {"t": r["zona"], "s": "Zona de temperatura · " + (r["ibx"] or "") + (f" · {str(round(tc, 1)).replace('.', ',')} °C" if tc is not None else "")
+                                + (f" · {str(round(r['u_med'], 1)).replace('.', ',')}%" if r["u_med"] is not None else ""), "tipo": "zona", "zona": r["zona"]})
+        except sqlite3.Error:
+            pass
         nomes = {r["asn"]: r["nome"] for r in c.execute("SELECT asn, nome FROM lg_nomes")}
         for o in lg_lista_objs():
             nm = nomes.get(o["id"], "") if o["tipo"] == "asn" else ""

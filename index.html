@@ -687,6 +687,7 @@ body.eqz-arr .ph-dica{display:none}
 .eqm-rot{cursor:pointer}
 .eqm-rot:hover circle{fill:#13233a}
 .eqm-rs-nw,.eqm-rs-se{cursor:nwse-resize}.eqm-rs-ne,.eqm-rs-sw{cursor:nesw-resize}
+.eqm-pisca rect:first-of-type{animation:swPisca 1.2s ease-in-out 6}
 .eqm-box{fill:rgba(88,166,255,.12);stroke:#58a6ff;stroke-width:1.4;stroke-dasharray:5 4;pointer-events:none}
 .eqm-g{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}.eqm-g>.eqv-s,.eqm-lado>.eqv-s{margin-top:14px}.eqm-lado{display:flex;flex-direction:column}
 .eqm-area{border-radius:14px;overflow:hidden;background:#0b0f14;border:1px solid #1e2632}
@@ -7504,6 +7505,11 @@ function eqmDesenhar() {
   $('#eqm_c').innerHTML = ed ? eqmHtmlEditor() : eqmHtmlVer();
   ed ? eqmLigarEditor() : eqmLigarVer();
   eqmZoomLigar(sc);
+  if (EQXM.foco && !ed) {  // cabinet vindo da busca: pisca 6 vezes em amarelo (padrão do Phantom)
+    const it = EQXM.lay.itens.find(i => i.ref === EQXM.foco); EQXM.foco = '';
+    const g = it && document.querySelector(`#eqm_svg [data-eqm-it="${CSS.escape(it.id)}"]`);
+    if (g) { g.classList.add('eqm-pisca'); g.addEventListener('animationend', () => g.classList.remove('eqm-pisca'), {once: true}); requestAnimationFrame(() => g.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'center'})); }
+  }
 }
 // ----- valores por item da camada
 function eqmValor(it, cam) {
@@ -8227,7 +8233,7 @@ function eqxLigar() {
 const BZ = {q: '', d: null, sel: 0, itens: [], t: null, seq: 0};
 const BZ_GRUPOS = [['tela', 'Telas e Tools', '↗', '#9aa4b0'], ['bgp', 'BGP', 'BGP', '#a371f7'], ['switch', 'Switches ACI', 'SW', '#58a6ff'], ['interface', 'Interfaces ACI', 'IF', '#58a6ff'],
   ['trx', 'Transceivers', 'TRX', '#2ee6d6'], ['link', 'Links', 'LK', '#2ee6d6'], ['f5', 'F5', 'F5', '#f0855e'], ['dns', 'DNS', 'DNS', '#7cb7ff'], ['lg', 'Looking Glass', 'LG', '#3fb984'],
-  ['dominio', 'Domínios', 'DOM', '#d2a8ff'], ['log', 'Logs', 'LOG', '#9aa4b0']];
+  ['dominio', 'Domínios', 'DOM', '#d2a8ff'], ['eqx', 'Equinix', 'EQX', '#e0a33a'], ['log', 'Logs', 'LOG', '#9aa4b0']];
 function bzTelas(q) {  // telas do menu e abas do Tools, para usar a busca como atalho
   const qn = norm(q), L = [];
   document.querySelectorAll('#menu nav a[href^="#/"]').forEach(a => {
@@ -8283,6 +8289,13 @@ function bzIr(n) {
   if (k === 'dns') return bzNavegar('#/dns');
   if (k === 'lg') return bzNavegar('#/lg');
   if (k === 'dominio') { DOM.busca = it.dominio; return bzNavegar('#/dominios'); }
+  if (k === 'eqx') {  // cage e circuito abrem Energia filtrada; cabinet abre o mapa (piscando) quando está desenhado; zona abre Temperatura
+    if (it.tipo === 'mapa' || (it.tipo === 'cabinet' && it.mapa)) { EQXM.id = it.mapa; EQXM.foco = it.ref || ''; return bzNavegar('#/equinix/mapa'); }
+    if (it.tipo === 'zona') { EQX_IR = 'eqt_zonas'; return bzNavegar('#/equinix/temperatura'); }
+    EQXE.cage = it.cage || ''; EQXE.so80 = false; EQXE.lado = '';
+    if (it.tipo === 'cage') { EQXE.busca = ''; EQX_IR = 'eqe_cages'; } else { EQXE.busca = it.tipo === 'circuito' ? it.serial : it.ref; EQXE.todos = true; EQX_IR = 'eqe_circ'; }
+    return bzNavegar('#/equinix/energia');
+  }
   if (k === 'log') { if (it.fonte === 'syslog') return bzNavegar(`#/syslog/busca?${new URLSearchParams({host: it.host || '', dia: it.dia || ''})}`); SIS.busca = q; return bzNavegar('#/admin/logs/sistema'); }
 }
 async function bzBuscar() {
