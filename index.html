@@ -7390,7 +7390,7 @@ const EQM_CAMADAS = [
   ['consumo', 'Consumo', 'kWh', 0, null, 'Energia consumida no dia'],
   ['temp', 'Temperatura', '°C', 16, 30, 'Interpolada a partir dos sensores de zona posicionados'],
   ['umid', 'Umidade', '%', 20, 80, 'Interpolada a partir dos sensores de zona posicionados']];
-const EQM_TIPOS = {cab: ['Cabinet', 1, 2], frio: ['Corredor frio', 6, 2], quente: ['Corredor quente', 6, 2], parede: ['Parede', 1, 1], porta: ['Porta', 2, 1], sensor: ['Sensor de zona', 1, 1], texto: ['Texto', 4, 1]};
+const EQM_TIPOS = {cab: ['Cabinet', 1, 2], frio: ['Corredor frio', 6, 2], quente: ['Corredor quente', 6, 2], parede: ['Parede', 1, 1], porta: ['Porta', 2, 1], sensor: ['Sensor de temperatura e umidade', 1, 1], texto: ['Texto', 4, 1]};
 const EQM_ESC = [[0, [56, 120, 220]], [.25, [46, 190, 200]], [.45, [63, 185, 132]], [.62, [227, 179, 65]], [.8, [240, 136, 62]], [1, [244, 80, 80]]];
 const eqmCor = f => { f = Math.max(0, Math.min(1, f)); let i = 1; while (i < EQM_ESC.length - 1 && f > EQM_ESC[i][0]) i++; const [a, ca] = EQM_ESC[i - 1], [b, cb] = EQM_ESC[i], t = (f - a) / (b - a || 1); return ca.map((v, k) => Math.round(v + (cb[k] - v) * t)); };
 const eqmRgb = f => `rgb(${eqmCor(f).join(',')})`;
@@ -7494,7 +7494,7 @@ function eqmSvg(lay, ver) {
     else if (it.tipo === 'sensor') {
       const z = EQXM.d.zonas[it.ref], dica = z ? `${it.ref}\n${eqxN(z.t_med, 1)} °C · ${eqxN(z.u_med, 1)}% · orvalho ${eqxN(z.orvalho, 1)} °C` : it.ref ? `${it.ref}\nSem dados neste dia` : 'Sensor sem zona vinculada';
       const cx = x + w / 2, cy = y + h / 2;
-      g += `<g class="eqm-it${s ? ' sel' : ''}" data-eqm-it="${it.id}" data-dica="${esc(dica)}"><circle cx="${cx}" cy="${cy}" r="${C * .62}" fill="#0b0f14" stroke="${s ? '#58a6ff' : '#e6edf3'}" stroke-width="2"/><path d="M${cx + 1.6},${cy + 1.5}V${cy - 6}a1.6,1.6 0 0 0-3.2,0V${cy + 1.5}a3.2,3.2 0 1 0 3.2,0z" fill="none" stroke="#e6edf3" stroke-width="1.4"/>`
+      g += `<g class="eqm-it${s ? ' sel' : ''}" data-eqm-it="${it.id}" data-dica="${esc(dica)}"><circle cx="${cx}" cy="${cy}" r="${C * .62}" fill="#0b0f14" stroke="${s ? '#58a6ff' : it.ref ? '#e6edf3' : '#f5b874'}" stroke-width="2" ${it.ref ? '' : 'stroke-dasharray="4 3"'}/><path d="M${cx + 1.6},${cy + 1.5}V${cy - 6}a1.6,1.6 0 0 0-3.2,0V${cy + 1.5}a3.2,3.2 0 1 0 3.2,0z" fill="none" stroke="#e6edf3" stroke-width="1.4"/>`
         + (ver && z ? (() => { const pw = cam === 'umid' ? 46 : 54, px = cx + C * .7 + pw > W ? cx - C * .7 - pw : cx + C * .7; return `<rect x="${px}" y="${cy - 10}" width="${pw}" height="20" rx="10" fill="#0b0f14" fill-opacity=".85" stroke="#2d3644"/><text x="${px + pw / 2}" y="${cy + .5}" fill="#e6edf3" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="middle">${cam === 'umid' ? eqxN(z.u_med, 0) + '%' : eqxN(z.t_med, 1) + ' °C'}</text>`; })() : '') + `</g>`;
     }
     if (s) g += `<rect class="eqm-rs" data-eqm-rs="${it.id}" x="${x + w - 7}" y="${y + h - 7}" width="12" height="12" rx="3" fill="#58a6ff" stroke="#0b0f14" stroke-width="2"/>`;
@@ -7508,10 +7508,13 @@ function eqmHtmlVer() {
   const posic = new Set(cabs.map(it => it.ref)), falta = d.lista_cab.filter(c => !posic.has(c));
   const amb = cam === 'temp' || cam === 'umid', alvo = lay.itens.filter(it => amb ? it.tipo === 'sensor' : it.tipo === 'cab').map(it => ({it, v: eqmValor(it, cam)})).filter(x => x.v != null).sort((a, b) => b.v - a.v);
   const di = d.dias, ix = di.indexOf(d.dia);
-  const semSensor = amb && !lay.itens.some(it => it.tipo === 'sensor' && it.ref), semDado = !alvo.length;
-  const aviso = !semDado ? '' : `<div class="eqm-av"><div><b>${semSensor ? 'Nenhum sensor de zona posicionado neste mapa' : amb ? 'Sem dados das zonas vinculadas neste dia' : 'Sem dados desta camada neste dia'}</b>
-      <div class="sub">${semSensor ? 'Temperatura e umidade são calculadas a partir dos sensores de zona. Posicione os sensores e vincule cada um a uma zona do relatório.' : amb ? 'Os relatórios de ambiente deste dia não trazem as zonas vinculadas aos sensores.' : 'Os relatórios de cabinet e circuito deste dia ainda não chegaram para esta cage.'}</div>
-      ${semSensor && eqmPode() ? '<button class="btn pri" id="eqm_ir_sensor" style="margin-top:12px;border-radius:12px">Posicionar sensores</button>' : ''}</div></div>`;
+  const sens = lay.itens.filter(it => it.tipo === 'sensor'), semZonas = amb && !d.lista_zonas.length, semSensor = amb && !sens.length, semVinc = amb && sens.length && !sens.some(it => it.ref), semDado = !alvo.length;
+  const [avT, avS, avB] = semZonas ? ['O relatório não traz zonas deste IBX', `Os relatórios de temperatura e umidade da Equinix não têm nenhuma zona de ${esc(d.mapa.ibx)}. Inclua as zonas no agendamento do portal.`, '']
+    : semSensor ? ['Nenhum sensor posicionado neste mapa', 'Temperatura e umidade vêm do mesmo sensor de zona. Posicione os sensores na planta e vincule cada um a uma zona do relatório.', 'Posicionar sensores']
+    : semVinc ? ['Sensores sem zona vinculada', `Há ${sens.length} sensor${sens.length === 1 ? '' : 'es'} na planta, mas nenhum ligado a uma zona do relatório. Selecione cada sensor e escolha a zona (${d.lista_zonas.length} disponíve${d.lista_zonas.length === 1 ? 'l' : 'is'} em ${esc(d.mapa.ibx)}).`, 'Vincular zonas']
+    : amb ? ['Sem dados das zonas vinculadas neste dia', 'Os relatórios de temperatura e umidade deste dia não trazem as zonas vinculadas aos sensores.', '']
+    : ['Sem dados desta camada neste dia', 'Os relatórios de cabinet e circuito deste dia ainda não chegaram para esta cage.', ''];
+  const aviso = !semDado ? '' : `<div class="eqm-av"><div><b>${avT}</b><div class="sub">${avS}</div>${avB && eqmPode() ? `<button class="btn pri" id="eqm_ir_sensor" style="margin-top:12px;border-radius:12px">${avB}</button>` : ''}</div></div>`;
   return `<div class="eqm-g"><section class="card eqv-s eqm-pl"><div class="eqm-hd"><h2>${esc(d.mapa.nome)}</h2><div class="sub eqm-ds">${esc(info[5])}</div></div>
       <div class="eqm-cams">${EQM_CAMADAS.map(c => `<button class="eqx-chip${c[0] === cam ? ' on' : ''}" data-eqm-cam="${c[0]}">${c[1]}</button>`).join('')}</div>
       <div class="eqm-area" style="position:relative">${eqmSvg(lay, true)}${aviso}</div>
@@ -7527,7 +7530,7 @@ function eqmHtmlVer() {
 }
 function eqmLigarVer() {
   document.querySelectorAll('[data-eqm-cam]').forEach(b => b.onclick = () => { EQXM.camada = b.dataset.eqmCam; eqmDesenhar(); });
-  const is = $('#eqm_ir_sensor'); if (is) is.onclick = () => { EQXM.modo = 'editar'; EQXM.lay = JSON.parse(JSON.stringify(EQXM.d.mapa.layout)); EQXM.hist = []; EQXM.sel = null; EQXM.ferr = 'sensor'; eqmDesenhar(); };
+  const is = $('#eqm_ir_sensor'); if (is) is.onclick = () => { EQXM.modo = 'editar'; EQXM.lay = JSON.parse(JSON.stringify(EQXM.d.mapa.layout)); EQXM.hist = []; const sv = EQXM.lay.itens.find(i => i.tipo === 'sensor' && !i.ref); EQXM.sel = sv ? sv.id : null; EQXM.ferr = sv ? 'sel' : 'sensor'; eqmDesenhar(); };
   const r = $('#eqm_dia'), di = EQXM.d.dias;
   if (r) {
     r.oninput = () => { $('.eqm-tl-d').textContent = eqzFmt(di[+r.value]); };
@@ -7548,11 +7551,11 @@ function eqmHtmlEditor() {
   const ic = {sel: '<path d="M5 3l14 8-6 2-3 6z"/>', cab: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M10 7h4M10 11h4"/>', fila: '<rect x="2" y="7" width="5" height="10" rx="1"/><rect x="9.5" y="7" width="5" height="10" rx="1"/><rect x="17" y="7" width="5" height="10" rx="1"/>',
     frio: '<path d="M12 2v20M4 7l16 10M20 7 4 17"/>', quente: '<path d="M12 22c4 0 7-3 7-7 0-5-5-7-5-12-3 2-4 5-4 7-1-1-2-2-2-4-2 2-3 5-3 9 0 4 3 7 7 7z"/>', parede: '<rect x="3" y="9" width="18" height="6" rx="1"/>',
     porta: '<path d="M4 20h16"/><path d="M6 20V4h9l3 2v14"/>', sensor: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>', texto: '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'};
-  const nomes = {sel: 'Selecionar e mover', cab: 'Cabinet', fila: 'Fileira de cabinets', frio: 'Corredor frio', quente: 'Corredor quente', parede: 'Parede', porta: 'Porta', sensor: 'Sensor de zona', texto: 'Texto'};
+  const nomes = {sel: 'Selecionar e mover', cab: 'Cabinet', fila: 'Fileira de cabinets', frio: 'Corredor frio', quente: 'Corredor quente', parede: 'Parede', porta: 'Porta', sensor: 'Sensor de temperatura e umidade', texto: 'Texto'};
   const f = EQXM.fila;
   const props = it ? `<div class="sub" style="margin-bottom:8px">${EQM_TIPOS[it.tipo][0]} selecionad${['porta', 'parede'].includes(it.tipo) ? 'a' : 'o'}</div>
       ${it.tipo === 'cab' ? `<label class="f">Cabinet do relatório<select class="in" id="eqm_p_ref"><option value="">Sem vínculo</option>${[...(it.ref ? [it.ref] : []), ...falta].map(c => `<option value="${esc(c)}" ${c === it.ref ? 'selected' : ''}>${esc(c)}</option>`).join('')}${it.ref && !d.lista_cab.includes(it.ref) ? '' : ''}</select></label>` : ''}
-      ${it.tipo === 'sensor' ? `<label class="f">Zona do relatório<select class="in" id="eqm_p_ref"><option value="">Sem vínculo</option>${d.lista_zonas.map(z => `<option value="${esc(z)}" ${z === it.ref ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></label>` : ''}
+      ${it.tipo === 'sensor' ? `<label class="f">Zona do relatório (temperatura e umidade)<select class="in" id="eqm_p_ref"><option value="">Sem vínculo</option>${d.lista_zonas.map(z => `<option value="${esc(z)}" ${z === it.ref ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></label>${d.lista_zonas.length ? '' : `<div class="sub" style="font-size:12px;margin:-4px 0 10px">Os relatórios não trazem zonas de ${esc(d.mapa.ibx)}.</div>`}` : ''}
       ${['cab', 'frio', 'quente', 'porta', 'texto'].includes(it.tipo) ? `<label class="f">Rótulo<input class="in" id="eqm_p_rot" value="${esc(it.rot)}" maxlength="60" placeholder="${it.tipo === 'cab' ? 'Usa o final do nome do cabinet' : EQM_TIPOS[it.tipo][0]}"></label>` : ''}
       <div style="display:flex;gap:10px"><label class="f" style="flex:1">Largura<input class="in m" id="eqm_p_w" type="number" min="1" max="${lay.cols}" value="${it.w}"></label><label class="f" style="flex:1">Altura<input class="in m" id="eqm_p_h" type="number" min="1" max="${lay.rows}" value="${it.h}"></label></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="eqm_p_dup" style="border-radius:12px">Duplicar</button><button class="btn" id="eqm_p_gir" style="border-radius:12px">Girar</button><button class="btn" id="eqm_p_del" style="border-radius:12px;color:#ffb3ae">Excluir</button></div>`
@@ -7616,7 +7619,8 @@ function eqmLigarEditor() {
     if (EQXM.ferr === 'fila') { eqmMarca(); eqmFileira(Math.floor(cx), Math.floor(cy)); eqmDesenhar(); return; }
     const [, w0, h0] = EQM_TIPOS[EQXM.ferr], x0 = Math.max(0, Math.min(lay.cols - 1, Math.floor(cx))), y0 = Math.max(0, Math.min(lay.rows - 1, Math.floor(cy)));
     eqmMarca();
-    const n = {id: eqmNovoId(), tipo: EQXM.ferr, x: Math.min(x0, lay.cols - w0), y: Math.min(y0, lay.rows - h0), w: w0, h: h0, ref: EQXM.colocar || '', rot: ''};
+    const livreZ = EQXM.ferr === 'sensor' ? d.lista_zonas.find(z => !lay.itens.some(i => i.tipo === 'sensor' && i.ref === z)) : '';
+    const n = {id: eqmNovoId(), tipo: EQXM.ferr, x: Math.min(x0, lay.cols - w0), y: Math.min(y0, lay.rows - h0), w: w0, h: h0, ref: EQXM.colocar || livreZ || '', rot: ''};
     lay.itens.push(n); EQXM.sel = n.id;
     A = {modo: 'novo', it: n, x0, y0, moveu: false}; svg.setPointerCapture(e.pointerId);
     eqmRedesenharSvg();
