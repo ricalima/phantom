@@ -11992,12 +11992,20 @@ async def wifi_cliente_api(req):
         else:
             if not ses_r:
                 return erro("Nenhuma API Aruba com \"show global-user-table\" ativa no HUB de APIs.", 404)
-            st_, d = await api_rodar(ses_r, {_wifi_var(ses_r, "usuario", "user"): q}, req, quem, "phantom")
-            if d.get("equipamentos"):  # rota com vários Conductors: junta as sessões de todos
-                d = {"ok": any(x.get("ok") for x in d["equipamentos"]), "erro": d.get("erro"), "sessions": [s_ for x in d["equipamentos"] for s_ in (x.get("sessions") or [])]}
-            if not d.get("ok") and not d.get("sessions"):
-                return j({"ok": False, "erro": d.get("erro") or "Falha ao consultar as sessões.", "rotas": rotas}, 502)
-            sessoes = d.get("sessions") or []
+            # A Conductor às vezes grava o usuário com a inicial maiúscula e às vezes minúscula (u123456 / U123456),
+            # e a busca dela diferencia. Consulta as duas formas em paralelo e junta as sessões.
+            formas = [q] + ([q[0].swapcase() + q[1:]] if q[0].isalpha() and q[0].swapcase() != q[0] else [])
+            vu = _wifi_var(ses_r, "usuario", "user")
+
+            async def _sessoes(valor):
+                st_, d = await api_rodar(dict(ses_r), {vu: valor}, req, quem, "phantom")
+                if d.get("equipamentos"):  # rota com vários Conductors: junta as sessões de todos
+                    d = {"ok": any(x.get("ok") for x in d["equipamentos"]), "erro": d.get("erro"), "sessions": [s_ for x in d["equipamentos"] for s_ in (x.get("sessions") or [])]}
+                return d
+            rs = await asyncio.gather(*(_sessoes(f) for f in formas))
+            if not any(d.get("ok") or d.get("sessions") for d in rs):
+                return j({"ok": False, "erro": rs[0].get("erro") or "Falha ao consultar as sessões.", "rotas": rotas}, 502)
+            sessoes = [s_ for d in rs for s_ in (d.get("sessions") or [])]
         vistos, uniq = set(), []
         for s_ in sessoes:  # o mesmo MAC pode aparecer em mais de uma linha
             if s_["mac"] not in vistos:
