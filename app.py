@@ -11760,8 +11760,8 @@ def wifi_ap_analises(o):
         if r["util"] >= 50:
             add("al" if r["util"] < 70 else "fa", f"Rádio {r['banda']} ocupado {r['util']}%", "Utilização alta do rádio do AP (todos os clientes somados).", "abaixo de 50% normal · 50 a 70% atenção · acima de 70% congestionado")
     cl = o.get("clientes")
-    if cl and cl["total"] >= 20:
-        add("al", f"AP com {cl['total']} clientes", "Muitos dispositivos dividindo o mesmo AP.", "até ~20 clientes ativos por rádio é confortável para escritório")
+    if cl and cl["total"] >= 35:
+        add("al" if cl["total"] < 40 else "fa", f"AP com {cl['total']} clientes", "Muitos dispositivos dividindo o mesmo AP.", "até 34 clientes normal · 35 a 39 atenção · 40 ou mais problemático")
     recent = [h for h in o.get("historico", []) if h["motivo"] != "Random" and h["quando"] >= (agora_sp() - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")]
     if recent:
         add("al", f"{len(recent)} troca{'s' if len(recent) > 1 else ''} de canal nas últimas 24 h", "; ".join(f"{h['quando'][11:16]} {h['de']}→{h['para']} ({h['motivo_txt']})" for h in recent[:3]) + ". Cada troca derruba os clientes por instantes.",

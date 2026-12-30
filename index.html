@@ -1236,7 +1236,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .wf-lt .rad .bar{height:8px;border-radius:6px;background:#232a35;overflow:hidden}.wf-lt .rad .bar i{display:block;height:100%;background:linear-gradient(90deg,#1f6feb,#58a6ff);border-radius:6px}
 .wf-lt .rad b{color:var(--ink);text-align:right}
 .wf-cl{max-height:560px;overflow:auto;display:flex;flex-direction:column;gap:3px}#wf_ins{max-height:760px;overflow:auto;padding-right:4px}
-.wf-cl>div>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wf-cl>div{display:grid;grid-template-columns:118px 52px 1fr 70px;gap:8px;font-size:11.5px;padding:6px 8px;border-radius:8px;color:var(--ink2)}
+.wf-cl>div>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wf-cl>div{display:grid;grid-template-columns:118px 56px 1fr 82px;gap:8px;font-size:11.5px;padding:6px 8px;border-radius:8px;color:var(--ink2)}
 .wf-cl>div:nth-child(odd){background:#121821}.wf-cl .m{font-family:var(--mono)}.wf-cl em{font-style:normal;text-align:right;color:var(--muted);font-family:var(--mono)}
 .wf-cl>div.eu{background:#1b2a42;box-shadow:inset 3px 0 0 #58a6ff;color:var(--ink)}
 .wf-hs{display:flex;flex-direction:column;gap:6px;max-height:330px;overflow:auto}
@@ -8630,6 +8630,7 @@ function wfApDesenhar() {
   const el = $('#wf_ap'); if (!el) return;
   const mac = !WF.vz && WF.d ? WF.d.cliente.mac : null;
   el.innerHTML = wfApHtml(mac ? WF.ap[mac] : null, mac ? WF.saude[mac] : null, !mac);
+  const k = $('#wf_kap'); if (k) k.innerHTML = wfKpiAp(mac ? WF.ap[mac] : null);
   el.querySelectorAll('[data-wfrb]').forEach(b => b.onclick = () => { WF.radar = b.dataset.wfrb; wfApDesenhar(); });
   const bs = $('#wf_sbt'); if (bs) bs.onclick = () => wfSaudeCarregar(mac);
 }
@@ -8643,6 +8644,16 @@ function wfRadar(r, vz) {
     const cor = v.mesmo_canal ? (v.snr >= 15 ? '#f47067' : '#e3b341') : '#58a6ff', rz = 4 + Math.min(6, v.snr / 7);
     return `<g data-dica="${esc(v.ap)}\nCanal ${esc(v.canal)} · SNR ${v.snr} dB${v.mesmo_canal ? '\nMesmo canal do AP' : ''}"><line x1="${C}" y1="${C}" x2="${x}" y2="${y}" stroke="${cor}" stroke-opacity=".18"/><circle cx="${x}" cy="${y}" r="${rz + 5}" fill="${cor}" fill-opacity=".12"/><circle cx="${x}" cy="${y}" r="${rz}" fill="${cor}"/><text x="${x}" y="${y + rz + 11}" text-anchor="middle" fill="#9aa4b0" font-size="9.5">${esc(v.ap.split('-').slice(-2).join('-'))}</text></g>`; }).join('');
   return `<svg viewBox="0 0 ${W} ${W}" class="wf-rd">${aneis}${pts}<circle cx="${C}" cy="${C}" r="16" fill="url(#wfg)"/><defs><linearGradient id="wfg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#1f6feb"/><stop offset="1" stop-color="#8957e5"/></linearGradient></defs><text x="${C}" y="${C + 4}" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">AP</text></svg>`;
+}
+function wfLotCor(n) {  // até 34 normal; 35 amarelo, ficando vermelho até 40; 40+ vermelho
+  if (n == null || n < 35) return null;
+  const t = Math.min(1, (n - 35) / 5), m = (x, y) => Math.round(x + (y - x) * t);
+  return `rgb(${m(227, 244)},${m(179, 112)},${m(65, 103)})`;
+}
+function wfKpiAp(a) {  // KPI de clientes no AP (chega com a API do AP)
+  const cl = a && a.ok ? a.clientes : null, cor = cl ? (wfLotCor(cl.total) || '#3fb984') : '#58a6ff';
+  const sub = cl ? (a.ativo && a.ativo.radios ? a.ativo.radios.map(r => `${esc(r.banda.replace('.', ','))} ${r.clientes ?? '-'}`).join(' · ') : '') : a && a.carregando ? 'Consultando o AP' : '';
+  return wfKpi('user', 'AP Clients', cl ? wfN(cl.total) : '-', '', sub, cor, cl ? cl.total / 40 * 100 : null, 'Dispositivos conectados no mesmo AP do cliente.\nReferência: até 34 normal · 35 a 39 atenção · 40 ou mais problemático.');
 }
 function wfApHtml(a, s, vz) {
   const ok = a && a.ok, car = a && a.carregando, falha = a && a.ok === false;
@@ -8675,7 +8686,7 @@ function wfApHtml(a, s, vz) {
   // Lotação
   const cl = ok ? a.clientes : null, at = ok ? a.ativo : null, meu = WF.d && !vz ? WF.d.cliente.mac : '';
   const lot = `<div class="card wf-c${cls}"><h3>${wfIco('user')} <span class="wf-tm" data-dica="Quantos dispositivos estão no mesmo AP do cliente, por rádio. Ajuda a separar problema do dispositivo de problema do AP: se o AP está cheio ou o canal ocupado, todos sentem.">Lotação do AP</span><span class="sub">show ap association</span></h3>
-    <div class="wf-lt"><div class="big"><b>${cl ? cl.total : '-'}</b><span>clientes no AP</span></div><div class="rad">${(at ? at.radios : [{banda: '5GHz', clientes: null}, {banda: '2.4GHz', clientes: null}]).map(r => `<div><span>${esc(r.banda.replace('.', ','))}${r.canal ? ' · canal ' + esc(r.canal) : ''}</span><div class="bar"><i style="width:${cl && cl.total ? Math.max(2, (r.clientes || 0) / cl.total * 100) : 0}%"></i></div><b>${r.clientes ?? '-'}</b></div>`).join('')}</div></div>
+    <div class="wf-lt"><div class="big"${cl && wfLotCor(cl.total) ? ` style="border-color:${wfLotCor(cl.total)}66;background:${wfLotCor(cl.total)}14"` : ''} data-dica="Até 34 clientes: normal\n35 a 39: atenção\n40 ou mais: problemático"><b${cl && wfLotCor(cl.total) ? ` style="color:${wfLotCor(cl.total)}"` : ''}>${cl ? cl.total : '-'}</b><span>clientes no AP</span></div><div class="rad">${(at ? at.radios : [{banda: '5GHz', clientes: null}, {banda: '2.4GHz', clientes: null}]).map(r => `<div><span>${esc(r.banda.replace('.', ','))}${r.canal ? ' · canal ' + esc(r.canal) : ''}</span><div class="bar"><i style="width:${cl && cl.total ? Math.max(2, (r.clientes || 0) / cl.total * 100) : 0}%"></i></div><b>${r.clientes ?? '-'}</b></div>`).join('')}</div></div>
     <div class="wf-cl">${cl ? cl.lista.map(x => `<div class="${x.mac === meu ? 'eu' : ''}"><span class="m">${esc(x.mac)}</span><span>${esc(x.ssid)}</span><span>${esc(x.phy)}</span><em>${esc(x.tempo)}</em></div>`).join('') : msg || '<div class="wf-vz">Os dispositivos do AP aparecem aqui.</div>'}</div></div>`;
   // Histórico de canal
   const hs = ok ? (a.historico || []) : [];
@@ -8734,7 +8745,7 @@ function wfDesenhar(vz, topo = '') {  // vz: layout com os cards vazios (antes d
     ${wfKpi('ruido', 'Channel Noise', wfN(m.ruido_dbm), 'dBm', `Channel Frame Error ${wfN(m.canal_erro_pct)}%`, wfNiv(m.ruido_dbm, -85, -75), null, 'Ruído de fundo do canal medido pelo AP (interferência de outras redes e equipamentos). Quanto mais negativo, melhor.\nReferência: -85 dBm ou menos normal · -85 a -75 atenção · acima de -75 problema.')}
     ${wfKpi('vel', 'Ping Latency', m.ping ? wfN(m.ping.media, 0) : '-', 'ms', m.ping ? `${m.ping.recebidos}/${m.ping.enviados} respostas · min ${wfN(m.ping.min, 0)} · max ${wfN(m.ping.max, 0)} ms` : '', !m.ping ? '#58a6ff' : m.ping.sucesso_pct < 100 ? '#f47067' : (m.ping.media || 0) >= 100 ? '#e3b341' : '#3fb984', null, 'Tempo de ida e volta de um ping da controladora até o dispositivo (inclui o trecho Wi-Fi).\nReferência: 100% de resposta e média abaixo de 50 ms.')}
     ${wfKpi('deauth', 'Deauths', vz ? '-' : wfN(tr.deauth.length), '', vz ? '' : esc(c.deauth_ultimo || 'Nenhum registro'), tr.deauth.length >= 5 ? '#e3b341' : '#3fb984', null, 'Desconexões do cliente registradas pelo Conductor (Client Trail Info).\nReferência: até 2 por dia é comum · 3 ou mais no mesmo dia merece atenção.')}
-    ${wfKpi('roam', 'Roamings', vz ? '-' : wfN(roams), '', vz ? '' : tr.alertas[0] ? 'Último em ' + esc(tr.alertas[0].quando) : 'Nenhum registro', '#bc8cff', null, 'Trocas de AP (roaming) registradas pelo Conductor. Trocar ao andar pelo escritório é normal; muitas trocas com o dispositivo parado indicam APs com sinal parecido disputando o cliente.')}</div>`;
+    ${wfKpi('roam', 'Roamings', vz ? '-' : wfN(roams), '', vz ? '' : tr.alertas[0] ? 'Último em ' + esc(tr.alertas[0].quando) : 'Nenhum registro', '#bc8cff', null, 'Trocas de AP (roaming) registradas pelo Conductor. Trocar ao andar pelo escritório é normal; muitas trocas com o dispositivo parado indicam APs com sinal parecido disputando o cliente.')}<div id="wf_kap" style="display:contents">${wfKpiAp(null)}</div></div>`;
   const ksF = vz ? ks.replace(/<div class="s">.*?<\/div>/g, '') : ks;
   const segs = (on, cap, tot) => `<div class="wf-seg">${Array.from({length: tot}, (_, i) => `<i class="${i < on ? 'on' : i < cap ? 'cap' : ''}"></i>`).join('')}</div>`;
   const wd = [20, 40, 80, 160, 320], wOn = wd.indexOf(m.largura_mhz) + 1, wCap = wd.indexOf(m.cap_largura_mhz) + 1;
