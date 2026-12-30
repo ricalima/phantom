@@ -670,6 +670,9 @@ aside.fechado .bz-w{display:flex;justify-content:center}aside.fechado .bz-f{widt
 svg[data-zoom]{cursor:crosshair;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .eqz-sel{fill:rgba(88,166,255,.16);stroke:#58a6ff;stroke-width:1.2;pointer-events:none}
 body.eqz-arr .ph-dica{display:none}
+.eqm-hd{margin-bottom:12px}.eqm-hd h2{margin:0;font-size:17px}.eqm-ds{margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eqm-cams{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.eqm-av{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;background:rgba(8,11,15,.45)}.eqm-av>div{pointer-events:auto;max-width:420px;text-align:center;padding:20px 24px;border-radius:16px;border:1px solid var(--line2);background:#121821;box-shadow:0 14px 40px rgba(0,0,0,.5)}.eqm-av b{font-size:15px}.eqm-av .sub{margin-top:6px;line-height:1.5}
 .eqm-g{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}.eqm-g>.eqv-s,.eqm-lado>.eqv-s{margin-top:14px}.eqm-lado{display:flex;flex-direction:column}
 .eqm-area{border-radius:14px;overflow:hidden;background:#0b0f14;border:1px solid #1e2632}
 .eqm-calor{pointer-events:none}.eqm-it{cursor:default}.eqm-ed .eqm-it{cursor:move}.eqm-ed.eqm-f-sel svg{cursor:default}.eqm-ed:not(.eqm-f-sel) svg{cursor:crosshair}
@@ -7505,9 +7508,13 @@ function eqmHtmlVer() {
   const posic = new Set(cabs.map(it => it.ref)), falta = d.lista_cab.filter(c => !posic.has(c));
   const amb = cam === 'temp' || cam === 'umid', alvo = lay.itens.filter(it => amb ? it.tipo === 'sensor' : it.tipo === 'cab').map(it => ({it, v: eqmValor(it, cam)})).filter(x => x.v != null).sort((a, b) => b.v - a.v);
   const di = d.dias, ix = di.indexOf(d.dia);
-  return `<div class="eqm-g"><section class="card eqv-s eqm-pl"><div class="eqv-h"><div><h2>${esc(d.mapa.nome)}</h2><div class="sub">${esc(info[5])}${amb && !lay.itens.some(it => it.tipo === 'sensor' && it.ref) ? ' · posicione sensores de zona no modo de edição' : ''}</div></div>
-      <div class="eqv-ctl">${EQM_CAMADAS.map(c => `<button class="eqx-chip${c[0] === cam ? ' on' : ''}" data-eqm-cam="${c[0]}">${c[1]}</button>`).join('')}</div></div>
-      <div class="eqm-area">${eqmSvg(lay, true)}</div>
+  const semSensor = amb && !lay.itens.some(it => it.tipo === 'sensor' && it.ref), semDado = !alvo.length;
+  const aviso = !semDado ? '' : `<div class="eqm-av"><div><b>${semSensor ? 'Nenhum sensor de zona posicionado neste mapa' : amb ? 'Sem dados das zonas vinculadas neste dia' : 'Sem dados desta camada neste dia'}</b>
+      <div class="sub">${semSensor ? 'Temperatura e umidade são calculadas a partir dos sensores de zona. Posicione os sensores e vincule cada um a uma zona do relatório.' : amb ? 'Os relatórios de ambiente deste dia não trazem as zonas vinculadas aos sensores.' : 'Os relatórios de cabinet e circuito deste dia ainda não chegaram para esta cage.'}</div>
+      ${semSensor && eqmPode() ? '<button class="btn pri" id="eqm_ir_sensor" style="margin-top:12px;border-radius:12px">Posicionar sensores</button>' : ''}</div></div>`;
+  return `<div class="eqm-g"><section class="card eqv-s eqm-pl"><div class="eqm-hd"><h2>${esc(d.mapa.nome)}</h2><div class="sub eqm-ds">${esc(info[5])}</div></div>
+      <div class="eqm-cams">${EQM_CAMADAS.map(c => `<button class="eqx-chip${c[0] === cam ? ' on' : ''}" data-eqm-cam="${c[0]}">${c[1]}</button>`).join('')}</div>
+      <div class="eqm-area" style="position:relative">${eqmSvg(lay, true)}${aviso}</div>
       ${di.length ? `<div class="eqm-tl"><button class="eqz-b" id="eqm_play" aria-label="${EQXM.play ? 'Pausar' : 'Reproduzir os dias'}" data-dica="${EQXM.play ? 'Pausar' : 'Reproduzir os dias'}">${EQXM.play ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>' : '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg>'}</button>
         <input type="range" id="eqm_dia" min="0" max="${di.length - 1}" value="${ix < 0 ? di.length - 1 : ix}" aria-label="Dia do mapa"><b class="eqm-tl-d">${d.dia ? eqzFmt(d.dia) : '-'}</b></div>` : ''}</section>
     <aside class="eqm-lado">
@@ -7520,6 +7527,7 @@ function eqmHtmlVer() {
 }
 function eqmLigarVer() {
   document.querySelectorAll('[data-eqm-cam]').forEach(b => b.onclick = () => { EQXM.camada = b.dataset.eqmCam; eqmDesenhar(); });
+  const is = $('#eqm_ir_sensor'); if (is) is.onclick = () => { EQXM.modo = 'editar'; EQXM.lay = JSON.parse(JSON.stringify(EQXM.d.mapa.layout)); EQXM.hist = []; EQXM.sel = null; EQXM.ferr = 'sensor'; eqmDesenhar(); };
   const r = $('#eqm_dia'), di = EQXM.d.dias;
   if (r) {
     r.oninput = () => { $('.eqm-tl-d').textContent = eqzFmt(di[+r.value]); };
