@@ -10315,6 +10315,7 @@ def _eqx_tabelas(c):
         report_id TEXT, PRIMARY KEY(dia, serial));
     CREATE TABLE IF NOT EXISTS eqx_temp(dia TEXT NOT NULL, ibx TEXT, zona TEXT NOT NULL, fuso TEXT, t_med REAL, t_min REAL, t_max REAL, u_med REAL, u_min REAL, u_max REAL,
         report_id TEXT, PRIMARY KEY(dia, zona));
+    CREATE TABLE IF NOT EXISTS eqx_mapas(id INTEGER PRIMARY KEY, nome TEXT NOT NULL, ibx TEXT, cage TEXT, layout TEXT NOT NULL, atualizado TEXT, por TEXT);
     CREATE TABLE IF NOT EXISTS eqx_umid(dia TEXT NOT NULL, ibx TEXT, zona TEXT NOT NULL, fuso TEXT, u_med REAL, u_min REAL, u_max REAL, report_id TEXT, PRIMARY KEY(dia, zona));
     DROP VIEW IF EXISTS eqx_amb;
     CREATE VIEW eqx_amb AS  -- temperatura e umidade juntas: a umidade do relatório próprio tem prioridade sobre a que vem no de temperatura
@@ -10899,6 +10900,140 @@ async def eqx_coletar_api(req):
     r = await run_in_threadpool(eqx_coletar)
     auditar(req, "equinix", "coletou relatórios da Equinix", "Equinix", {k: v.get("erro") or f"{v.get('relatorios', 0)} relatório(s), {v.get('linhas', 0)} linha(s)" for k, v in (r.get("relatorios") or {}).items()})
     return j(r) if r.get("ok") or any(v.get("relatorios") for v in (r.get("relatorios") or {}).values()) else erro(r.get("erro") or next((v["erro"] for v in r["relatorios"].values() if v.get("erro")), "Falha na coleta."))
+
+
+# ---------------------------------------------------------------- Equinix › Mapa: planta da cage desenhada pelo usuário, com mapa de calor dos relatórios
+EQX_MAPA_TIPOS = {"cab", "frio", "quente", "parede", "porta", "sensor", "texto"}
+
+
+def _eqx_mapa_layout(L):
+    """Valida e normaliza o desenho: grade de cols x rows células e os itens posicionados nela."""
+    if not isinstance(L, dict):
+        raise ValueError("Desenho inválido.")
+    cols, rows = int(L.get("cols") or 0), int(L.get("rows") or 0)
+    if not (10 <= cols <= 160 and 8 <= rows <= 120):
+        raise ValueError("Tamanho da planta fora do permitido (10 a 160 colunas, 8 a 120 linhas).")
+    itens = []
+    for x in (L.get("itens") or [])[:1500]:
+        if not isinstance(x, dict) or x.get("tipo") not in EQX_MAPA_TIPOS:
+            continue
+        n = lambda k, lo, hi, p=1: max(lo, min(hi, int(round(float(x.get(k) or p)))))  # noqa: E731
+        it = {"id": str(x.get("id") or "")[:20] or secrets.token_hex(4), "tipo": x["tipo"], "x": n("x", 0, cols - 1, 0), "y": n("y", 0, rows - 1, 0),
+              "w": n("w", 1, cols), "h": n("h", 1, rows), "ref": str(x.get("ref") or "")[:80], "rot": str(x.get("rot") or "")[:60]}
+        itens.append(it)
+    return {"cols": cols, "rows": rows, "itens": itens}
+
+
+def _eqx_quem(req):
+    u = getattr(req.state, "usuario", None)
+    return u["usuario"] if u else ""
+
+
+def eqx_mapas_lista():
+    with closing(conectar()) as c:
+        _eqx_tabelas(c)
+        mapas = [dict(r) for r in c.execute("SELECT id, nome, ibx, cage, atualizado, por FROM eqx_mapas ORDER BY nome")]
+        d = c.execute("SELECT MAX(dia) FROM eqx_cage").fetchone()[0]
+        cages = [dict(r) for r in c.execute("SELECT cage, ibx FROM eqx_cage WHERE dia=? ORDER BY ibx, cage", [d])] if d else []
+        dc = c.execute("SELECT MAX(dia) FROM eqx_cabinet").fetchone()[0]
+        if dc:  # cages que só aparecem no relatório de cabinets
+            vist = {x["cage"] for x in cages}
+            cages += [dict(r) for r in c.execute("SELECT DISTINCT cage, ibx FROM eqx_cabinet WHERE dia=? ORDER BY ibx, cage", [dc]) if r["cage"] not in vist]
+        cabs = {}
+        for cg, cb in c.execute("SELECT DISTINCT cage, cabinet FROM eqx_cabinet WHERE dia=(SELECT MAX(dia) FROM eqx_cabinet) "
+                                "UNION SELECT DISTINCT cage, cabinet FROM eqx_circuito WHERE dia=(SELECT MAX(dia) FROM eqx_circuito) AND cabinet IS NOT NULL"):
+            cabs.setdefault(cg, []).append(cb)
+    return {"ok": True, "mapas": mapas, "cages": cages, "cabs": {k: sorted(v) for k, v in cabs.items()}}
+
+
+def eqx_mapa_dados(mid, dia=None):
+    """Desenho do mapa e os valores de um dia: carga e consumo por cabinet, circuitos (uso e redundância) e temperatura/umidade das zonas do IBX."""
+    with closing(conectar()) as c:
+        _eqx_tabelas(c)
+        m = c.execute("SELECT * FROM eqx_mapas WHERE id=?", [mid]).fetchone()
+        if not m:
+            return None
+        m = dict(m)
+        m["layout"] = json.loads(m["layout"])
+        cage, ibx = m["cage"], m["ibx"]
+        dias = sorted({r[0] for r in c.execute("SELECT DISTINCT dia FROM eqx_cabinet WHERE cage=? UNION SELECT DISTINCT dia FROM eqx_circuito WHERE cage=? "
+                                                "UNION SELECT DISTINCT dia FROM eqx_amb WHERE ibx=?", [cage, cage, ibx])})[-365:]
+        dia = dia if dia in dias else (dias[-1] if dias else None)
+        ult = lambda t, w, a: c.execute(f"SELECT MAX(dia) FROM {t} WHERE {w} AND dia<=?", [*a, dia or "9999"]).fetchone()[0]  # noqa: E731
+        d_cab, d_circ, d_amb = ult("eqx_cabinet", "cage=?", [cage]), ult("eqx_circuito", "cage=?", [cage]), ult("eqx_amb", "ibx=?", [ibx])
+        cabs = {r["cabinet"]: dict(r) for r in c.execute("SELECT cabinet, usable_kva, pri_kva, red_kva, avg_kva, avg_pct, peak_kva, peak30_kva, peak30_pct, kwh FROM eqx_cabinet "
+                                                          "WHERE cage=? AND dia=?", [cage, d_cab])} if d_cab else {}
+        circ = [dict(r) for r in c.execute("SELECT cabinet, lado, draw_kva, usable_kva, draw_usable_pct FROM eqx_circuito WHERE cage=? AND dia=?", [cage, d_circ])] if d_circ else []
+        zonas = {r["zona"]: dict(r) for r in c.execute("SELECT zona, ibx, t_med, t_min, t_max, u_med FROM eqx_amb WHERE ibx=? AND dia=?", [ibx, d_amb])} if d_amb else {}
+        todos_cab = sorted({r[0] for r in c.execute("SELECT DISTINCT cabinet FROM eqx_cabinet WHERE cage=? UNION SELECT DISTINCT cabinet FROM eqx_circuito WHERE cage=? AND cabinet IS NOT NULL",
+                                                     [cage, cage])})
+        todas_z = sorted({r[0] for r in c.execute(f"SELECT DISTINCT zona FROM eqx_amb WHERE ibx=? AND {EQX_ATU_ZONA}", [ibx])})
+    G = {}
+    for x in circ:
+        g = G.setdefault(x["cabinet"], {"pri": 0.0, "red": 0.0, "cap_pri": 0.0, "cap_red": 0.0, "max_pct": 0.0, "n": 0})
+        lado = "red" if str(x.get("lado") or "").lower().startswith("red") else "pri"
+        g[lado] += x.get("draw_kva") or 0
+        g["cap_" + lado] += x.get("usable_kva") or 0
+        g["max_pct"] = max(g["max_pct"], x.get("draw_usable_pct") or 0)
+        g["n"] += 1
+    for k, g in G.items():
+        cap = min(g["cap_pri"], g["cap_red"]) if g["cap_pri"] and g["cap_red"] else 0
+        g["redund_pct"] = round((g["pri"] + g["red"]) * 100 / cap, 1) if cap else None
+        cabs.setdefault(k, {"cabinet": k})["circ"] = g
+    for z in zonas.values():
+        z.update(t_med=_f2c(z["t_med"]), t_min=_f2c(z["t_min"]), t_max=_f2c(z["t_max"]))
+        z["orvalho"] = eqx_orvalho(z["t_med"], z["u_med"])
+    return {"ok": True, "mapa": m, "dias": dias, "dia": dia, "fontes": {"cabinet": d_cab, "circuito": d_circ, "ambiente": d_amb},
+            "cabinets": cabs, "zonas": zonas, "lista_cab": todos_cab, "lista_zonas": todas_z,
+            "faixa_t": EQX_T_FAIXA, "faixa_u": EQX_U_FAIXA, "u_rec": EQX_U_REC}
+
+
+async def eqx_mapas_api(req):
+    if req.method == "GET":
+        return j(await run_in_threadpool(eqx_mapas_lista))
+    if not pode(req, "operador"):
+        return erro("Sem permissão.", 403)
+    b = await corpo(req)
+    nome = " ".join(str(b.get("nome") or "").split())[:60]
+    cage, ibx = str(b.get("cage") or "").strip()[:40], str(b.get("ibx") or "").strip()[:10]
+    if not nome or not cage:
+        return erro("Informe o nome e a cage do mapa.")
+    try:
+        lay = _eqx_mapa_layout(b.get("layout"))
+    except (ValueError, TypeError) as ex:
+        return erro(str(ex) if isinstance(ex, ValueError) else "Desenho inválido.")
+    txt = json.dumps(lay, ensure_ascii=False, separators=(",", ":"))
+    if len(txt) > 400_000:
+        return erro("Desenho grande demais.")
+    mid = b.get("id")
+    with closing(conectar()) as c, c:
+        _eqx_tabelas(c)
+        if mid:
+            if not c.execute("SELECT 1 FROM eqx_mapas WHERE id=?", [mid]).fetchone():
+                return erro("Mapa não encontrado.", 404)
+            c.execute("UPDATE eqx_mapas SET nome=?, ibx=?, cage=?, layout=?, atualizado=?, por=? WHERE id=?", [nome, ibx, cage, txt, agora(), _eqx_quem(req), mid])
+        else:
+            mid = c.execute("INSERT INTO eqx_mapas(nome, ibx, cage, layout, atualizado, por) VALUES(?,?,?,?,?,?)", [nome, ibx, cage, txt, agora(), _eqx_quem(req)]).lastrowid
+    auditar(req, "equinix", "salvou o mapa da cage", nome, {"cage": cage, "itens": len(lay["itens"]), "grade": f"{lay['cols']}x{lay['rows']}"})
+    return j({"ok": True, "id": mid})
+
+
+async def eqx_mapa_api(req):
+    mid = int(req.path_params["mid"])
+    if req.method == "DELETE":
+        if not pode(req, "operador"):
+            return erro("Sem permissão.", 403)
+        with closing(conectar()) as c, c:
+            _eqx_tabelas(c)
+            r = c.execute("SELECT nome FROM eqx_mapas WHERE id=?", [mid]).fetchone()
+            if not r:
+                return erro("Mapa não encontrado.", 404)
+            c.execute("DELETE FROM eqx_mapas WHERE id=?", [mid])
+        auditar(req, "equinix", "excluiu o mapa da cage", r[0])
+        return j({"ok": True})
+    dia = (req.query_params.get("dia") or "").strip()
+    d = await run_in_threadpool(eqx_mapa_dados, mid, dia if re.fullmatch(r"\d{4}-\d{2}-\d{2}", dia) else None)
+    return j(d) if d else erro("Mapa não encontrado.", 404)
 
 
 # ---------------------------------------------------------------- Busca geral (campo do menu)
@@ -17662,7 +17797,7 @@ routes = [
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
     Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet/{jid}/xlsx", ferr_ipsheet_xlsx_api), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]), Route("/api/ferramentas/interfaces", ferr_interfaces_api), Route("/api/ferramentas/mcast", ferr_mc_api, methods=["POST"]), Route("/api/ferramentas/mcast/{jid}", ferr_mc_job_api, methods=["GET", "POST"]),
-    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/portas", aci_portas_api), Route("/api/aci/exportar", aci_exportar_api, methods=["POST"]), Route("/api/aci/mudancas", aci_mudancas_api), Route("/api/busca", busca_api), Route("/api/equinix/dashboard", eqx_dashboard_api), Route("/api/equinix/coletar", eqx_coletar_api, methods=["POST"]), Route("/api/equinix/config", eqx_config_api, methods=["GET", "POST"]), Route("/api/equinix/energia", eqx_energia_api), Route("/api/equinix/temperatura", eqx_temperatura_api), Route("/api/aci/resumo", aci_resumo_api), Route("/api/aci/interfaces24h", aci_if_24h_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/dashboard", aci_dash_api), Route("/api/aci/switch", aci_switch_api), Route("/api/aci/switches", aci_switches_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
+    Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/portas", aci_portas_api), Route("/api/aci/exportar", aci_exportar_api, methods=["POST"]), Route("/api/aci/mudancas", aci_mudancas_api), Route("/api/busca", busca_api), Route("/api/equinix/dashboard", eqx_dashboard_api), Route("/api/equinix/coletar", eqx_coletar_api, methods=["POST"]), Route("/api/equinix/config", eqx_config_api, methods=["GET", "POST"]), Route("/api/equinix/energia", eqx_energia_api), Route("/api/equinix/mapas", eqx_mapas_api, methods=["GET", "POST"]), Route("/api/equinix/mapa/{mid:int}", eqx_mapa_api, methods=["GET", "DELETE"]), Route("/api/equinix/temperatura", eqx_temperatura_api), Route("/api/aci/resumo", aci_resumo_api), Route("/api/aci/interfaces24h", aci_if_24h_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/dashboard", aci_dash_api), Route("/api/aci/switch", aci_switch_api), Route("/api/aci/switches", aci_switches_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
     Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
     Route("/api/cloud", cloud_api), Route("/api/cloud/atualizar", cloud_atualizar_api, methods=["POST"]), Route("/api/cloud/coleta", cloud_coleta_api),
     Route("/api/cloud/ack", cloud_ack_api, methods=["POST"]), Route("/api/cloud/config", cloud_config_api, methods=["GET", "POST"]),
