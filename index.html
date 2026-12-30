@@ -2201,7 +2201,10 @@ function aciBgpDesenhar() {
   bgpMapaLigar(A);
   A.querySelectorAll('[data-abmf]').forEach(b => b.onclick = () => { ACIB.mapa = b.dataset.abmf; aciBgpDesenhar(); });
   A.querySelectorAll('[data-abmi]').forEach(g => g.onclick = () => aciBgpDetalhe(d.fabrics.find(f => f.id === ACIB.mapa), +g.dataset.abmi));
-  A.querySelectorAll('[data-abk]').forEach(b => b.onclick = () => { ACIB.st = ACIB.st === b.dataset.abk ? '' : b.dataset.abk; aciBgpDesenhar(); });
+  A.querySelectorAll('[data-abk]').forEach(b => b.onclick = () => {
+    ACIB.st = ACIB.st === b.dataset.abk ? '' : b.dataset.abk; aciBgpDesenhar();
+    if (ACIB.st) { const q = $('#ab_q'); if (q) { q.parentElement.style.scrollMarginTop = '16px'; q.parentElement.scrollIntoView({behavior: 'smooth', block: 'start'}); } }  // ao filtrar, desce até as tabelas dos fabrics
+  });
   A.querySelectorAll('[data-abo]').forEach(h => h.onclick = () => { const k = h.dataset.abo; ACIB.dir = ACIB.ord === k ? -ACIB.dir : 1; ACIB.ord = k; aciBgpDesenhar(); });
   A.querySelectorAll('[data-abp]').forEach(tr => tr.onclick = () => aciBgpDetalhe(d.fabrics.find(f => f.id === tr.dataset.abf), +tr.dataset.abp));
   let tt; $('#ab_q').oninput = e => { clearTimeout(tt); tt = setTimeout(() => { const pos = e.target.selectionStart; ACIB.busca = e.target.value; aciBgpDesenhar(); const n = $('#ab_q'); n.focus(); n.setSelectionRange(pos, pos); }, 200); };
