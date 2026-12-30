@@ -7690,6 +7690,7 @@ function eqmLigarEditor() {
     if (!location.hash.startsWith('#/equinix/mapa') || EQXM.modo !== 'editar' || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); eqmDesfazer(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); EQXM.multi = new Set(lay.itens.map(i => i.id)); eqmSync(); eqmDesenhar(); return; }
+    if (e.key === 'Escape') { if (!$('#dlg')?.hidden) return; e.preventDefault(); eqmSel(null); EQXM.ferr = 'sel'; EQXM.colocar = null; eqmDesenhar(); return; }  // Esc: limpa a seleção e volta para Selecionar e mover
     const G = lay.itens.filter(i => EQXM.multi.has(i.id)); if (!G.length) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); eqmMarca(); lay.itens = lay.itens.filter(i => !EQXM.multi.has(i.id)); eqmSel(null); eqmDesenhar(); return; }
     const mv = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
@@ -7698,7 +7699,6 @@ function eqmLigarEditor() {
       const ok = G.every(i => i.x + mv[0] >= 0 && i.x + i.w + mv[0] <= lay.cols && i.y + mv[1] >= 0 && i.y + i.h + mv[1] <= lay.rows); if (!ok) return;
       eqmMarca(); G.forEach(i => { i.x += mv[0]; i.y += mv[1]; }); eqmRedesenharSvg();
     }
-    if (e.key === 'Escape') { eqmSel(null); eqmDesenhar(); }
   };
 }
 function eqmRedesenharSvg() {  // troca só o conteúdo da planta: mantém o elemento e o arraste em andamento
