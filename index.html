@@ -7391,7 +7391,7 @@ const EQM_CAMADAS = [
   ['consumo', 'Consumo', 'kWh', 0, null, 'Energia consumida no dia'],
   ['temp', 'Temperatura', '°C', 16, 32, 'Estimada a partir dos sensores de temperatura e umidade vinculados'],
   ['umid', 'Umidade', '%', 20, 80, 'Estimada a partir dos sensores de temperatura e umidade vinculados']];
-const EQM_TIPOS = {cab: ['Cabinet', 1, 2], frio: ['Corredor frio', 6, 2], quente: ['Corredor quente', 6, 2], parede: ['Parede', 1, 1], porta: ['Porta', 2, 1], sensor: ['Sensor de temperatura e umidade', 1, 1], texto: ['Texto', 4, 1]};
+const EQM_TIPOS = {cab: ['Cabinet', 1, 2], frio: ['Corredor frio', 6, 2], quente: ['Corredor quente', 6, 2], parede: ['Parede', 1, 1], grade: ['Grade', 6, 1], porta: ['Porta', 2, 1], sensor: ['Sensor de temperatura e umidade', 1, 1], texto: ['Texto', 4, 1]};
 const EQM_ESC = [[0, [56, 120, 220]], [.25, [46, 190, 200]], [.45, [63, 185, 132]], [.62, [227, 179, 65]], [.8, [240, 136, 62]], [1, [244, 80, 80]]];
 const EQM_ESC_AMB = {  // temperatura (16 a 32 °C): azul frio, verde na faixa ASHRAE, âmbar e vermelho acima de 27 °C; umidade (20 a 80%): âmbar seco, verde-água ideal, azul úmido
   temp: [[0, [88, 166, 255]], [.25, [46, 196, 182]], [.5, [72, 190, 130]], [.6875, [214, 170, 80]], [.875, [235, 120, 70]], [1, [230, 80, 80]]],
@@ -7486,6 +7486,12 @@ function eqmSvg(lay, ver) {
   const fundo = {frio: ['#58a6ff', .12], quente: ['#f47067', .12]};
   lay.itens.filter(it => fundo[it.tipo]).forEach(it => { const [c, o] = fundo[it.tipo]; g += `<g class="eqm-it" data-eqm-it="${it.id}"><rect x="${it.x * C}" y="${it.y * C}" width="${it.w * C}" height="${it.h * C}" rx="8" fill="${c}" fill-opacity="${o}" stroke="${!ver && EQXM.multi.has(it.id) ? '#58a6ff' : c}" stroke-opacity="${!ver && EQXM.multi.has(it.id) ? 1 : .45}" stroke-width="${!ver && EQXM.multi.has(it.id) ? 2.2 : 1}" stroke-dasharray="6 5"/><text x="${(it.x + it.w / 2) * C}" y="${(it.y + it.h / 2) * C}" fill="${c}" fill-opacity=".75" font-size="11" text-anchor="middle" dominant-baseline="middle">${esc(it.rot || EQM_TIPOS[it.tipo][0])}</text></g>`; });
   if (ver) g += eqmCalor(lay, cam);
+  // grades: faixa do centro da primeira célula ao centro da última, em duas passadas (contorno e tela), para que as junções fiquem unidas sem sobras
+  const gr = lay.itens.filter(it => it.tipo === 'grade').map(it => { const vert = it.h > it.w, m = 5; return {it, vert, b: vert ? [(it.x + .5) * C - m, (it.y + .5) * C - m, 2 * m, (it.h - 1) * C + 2 * m] : [(it.x + .5) * C - m, (it.y + .5) * C - m, (it.w - 1) * C + 2 * m, 2 * m]}; });
+  if (gr.length) {
+    g += `<g pointer-events="none">` + gr.map(({it, b}) => { const sl = !ver && EQXM.multi.has(it.id), e = sl ? 1.8 : 1.2; return `<rect x="${b[0] - e}" y="${b[1] - e}" width="${b[2] + 2 * e}" height="${b[3] + 2 * e}" rx="${3 + e}" fill="${sl ? '#58a6ff' : '#7d8794'}" fill-opacity="${sl ? 1 : .75}"/>`; }).join('')
+      + gr.map(({b}) => `<rect x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${b[3]}" rx="3" fill="#161c25"/><rect x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${b[3]}" rx="3" fill="url(#eqm_grade)"/>`).join('') + `</g>`;
+  }
   lay.itens.filter(it => !fundo[it.tipo]).forEach(it => {
     const x = it.x * C, y = it.y * C, w = it.w * C, h = it.h * C, s = !ver && EQXM.multi.has(it.id);
     if (it.tipo === 'cab') {
@@ -7495,19 +7501,20 @@ function eqmSvg(lay, ver) {
         + `<text x="${x + w / 2}" y="${y + h / 2 - (ver && v != null && h >= 40 ? 6 : 0)}" fill="${cor ? '#0b0f14' : '#c9d1d9'}" font-size="${Math.min(11, w / 3.4)}" font-weight="700" text-anchor="middle" dominant-baseline="middle">${esc(it.rot || eqmCurto(it.ref) || '?')}</text>`
         + (ver && v != null && h >= 40 ? `<text x="${x + w / 2}" y="${y + h / 2 + 8}" fill="#0b0f14" fill-opacity=".8" font-size="${Math.min(10, w / 3.8)}" text-anchor="middle" dominant-baseline="middle">${eqxN(v, un === 'kWh' ? 0 : 0)}</text>` : '') + `</g>`;
     } else if (it.tipo === 'parede') g += `<g class="eqm-it${s ? ' sel' : ''}" data-eqm-it="${it.id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#3a4352" stroke="${s ? '#58a6ff' : '#4b5566'}"/></g>`;
+    else if (it.tipo === 'grade') g += `<g class="eqm-it${s ? ' sel' : ''}" data-eqm-it="${it.id}" data-dica="${esc(it.rot || 'Grade')}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent"/></g>`;  // desenho na passada das grades acima
     else if (it.tipo === 'porta') g += `<g class="eqm-it${s ? ' sel' : ''}" data-eqm-it="${it.id}" data-dica="${esc(it.rot || 'Porta')}">${h > w ? `<rect x="${x + w / 2 - 4}" y="${y}" width="8" height="${h}" rx="4"` : `<rect x="${x}" y="${y + h / 2 - 4}" width="${w}" height="8" rx="4"`} fill="#e3b341" fill-opacity=".85" stroke="${s ? '#58a6ff' : 'none'}"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent"/></g>`;
     else if (it.tipo === 'texto') g += `<g class="eqm-it${s ? ' sel' : ''}" data-eqm-it="${it.id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent" stroke="${s ? '#58a6ff' : 'none'}" stroke-dasharray="4 3"/><text x="${x + w / 2}" y="${y + h / 2}" fill="#8b949e" font-size="12" font-weight="600" text-anchor="middle" dominant-baseline="middle">${esc(it.rot || 'Texto')}</text></g>`;
     else if (it.tipo === 'sensor') {
       const z = EQXM.d.zonas[it.ref], dica = z ? `${it.ref}\n${eqxN(z.t_med, 1)} °C · ${eqxN(z.u_med, 1)}% · orvalho ${eqxN(z.orvalho, 1)} °C` : it.ref ? `${it.ref}\nSem dados neste dia` : 'Sensor sem zona vinculada';
       const cx = x + w / 2, cy = y + h / 2;
-      g += `<g class="eqm-it${s ? ' sel' : ''}" data-eqm-it="${it.id}" data-dica="${esc(dica)}"><circle cx="${cx}" cy="${cy}" r="${C * .62}" fill="#0b0f14" stroke="${s ? '#58a6ff' : it.ref ? '#e6edf3' : '#f5b874'}" stroke-width="2" ${it.ref ? '' : 'stroke-dasharray="4 3"'}/><path d="M${cx + 1.6},${cy + 1.5}V${cy - 6}a1.6,1.6 0 0 0-3.2,0V${cy + 1.5}a3.2,3.2 0 1 0 3.2,0z" fill="none" stroke="#e6edf3" stroke-width="1.4"/>`
-        + (ver && z ? (() => { const pw = cam === 'umid' ? 46 : 54, px = cx + C * .7 + pw > W ? cx - C * .7 - pw : cx + C * .7; return `<rect x="${px}" y="${cy - 10}" width="${pw}" height="20" rx="10" fill="#0b0f14" fill-opacity=".85" stroke="#2d3644"/><text x="${px + pw / 2}" y="${cy + .5}" fill="#e6edf3" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="middle">${cam === 'umid' ? eqxN(z.u_med, 0) + '%' : eqxN(z.t_med, 1) + ' °C'}</text>`; })() : '') + `</g>`;
+      g += `<g class="eqm-it${s ? ' sel' : ''}" data-eqm-it="${it.id}" data-dica="${esc(dica)}"><circle cx="${cx}" cy="${cy}" r="${C * .62}" fill="transparent"/><circle cx="${cx}" cy="${cy}" r="${C * .4}" fill="#0b0f14" fill-opacity=".45" stroke="${s ? '#58a6ff' : it.ref ? '#e6edf3' : '#f5b874'}" stroke-opacity="${s ? 1 : .6}" stroke-width="1.4" ${it.ref ? '' : 'stroke-dasharray="3 2"'}/><path d="M${cx + 1},${cy + 1}V${cy - 3.8}a1,1 0 0 0-2,0V${cy + 1}a2,2 0 1 0 2,0z" fill="none" stroke="#e6edf3" stroke-opacity=".75" stroke-width="1.1"/>`
+        + (ver && z ? (() => { const pw = cam === 'umid' ? 46 : 54, px = cx + C * .5 + pw > W ? cx - C * .5 - pw : cx + C * .5; return `<rect x="${px}" y="${cy - 10}" width="${pw}" height="20" rx="10" fill="#0b0f14" fill-opacity=".85" stroke="#2d3644"/><text x="${px + pw / 2}" y="${cy + .5}" fill="#e6edf3" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="middle">${cam === 'umid' ? eqxN(z.u_med, 0) + '%' : eqxN(z.t_med, 1) + ' °C'}</text>`; })() : '') + `</g>`;
     }
     if (s && EQXM.multi.size === 1) g += `<rect class="eqm-rs" data-eqm-rs="${it.id}" x="${x + w - 7}" y="${y + h - 7}" width="12" height="12" rx="3" fill="#58a6ff" stroke="#0b0f14" stroke-width="2"/>`;
   });
   const ar = !ver && EQXM.multi.size === 1 && lay.itens.find(i => EQXM.multi.has(i.id) && fundo[i.tipo]);
   if (ar) g += `<rect class="eqm-rs" data-eqm-rs="${ar.id}" x="${(ar.x + ar.w) * C - 7}" y="${(ar.y + ar.h) * C - 7}" width="12" height="12" rx="3" fill="#58a6ff" stroke="#0b0f14" stroke-width="2"/>`;
-  return `<svg id="eqm_svg" viewBox="-4 -4 ${W + 8} ${H + 8}" style="width:100%;height:auto;max-height:76vh;display:block;${ver ? '' : 'touch-action:none;'}" role="img" aria-label="Planta da cage">${g}</svg>`;
+  return `<svg id="eqm_svg" viewBox="-4 -4 ${W + 8} ${H + 8}" style="width:100%;height:auto;max-height:76vh;display:block;${ver ? '' : 'touch-action:none;'}" role="img" aria-label="Planta da cage"><defs><pattern id="eqm_grade" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#7d8794" fill-opacity=".08"/><path d="M0 0V6M0 0H6" stroke="#9aa4b1" stroke-opacity=".55" stroke-width="1"/></pattern></defs>${g}</svg>`;
 }
 // ----- visualizar
 function eqmHtmlVer() {
@@ -7557,13 +7564,13 @@ function eqmHtmlEditor() {
   const d = EQXM.d, lay = EQXM.lay, it = lay.itens.find(x => x.id === EQXM.sel);
   const usados = new Set(lay.itens.filter(x => x.tipo === 'cab' && x.ref).map(x => x.ref)), falta = d.lista_cab.filter(c => !usados.has(c));
   const ic = {sel: '<path d="M5 3l14 8-6 2-3 6z"/>', cab: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M10 7h4M10 11h4"/>', fila: '<rect x="2" y="7" width="5" height="10" rx="1"/><rect x="9.5" y="7" width="5" height="10" rx="1"/><rect x="17" y="7" width="5" height="10" rx="1"/>',
-    frio: '<path d="M12 2v20M4 7l16 10M20 7 4 17"/>', quente: '<path d="M12 22c4 0 7-3 7-7 0-5-5-7-5-12-3 2-4 5-4 7-1-1-2-2-2-4-2 2-3 5-3 9 0 4 3 7 7 7z"/>', parede: '<rect x="3" y="9" width="18" height="6" rx="1"/>',
+    frio: '<path d="M12 2v20M4 7l16 10M20 7 4 17"/>', quente: '<path d="M12 22c4 0 7-3 7-7 0-5-5-7-5-12-3 2-4 5-4 7-1-1-2-2-2-4-2 2-3 5-3 9 0 4 3 7 7 7z"/>', parede: '<rect x="3" y="9" width="18" height="6" rx="1"/>', grade: '<rect x="3" y="8" width="18" height="8" rx="1.5"/><path d="M6 8l8 8M10 8l8 8M14 8l7 7M3 11l5 5M18 8l-8 8M14 8l-8 8M10 8l-7 7M21 11l-5 5"/>',
     porta: '<path d="M4 20h16"/><path d="M6 20V4h9l3 2v14"/>', sensor: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>', texto: '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'};
-  const nomes = {sel: 'Selecionar e mover', cab: 'Cabinet', fila: 'Fileira de cabinets', frio: 'Corredor frio', quente: 'Corredor quente', parede: 'Parede', porta: 'Porta', sensor: 'Sensor de temperatura e umidade', texto: 'Texto'};
+  const nomes = {sel: 'Selecionar e mover', cab: 'Cabinet', fila: 'Fileira de cabinets', frio: 'Corredor frio', quente: 'Corredor quente', parede: 'Parede', grade: 'Grade', porta: 'Porta', sensor: 'Sensor de temperatura e umidade', texto: 'Texto'};
   const f = EQXM.fila;
   const props = EQXM.multi.size > 1 ? `<div class="sub" style="margin-bottom:8px">${EQXM.multi.size} itens selecionados</div><div class="sub" style="font-size:12px;margin-bottom:12px">Arraste qualquer um deles ou use as setas para mover todos juntos.</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="eqm_m_dup" style="border-radius:12px">Duplicar</button><button class="btn" id="eqm_m_del" style="border-radius:12px;color:#ffb3ae">Excluir</button></div>`
-    : it ? `<div class="sub" style="margin-bottom:8px">${EQM_TIPOS[it.tipo][0]} selecionad${['porta', 'parede'].includes(it.tipo) ? 'a' : 'o'}</div>
+    : it ? `<div class="sub" style="margin-bottom:8px">${EQM_TIPOS[it.tipo][0]} selecionad${['porta', 'parede', 'grade'].includes(it.tipo) ? 'a' : 'o'}</div>
       ${it.tipo === 'cab' ? `<label class="f">Cabinet do relatório<select class="in" id="eqm_p_ref"><option value="">Sem vínculo</option>${[...(it.ref ? [it.ref] : []), ...falta].map(c => `<option value="${esc(c)}" ${c === it.ref ? 'selected' : ''}>${esc(c)}</option>`).join('')}${it.ref && !d.lista_cab.includes(it.ref) ? '' : ''}</select></label>` : ''}
       ${it.tipo === 'sensor' ? `<label class="f">Zona do relatório (temperatura e umidade)<select class="in" id="eqm_p_ref"><option value="">Sem vínculo</option>${d.lista_zonas.map(z => `<option value="${esc(z)}" ${z === it.ref ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></label>${d.lista_zonas.length ? '' : `<div class="sub" style="font-size:12px;margin:-4px 0 10px">Os relatórios não trazem zonas de ${esc(d.mapa.ibx)}.</div>`}` : ''}
       ${['cab', 'frio', 'quente', 'porta', 'texto'].includes(it.tipo) ? `<label class="f">Rótulo<input class="in" id="eqm_p_rot" value="${esc(it.rot)}" maxlength="60" placeholder="${it.tipo === 'cab' ? 'Usa o final do nome do cabinet' : EQM_TIPOS[it.tipo][0]}"></label>` : ''}
@@ -7626,7 +7633,7 @@ function eqmLigarEditor() {
     const [cx, cy] = cel(e), alvo = e.target.closest('[data-eqm-it]'), rs = e.target.closest('[data-eqm-rs]');
     if (rs) { const x = lay.itens.find(i => i.id === rs.dataset.eqmRs); eqmMarca(); A = {modo: 'rs', it: x}; svg.setPointerCapture(e.pointerId); return; }
     const sobre = alvo && lay.itens.find(i => i.id === alvo.dataset.eqmIt);
-    if (EQXM.ferr === 'sel' || (sobre && !['frio', 'quente'].includes(sobre.tipo) && EQXM.ferr !== 'fila')) {  // clicar num item existente seleciona e arrasta, em qualquer ferramenta
+    if (EQXM.ferr === 'sel' || (sobre && !['frio', 'quente'].includes(sobre.tipo) && EQXM.ferr !== 'fila' && !(EQXM.ferr === 'grade' && sobre.tipo === 'grade'))) {  // clicar num item existente seleciona e arrasta, em qualquer ferramenta
       const mod = e.shiftKey || e.ctrlKey || e.metaKey;
       if (!sobre) {  // área vazia: seleção por retângulo
         if (!mod) eqmSel(null);
@@ -7668,6 +7675,7 @@ function eqmLigarEditor() {
       const fx = Math.max(0, Math.min(lay.cols - 1, Math.floor(cx))), fy = Math.max(0, Math.min(lay.rows - 1, Math.floor(cy)));
       if (fx !== A.x0 || fy !== A.y0) A.moveu = true;
       if (A.moveu) { x.x = Math.min(A.x0, fx); x.y = Math.min(A.y0, fy); x.w = Math.abs(fx - A.x0) + 1; x.h = Math.abs(fy - A.y0) + 1; eqmRedesenharSvg(); }
+      if (A.moveu && x.tipo === 'grade') { if (Math.abs(fx - A.x0) >= Math.abs(fy - A.y0)) { x.y = A.y0; x.h = 1; } else { x.x = A.x0; x.w = 1; } eqmRedesenharSvg(); }  // grade é desenhada como linha reta
     }
   };
   svg.onpointerup = () => {
