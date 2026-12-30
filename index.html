@@ -688,6 +688,46 @@ body.eqz-arr .ph-dica{display:none}
 .eqm-rot:hover circle{fill:#13233a}
 .eqm-rs-nw,.eqm-rs-se{cursor:nwse-resize}.eqm-rs-ne,.eqm-rs-sw{cursor:nesw-resize}
 .eqm-pisca rect:first-of-type{animation:swPisca 1.2s ease-in-out 6}
+.chk-cp{position:relative;display:inline-flex}.chk-cpm{position:absolute;top:calc(100% + 6px);right:0;z-index:20;display:flex;flex-direction:column;min-width:160px;padding:6px;border-radius:12px;background:#161c25;border:1px solid #2d3644;box-shadow:0 12px 28px rgba(0,0,0,.45)}
+.chk-cpm[hidden]{display:none}.chk-cpm button{border:0;background:transparent;color:var(--ink);text-align:left;padding:9px 12px;border-radius:8px;font:inherit;font-size:13.5px;cursor:pointer}.chk-cpm button:hover{background:rgba(56,139,253,.12)}
+.chk-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px;margin-bottom:12px}
+.chk-tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px 16px 13px;border-radius:18px;cursor:pointer;text-align:left;font:inherit;color:var(--ink);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--c) 16%,#161b22) 0%,#12171e 70%);border:1px solid color-mix(in srgb,var(--c) 38%,#232a34);box-shadow:0 6px 18px rgba(0,0,0,.25);transition:transform .15s ease,box-shadow .15s ease}
+.chk-tile:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,.35),0 0 0 1px color-mix(in srgb,var(--c) 50%,transparent)}
+.chk-tile::after{content:"";position:absolute;top:14px;right:14px;width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 22%,transparent)}
+.chk-tt{font-weight:700;font-size:13.5px;letter-spacing:.3px}.chk-tn{font-size:30px;font-weight:800;line-height:1;color:var(--c);font-variant-numeric:tabular-nums}.chk-tok svg{width:28px;height:28px}
+.chk-tr{font-size:11.5px;color:var(--muted)}
+.chk-pills{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.chk-pill{display:inline-flex;align-items:center;gap:8px;padding:7px 14px 7px 8px;border-radius:999px;border:1px solid color-mix(in srgb,var(--c) 40%,#232a34);background:color-mix(in srgb,var(--c) 10%,#141920);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer}
+.chk-pill b{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 6px;border-radius:999px;background:color-mix(in srgb,var(--c) 30%,#0d1117);color:#fff;font-size:12px}
+.chk-sc{padding:0;margin-bottom:12px;overflow:hidden;border-radius:18px;border-left:3px solid var(--c)}
+.chk-sh{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 18px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 10%,transparent),transparent 60%);border-bottom:1px solid var(--line)}
+.chk-sb{display:inline-flex;align-items:center;gap:9px;font-size:15px}.chk-st{font-size:11px;font-weight:700;letter-spacing:.5px;padding:3px 9px;border-radius:999px;color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent)}
+.chk-rl{display:flex;flex-direction:column}
+.chk-sc>.chk-sh[data-chkft]{cursor:pointer;user-select:none}.chk-sc>.chk-sh[data-chkft]:hover{background:linear-gradient(90deg,color-mix(in srgb,var(--c) 16%,transparent),transparent 70%)}
+.chk-sv{margin-left:auto;color:var(--muted);transition:transform .2s ease}.chk-sc.fechado .chk-sv{transform:rotate(-90deg)}
+.chk-sc.fechado .chk-rl{display:none}.chk-sc.fechado .chk-sh{border-bottom:0}
+.chk-r{display:grid;grid-template-columns:22px auto minmax(0,1fr) auto 16px;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--line);font-size:13.5px}
+.chk-r:last-child{border-bottom:0}.chk-ri svg{display:block}.chk-rc{font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:8px;background:#1d242e;border:1px solid #2a3340;color:#c9d1d9;white-space:nowrap}
+.chk-rt{line-height:1.45;min-width:0}.chk-rt b{font-weight:600}.chk-rs{color:var(--muted);margin:0 6px}
+.chk-ra{font-size:11px;color:var(--muted);white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}.chk-rg{color:var(--muted);opacity:0;transition:opacity .12s}
+.chk-ir{cursor:pointer;transition:background .12s}.chk-ir:hover{background:color-mix(in srgb,var(--c) 7%,transparent)}.chk-ir:hover .chk-rg{opacity:1}
+.chk-okl{display:flex;gap:8px;flex-wrap:wrap;padding:14px 18px}.chk-okl span{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 8px;border-radius:999px;background:rgba(63,185,132,.1);border:1px solid rgba(63,185,132,.3);font-size:12.5px;font-weight:600}
+.chk-mg{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:4px}
+.chk-mc{padding:14px 16px;border-radius:18px;border-top:3px solid var(--c)}.chk-mh{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.chk-mn{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 7px;border-radius:999px;background:color-mix(in srgb,var(--c) 22%,#0d1117);font-weight:700;font-size:12.5px}
+.chk-mc ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font-size:13px;line-height:1.4}.chk-mdom{grid-column:span 2}@media(max-width:700px){.chk-mdom{grid-column:auto}}
+.chk-dr{margin-top:8px}.chk-dr ul{margin-top:6px}
+.chk-pisca{animation:chkPisca 1.2s ease-in-out 2}@keyframes chkPisca{50%{box-shadow:0 0 0 2px var(--c),0 0 22px color-mix(in srgb,var(--c) 45%,transparent)}}
+.chk-leg{display:flex;gap:22px;flex-wrap:wrap;padding:16px 6px 4px;font-size:12.5px;color:var(--muted)}.chk-leg span{display:inline-flex;align-items:center;gap:8px}
+.chk-card{padding:6px 0;overflow:hidden;border-radius:18px}
+.chk-t{width:100%;border-collapse:collapse}.chk-t th{text-align:left;font-size:12.5px;color:var(--muted);font-weight:600;padding:12px 18px;border-bottom:1px solid var(--line)}
+.chk-t th:first-child,.chk-t td:first-child{width:86px;padding-left:22px}
+.chk-t td{padding:9px 18px;border-bottom:1px solid var(--line);font-size:13.5px;vertical-align:middle;line-height:1.45}
+.chk-t tr:last-child td{border-bottom:0}.chk-t td svg{display:block}
+.chk-g td{padding-top:12px;padding-bottom:12px;background:rgba(255,255,255,.015)}.chk-g b{letter-spacing:.3px}
+.chk-i td:last-child{padding-left:34px}.chk-s{color:var(--muted)}.chk-c{color:#c9d1d9;font-weight:600}
+.chk-ir{cursor:pointer;transition:background .12s}.chk-ir:hover{background:rgba(56,139,253,.07)}
 .eqm-box{fill:rgba(88,166,255,.12);stroke:#58a6ff;stroke-width:1.4;stroke-dasharray:5 4;pointer-events:none}
 .eqm-g{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}.eqm-g>.eqv-s,.eqm-lado>.eqv-s{margin-top:14px}.eqm-lado{display:flex;flex-direction:column}
 .eqm-area{border-radius:14px;overflow:hidden;background:#0b0f14;border:1px solid #1e2632}
@@ -1041,6 +1081,127 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
 #facpop .fp-n{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 #facpop .fp-pe{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:8px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.wf-busca{position:relative;display:flex;align-items:center;gap:10px;padding:10px 10px 10px 18px;border-radius:22px;background:linear-gradient(135deg,#141b26,#10151d);border:1px solid var(--line2);box-shadow:0 14px 40px rgba(0,0,0,.28)}
+.wf-busca:focus-within{border-color:#3b82f6;box-shadow:0 0 0 4px rgba(59,130,246,.18),0 14px 40px rgba(0,0,0,.28)}
+.wf-busca>svg{flex:none;color:#7d8590}
+.wf-busca input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--ink);font-size:17px;height:46px;font-family:inherit}
+.wf-busca .btn{border-radius:14px;min-width:120px}
+.wf-tipo{font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:999px;background:#1c2330;color:#9aa4b0;white-space:nowrap;transition:.2s}
+.wf-tipo.mac{background:rgba(88,166,255,.14);color:#79b8ff}.wf-tipo.usr{background:rgba(188,140,255,.15);color:#c4a5ff}
+.wf-sim{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;letter-spacing:.3px;padding:4px 11px;border-radius:999px;background:rgba(227,179,65,.14);color:#e3b341;border:1px solid rgba(227,179,65,.35)}
+.wf-passos{display:flex;flex-direction:column;gap:10px;padding:22px;border-radius:20px;max-width:560px;margin:28px auto}
+.wf-passo{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--muted)}
+.wf-passo i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--line2);display:grid;place-items:center}
+.wf-passo.at{color:var(--ink)}.wf-passo.at i{border-color:#3b82f6;border-top-color:transparent;animation:wfGira .8s linear infinite}
+.wf-passo.ok{color:var(--ink2)}.wf-passo.ok i{border-color:#3fb984;background:#3fb984}
+.wf-passo.ok i::after{content:"";width:8px;height:4px;border:2px solid #0e1116;border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
+@keyframes wfGira{to{transform:rotate(360deg)}}
+.wf-vazio{text-align:center;padding:56px 20px;color:var(--muted)}
+.wf-vazio .wf-ico{width:76px;height:76px;margin:0 auto 16px;border-radius:24px;display:grid;place-items:center;background:radial-gradient(circle at 30% 30%,#1f3b63,#121a26);color:#79b8ff;box-shadow:0 10px 30px rgba(31,111,235,.18)}
+.wf-vazio b{display:block;color:var(--ink);font-size:17px;margin-bottom:6px}
+.wf-ses{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:14px}
+.wf-se{display:flex;flex-direction:column;gap:8px;text-align:left;padding:16px;border-radius:18px;background:var(--card);border:1px solid var(--line);color:var(--ink);font:inherit;cursor:pointer;transition:.18s}
+.wf-se:hover{transform:translateY(-2px);border-color:#3b82f6;box-shadow:0 10px 24px rgba(0,0,0,.3)}
+.wf-se .m{font-family:var(--mono);font-size:14px;font-weight:600}
+.wf-hero{display:grid;grid-template-columns:auto 1fr auto;gap:22px;align-items:center;padding:22px 24px;border-radius:22px;background:radial-gradient(120% 140% at 0% 0%,#172539 0%,#141a23 45%,#11161d 100%);border:1px solid var(--line2);margin-bottom:14px}
+.wf-av{width:68px;height:68px;border-radius:22px;display:grid;place-items:center;background:linear-gradient(135deg,#1f6feb,#8957e5);color:#fff;box-shadow:0 12px 28px rgba(31,111,235,.3)}
+.wf-hero h2{margin:0;font-size:22px;letter-spacing:.2px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wf-hero .mac{font-family:var(--mono);font-size:13.5px;color:var(--ink2)}
+.wf-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.wf-chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:5px 10px;border-radius:999px;background:#1b2230;border:1px solid #2a3342;color:var(--ink2);white-space:nowrap}
+.wf-chip b{color:var(--muted);font-weight:600}
+.wf-sc{position:relative;width:116px;height:116px;flex:none}
+.wf-sc svg{transform:rotate(-90deg)}
+.wf-sc .v{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.wf-sc .v b{font-size:30px;line-height:1}.wf-sc .v span{font-size:11.5px;color:var(--muted);margin-top:4px}
+.wf-ks{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-bottom:14px}
+.wf-k{position:relative;padding:15px 16px;border-radius:18px;background:var(--card);border:1px solid var(--line);overflow:hidden}
+.wf-k::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c)}
+.wf-k .r{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
+.wf-k .r .ah-ic{color:var(--c)}
+.wf-k .n{font-size:25px;font-weight:700;margin-top:8px;line-height:1.1}.wf-k .n small{font-size:13px;color:var(--muted);font-weight:500;margin-left:3px}
+.wf-k .s{font-size:12px;color:var(--muted);margin-top:4px}
+.wf-k .bar{height:5px;border-radius:9px;background:#232a35;margin-top:10px;overflow:hidden}.wf-k .bar i{display:block;height:100%;border-radius:9px;background:var(--c)}
+.wf-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.wf-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px}
+@media (max-width:1100px){.wf-g3{grid-template-columns:1fr 1fr}}
+@media (max-width:800px){.wf-g2,.wf-g3{grid-template-columns:1fr}.wf-hero{grid-template-columns:1fr;text-align:left}}
+.wf-c{border-radius:18px;padding:18px}
+.wf-c h3{margin:0 0 14px;font-size:15px;display:flex;align-items:center;gap:8px}
+.wf-c h3 .sub{font-weight:400;margin-left:auto;font-size:12px}
+.wf-kv{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;font-size:13.5px}
+.wf-kv>span{color:var(--muted)}.wf-kv>b{font-weight:600;text-align:right;font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.wf-cap{margin-top:14px;display:flex;flex-direction:column;gap:12px}
+.wf-cap .l{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-bottom:6px}.wf-cap .l b{color:var(--ink)}
+.wf-seg{display:flex;gap:4px}.wf-seg i{flex:1;height:9px;border-radius:5px;background:#232a35}.wf-seg i.on{background:linear-gradient(90deg,#1f6feb,#58a6ff)}.wf-seg i.cap{background:#2a3a55}
+.wf-flags{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.wf-flag{display:inline-flex;align-items:center;gap:6px;padding:5px 10px 5px 5px;border-radius:999px;background:#18202c;border:1px solid #2a3342;font-size:12px}
+.wf-flag i{font-style:normal;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:rgba(88,166,255,.16);color:#79b8ff;font-weight:700;font-size:11px;font-family:var(--mono)}
+.wf-bars{display:flex;align-items:flex-end;gap:5px;height:150px;padding-top:8px}
+.wf-bars .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end;min-width:0}
+.wf-bars .pr{width:100%;display:flex;gap:2px;align-items:flex-end;flex:1}
+.wf-bars .pr i{flex:1;border-radius:6px 6px 2px 2px;min-height:2px;transition:height .5s}
+.wf-bars .col span{font-size:11px;color:var(--muted);white-space:nowrap}
+.wf-leg{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:10px;flex-wrap:wrap}.wf-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.wf-st{margin-bottom:14px}.wf-st:last-child{margin-bottom:0}
+.wf-st .l{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px;color:var(--muted)}.wf-st .l b{color:var(--ink2);font-weight:600}
+.wf-st .b{display:flex;height:12px;border-radius:7px;overflow:hidden;background:#232a35;gap:2px}.wf-st .b i{height:100%}
+.wf-hl{display:flex;flex-direction:column;gap:0;position:relative;max-height:420px;overflow:auto;padding-right:4px}
+.wf-ev{display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:flex-start;padding:9px 0;position:relative}
+.wf-ev::before{content:"";position:absolute;left:13px;top:34px;bottom:-9px;width:2px;background:#232a35}.wf-ev:last-child::before{display:none}
+.wf-ev .d{width:28px;height:28px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c)}
+.wf-ev b{font-size:13.5px;font-weight:600}.wf-ev .sub{font-size:12px}
+.wf-ev time{font-size:12px;color:var(--muted);font-family:var(--mono);white-space:nowrap;padding-top:4px}
+.wf-tf{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.wf-tf button{font:inherit;font-size:12px;padding:5px 12px;border-radius:999px;border:1px solid var(--line2);background:#161b22;color:var(--muted);cursor:pointer}
+.wf-tf button.on{background:#1f2a44;border-color:#3b82f6;color:var(--ink)}
+.wf-gau{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.wf-gau>div{padding:12px;border-radius:14px;background:var(--deep);border:1px solid var(--line);text-align:center}
+.wf-gau b{display:block;font-size:22px;color:var(--c)}.wf-gau span{font-size:11.5px;color:var(--muted)}
+.wf-spk{width:100%;height:86px;display:block}
+.wf-tb{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+.wf-tb th{text-align:left;font-size:11.5px;color:var(--muted);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card)}
+.wf-tb td{padding:7px 10px;border-bottom:1px solid #1c222b}.wf-tb td:last-child{text-align:right;font-family:var(--mono)}
+.wf-tb tr.g td{text-align:left!important;font-family:inherit!important;background:#121821;color:#79b8ff;font-weight:600;font-size:12px;padding-top:12px}
+.wf-tb tr:hover td{background:#18202b}
+.wf-tbw{max-height:460px;overflow:auto;border-radius:12px;border:1px solid var(--line)}
+.wf-raw{border-radius:14px;border:1px solid var(--line);margin-top:10px;overflow:hidden}
+.wf-raw summary{cursor:pointer;padding:11px 14px;font-family:var(--mono);font-size:12.5px;background:#121821;list-style:none;display:flex;gap:10px;align-items:center}
+.wf-raw summary::-webkit-details-marker{display:none}.wf-raw summary::before{content:"›";color:var(--muted);transition:.2s}.wf-raw[open] summary::before{transform:rotate(90deg)}
+.wf-raw summary .sub{margin-left:auto;font-family:inherit}
+.wf-raw pre{margin:0;padding:12px 14px;font-size:12px;max-height:380px;overflow:auto;background:var(--deep);color:#c9d1d9}
+.wf-trf{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.wf-ph .wf-k::before{background:#2a3342}.wf-ph .wf-k .r .ah-ic,.wf-ph h3 svg{color:#5b6573}.wf-ph .wf-k .n,.wf-ph .wf-kv>b,.wf-ph .wf-gau b,.wf-ph .wf-trf b{color:#4b5563}
+.wf-ph .wf-av{background:linear-gradient(135deg,#232c3b,#1a2130);box-shadow:none;color:#5b6573}.wf-ph .wf-hero h2{color:#8b949e}
+.wf-ph .wf-bars .pr i{background:#202836!important}.wf-ph .wf-st .b{background:#202836}
+.wf-vz{font-size:12.5px;color:#5b6573;text-align:center;padding:14px 0}
+.wf-aviso{display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:16px;margin-bottom:14px;background:rgba(227,179,65,.1);border:1px solid rgba(227,179,65,.35);color:#e3b341;font-size:13.5px}
+.wf-erro{display:flex;gap:14px;align-items:flex-start;padding:18px 20px;border-radius:18px;margin-bottom:14px;background:rgba(244,112,103,.08);border:1px solid rgba(244,112,103,.35)}
+.wf-erro .ah-ic{color:#f47067;flex:none}.wf-erro b{display:block;margin-bottom:4px}
+.wf-abas{display:flex;gap:8px;margin-bottom:14px;padding:6px;border-radius:20px;background:#0f141b;border:1px solid var(--line);overflow-x:auto}
+.wf-aba{display:flex;align-items:center;gap:10px;flex:1;min-width:220px;padding:10px 14px;border-radius:15px;border:1px solid transparent;background:none;color:var(--muted);font:inherit;cursor:pointer;text-align:left;transition:.18s}
+.wf-aba:hover{background:#161d27;color:var(--ink2)}
+.wf-aba.on{background:linear-gradient(135deg,#1b2a42,#172031);border-color:#2f4a75;color:var(--ink);box-shadow:0 6px 18px rgba(0,0,0,.28)}
+.wf-aba .ic{width:34px;height:34px;flex:none;border-radius:11px;display:grid;place-items:center;background:#1b2230;color:#79b8ff}.wf-aba.on .ic{background:linear-gradient(135deg,#1f6feb,#8957e5);color:#fff}
+.wf-aba .t{display:flex;flex-direction:column;min-width:0;flex:1}.wf-aba .t b{font-size:14px}.wf-aba .t span{font-size:11.5px;font-family:var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wf-aba .pt{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 0 4px rgba(255,255,255,.04)}
+.wf-tm{cursor:help;text-decoration:underline dotted rgba(139,148,158,.6);text-underline-offset:3px}
+.wf-fx{margin-top:8px;font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:baseline}.wf-fx b{flex:none}
+.wf-fx b{font-size:10.5px;letter-spacing:.4px;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.06);color:var(--ink2);font-weight:600}
+.wf-rm{margin-bottom:14px}
+.wf-rs{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 14px}
+.wf-rt{display:flex;align-items:flex-start;overflow-x:auto;padding:6px 2px 4px}
+.wf-rt .nd{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:112px;text-align:center}
+.wf-rt .nd .pt{width:44px;height:44px;border-radius:15px;display:grid;place-items:center;background:#18202c;border:1px solid #2a3342;color:#79b8ff}
+.wf-rt .nd b{font-size:12.5px;font-family:var(--mono);font-weight:600;white-space:nowrap}
+.wf-rt .nd time{font-size:11.5px;color:var(--muted);font-family:var(--mono)}
+.wf-rt .nd.at .pt{background:linear-gradient(135deg,#1f6feb,#8957e5);border-color:transparent;color:#fff;box-shadow:0 0 0 5px rgba(88,166,255,.16),0 8px 22px rgba(31,111,235,.35)}
+.wf-rt .nd.at b{color:#79b8ff}.wf-rt .nd.at time{color:#3fb984}
+.wf-rt .ln{flex:1;min-width:34px;max-width:150px;height:2px;margin-top:22px;background:linear-gradient(90deg,#2a3342,#3b5a8a);position:relative;border-radius:2px}
+.wf-rt .ln em{position:absolute;right:-4px;top:-7px;color:#3b5a8a;transform:rotate(90deg);display:flex}
+.wf-ph .wf-rt .nd .pt{color:#3a4352}.wf-ph .wf-rt .nd b,.wf-ph .wf-rt .nd time{color:#4b5563}
+.wf-trf>div{padding:14px;border-radius:14px;background:var(--deep);border:1px solid var(--line)}
+.wf-trf .t{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}.wf-trf b{display:block;font-size:20px;margin-top:6px}.wf-trf .sub{font-size:12px}
 </style>
 </head>
 <body>
@@ -1053,6 +1214,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
     <div class="bz-w"><label class="bz-f" id="bz_f" data-dica-lado="dir"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="bz_q" type="search" placeholder="Buscar" aria-label="Busca geral" autocomplete="off" autocapitalize="off" spellcheck="false"><span class="bz-k">Ctrl K</span></label></div>
     <nav aria-label="Menu principal">
       <a href="#/" data-r="home"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span class="rot">Home</span></a>
+      <a href="#/checklist" data-r="checklist"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="m9 9 1.5 1.5L13 8"/><path d="m9 15 1.5 1.5L13 14"/><path d="M15 9.5h1M15 15.5h1"/></svg><span class="rot">Checklist</span></a>
       <div class="grp">
         <button type="button" id="btlinks" class="pai" aria-expanded="false" aria-controls="sublinks"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l3-7 4 14 3-7h2"/></svg><span class="rot" style="flex:1;text-align:left">Painel de Links</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="subm rot" id="sublinks" hidden><a href="#/links/dashboard" data-r="links-dash">Dashboard</a><a href="#/links" data-r="links-painel">Failover</a><a href="#/links/historico" data-r="links-hist">Histórico</a></div>
@@ -1068,6 +1230,10 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       <div class="grp">
         <button type="button" id="btaci" class="pai" aria-expanded="false" aria-controls="subaci"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v10M11 6.5l-5 11M13 6.5l5 11"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">ACI <span class="tag">PROTÓTIPO</span></span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="subm rot" id="subaci" hidden><a href="#/aci/dashboard" data-r="aci-dash">Dashboard</a><a href="#/aci/switch" data-r="aci-sw">Switch</a><a href="#/aci/bgp" data-r="aci-bgp">BGP</a><a href="#/aci/inventario" data-r="aci-inv">Inventário</a><a href="#/aci/interfaces" data-r="aci-int">Interfaces</a><a href="#/aci/transceivers" data-r="aci-trx">Transceivers</a><a href="#/aci/health" data-r="aci-saude">System Health</a><a href="#/aci" data-r="aci-nova">Nova mudança</a><a href="#/aci/historico" data-r="aci-hist">Histórico</a><a href="#/aci/config" data-r="aci-config" id="aci_cfg_lnk">Configuração</a></div>
+      </div>
+      <div class="grp">
+        <button type="button" id="btwifi" class="pai" aria-expanded="false" aria-controls="subwifi"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M2 9a15 15 0 0 1 20 0"/><path d="M12 19.5h.01"/></svg><span class="rot" style="flex:1;text-align:left">Wi-Fi</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="subm rot" id="subwifi" hidden><a href="#/wifi/client" data-r="wifi-client">Client Status</a></div>
       </div>
       <div class="grp">
         <button type="button" id="bteqx" class="pai" aria-expanded="false" aria-controls="subeqx"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span class="rot" style="flex:1;text-align:left">Equinix</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -1249,6 +1415,10 @@ $('#btcloud').onclick = () => {
 $('#bteqx').onclick = () => {
   if (menu.classList.contains('fechado')) { location.hash = '#/equinix'; return; }
   abrirSub('#bteqx', '#subeqx', $('#subeqx').hidden);
+};
+$('#btwifi').onclick = () => {
+  if (menu.classList.contains('fechado')) { location.hash = '#/wifi/client'; return; }
+  abrirSub('#btwifi', '#subwifi', $('#subwifi').hidden);
 };
 $('#btaci').onclick = () => {
   if (menu.classList.contains('fechado')) { location.hash = '#/aci'; return; }
@@ -6971,8 +7141,8 @@ async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
   $('#tb_pag').replaceChildren();  // tira o cabeçalho da página anterior da barra de cima: senão um id repetido (ex.: #sw_q de switch para switch) acha o elemento antigo
-  const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/equinix') ? 'eqx' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/dominios') ? 'dom' : h.startsWith('/ferramentas') ? 'ferr' : h.startsWith('/admin') ? 'admin' : 'home';
-  const sub = sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/config') ? 'aci-config' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/switch') ? 'aci-sw' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/config') ? 'dns-config' : h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : h.startsWith('/f5/config') ? 'f5-config' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
+  const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/equinix') ? 'eqx' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/dominios') ? 'dom' : h.startsWith('/ferramentas') ? 'ferr' : h.startsWith('/admin') ? 'admin' : h.startsWith('/checklist') ? 'checklist' : h.startsWith('/wifi') ? 'wifi' : 'home';
+  const sub = sec === 'wifi' ? 'wifi-client' : sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/config') ? 'aci-config' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/switch') ? 'aci-sw' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/config') ? 'dns-config' : h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : h.startsWith('/f5/config') ? 'f5-config' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
@@ -6980,6 +7150,7 @@ async function rota() {
   $('#btapis').classList.toggle('ativo', sec === 'apis');
   $('#btdns').classList.toggle('ativo', sec === 'dns');
   $('#btaci').classList.toggle('ativo', sec === 'aci');
+  $('#btwifi').classList.toggle('ativo', sec === 'wifi');
   $('#bteqx').classList.toggle('ativo', sec === 'eqx');
   $('#btsys').classList.toggle('ativo', sec === 'syslog');
   $('#btcloud').classList.toggle('ativo', sec === 'cloud');
@@ -6992,6 +7163,8 @@ async function rota() {
   if (sec === 'dns') abrirSub('#btdns', '#subdns', true);
   if (sec === 'lg') { abrirSub('#btlg', '#sublg', true); return ({'lg-dash': () => viewLgDash(), 'lg-hist': () => location.replace('#/lg'), 'lg-consulta': () => viewLgConsulta(), 'lg-config': viewLgConfig}[sub] || viewLgDash)(); }
   if (sec === 'ferr') return viewFerramentas();
+  if (sec === 'checklist') return viewChecklist();
+  if (sec === 'wifi') { abrirSub('#btwifi', '#subwifi', true); return viewWifiCliente(); }
   if (sec === 'eqx') { abrirSub('#bteqx', '#subeqx', true); const r = h.startsWith('/equinix/config') ? 'eqx-config' : h.startsWith('/equinix/temperatura') ? 'eqx-temp' : h.startsWith('/equinix/energia') ? 'eqx-energia' : h.startsWith('/equinix/mapa') ? 'eqx-mapa' : 'eqx-dash'; document.querySelectorAll('#subeqx a').forEach(a => a.classList.toggle('ativo', a.dataset.r === r)); return ({'eqx-config': viewEqxConfig, 'eqx-temp': viewEqxTemperatura, 'eqx-energia': viewEqxEnergia, 'eqx-mapa': viewEqxMapa, 'eqx-dash': viewEqx})[r](); }
   if (sec === 'dom') { abrirSub('#btdom', '#subdom', true); return (sub === 'dom-config' ? viewDomConfig : viewDominios)(); }
   if (sec === 'cloud') { abrirSub('#btcloud', '#subcloud', true); return ({'cloud-hist': () => viewCloudHist(), 'cloud-config': viewCloudConfig}[sub] || viewCloudDash)(); }
@@ -8228,6 +8401,353 @@ function eqxLigar() {
   if (EQX.d) eqzLigar(EQX, EQX.d, eqxCarregar);
   const at = $('#eqx_at'); if (at) at.onclick = async () => { at.disabled = true; at.classList.add('gira'); const r = await api('/api/equinix/coletar', {method: 'POST'}); at.disabled = false; at.classList.remove('gira');
     if (!r.ok && r.erro) toast(r.erro, true); else { const V = Object.values(r.relatorios || {}), n = V.reduce((t, x) => t + (x.relatorios || 0), 0), f = V.filter(x => x.erro); toast(f.length ? `Coleta com falha: ${f[0].erro}` : n ? `${n} relatório(s) novo(s) gravado(s)` : 'Nenhum relatório novo na Equinix', !!f.length); } eqxCarregar(); };
+}
+// ---------------------------------------------------------------- Checklist do ambiente
+const CHK = {d: null, t: null, fechados: new Set()};  // fechados: sites com o cartão recolhido (mantém entre atualizações)
+const CHK_IC = {
+  ok: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="#3fb984"/><path d="m8 12.5 2.8 2.8L16.5 9.5" fill="none" stroke="#0b1a12" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  warn: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" fill="#e3b341"/><path d="M12 9v4.5M12 17h.01" stroke="#1d1605" stroke-width="2.3" stroke-linecap="round"/></svg>',
+  crit: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#f47067"/><path d="M12 7v6M12 16.5h.01" stroke="#2a0b09" stroke-width="2.4" stroke-linecap="round"/></svg>',
+  info: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#58a6ff"/><path d="M12 11v6M12 7.5h.01" stroke="#06172b" stroke-width="2.4" stroke-linecap="round"/></svg>'};
+const CHK_ST = {ok: ['OK', '#3fb984'], warn: ['WARN', '#e3b341'], crit: ['CRIT', '#f47067']};
+// ---------------------------------------------------------------- Wi-Fi › Client Status
+const WF = {d: null, q: '', ev: 'todos', mf: ''};
+const WF_IC = {
+  wifi: '<path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M2 9a15 15 0 0 1 20 0"/><path d="M12 19.5h.01"/>',
+  busca: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  sinal: '<path d="M4 20v-3"/><path d="M9 20v-7"/><path d="M14 20v-11"/><path d="M19 20V4"/>',
+  vel: '<path d="M12 14l4-4"/><path d="M3.3 17a9 9 0 1 1 17.4 0"/>', retry: '<path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/>',
+  ack: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', canal: '<path d="M3 12h4l3-8 4 16 3-8h4"/>', ruido: '<path d="M2 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/>',
+  banda: '<path d="M4 20h16"/><path d="M6 16V9"/><path d="M11 16V5"/><path d="M16 16v-4"/>', deauth: '<path d="M18.4 5.6 5.6 18.4"/><circle cx="12" cy="12" r="9"/>',
+  roam: '<path d="M7 7h10l-3-3"/><path d="M17 17H7l3 3"/>', ap: '<rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 17h.01"/><path d="M8 10a5.5 5.5 0 0 1 8 0"/><path d="M5.5 7.5a9 9 0 0 1 13 0"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', lap: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 20h20"/>', fone: '<rect x="7" y="2" width="10" height="20" rx="3"/><path d="M11 18h2"/>',
+  up: '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>', down: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>', mov: '<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>'};
+const wfIco = (k, s = 17) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WF_IC[k]}</svg>`;
+const wfMac = v => /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$|^([0-9a-f]{4}\.){2}[0-9a-f]{4}$|^[0-9a-f]{12}$/i.test(String(v).trim());
+const wfN = (v, d = 0) => v == null ? '-' : Number(v).toLocaleString('pt-BR', {maximumFractionDigits: d, minimumFractionDigits: 0});
+const wfBytes = v => { if (v == null) return '-'; const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0, x = +v; while (x >= 1024 && i < 4) { x /= 1024; i++; } return wfN(x, i ? 1 : 0) + ' ' + u[i]; };
+const WF_COR = {ok: '#3fb984', al: '#e3b341', fa: '#f47067', info: '#58a6ff'};
+
+function viewWifiCliente() {
+  const q = decodeURIComponent((location.hash.split('?q=')[1] || '').split('&')[0]);
+  $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">Wi-Fi</div><h1 style="margin-top:4px">Client Status</h1><div class="sub" style="margin-top:2px" id="wf_sub">Diagnóstico em tempo real do cliente via Aruba Mobility Conductor</div></div><div id="wf_badge"></div></div>
+    <form class="wf-busca" id="wf_f" autocomplete="off">${wfIco('busca', 20)}<input id="wf_q" placeholder="MAC address ou usuário" spellcheck="false" maxlength="80" value="${esc(q)}" aria-label="MAC address ou usuário"><span class="wf-tipo" id="wf_tp">-</span><button class="btn pri" id="wf_bt">Consultar</button></form>
+    <div id="wf" style="margin-top:16px"></div></div>`;
+  const inp = $('#wf_q'), tp = () => { const v = inp.value.trim(), m = wfMac(v); $('#wf_tp').className = 'wf-tipo' + (v ? (m ? ' mac' : ' usr') : ''); $('#wf_tp').textContent = v ? (m ? 'MAC address' : 'Usuário') : '-'; };
+  inp.oninput = tp; tp();
+  $('#wf_f').onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if (!v) return inp.focus(); const h = '#/wifi/client?q=' + encodeURIComponent(v); if (location.hash === h) wfConsultar(v); else location.hash = h; };
+  if (q) wfConsultar(q);
+  else { wfDesenhar(true); inp.focus(); }
+}
+async function wfConsultar(q, mac) {
+  WF.q = q; const usr = !wfMac(q) && !mac;
+  const passos = (usr ? [['ses', 'Localizando sessões do usuário (global-user-table)'], ['st', 'Consultando o Client Status de cada sessão no Conductor']] : [['st', 'Consultando Client Status no Conductor']]).concat([['int', 'Interpretando as métricas']]);
+  wfDesenhar(true, `<div class="card wf-passos" id="wf_ps" style="margin:0 auto 14px">${passos.map((p, i) => `<div class="wf-passo${i ? '' : ' at'}" data-p="${p[0]}"><i></i>${esc(p[1])}</div>`).join('')}</div>`);
+  $('#wf_bt').disabled = true; $('#wf_badge').innerHTML = '';
+  let i = 0; const avanca = () => { const ps = [...document.querySelectorAll('#wf_ps .wf-passo')]; if (i < ps.length - 1) { ps[i].className = 'wf-passo ok'; ps[++i].className = 'wf-passo at'; } };
+  const t = setInterval(avanca, usr ? 1400 : 1600);
+  let r; try { r = await api('/api/wifi/cliente?q=' + encodeURIComponent(q) + (mac ? '&mac=' + encodeURIComponent(mac) : '')); } finally { clearInterval(t); if ($('#wf_bt')) $('#wf_bt').disabled = false; }
+  if (!location.hash.startsWith('#/wifi') || !$('#wf')) return;
+  const abas = r.abas || [];
+  if (!r.ok && abas.length < 2) { wfDesenhar(true, wfErroHtml(r.erro)); return; }
+  $('#wf_badge').innerHTML = r.simulado ? `<span class="wf-sim" data-dica="Sem conta da Aruba configurada no Phantom (ARUBA_USERNAME/ARUBA_PASSWORD): os dados exibidos são simulados no formato real do Conductor.">● SIMULAÇÃO</span>` : '';
+  if (!abas.length || (abas.length === 1 && abas[0].ok && !abas[0].cliente)) {
+    wfDesenhar(true, `<div class="wf-aviso">${wfIco('busca', 18)}<span><b>Cliente não encontrado.</b> ${r.nao_encontrado ? `O MAC ${esc(r.mac)} não está na global-user-table do Conductor.` : `Nenhuma sessão ativa para "${esc(q)}".`}</span></div>`);
+    return;
+  }
+  WF.resp = r; WF.abas = abas; WF.ev = 'todos'; WF.mf = ''; wfAba(0);
+}
+const wfErroHtml = e => `<div class="wf-erro"><span class="ah-ic">${wfIco('deauth', 22)}</span><div><b>Não foi possível consultar o cliente</b><span class="sub">${esc(e || 'Falha na consulta.')}</span></div></div>`;
+function wfAbasHtml() {  // uma aba por sessão (SSID), quando o usuário tem mais de um dispositivo conectado
+  if (!WF.abas || WF.abas.length < 2) return '';
+  return `<div class="wf-abas" role="tablist">${WF.abas.map((a, i) => {
+    const s = a.sessao || {}, c = a.cliente || {}, ssid = c.ssid || s.ssid || '-', so = c.so || s.device_os || '', ap = c.ap || s.ap_name || '';
+    const cor = !a.ok ? '#f47067' : !a.cliente || c.associado === false ? '#5b6573' : wfScore(a.metricas, a.trilha)[1][1];
+    const dica = !a.ok ? (a.erro || 'Falha na consulta') : !a.cliente ? 'Sem associação ativa' : `Saúde ${wfScore(a.metricas, a.trilha)[0]} · ${wfScore(a.metricas, a.trilha)[1][0]}`;
+    return `<button class="wf-aba${i === WF.aba ? ' on' : ''}" role="tab" aria-selected="${i === WF.aba}" data-wfaba="${i}"><span class="ic">${wfIco(/ios|android/i.test(so) ? 'fone' : 'lap', 17)}</span><span class="t"><b>${esc(ssid)}</b><span>${esc(a.mac)}${ap ? ' · ' + esc(ap) : ''}</span></span><i class="pt" style="background:${cor}" data-dica="${esc(dica)}"></i></button>`;
+  }).join('')}</div>`;
+}
+function wfAba(i) {
+  WF.aba = i; const a = WF.abas[i], abas = wfAbasHtml();
+  if (!a.ok) wfDesenhar(true, abas + wfErroHtml(a.erro));
+  else if (!a.cliente) wfDesenhar(true, abas + `<div class="wf-aviso">${wfIco('ap', 18)}<span><b>Sem associação ativa.</b> O MAC ${esc(a.mac)} não foi encontrado associado no Conductor.</span></div>`);
+  else { WF.d = {...WF.resp, ...a}; wfDesenhar(false, abas); }
+  document.querySelectorAll('[data-wfaba]').forEach(b => b.onclick = () => { if (+b.dataset.wfaba !== WF.aba) { WF.ev = 'todos'; WF.mf = ''; wfAba(+b.dataset.wfaba); } });
+}
+function wfScore(m, tr) {
+  let s = 100; const P = [];
+  if (m.snr != null) { if (m.snr < 15) s -= 35; else if (m.snr < 25) s -= 15; }
+  if (m.tx_retry_pct != null) { if (m.tx_retry_pct >= 20) s -= 20; else if (m.tx_retry_pct >= 10) s -= 10; }
+  if (m.tx_missed_ack_pct != null && m.tx_missed_ack_pct >= 10) s -= 8;
+  if (m.busy_64s != null) { if (m.busy_64s >= 70) s -= 20; else if (m.busy_64s >= 50) s -= 10; }
+  if (m.rx_bad_pct != null && m.rx_bad_pct >= 5) s -= 5;
+  const hoje = tr.deauth.length ? tr.deauth[0].quando.slice(0, 6) : '', nd = tr.deauth.filter(e => e.quando.slice(0, 6) === hoje).length;
+  if (nd >= 3) s -= 8;
+  s = Math.max(0, Math.min(100, s));
+  return [s, s >= 85 ? ['Excelente', '#3fb984'] : s >= 70 ? ['Bom', '#8fce5a'] : s >= 50 ? ['Regular', '#e3b341'] : ['Ruim', '#f47067']];
+}
+const wfNiv = (v, bom, ruim, inv) => v == null ? '#58a6ff' : inv ? (v >= bom ? '#3fb984' : v >= ruim ? '#e3b341' : '#f47067') : (v < bom ? '#3fb984' : v < ruim ? '#e3b341' : '#f47067');
+function wfKpi(ic, rot, v, un, sub, cor, pct, dica) {
+  return `<div class="wf-k" style="--c:${cor}"${dica ? ` data-dica="${esc(dica)}"` : ''}><div class="r"><span class="ah-ic">${wfIco(ic, 16)}</span>${rot}</div><div class="n">${v}${un ? `<small>${un}</small>` : ''}</div>${sub ? `<div class="s">${sub}</div>` : ''}${pct != null ? `<div class="bar"><i style="width:${Math.max(2, Math.min(100, pct))}%"></i></div>` : ''}</div>`;
+}
+function wfBarras(series, cores, nomes, rot = x => x) {  // barras agrupadas: series = [[ [rótulo, valor], ...], ...]
+  let lbl = [...new Set(series.flatMap(s => s.map(x => x[0])))];
+  if (!lbl.length) {  // sem dados: barras de esqueleto
+    const n = rot === 'mcs' ? 12 : 9;
+    return `<div class="wf-bars">${Array.from({length: n}, (_, i) => `<div class="col"><div class="pr"><i style="height:${18 + 60 * Math.exp(-((i - n * .6) ** 2) / 6)}%"></i></div><span>${rot === 'mcs' ? i : '-'}</span></div>`).join('')}</div><div class="wf-leg">${nomes.map((n, i) => `<span><i style="background:${cores[i]};opacity:.35"></i>${esc(n)}</span>`).join('')}</div>`;
+  }
+  if (rot === 'mcs') lbl.sort((a, b) => +a - +b);
+  const tot = series.map(s => s.reduce((a, x) => a + x[1], 0) || 1), max = Math.max(...series.map((s, i) => Math.max(0, ...s.map(x => x[1] / tot[i] * 100))), 1);
+  return `<div class="wf-bars">${lbl.map(l => `<div class="col"><div class="pr">${series.map((s, i) => { const x = s.find(y => y[0] === l), v = x ? x[1] : 0, p = v / tot[i] * 100; return `<i style="height:${p / max * 100}%;background:${cores[i]}" data-dica="${esc(nomes[i])} ${esc(rot === 'mcs' ? 'MCS ' + l : l)}\n${wfN(v)} quadros (${wfN(p, 1)}%)"></i>`; }).join('')}</div><span>${esc(rot === 'mcs' ? l : String(l).replace(' Mbps', ''))}</span></div>`).join('')}</div>
+    <div class="wf-leg">${nomes.map((n, i) => `<span><i style="background:${cores[i]}"></i>${esc(n)}</span>`).join('')}</div>`;
+}
+function wfEmp(rot, pares, cores, fmt = x => x) {  // barra empilhada de proporção
+  const tot = pares.reduce((a, x) => a + x[1], 0);
+  if (!tot) return `<div class="wf-st"><div class="l"><span>${rot}</span><b>-</b></div><div class="b"></div></div>`;
+  return `<div class="wf-st"><div class="l"><span>${rot}</span><b>${pares.filter(x => x[1]).map(x => `${fmt(x[0])} ${wfN(x[1] / tot * 100, x[1] / tot < .1 ? 1 : 0)}%`).join(' · ')}</b></div><div class="b">${pares.filter(x => x[1]).map((x, i) => `<i style="width:${x[1] / tot * 100}%;background:${cores[i % cores.length]}" data-dica="${esc(fmt(x[0]))}\n${wfN(x[1])} quadros (${wfN(x[1] / tot * 100, 1)}%)"></i>`).join('')}</div></div>`;
+}
+function wfSpark(series, cores) {
+  const W = 600, H = 86, n = Math.max(...series.map(s => s.length)); if (n < 2) return '';
+  const px = i => i / (n - 1) * W, py = v => H - 6 - v / 100 * (H - 12);
+  return `<svg class="wf-spk" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${[25, 50, 75].map(g => `<line x1="0" x2="${W}" y1="${py(g)}" y2="${py(g)}" stroke="#232a35" stroke-dasharray="3 5"/>`).join('')}${series.map((s, k) => `<path d="M0 ${H} ${s.map((v, i) => `L${px(i)} ${py(v)}`).join(' ')} L${px(s.length - 1)} ${H}Z" fill="${cores[k]}" opacity=".12"/><path d="${s.map((v, i) => `${i ? 'L' : 'M'}${px(i)} ${py(v)}`).join(' ')}" fill="none" stroke="${cores[k]}" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`).join('')}</svg>`;
+}
+const WF_VAZIO = {cliente: {mac: '', flags: []}, metricas: {}, dist: {tx_mcs: [], rx_mcs: [], tx_taxa: [], rx_taxa: [], tx_nss: [], rx_nss: [], tx_bw: [], rx_bw: [], tx_gi: [], rx_gi: [], tx_wmm: [], rx_wmm: [], radio_tx_wmm: [], radio_tx_wmm_drop: []},
+  trilha: {deauth: [], alertas: [], mobilidade: []}, secoes: {}, analises: [], brutos: []};
+const WF_MES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function wfRoamHtml(r, vz) {  // trajeto de APs do dia (Mobility Trail), do primeiro ao AP atual
+  const c = r.cliente, tit = `<h3>${wfIco('roam')} <span class="wf-tm" data-dica="Roaming é quando o dispositivo troca de AP. O trajeto mostra por quais APs ele passou hoje, na ordem, até o AP atual (destacado). Trocar ao andar pelo escritório é normal; idas e voltas entre os mesmos APs com o dispositivo parado indicam APs disputando o cliente.">Roaming de hoje</span>`;
+  if (vz) return `<div class="card wf-c wf-rm">${tit}<span class="sub">Mobility Trail</span></h3><div class="wf-rt">${[0, 1, 2].map(i => `${i ? '<i class="ln"></i>' : ''}<div class="nd"><span class="pt">${wfIco('ap', 18)}</span><b>AP</b><time>--:--</time></div>`).join('')}</div></div>`;
+  const q = (r.quando || '').match(/^(\d{4})-(\d{2})-(\d{2})/), hoje = q ? `${WF_MES[+q[2] - 1]} ${+q[3]}` : '';
+  const P = [];
+  [...(r.trilha.mobilidade || [])].reverse().forEach(e => {
+    const m = /^(\w{3})\s+(\d+)\s+(\d\d:\d\d)/.exec(e.Timestamp || '');
+    if (!m || `${m[1]} ${+m[2]}` !== hoje) return;
+    const ap = e['AP-name'] || '-';
+    if (P.length && P[P.length - 1].ap === ap) return;  // mesma AP (ex.: troca de VLAN) não conta como roaming
+    P.push({ap, h: m[3], bssid: e.BSSID || ''});
+  });
+  if (c.ap && (!P.length || P[P.length - 1].ap !== c.ap)) P.push({ap: c.ap, h: '', bssid: c.bssid});
+  const trocas = Math.max(0, P.length - 1), uniq = new Set(P.map(x => x.ap)).size;
+  const vai = {}; for (let i = 1; i < P.length; i++) { const k = [P[i - 1].ap, P[i].ap].sort().join('|'); vai[k] = (vai[k] || 0) + 1; }
+  const pp = Object.entries(vai).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1])[0];
+  const cor = trocas >= 6 ? '#f0883e' : trocas >= 3 ? '#e3b341' : '#3fb984';
+  const res = `<div class="wf-rs"><span class="wf-chip" style="border-color:${cor}55;color:${cor}"><b style="color:inherit">${trocas}</b>${trocas === 1 ? 'troca de AP' : 'trocas de AP'}</span><span class="wf-chip"><b>${uniq}</b>${uniq === 1 ? 'AP' : 'APs diferentes'}</span>${c.ap ? `<span class="wf-chip"><b>Atual</b>${esc(c.ap)}${c.tempo_assoc ? ' há ' + esc(c.tempo_assoc) : ''}</span>` : ''}${pp ? `<span class="wf-chip" style="border-color:#f0883e55;color:#f0883e" data-dica="O dispositivo foi e voltou entre estes dois APs ${pp[1]} vezes hoje.">Ida e volta: ${esc(pp[0].replace('|', ' ⇄ '))}</span>` : ''}</div>`;
+  const nos = P.map((x, i) => { const at = i === P.length - 1 && x.ap === c.ap;
+    return `${i ? `<i class="ln"><em>${wfIco('up', 12)}</em></i>` : ''}<div class="nd${at ? ' at' : ''}" data-dica="${esc(x.ap)}${x.bssid ? '\nBSSID ' + esc(x.bssid) : ''}${x.h ? '\nEntrou às ' + x.h : ''}${at ? '\nAP atual' : ''}"><span class="pt">${wfIco('ap', 18)}</span><b>${esc(x.ap)}</b><time>${at ? (x.h ? x.h + ' · agora' : 'agora') : x.h}</time></div>`; }).join('');
+  return `<div class="card wf-c wf-rm">${tit}<span class="sub">${trocas ? 'Mobility Trail' : 'Nenhuma troca de AP hoje'}</span></h3>${res}<div class="wf-rt">${nos || '<div class="wf-vz">Sem registro de AP hoje.</div>'}</div></div>`;
+}
+function wfDesenhar(vz, topo = '') {  // vz: layout com os cards vazios (antes da consulta, carregando, erro ou não encontrado)
+  const r = vz ? WF_VAZIO : WF.d, c = r.cliente, m = r.metricas, D = r.dist, tr = r.trilha, [sc0, [scN0, scC0]] = wfScore(m, tr);
+  const semAs = !vz && c.associado === false, sc = vz || semAs ? '-' : sc0, scN = vz ? 'Saúde' : semAs ? 'Sem associação' : scN0, scC = vz || semAs ? '#3a4352' : scC0;
+  if (!vz) { $('#wf_q').value = WF.q; $('#wf_q').oninput(); }
+  const RC = 2 * Math.PI * 50, hora = (r.quando || '').slice(11, 19);
+  if (vz) $('#wf_sub').textContent = 'Diagnóstico em tempo real do cliente via Aruba Mobility Conductor';
+  else $('#wf_sub').textContent = `Consulta às ${hora} em ${wfN(r.duracao_ms / 1000, 1)} s${r.rotas && r.rotas.status ? ` · API: ${r.rotas.status}` : ''}`;
+  const kvs = L => L.filter(x => vz || (x[1] != null && x[1] !== '' && x[1] !== '-')).map(x => `<span${x[2] ? ` class="wf-tm" data-dica="${esc(x[2])}"` : ''}>${x[0]}</span><b>${vz ? '-' : esc(x[1])}</b>`).join('');
+  const tt = (t, d) => `<span class="wf-tm" data-dica="${esc(d)}">${t}</span>`;
+  const movel = /ios|android/i.test(c.so || '');
+  const hero = `<div class="wf-hero"><div class="wf-av">${wfIco(movel ? 'fone' : 'lap', 32)}</div>
+    <div style="min-width:0"><h2>${vz ? 'Nenhum cliente consultado' : esc(c.usuario || c.mac)}</h2><div class="mac" style="margin-top:4px">${vz ? 'MAC address · IP' : `${esc(c.mac)}${c.ip ? ` · ${esc(c.ip)}` : ''}`}</div>
+      <div class="wf-chips">${[['SSID', c.ssid], ['VLAN', c.vlan], ['AP', c.ap], ['Role', c.role], ['Auth', c.auth_metodo], ['SO', c.so], ['MD', c.md], ['Conductor', c.controller]].filter(x => vz || x[1]).map(x => `<span class="wf-chip"><b>${x[0]}</b>${vz ? '-' : esc(x[1])}</span>`).join('')}</div></div>
+    <div class="wf-sc" data-dica="Saúde da conexão calculada a partir de SNR, retransmissões, ACKs perdidos, ocupação do canal, quadros com erro e desconexões recentes."><svg width="116" height="116" viewBox="0 0 116 116"><circle cx="58" cy="58" r="50" fill="none" stroke="#232a35" stroke-width="10"/><circle cx="58" cy="58" r="50" fill="none" stroke="${scC}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${RC}" stroke-dashoffset="${vz || semAs ? RC : RC * (1 - sc / 100)}" style="transition:stroke-dashoffset 1s"/></svg><div class="v"><b style="color:${scC}">${sc}</b><span>${scN}</span></div></div></div>`;
+  const roams = tr.alertas.filter(a => /roam/i.test(a.motivo)).length;
+  const ks = `<div class="wf-ks">
+    ${wfKpi('sinal', 'Client SNR', wfN(m.snr), 'dB', `Rx Last SNR ${wfN(m.rx_last_snr)} · ACK ${wfN(m.ack_snr)}`, wfNiv(m.snr, 25, 15, true), m.snr != null ? m.snr / 50 * 100 : null, 'Qualidade do sinal: diferença entre a força do sinal do AP e o ruído do ambiente. Quanto maior, melhor.\nReferência: acima de 25 dB bom · 15 a 25 dB regular · abaixo de 15 dB ruim.')}
+    ${wfKpi('vel', 'Max Negotiated Tx Rate', wfN(m.taxa_max_mbps, 0), 'Mbps', `Client bandwidth ${wfN(m.client_bw_kbps)} kbps`, '#58a6ff', null, 'Velocidade máxima de conexão combinada entre o AP e o dispositivo (taxa física do rádio, chamada de PHY). Não é a velocidade de internet: na prática a transferência real fica perto da metade disso.\nDepende do sinal, da largura do canal e de quantas antenas (streams) o dispositivo usa.')}
+    ${wfKpi('retry', 'Tx Retry', wfN(m.tx_retry_pct, 1), '%', `${wfN(m.tx_retry)} de ${wfN(m.tx_frames)} quadros`, wfNiv(m.tx_retry_pct, 10, 20), m.tx_retry_pct, 'Percentual de pacotes que o AP precisou reenviar ao cliente porque não chegaram na primeira tentativa.\nReferência: abaixo de 10% normal · 10 a 20% atenção · acima de 20% problema.')}
+    ${wfKpi('ack', 'Tx Missed ACKs', wfN(m.tx_missed_ack_pct, 1), '%', `${wfN(m.tx_missed_ack)} ACKs perdidos`, wfNiv(m.tx_missed_ack_pct, 10, 20), m.tx_missed_ack_pct, 'Pacotes enviados pelo AP que ficaram sem a confirmação de recebimento (ACK) do cliente.\nReferência: abaixo de 10% normal · 10 a 20% atenção · acima de 20% problema.')}
+    ${wfKpi('canal', 'Channel Busy 64s', wfN(m.busy_64s), '%', `Canal ${esc(m.canal || '-')} · 1s ${wfN(m.busy_1s)}% · 4s ${wfN(m.busy_4s)}%`, wfNiv(m.busy_64s, 50, 70), m.busy_64s, 'Percentual do tempo em que o canal do AP esteve ocupado (média de 64 segundos). Canal ocupado faz todo mundo esperar para transmitir.\nReferência: abaixo de 50% normal · 50 a 70% atenção · acima de 70% congestionado.')}
+    ${wfKpi('ruido', 'Channel Noise', wfN(m.ruido_dbm), 'dBm', `Channel Frame Error ${wfN(m.canal_erro_pct)}%`, wfNiv(m.ruido_dbm, -85, -75), null, 'Ruído de fundo do canal medido pelo AP (interferência de outras redes e equipamentos). Quanto mais negativo, melhor.\nReferência: -85 dBm ou menos normal · -85 a -75 atenção · acima de -75 problema.')}
+    ${wfKpi('deauth', 'Deauths', vz ? '-' : wfN(tr.deauth.length), '', vz ? '' : esc(c.deauth_ultimo || 'Nenhum registro'), tr.deauth.length >= 5 ? '#e3b341' : '#3fb984', null, 'Desconexões do cliente registradas pelo Conductor (Client Trail Info).\nReferência: até 2 por dia é comum · 3 ou mais no mesmo dia merece atenção.')}
+    ${wfKpi('roam', 'Roamings', vz ? '-' : wfN(roams), '', vz ? '' : tr.alertas[0] ? 'Último em ' + esc(tr.alertas[0].quando) : 'Nenhum registro', '#bc8cff', null, 'Trocas de AP (roaming) registradas pelo Conductor. Trocar ao andar pelo escritório é normal; muitas trocas com o dispositivo parado indicam APs com sinal parecido disputando o cliente.')}</div>`;
+  const ksF = vz ? ks.replace(/<div class="s">.*?<\/div>/g, '') : ks;
+  const segs = (on, cap, tot) => `<div class="wf-seg">${Array.from({length: tot}, (_, i) => `<i class="${i < on ? 'on' : i < cap ? 'cap' : ''}"></i>`).join('')}</div>`;
+  const wd = [20, 40, 80, 160, 320], wOn = wd.indexOf(m.largura_mhz) + 1, wCap = wd.indexOf(m.cap_largura_mhz) + 1;
+  const con = `<div class="card wf-c"><h3>${wfIco('wifi')} Conexão<span class="sub">${esc(m.geracao || '')}</span></h3>
+    <div class="wf-kv">${kvs([['Banda', m.banda, 'Faixa de frequência. 2,4 GHz: alcança mais longe, mas é mais lenta e congestionada. 5 GHz: mais rápida. 6 GHz (Wi-Fi 6E): a mais rápida e livre.'],
+      ['Canal', m.canal, 'Canal de rádio que o AP está usando dentro da banda.'],
+      ['PHY', c.phy, 'Como o dispositivo está conectado agora: banda, padrão (HT = Wi-Fi 4, VHT = Wi-Fi 5, HE = Wi-Fi 6, EHT = Wi-Fi 7), largura do canal em MHz e quantidade de streams (ss = antenas transmitindo ao mesmo tempo).'],
+      ['PHY capability', c.phy_cap, 'O máximo que o dispositivo suporta, no mesmo formato do PHY. Se for maior que o PHY, quem limita é o AP (configuração do rádio) ou o sinal.'],
+      ['BSSID', c.bssid, 'Endereço MAC do rádio do AP para este SSID. Identifica exatamente em qual AP e rede o dispositivo está.'],
+      ['Tempo associado', c.tempo_assoc, 'Há quanto tempo o dispositivo está conectado neste AP sem trocar.'],
+      ['Num assoc', c.num_assoc, 'Quantidade de associações do dispositivo neste AP.'],
+      ['AID', c.aid, 'Número de identificação do dispositivo dentro do AP (Association ID).'],
+      ['Band steer moves (T/S)', c.band_steer, 'Quantas vezes o AP tentou (T) e conseguiu (S) empurrar o dispositivo do 2,4 GHz para o 5 GHz, que é mais rápido.'],
+      ['AP Type', m.ap_tipo, 'Padrão Wi-Fi do rádio do AP (ex.: 802.11ax = Wi-Fi 6).']])}</div>
+    <div class="wf-cap">${vz ? `<div><div class="l"><span>Channel width</span><b>-</b></div>${segs(0, 0, 4)}</div><div><div class="l"><span>Spatial streams</span><b>-</b></div>${segs(0, 0, 4)}</div>` : ''}${wOn ? `<div><div class="l">${tt('Channel width', 'Largura do canal em uso. Mais largura = mais velocidade, mas também mais chance de interferência. A barra clara mostra até onde o dispositivo suportaria.')}<b>${m.largura_mhz} MHz${m.cap_largura_mhz ? ` de ${m.cap_largura_mhz} MHz suportados` : ''}</b></div>${segs(wOn, Math.max(wOn, wCap), 4)}</div>` : ''}
+      ${m.ss ? `<div><div class="l">${tt('Spatial streams', 'Quantas antenas transmitem ao mesmo tempo. Cada stream a mais multiplica a velocidade possível.')}<b>${m.ss}ss${m.cap_ss ? ` de ${m.cap_ss}ss` : ''}</b></div>${segs(m.ss, Math.max(m.ss, m.cap_ss || 0), 4)}</div>` : ''}</div>
+    ${c.flags.length ? `<div class="wf-flags">${c.flags.map(f => `<span class="wf-flag" data-dica="Flag ${esc(f.f)}"><i>${esc(f.f)}</i>${esc(f.nome)}</span>`).join('')}</div>` : ''}</div>`;
+  const ins = `<div class="card wf-c"><h3>${wfIco('busca')} Visão geral<span class="sub">Gerada por regras a cada consulta</span></h3><div class="eqv-ins">${r.analises.length ? r.analises.map(a => eqxInsHtml([a]).replace(/<\/div><\/div>$/, a.faixa ? `<div class="wf-fx"><b>Referência</b><span>${esc(a.faixa)}</span></div></div></div>` : '</div></div>')).join('') : '<div class="wf-vz">As análises do cliente aparecem aqui após a consulta.</div>'}</div></div>`;
+  const pk = `<div class="card wf-c"><h3>${wfIco('banda')} ${tt('Tráfego', 'Volume trocado entre o AP e o dispositivo desde a conexão. WMM é a fila de prioridade de cada pacote: BE (normal), BK (baixa prioridade), VI (vídeo) e VO (voz).')}</h3><div class="wf-trf">
+      <div><div class="t" style="color:#58a6ff">${wfIco('down', 15)} Para o cliente (Tx)</div><b>${wfBytes(m.tx_bytes)}</b><div class="sub">${wfN(m.tx_pkts)} pacotes</div></div>
+      <div><div class="t" style="color:#3fb984">${wfIco('up', 15)} Do cliente (Rx)</div><b>${wfBytes(m.rx_bytes)}</b><div class="sub">${wfN(m.rx_pkts)} pacotes</div></div></div>
+    <div style="margin-top:16px">${wfEmp('Rx frames', [['Good', (m.rx_frames || 0) - (m.rx_bad || 0)], ['Bad', m.rx_bad || 0]], ['#3fb984', '#f47067'])}
+    ${wfEmp('Rx retry', m.rx_retry_pct == null ? [] : [['Retry', Math.round(m.rx_retry_pct * 10)], ['Primeira tentativa', Math.round((100 - m.rx_retry_pct) * 10)]], ['#e3b341', '#2f6f57'])}
+    ${wfEmp('Tx WMM', D.tx_wmm, ['#58a6ff', '#3fb984', '#bc8cff', '#f0883e'])}${wfEmp('Rx WMM', D.rx_wmm, ['#58a6ff', '#3fb984', '#bc8cff', '#f0883e'])}</div></div>`;
+  const mcs = `<div class="card wf-c"><h3>${wfIco('banda')} ${tt('Distribuição de MCS', 'MCS é o nível de modulação usado em cada pacote: quanto maior o número, mais rápido, e mais sinal ele exige. Barras concentradas à direita indicam conexão boa; à esquerda, sinal fraco ou interferência.')}<span class="sub">% dos data frames</span></h3>${wfBarras([D.tx_mcs, D.rx_mcs], ['#58a6ff', '#3fb984'], ['Tx', 'Rx'], 'mcs')}</div>`;
+  const tax = `<div class="card wf-c"><h3>${wfIco('vel')} ${tt('Data frames por taxa', 'Quantidade de pacotes de dados enviados (Tx) e recebidos (Rx) em cada faixa de velocidade. Quanto mais à direita, melhor.')}<span class="sub">Mbps (Mon)</span></h3>${wfBarras([D.tx_taxa, D.rx_taxa], ['#58a6ff', '#3fb984'], ['Tx', 'Rx'])}</div>`;
+  const cores3 = ['#1f6feb', '#58a6ff', '#a5d6ff', '#bc8cff'];
+  const phy = `<div class="card wf-c"><h3>${wfIco('sinal')} ${tt('Spatial streams, channel width e guard interval', 'NSS: quantas antenas foram usadas em cada pacote. BW: largura do canal usada em cada pacote. GI: intervalo de segurança entre símbolos; 0,8 µs é o mais rápido.')}</h3>
+    ${wfEmp('Tx NSS', D.tx_nss, cores3, x => 'NSS' + x)}${wfEmp('Rx NSS', D.rx_nss, cores3, x => 'NSS' + x)}
+    ${wfEmp('Tx BW', D.tx_bw, cores3, x => x + ' MHz')}${wfEmp('Rx BW', D.rx_bw, cores3, x => x + ' MHz')}
+    ${wfEmp('Tx GI', D.tx_gi, cores3, x => x + ' µs')}${wfEmp('Rx GI', D.rx_gi, cores3, x => x + ' µs')}</div>`;
+  const busy = m.busy_serie || [], rxs = m.rx_time_serie || [];
+  const rad = `<div class="card wf-c"><h3>${wfIco('ap')} ${tt('Rádio do AP', 'Estatísticas do rádio do AP como um todo, somando todos os dispositivos conectados nele.')}<span class="sub">${vz ? 'AP · radio' : esc(c.ap) + ' · radio 1'}</span></h3>
+    <div class="wf-gau">${[['1s', m.busy_1s], ['4s', m.busy_4s], ['64s', m.busy_64s]].map(x => `<div style="--c:${wfNiv(x[1], 50, 70)}"><b>${wfN(x[1])}%</b><span>Channel Busy ${x[0]}</span></div>`).join('')}</div>
+    ${busy.length > 1 ? `<div class="sub" style="font-size:12px;margin-bottom:4px">Ocupação por intervalo de beacon</div>${wfSpark([busy, rxs], ['#f0883e', '#58a6ff'])}<div class="wf-leg"><span><i style="background:#f0883e"></i>Ch Busy</span><span><i style="background:#58a6ff"></i>Rx Time</span></div>` : ''}
+    <div class="wf-kv" style="margin-top:14px">${kvs([['Rx CRC Errors', wfN(m.radio_crc), 'Pacotes que chegaram corrompidos no AP, normalmente por interferência ou sinal fraco.'],
+      ['Rx PLCP Errors', wfN(m.radio_plcp), 'Pacotes com o cabeçalho de rádio ilegível, geralmente ruído ou sinais de outras redes no mesmo canal.'],
+      ['Rx Bad Frames', m.radio_rx_frames ? `${wfN(m.radio_rx_bad)} (${wfN(m.radio_rx_bad / m.radio_rx_frames * 100, 2)}%)` : null, 'Pacotes recebidos com erro sobre o total recebido pelo rádio. Abaixo de 1% é normal.'],
+      ['ANUL Auth Throttle Rejects', wfN(m.anul_throttle), 'Tentativas de conexão recusadas porque o dispositivo tentou autenticar vezes demais em pouco tempo.'],
+      ['ANUL Assoc Rejects', wfN(m.anul_assoc), 'Associações recusadas pelo AP (ex.: AP cheio ou política).'],
+      ['ANUL Stale STA Ageouts', wfN(m.anul_ageout), 'Dispositivos removidos do AP por ficarem inativos.']])}</div>
+    ${D.radio_tx_wmm.length ? `<div style="margin-top:14px">${D.radio_tx_wmm.map(([ac, v]) => { const dr = (D.radio_tx_wmm_drop.find(y => y[0] === ac) || [0, 0])[1]; return wfEmp(`Tx WMM [${ac}]`, [['Enviados', v - dr], ['Dropped', dr]], ['#2f6f57', '#f47067']); }).join('')}</div>` : ''}</div>`;
+  const aviso = !vz && c.associado === false ? `<div class="wf-aviso">${wfIco('ap', 18)}<span><b>Sem associação ativa.</b> O cliente está na global-user-table, mas não aparece associado a nenhum AP do ${esc(c.md || 'MD')} agora. Os dados abaixo são o histórico do Client Trail Info.</span></div>` : '';
+  $('#wf').className = vz ? 'wf-ph' : ''; WF.vz = !!vz;
+  $('#wf').innerHTML = topo + aviso + hero + wfRoamHtml(r, vz) + ksF + `<div class="wf-g2">${con}${ins}</div><div class="wf-g2">${mcs}${tax}</div><div class="wf-g3">${phy}${pk}${rad}</div>
+    <div class="wf-g2"><div class="card wf-c"><h3>${wfIco('mov')} Linha do tempo<span class="sub">Client Trail Info</span></h3><div class="wf-tf" id="wf_tf"></div><div class="wf-hl" id="wf_hl"></div></div>
+    <div class="card wf-c"><h3>${wfIco('busca')} Todas as métricas<span class="sub" id="wf_mn"></span></h3><input class="in" id="wf_mq" placeholder="Filtrar métricas" style="margin-bottom:10px;height:40px;font-size:14px;border-radius:12px"><div class="wf-tbw"><table class="wf-tb"><thead><tr><th>Parameter</th><th style="text-align:right">Value</th></tr></thead><tbody id="wf_mt"></tbody></table></div></div></div>
+    <div class="card wf-c"><h3>${wfIco('canal')} Saída dos comandos<span class="sub">${r.brutos.length} comandos</span></h3>${r.brutos.length ? '' : '<div class="wf-vz">A saída de cada comando executado no Conductor aparece aqui.</div>'}${r.brutos.map(b => `<details class="wf-raw"><summary>${esc(b.command)}<span class="sub">${b.error ? 'erro' : `${b.lines.length} linhas`}${b.duracao_ms != null ? ` · ${wfN(b.duracao_ms)} ms` : ''}</span></summary><pre>${esc(b.lines.join('\n') || b.error || '')}</pre></details>`).join('')}</div>`;
+  wfEventos(); wfMetricas();
+  $('#wf_mq').oninput = e => { WF.mf = e.target.value; wfMetricas(); };
+}
+function wfEventos() {
+  const tr = (WF.vz ? WF_VAZIO : WF.d).trilha, E = [], mes = {Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11};
+  const ts = q => { const m = /^(\w{3})\s+(\d+)\s+(\d+):(\d+):(\d+)/.exec(q || ''); return m ? ((mes[m[1]] * 31 + +m[2]) * 86400 + m[3] * 3600 + m[4] * 60 + +m[5]) : 0; };
+  tr.deauth.forEach(e => E.push({t: 'deauth', c: '#f47067', ic: 'deauth', b: e.motivo, s: 'Deauth', q: e.quando}));
+  tr.alertas.forEach(e => E.push({t: 'roam', c: '#bc8cff', ic: 'roam', b: e.motivo, s: 'Alert', q: e.quando}));
+  tr.mobilidade.forEach(e => E.push({t: 'mob', c: '#58a6ff', ic: 'mov', b: `${e['AP-name'] || '-'} · VLAN ${e.VLAN || '-'}`, s: `Mobility · ${e.ESSID || ''} · ${e.BSSID || ''}`, q: e.Timestamp}));
+  E.sort((a, b) => ts(b.q) - ts(a.q));
+  const F = [['todos', 'Todos', E.length], ['deauth', 'Deauth', tr.deauth.length], ['roam', 'Alerts', tr.alertas.length], ['mob', 'Mobility', tr.mobilidade.length]];
+  $('#wf_tf').innerHTML = F.map(f => `<button class="${WF.ev === f[0] ? 'on' : ''}" data-wfev="${f[0]}">${f[1]} ${f[2]}</button>`).join('');
+  document.querySelectorAll('[data-wfev]').forEach(b => b.onclick = () => { WF.ev = b.dataset.wfev; wfEventos(); });
+  const L = E.filter(e => WF.ev === 'todos' || e.t === WF.ev);
+  $('#wf_hl').innerHTML = L.length ? L.map(e => `<div class="wf-ev" style="--c:${e.c}"><span class="d">${wfIco(e.ic, 15)}</span><div><b>${esc(e.b)}</b><div class="sub">${esc(e.s)}</div></div><time>${esc(e.q)}</time></div>`).join('') : `<div class="wf-vz">${WF.vz ? 'Deauths, roamings e mobility do cliente aparecem aqui.' : 'Nenhum evento registrado.'}</div>`;
+}
+function wfMetricas() {
+  const NM = {assoc: 'show ap association', stats: 'show ap debug client-stats', radio: 'show ap debug radio-stats'}, f = WF.mf.trim().toLowerCase();
+  let n = 0;
+  const h = Object.entries((WF.vz ? WF_VAZIO : WF.d).secoes).map(([k, ss]) => ss.map(s => { const it = s.itens.filter(x => !f || (x[0] + ' ' + x[1]).toLowerCase().includes(f)); n += it.length; return it.length ? `<tr class="g"><td colspan="2">${esc(NM[k] || k)}${s.titulo ? ' › ' + esc(s.titulo) : ''}</td></tr>` + it.map(x => `<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td></tr>`).join('') : ''; }).join('')).join('');
+  $('#wf_mt').innerHTML = h || `<tr><td colspan="2" class="wf-vz" style="text-align:center;font-family:inherit">${WF.vz ? 'As métricas de cada comando aparecem aqui.' : 'Nenhuma métrica.'}</td></tr>`;
+  $('#wf_mn').textContent = n + ' métricas';
+}
+function viewChecklist() {
+  clearTimeout(CHK.t);
+  $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">Ambiente</div><h1 style="margin-top:4px">Checklist</h1><div class="sub" id="chk_sub" style="margin-top:2px">Gerando o checklist…</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="chk-cp"><button class="btn" id="chk_cp" aria-haspopup="true" aria-expanded="false">Copiar texto</button><span class="chk-cpm" id="chk_cpm" hidden><button data-chkcp="1">Com emoji</button><button data-chkcp="0">Sem emoji</button></span></span>${EU && EU.perfil !== 'leitura' ? '<button class="btn" id="chk_ed">Observações</button>' : ''}<button class="btn" id="chk_at">↻ Atualizar agora</button></div></div><div id="chk"><section class="card"><div class="vazio">Consultando links, F5, clouds, ACI e as demais fontes…</div></section></div></div>`;
+  $('#chk_at').onclick = () => chkCarregar(true);
+  if ($('#chk_ed')) $('#chk_ed').onclick = chkEditar;
+  const m = $('#chk_cpm'), bt = $('#chk_cp'), fecha = () => { m.hidden = true; bt.setAttribute('aria-expanded', 'false'); };
+  bt.onclick = e => { e.stopPropagation(); m.hidden = !m.hidden; bt.setAttribute('aria-expanded', String(!m.hidden)); };
+  m.querySelectorAll('[data-chkcp]').forEach(b => b.onclick = () => { fecha(); if (!CHK.d) return toast('O checklist ainda está sendo gerado.', true); copiar(chkTexto(b.dataset.chkcp === '1'), 'Checklist copiado.'); });
+  document.addEventListener('click', e => { if (!e.target.closest('.chk-cp')) fecha(); });
+  if (CHK.d) chkDesenhar();
+  chkCarregar(false);
+}
+async function chkCarregar(forcar) {
+  clearTimeout(CHK.t);
+  const b = $('#chk_at'); if (b) { b.disabled = true; b.textContent = 'Atualizando…'; }
+  const r = await api('/api/checklist' + (forcar ? '?forcar=1' : ''));
+  if (!location.hash.startsWith('#/checklist') || !$('#chk')) return;
+  if (b) { b.disabled = false; b.textContent = '↻ Atualizar agora'; }
+  if (!r.ok) { $('#chk').innerHTML = `<div class="falhou">${esc(r.erro || 'Falha ao gerar o checklist.')}</div>`; return; }
+  CHK.d = r; chkDesenhar();
+  CHK.t = setTimeout(() => { if (location.hash.startsWith('#/checklist')) chkCarregar(false); }, 5 * 60 * 1000);
+}
+const CHK_EMO = {ok: '✅', warn: '⚠️', crit: '❌'};
+const chkLinha = x => `--> ${x.obj ? `${x.obj}${x.ip && x.ip !== x.obj && !x.obj.startsWith(x.ip) ? ` (${x.ip})` : ''} --> ` : ''}[${x.cat}] ${x.msg}`;
+function chkTexto(emoji) {  // mesmo formato da mensagem do checklist matinal no WhatsApp
+  const d = CHK.d, M = d.manual, st = k => emoji ? CHK_EMO[k] : `[${CHK_ST[k][0]}]`, L = [];
+  d.sites.forEach(g => {
+    L.push(`${g.nome} ${st(g.status)}`);
+    g.itens.filter(x => x.sev !== 'info').forEach(x => L.push(chkLinha(x)));
+    L.push('');
+  });
+  if (M.obs.length) { M.obs.forEach(o => L.push(o)); L.push(''); }
+  [['PRB', M.prb], ['INC', M.inc], ['Muted', M.muted]].forEach(([k, v]) => { L.push(`${k}: ${v.length}`); v.forEach(x => L.push(x)); L.push(''); });
+  const nd = d.dominios.reduce((t, r) => t + r.dominios.length, 0);
+  L.push(`Dominios vencer: ${nd}`);
+  d.dominios.forEach(r => { L.push(r.registrador, ''); r.dominios.forEach(x => L.push(x.dominio)); L.push(''); });
+  if (!nd) L.push('');
+  if (emoji) L.push('✅ Ambiente OK', '⚠️ Observação', '❌ Incidente/Indisponibilidade');
+  return L.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+function chkDesenhar() {
+  const d = CHK.d, A = $('#chk'); if (!d || !A) return;
+  $('#chk_sub').textContent = `Gerado às ${d.gerado.slice(11, 16)} · ${d.crit} incidente${d.crit === 1 ? '' : 's'} · ${d.warn} alerta${d.warn === 1 ? '' : 's'} · atualiza sozinho a cada 5 min`;
+  const L = [], M = d.manual, COR = {ok: '#3fb984', warn: '#e3b341', crit: '#f47067', info: '#58a6ff'};
+  const nc = g => g.itens.filter(x => x.sev === 'crit').length, nw = g => g.itens.filter(x => x.sev === 'warn').length;
+  const pl = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+  // topo: um quadradinho por site com a quantidade de incidentes
+  const tiles = d.sites.map((g, i) => {
+    const c = nc(g), w = nw(g), cor = COR[g.status];
+    const num = g.status === 'ok' ? `<span class="chk-tn chk-tok">${CHK_IC.ok}</span>` : `<span class="chk-tn">${c || w}</span>`;
+    const rot = g.status === 'ok' ? 'Ambiente OK' : c ? pl(c, 'incidente', 'incidentes') + (w ? ` · ${pl(w, 'alerta', 'alertas')}` : '') : pl(w, 'alerta', 'alertas');
+    return `<button class="chk-tile" style="--c:${cor}" data-chkir="${i}" data-dica="${esc(g.nome)}: ${rot}"><span class="chk-tt">${esc(g.nome)}</span>${num}<span class="chk-tr">${rot}</span></button>`;
+  }).join('');
+  const nd = d.dominios.reduce((t, r) => t + r.dominios.length, 0);
+  const res = [['Observações', M.obs.length, M.obs.length ? 'warn' : 'n', 'chk_x_obs'], ['PRB', M.prb.length, M.prb.length ? 'warn' : 'n', 'chk_x_prb'], ['INC', M.inc.length, M.inc.length ? 'crit' : 'n', 'chk_x_inc'],
+    ['Muted', M.muted.length, M.muted.length ? 'warn' : 'n', 'chk_x_mut'], ['Domínios a vencer', nd, nd ? 'warn' : 'n', 'chk_x_dom']]
+    .map(([r, n, k, id]) => `<button class="chk-pill" style="--c:${COR[k] || '#6e7681'}" data-chkid="${id}"><b>${n}</b>${r}</button>`).join('');
+  // detalhe: um cartão por site com ocorrências; os sites sem ocorrência ficam juntos numa linha
+  const linha = x => { L.push(x); const i = L.length - 1, ir = Object.keys(x.ir || {}).length;
+    return `<div class="chk-r${ir ? ' chk-ir' : ''}" data-chk="${i}" style="--c:${COR[x.sev]}"><span class="chk-ri">${CHK_IC[x.sev]}</span><span class="chk-rc">${esc(x.cat)}</span>
+      <div class="chk-rt">${x.obj ? `<b>${esc(x.obj)}</b>${x.ip && x.ip !== x.obj && !x.obj.startsWith(x.ip) ? ` <span class="sub">${esc(x.ip)}</span>` : ''}<span class="chk-rs">·</span>` : ''}${esc(x.msg)}</div>
+      <span class="chk-ra">${esc(x.area || '')}</span>${ir ? '<svg class="chk-rg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>' : ''}</div>`; };
+  const okS = d.sites.filter(g => !g.itens.length);
+  let det = d.sites.map((g, i) => !g.itens.length ? '' : `<section class="card chk-sc${CHK.fechados.has(g.nome) ? ' fechado' : ''}" id="chk_s_${i}" style="--c:${COR[g.status]}">
+      <div class="chk-sh" role="button" tabindex="0" aria-expanded="${!CHK.fechados.has(g.nome)}" data-chkft="${esc(g.nome)}"><span class="chk-sb">${CHK_IC[g.status]}<b>${esc(g.nome)}</b></span><span class="chk-st">${CHK_ST[g.status][0]}</span>
+        <span class="sub">${[nc(g) ? pl(nc(g), 'incidente', 'incidentes') : '', nw(g) ? pl(nw(g), 'alerta', 'alertas') : '', g.itens.length - nc(g) - nw(g) ? pl(g.itens.length - nc(g) - nw(g), 'informativo', 'informativos') : ''].filter(Boolean).join(' · ')}</span>
+        <svg class="chk-sv" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div>
+      <div class="chk-rl">${g.itens.map(linha).join('')}</div></section>`).join('');
+  if (okS.length) det += `<section class="card chk-sc chk-oks" style="--c:${COR.ok}"><div class="chk-sh"><span class="chk-sb">${CHK_IC.ok}<b>Sem ocorrências</b></span></div>
+      <div class="chk-okl">${okS.map(g => `<span>${CHK_IC.ok}${esc(g.nome)}</span>`).join('')}</div></section>`;
+  const lista = (id, tit, k, itens, vazio) => `<section class="card chk-mc" id="${id}" style="--c:${COR[k] || '#6e7681'}"><div class="chk-mh"><b>${tit}</b><span class="chk-mn">${itens.length}</span></div>
+      ${itens.length ? `<ul>${itens.map(x => `<li>${x}</li>`).join('')}</ul>` : `<div class="sub">${vazio}</div>`}</section>`;
+  const doms = d.dominios.map(r => `<div class="chk-dr"><span class="chk-rc">${esc(r.registrador)}</span><ul>${r.dominios.map(x => `<li><b>${esc(x.dominio)}</b> <span class="sub">${x.dias != null && x.dias < 0 ? `expirado há ${-x.dias} dia(s)` : `${x.dias} dia(s) · ${esc(x.expira.split('-').reverse().join('/'))}`}</span></li>`).join('')}</ul></div>`).join('');
+  const man = `<div class="chk-mg">
+      ${lista('chk_x_obs', 'Observações', M.obs.length ? 'warn' : '', M.obs.map(esc), 'Nenhuma observação.')}
+      ${lista('chk_x_prb', 'PRB', M.prb.length ? 'warn' : '', M.prb.map(esc), 'Nenhum problem aberto.')}
+      ${lista('chk_x_inc', 'INC', M.inc.length ? 'crit' : '', M.inc.map(esc), 'Nenhum incidente aberto.')}
+      ${lista('chk_x_mut', 'Muted', M.muted.length ? 'warn' : '', M.muted.map(esc), 'Nenhum alerta silenciado.')}
+      <section class="card chk-mc chk-mdom" id="chk_x_dom" style="--c:${nd ? COR.warn : '#6e7681'}"><div class="chk-mh"><b>Domínios a vencer</b><span class="chk-mn">${nd}</span></div>${doms || '<div class="sub">Nenhum domínio a vencer.</div>'}</section></div>`;
+  A.innerHTML = `<div class="chk-tiles">${tiles}</div><div class="chk-pills">${res}</div>${det}${man}
+    <div class="chk-leg"><span>${CHK_IC.ok} Ambiente OK</span><span>${CHK_IC.warn} Observação</span><span>${CHK_IC.crit} Incidente/Indisponibilidade</span></div>`;
+  const rolar = el => { if (!el) return; el.style.scrollMarginTop = '16px'; el.scrollIntoView({behavior: 'smooth', block: 'start'}); el.classList.remove('chk-pisca'); void el.offsetWidth; el.classList.add('chk-pisca'); };
+  A.querySelectorAll('[data-chkft]').forEach(h => {  // clicar no cabeçalho do site recolhe ou abre os itens
+    const alt = () => { const n = h.dataset.chkft, sc = h.parentElement, f = !CHK.fechados.has(n); f ? CHK.fechados.add(n) : CHK.fechados.delete(n); sc.classList.toggle('fechado', f); h.setAttribute('aria-expanded', String(!f)); };
+    h.onclick = alt; h.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alt(); } };
+  });
+  A.querySelectorAll('[data-chkir]').forEach(b => b.onclick = () => {
+    const sc = $('#chk_s_' + b.dataset.chkir); if (sc && sc.classList.contains('fechado')) sc.querySelector('[data-chkft]').click();
+    rolar(sc || A.querySelector('.chk-oks'));
+  });
+  A.querySelectorAll('[data-chkid]').forEach(b => b.onclick = () => rolar($('#' + b.dataset.chkid)));
+  A.querySelectorAll('[data-chk]').forEach(tr => tr.onclick = () => {
+    const ir = L[+tr.dataset.chk].ir || {};
+    if (ir.h) location.hash = ir.h;
+    else if (ir.aci) location.hash = ir.node ? swLink(ir.aci, ir.node, ir.porta || '') : '#/aci/dashboard';
+    else if (ir.eqx) { EQX_IR = ir.eqx; location.hash = ir.eqx.startsWith('eqt_') ? '#/equinix/temperatura' : '#/equinix/energia'; }
+  });
+}
+function chkEditar() {
+  const M = CHK.d ? CHK.d.manual : {sites: [], apelidos: {}, obs: [], prb: [], inc: [], muted: []};
+  const ta = (id, rot, v, ph, h = 3) => `<label class="f">${rot}<textarea class="in" id="${id}" rows="${h}" placeholder="${ph}" style="resize:vertical;min-height:${h * 22 + 20}px">${esc(v.join('\n'))}</textarea></label>`;
+  dialogo(`<div><div class="aviso">CHECKLIST</div><h3 style="margin:4px 0 0">Observações</h3></div>
+    ${ta('chk_e_obs', 'Observações', M.obs, '')}
+    ${ta('chk_e_prb', 'PRB', M.prb, '')}
+    ${ta('chk_e_inc', 'INC', M.inc, '')}
+    ${ta('chk_e_mut', 'Muted', M.muted, '')}
+    ${ta('chk_e_sit', 'Sites, na ordem do checklist', M.sites, '', 4)}
+    ${ta('chk_e_ape', 'Apelidos de site (código = site)', Object.entries(M.apelidos).map(([k, v]) => `${k} = ${v}`), '', 2)}
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="chk_e_ok">Salvar</button></div>`);
+  const ln = id => $('#' + id).value.split('\n').map(x => x.trim()).filter(Boolean);
+  $('#chk_e_ok').onclick = async () => {
+    const ape = {}; ln('chk_e_ape').forEach(l => { const [k, v] = l.split('=').map(x => (x || '').trim()); if (k && v) ape[k] = v; });
+    const r = await api('/api/checklist/config', {method: 'POST', body: JSON.stringify({obs: ln('chk_e_obs'), prb: ln('chk_e_prb'), inc: ln('chk_e_inc'), muted: ln('chk_e_mut'), sites: ln('chk_e_sit'), apelidos: ape})});
+    if (!r.ok) return toast(r.erro, true);
+    fechar(); toast('Checklist atualizado.'); chkCarregar(true);
+  };
 }
 // ---------------------------------------------------------------- Busca geral (campo abaixo do logo, Ctrl K)
 const BZ = {q: '', d: null, sel: 0, itens: [], t: null, seq: 0};

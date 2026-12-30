@@ -358,6 +358,7 @@ def tok_hash(tok):
 
 # ---------------------------------------------------------------- configuração e TACACS+
 CFG_PADRAO = {
+    "chk_conf": "",  # Checklist: JSON {sites, apelidos, obs, prb, inc, muted}
     "eqx_relatorios": "", "eqx_ativo": "1", "eqx_modo": "intervalo", "eqx_intervalo_h": "6", "eqx_dias": "1,2,3,4,5,6,7", "eqx_horas": "08:00",  # JSON: [{"id", "rotulo", "nome"}]; vazio = relatórios padrão (EQX_PADRAO)
     "aci_fabrics": "[]", "dom_ativo": "1", "dom_intervalo_h": "12", "dom_modo": "intervalo", "dom_dias": "1,2,3,4,5", "dom_horas": "08:00", "dom_alerta_dias": "20", "dom_lote": "80", "dom_pausa_s": "2",
     "dom_registrobr_url": "https://registro.br/v2/ajax/avail/raw", "dom_godaddy_url": "https://api.godaddy.com",
@@ -8788,8 +8789,8 @@ def _aruba_ler_ate(conn, cmd, prompt, limite=180.0):
             if "--More--" in out:
                 out = out.replace("--More-- (q) quit (u) pageup (/) search (n) repeat", "").replace("--More--", "")
                 conn.write_channel(" "); continue
-            if prompt and prompt in out[-800:]:
-                break
+            if prompt and (prompt in out[-800:] or (prompt == ARUBA_MD_PROMPT and re.search(r"\[MDC\] ?\*?#\s*$", out[-200:]))):
+                break  # o MD pode mostrar "*" no prompt quando há configuração não salva
         elif time.monotonic() - ult >= 0.8:
             conn.write_channel("\n"); time.sleep(0.1)
             out += conn.read_channel() or ""
@@ -11047,6 +11048,946 @@ BUSCA_MAX = 6  # por grupo
 def _bz_norm(t):
     t = unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().lower()
     return t
+
+
+# ---------------------------------------------------------------- Wi-Fi › Client Status (Aruba)
+# Usa as rotas da Aruba do HUB de APIs: a de sessões (global-user-table, por usuário) e a de Client Status (por MAC).
+# Sem a conta SSH da Aruba (ARUBA_USERNAME/ARUBA_PASSWORD), devolve uma simulação com saídas no formato real do Conductor,
+# passando pelos mesmos interpretadores, para desenvolver e validar a tela fora da rede da empresa.
+WIFI_MAC_RE = re.compile(r"^(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$|^(?:[0-9a-fA-F]{4}\.){2}[0-9a-fA-F]{4}$|^[0-9a-fA-F]{12}$")
+WIFI_FLAGS = {"A": "Active", "B": "Band Steerable", "H": "Hotspot (802.11u)", "K": "802.11k", "M": "MU Beamformee", "R": "802.11r", "W": "WMM", "w": "802.11w",
+              "V": "802.11v BSS Transition", "P": "Punctured Preamble", "U": "HE UL MU-MIMO", "O": "OWE", "S": "SAE", "E": "Enterprise", "m": "Agile Multiband",
+              "C": "Cellular Data (available)", "c": "Cellular Data (unavailable)", "p": "Pending GSM Activation", "T": "Individual TWT", "t": "Broadcast TWT"}
+
+
+def wifi_mac_norm(v):
+    h = re.sub(r"[^0-9a-fA-F]", "", v or "").lower()
+    return ":".join(h[i:i + 2] for i in range(0, 12, 2)) if len(h) == 12 else ""
+
+
+def wifi_rotas():
+    """(rota de sessões, rota de client status) entre as APIs Aruba ativas do HUB, pelos comandos (e nome como desempate)."""
+    with closing(conectar()) as c:
+        rs = [api_rota_dict(r) for r in c.execute("SELECT * FROM api_rotas WHERE fabricante='aruba' AND ativo=1 ORDER BY id")]
+    sc = lambda r, *k: sum(1 for x in k if x in (r["nome"] + " " + r["slug"]).lower())  # noqa: E731
+    ses = sorted([r for r in rs if any("global-user-table" in x for x in r["comandos"])], key=lambda r: -sc(r, "user session", "sess"))
+    st = sorted([r for r in rs if any(("client-stats" in x or "ap association" in x) for x in r["comandos"])], key=lambda r: -sc(r, "client status", "status"))
+    return (ses[0] if ses else None), (st[0] if st else None)
+
+
+def _wifi_var(rota, tipo, padrao):
+    if tipo == "mac" and rota.get("opcoes", {}).get("var_mac"):
+        return rota["opcoes"]["var_mac"]
+    return next((k for k, m in rota["variaveis"].items() if m.get("tipo") == tipo), next(iter(rota["variaveis"]), padrao))
+
+
+# ---- interpretadores das saídas
+def _wifi_kv(lines):
+    """Tabelas "Parameter  Value": lista de seções {titulo, itens:[[chave, valor]]}. Linhas "----  Texto" abrem seção nova."""
+    sec, out = {"titulo": "", "itens": []}, []
+    for l in lines:
+        s = l.rstrip()
+        if not s.strip() or re.fullmatch(r"\s*-{3,}\s*", s) or re.match(r"\s*(Parameter|-{3,}\s+-{3,})", s):
+            continue
+        m = re.match(r"\s*-{6,}\s+(\S.*)$", s)
+        if m:
+            if sec["itens"]:
+                out.append(sec)
+            sec = {"titulo": m.group(1).strip(), "itens": []}
+            continue
+        m = re.match(r"\s*(\S.*?(?:\(Mon\)|\S :))\s+(\S.*)$", s) or re.match(r"\s*(\S.*?)\s*(?::\s+|\s{2,})(\S.*)$", s)
+        if m and not s.strip().endswith(("#", ">")):
+            k, v = re.sub(r"\s+", " ", m.group(1).strip().rstrip(":").strip()), m.group(2).strip()
+            if k.lower() in ("value",):
+                continue
+            sec["itens"].append([k, v])
+        elif s.strip() and not sec["itens"] and not re.search(r"\s{2,}", s.strip()):
+            if sec["itens"]:
+                out.append(sec)
+            sec = {"titulo": s.strip(), "itens": []}
+    if sec["itens"]:
+        out.append(sec)
+    return out
+
+
+def _wifi_tabela(lines, inicio):
+    """Tabela com cabeçalho alinhado (Association Table, Client Trail Info...). Devolve lista de dicts pelas posições das colunas."""
+    for i, l in enumerate(lines):
+        if l.strip().startswith(inicio):
+            hdr = next((j for j in range(i + 1, min(i + 4, len(lines))) if lines[j].strip() and not re.fullmatch(r"[\s-]+", lines[j])), None)
+            if hdr is None:
+                return []
+            h = lines[hdr]
+            cols = [(m.start(), m.group(0).strip()) for m in re.finditer(r"\S+(?: \S+)*", h)]
+            rows = []
+            for l2 in lines[hdr + 1:]:
+                if not l2.strip():
+                    if rows:
+                        break
+                    continue
+                if re.fullmatch(r"[\s-]+", l2):
+                    continue
+                d = {}
+                for k, (pos, nome) in enumerate(cols):
+                    fim = cols[k + 1][0] if k + 1 < len(cols) else len(l2) + 1
+                    d[nome] = l2[pos:fim].strip() if pos < len(l2) else ""
+                if all(not v for v in d.values()):
+                    continue
+                rows.append(d)
+            return rows
+    return []
+
+
+def _wifi_eventos(lines, titulo):
+    """Blocos "Reason  Timestamp" do trail-info (Deauth Reason / Alerts)."""
+    ev, dentro = [], False
+    for l in lines:
+        s = l.strip()
+        if s == titulo:
+            dentro = True; continue
+        if dentro:
+            if s.startswith("Num "):
+                break
+            m = re.match(r"(.+?)\s{2,}([A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2})$", s)
+            if m and m.group(1) not in ("Reason",):
+                ev.append({"motivo": m.group(1).strip(), "quando": m.group(2)})
+    return ev
+
+
+def _wifi_num(v):
+    try:
+        return float(str(v).split()[0])
+    except (ValueError, IndexError, TypeError):
+        return None
+
+
+def wifi_interpretar(results):
+    """Saídas dos comandos → visão do cliente: associação, métricas principais, distribuições, trilha e análises."""
+    por = {}
+    for r in results:
+        cmd = r["command"]
+        k = ("assoc" if "ap association" in cmd else "stats" if "client-stats" in cmd else "trail" if "trail-info" in cmd
+             else "radio" if "radio-stats" in cmd else "user" if "show user" in cmd else "gut" if "global-user-table" in cmd else "")
+        if k:
+            por[k] = r.get("lines") or []
+    def _depois_stats(L):  # na associação só o bloco "<mac>-<bssid> Stats" é chave-valor (a Association Table vem à parte)
+        i = next((n for n, l in enumerate(L) if l.strip().endswith(" Stats")), None)
+        return [] if i is None else [L[i].strip()] + L[i + 1:]
+    secoes = {k: _wifi_kv(_depois_stats(v) if k == "assoc" else v) for k, v in por.items() if k in ("assoc", "stats", "radio")}
+    flat = lambda k: {a: b for s in secoes.get(k, []) for a, b in s["itens"]}  # noqa: E731
+    A, S, R = flat("assoc"), flat("stats"), flat("radio")
+    assoc = (_wifi_tabela(por.get("assoc", []), "Association Table") or [{}])[0]
+    trail_row = (_wifi_tabela(por.get("trail", []), "Client Trail Info") or [{}])[0]
+    mob = _wifi_tabela(por.get("trail", []), "Mobility Trail")
+    deauth = _wifi_eventos(por.get("trail", []), "Deauth Reason")
+    alertas = _wifi_eventos(por.get("trail", []), "Alerts")
+    n = lambda d, k: _wifi_num(d.get(k))  # noqa: E731
+
+    def dist(d, rx):
+        o = []
+        for k, v in d.items():
+            m = re.fullmatch(rx, k)
+            if m and _wifi_num(v) is not None:
+                o.append([m.group(1), _wifi_num(v)])
+        return o
+    phy = assoc.get("phy", "")
+    pm = re.match(r"(\d(?:\.\d)?GHz)-(HT|VHT|HE|EHT)-(\d+)(?:p\d+)?-(\d)ss", phy or "")
+    capm = re.match(r"(\d(?:\.\d)?GHz)-(HT|VHT|HE|EHT)-(\d+)(?:p\d+)?-(\d)ss", assoc.get("phy_cap", "") or "")
+    gen = {"HT": "Wi-Fi 4 (802.11n)", "VHT": "Wi-Fi 5 (802.11ac)", "HE": "Wi-Fi 6 (802.11ax)", "EHT": "Wi-Fi 7 (802.11be)"}
+    txf, txr = n(S, "Tx Frames Transmitted"), n(S, "Tx Success With Retry")
+    rxf, rxr, rxb = n(S, "Rx Frames Received"), n(S, "Rx Retry Frames"), n(S, "Rx Bad Frames")
+    pct = lambda a, b: round(a / b * 100, 1) if a is not None and b else None  # noqa: E731
+    ruido = n(A, "Channel Noise")
+    m = {
+        "snr": n(A, "Client SNR") if n(A, "Client SNR") is not None else n(S, "Rx Last SNR"),
+        "rx_last_snr": n(S, "Rx Last SNR"), "ack_snr": n(S, "Rx Last ACK SNR"),
+        "canal": A.get("Channel"), "ruido_dbm": -ruido if ruido and ruido > 0 else ruido,
+        "banda": pm.group(1) if pm else None, "geracao": gen.get(pm.group(2)) if pm else None, "largura_mhz": int(pm.group(3)) if pm else None, "ss": int(pm.group(4)) if pm else None,
+        "cap_largura_mhz": int(capm.group(3)) if capm else None, "cap_ss": int(capm.group(4)) if capm else None, "cap_geracao": gen.get(capm.group(2)) if capm else None,
+        "taxa_max_mbps": round(n(S, "Max Negotiated Tx Rate (Kbps)") / 1000, 1) if n(S, "Max Negotiated Tx Rate (Kbps)") else None,
+        "client_bw_kbps": n(A, "Client Bandwidth Rate(kbps)"), "canal_bw_kbps": n(A, "Channel Bandwidth Rate(kbps)"),
+        "tx_frames": txf, "tx_retry": txr, "tx_retry_pct": pct(txr, txf), "tx_multi_retry": n(S, "Tx Multiple Retries"),
+        "tx_missed_ack": n(S, "Tx Missed ACKs"), "tx_missed_ack_pct": pct(n(S, "Tx Missed ACKs"), txf), "tx_dropped": n(S, "Tx Frames Dropped"),
+        "rx_frames": rxf, "rx_retry_pct": pct(rxr, rxf), "rx_bad_pct": pct(rxb, rxf), "rx_bad": rxb,
+        "tx_bytes": n(A, "Client Tx Bytes"), "rx_bytes": n(A, "Client Rx Bytes"), "tx_pkts": n(A, "Client Tx Packets"), "rx_pkts": n(A, "Client Rx Packets"),
+        "canal_retry_pct": n(A, "Channel Frame Retry Rate(%)"), "canal_erro_pct": n(A, "Channel Frame Error Rate(%)"),
+        "cliente_retry_pct": n(A, "Client Frame Retry Rate(%)"), "cliente_rx_erro_pct": n(A, "Client Frame Receive Error Rate(%)"),
+        "busy_1s": n(R, "Channel Busy 1s"), "busy_4s": n(R, "Channel Busy 4s"), "busy_64s": n(R, "Channel Busy 64s"),
+        "busy_serie": [int(x) for x in (R.get("Ch Busy perct @ beacon intvl") or "").split() if x.isdigit()],
+        "rx_time_serie": [int(x) for x in (R.get("Rx Time perct @ beacon intvl") or "").split() if x.isdigit()],
+        "radio_crc": n(R, "Rx CRC Errors"), "radio_plcp": n(R, "Rx PLCP Errors"), "radio_rx_frames": n(R, "Rx Frames Received"), "radio_rx_bad": n(R, "Rx Bad Frames"),
+        "anul_throttle": n(R, "ANUL Auth Throttle Rejects"), "anul_assoc": n(R, "ANUL Assoc Rejects"), "anul_ageout": n(R, "ANUL Stale STA Ageouts"),
+        "ap_tipo": S.get("AP Type"),
+    }
+    # o client-stats tem as mesmas chaves do radio-stats; as distribuições vêm de cada um
+    d = {
+        "tx_mcs": dist(S, r"Tx Data Frames MCS (\d+)"), "rx_mcs": dist(S, r"Rx Data Frames MCS (\d+)"),
+        "tx_taxa": dist(S, r"Tx Data Frames (\d+ Mbps\+?) \(Mon\)"), "rx_taxa": dist(S, r"Rx Data Frames (\d+ Mbps\+?) \(Mon\)"),
+        "tx_nss": dist(S, r"Tx Data Frames NSS(\d)"), "rx_nss": dist(S, r"Rx Data Frames NSS(\d)"),
+        "tx_bw": dist(S, r"Tx Data Frames BW (\d+)"), "rx_bw": dist(S, r"Rx Data Frames BW (\d+)"),
+        "tx_gi": dist(S, r"Tx Data Frames GI\(([\d.]+)\)"), "rx_gi": dist(S, r"Rx Data Frames GI\(([\d.]+)\)"),
+        "tx_wmm": dist(S, r"Tx WMM \[(\w+)\]"), "rx_wmm": dist(S, r"Rx WMM \[(\w+)\]"),
+        "radio_tx_wmm": dist(R, r"Tx WMM \[(\w+)\]"), "radio_tx_wmm_drop": dist(R, r"Tx WMM \[(\w+)\] Dropped"),
+    }
+    cli = {"mac": assoc.get("mac") or trail_row.get("MAC") or "", "ap": assoc.get("Name") or trail_row.get("AP-name") or "", "bssid": assoc.get("bssid") or trail_row.get("BSSID") or "",
+           "ssid": assoc.get("essid") or trail_row.get("ESSID") or "", "vlan": assoc.get("vlan-id") or trail_row.get("VLAN") or "", "phy": phy, "phy_cap": assoc.get("phy_cap", ""),
+           "tempo_assoc": assoc.get("assoc. time", ""), "num_assoc": assoc.get("num assoc", ""), "aid": assoc.get("aid", ""), "auth": assoc.get("auth", ""), "assoc": assoc.get("assoc", ""),
+           "flags": [{"f": f, "nome": WIFI_FLAGS.get(f, f)} for f in (assoc.get("Flags") or "")], "band_steer": assoc.get("Band steer moves (T/S)", ""),
+           "deauth_ultimo": trail_row.get("Deauth Reason", ""), "alerta_ultimo": trail_row.get("Alert", ""),
+           "associado": bool(assoc) or not por.get("assoc")}
+    # análises por regra (mesmo estilo da visão geral da Equinix); "faixa" diz o que é considerado normal, mesmo quando está tudo bem
+    ins = []
+    def add(nivel, titulo, texto, faixa=""):
+        ins.append({"nivel": nivel, "titulo": titulo, "texto": texto, "faixa": faixa})
+    br = lambda v: str(v).replace(".", ",")  # noqa: E731
+    if m["snr"] is not None:
+        s_ = m["snr"]
+        add("ok" if s_ >= 25 else "al" if s_ >= 15 else "fa", f"Qualidade do sinal (SNR) {br(int(s_))} dB",
+            ("Sinal excelente." if s_ >= 30 else "Sinal bom." if s_ >= 25 else "Sinal regular: o cliente pode ter velocidade menor e mais retransmissões." if s_ >= 15
+             else "Sinal ruim: provável distância do AP, obstáculo (parede, divisória) ou interferência.")
+            + " O SNR é a diferença entre a força do sinal e o ruído do ambiente: quanto maior, melhor.",
+            "acima de 25 dB bom · 15 a 25 dB regular · abaixo de 15 dB ruim")
+    if m["tx_retry_pct"] is not None:
+        r_ = m["tx_retry_pct"]
+        add("ok" if r_ < 10 else "al" if r_ < 20 else "fa", f"Retransmissão {br(r_)}%",
+            f"De {nfmt_py(m['tx_frames'])} pacotes que o AP enviou ao cliente, {nfmt_py(m['tx_retry'])} precisaram ser reenviados"
+            + (" (dentro do esperado)." if r_ < 10 else ": sinal instável ou interferência no canal."),
+            "abaixo de 10% normal · 10 a 20% atenção · acima de 20% problema")
+    if m["tx_missed_ack_pct"] is not None:
+        k_ = m["tx_missed_ack_pct"]
+        add("ok" if k_ < 10 else "al" if k_ < 20 else "fa", f"Confirmações perdidas {br(k_)}%",
+            f"{nfmt_py(m['tx_missed_ack'])} pacotes enviados pelo AP ficaram sem a confirmação de recebimento (ACK) do cliente"
+            + (" (dentro do esperado)." if k_ < 10 else ": o cliente não está ouvindo bem o AP."),
+            "abaixo de 10% normal · 10 a 20% atenção · acima de 20% problema")
+    if m["busy_64s"] is not None:
+        b_ = m["busy_64s"]
+        add("ok" if b_ < 50 else "al" if b_ < 70 else "fa", f"Ocupação do canal {m['canal'] or ''} {br(int(b_))}%".replace("  ", " "),
+            ("Canal com folga." if b_ < 50 else "Canal carregado: o AP e os clientes esperam mais para conseguir transmitir." if b_ < 70
+             else "Canal congestionado: avalie a distribuição de canais e a quantidade de clientes no AP.")
+            + " É o percentual do tempo em que o canal esteve em uso (média de 64 s).",
+            "abaixo de 50% normal · 50 a 70% atenção · acima de 70% congestionado")
+    if m["ruido_dbm"] is not None:
+        n_ = m["ruido_dbm"]
+        add("ok" if n_ <= -85 else "al" if n_ <= -75 else "fa", f"Ruído do canal {br(int(n_))} dBm",
+            "Ambiente limpo." if n_ <= -85 else "Ruído elevado: pode haver interferência de outros equipamentos." if n_ <= -75 else "Ruído alto: interferência forte no canal.",
+            "-85 dBm ou menos normal (quanto mais negativo, melhor) · -85 a -75 atenção · acima de -75 problema")
+    if m["largura_mhz"] and m["cap_largura_mhz"] and m["cap_largura_mhz"] > m["largura_mhz"]:
+        add("info", f"Conectado em {m['largura_mhz']} MHz", f"O cliente suporta {m['cap_largura_mhz']} MHz; a largura usada é a configurada no rádio do AP. Mais largura permite mais velocidade, mas ocupa mais espectro.")
+    if deauth:
+        dias = {}
+        for e in deauth:
+            dias.setdefault(e["quando"][:6], []).append(e)
+        dia, lst = max(dias.items(), key=lambda x: len(x[1]))
+        add("al" if len(lst) >= 3 else "info", f"{len(deauth)} desconexões registradas", f"Dia com mais desconexões: {dia.strip()} ({len(lst)}). Última: {deauth[0]['motivo']} ({deauth[0]['quando']}).",
+            "até 2 por dia é comum (ligar e desligar, sair do escritório) · 3 ou mais no mesmo dia merece atenção")
+    roams = [a for a in alertas if "roam" in a["motivo"].lower()]
+    if roams:
+        add("info", f"{len(roams)} roamings registrados", f"Roaming é quando o dispositivo troca de AP. Último em {roams[0]['quando']}.",
+            "trocar de AP ao andar pelo escritório é normal · muitas trocas parado no mesmo lugar indicam APs com sinal parecido brigando pelo cliente")
+    if m["anul_throttle"]:
+        add("info", "Rejeições de autenticação no rádio", f"{nfmt_py(m['anul_throttle'])} tentativas de conexão foram recusadas pelo AP por excesso de autenticações (Auth Throttle Rejects).")
+    return {"cliente": cli, "metricas": m, "dist": d, "trilha": {"deauth": deauth, "alertas": alertas, "mobilidade": mob}, "secoes": secoes, "analises": ins}
+
+
+def nfmt_py(v):
+    return "-" if v is None else f"{int(v):,}".replace(",", ".")
+
+
+# ---- simulação (sem Conductor): saídas no formato real
+WIFI_SIM_SESSOES = {
+    "60:3e:5f:39:1a:ae": "10.80.12.45      60:3e:5f:39:1a:ae  ricardo.oliveira   10.33.1.20      colaborador    802.1x   AP-MIA-13-03   Wireless  EURO   68:28:cf:08:fb:f0   macOS",
+    "a4:83:e7:5b:21:0c": "10.80.12.77      a4:83:e7:5b:21:0c  ricardo.oliveira   10.33.1.20      colaborador    802.1x   AP-MIA-13-05   Wireless  XP-CORP  68:28:cf:08:fc:10   iOS",
+}
+
+
+def wifi_sim_saidas(mac, ap="AP-MIA-13-03"):
+    assoc = f"""The phy column shows client's operational capabilities for current association
+
+Association Table
+-----------------
+Name          bssid              mac                auth  assoc  aid  l-int  essid  vlan-id  tunnel-id  phy             assoc. time  num assoc  Flags    Band steer moves (T/S)  phy_cap
+----          -----              ---                ----  -----  ---  -----  -----  -------  ---------  ---             -----------  ---------  -----    ----------------------  -------
+{ap:<14}68:28:cf:08:fb:f0  {mac}  y     y      1    10     EURO   1612     0x10045    5GHz-HE-40-2ss  13m:50s      1          WVKMAB   0/0                     5GHz-HE-160-2ss-KVM
+
+{mac}-68:28:cf:08:fb:f0 Stats
+------------------------------------------
+Parameter                            Value
+---------                            -----
+Channel                              149
+Channel Frame Retry Rate(%)          0
+Channel Frame Low Speed Rate(%)      0
+Channel Frame Non Unicast Rate(%)    1
+Channel Frame Fragmentation Rate(%)  0
+Channel Frame Error Rate(%)          37
+Channel Bandwidth Rate(kbps)         77
+Channel Noise                        94
+Client Frame Retry Rate(%)           0
+Client Frame Low Speed Rate(%)       0
+Client Frame Non Unicast Rate(%)     0
+Client Frame Fragmentation Rate(%)   0
+Client Frame Receive Error Rate(%)   0
+Client Bandwidth Rate(kbps)          983
+Client Tx Packets                    26572688
+Client Rx Packets                    1492916
+Client Tx Bytes                      645533712
+Client Rx Bytes                      1478687565
+Client SNR                           37
+A2C_SM SeqNum, Old SeqNums           6319 0
+Client non-preferred channels        Disabled"""
+    stats = """Station Stats
+-------------
+Parameter                        Value
+---------                        -----
+----------------                 General Per-radio Statistics
+----------------                 Transmit Specific Statistics
+Tx Frames Rcvd                   34
+Tx Frames Dropped                2
+Tx Frames Transmitted            181202
+Tx MPDU Transmitted              180825
+Tx Bytes Rcvd                    2337
+Tx Bytes Transmitted             214839636
+Tx Time Frames Rcvd              8925886
+Tx Time Frames Dropped           0
+Tx Time Frames Transmitted       8048113
+Tx Success With Retry            28969
+Tx Multiple Retries              28613
+Tx Mgmt Frames                   34
+Tx Probe Responses               2
+Tx Data Transmitted Retried      28593
+Tx Data Transmitted              180788
+Tx Data Frames                   180790
+Tx Data Bytes Transmitted        214815998
+Tx Data Bytes                    214815998
+Tx Time Data Transmitted         7958872
+Tx Time Data dropped             0
+Tx Time Data                     8833318
+Tx Time Data (Ideal)             8450349
+Client Health Samples            34190
+Tx DMO Replicated                0
+Tx CTS Frames                    0
+Tx Dropped After Retry           0
+Tx Dropped No Buffer             0
+Tx Missed ACKs                   29005
+Tx Long Preamble                 0
+Tx Short Preamble                0
+Tx EAPOL Frames                  0
+Tx STBC Frames                   0
+Tx LDPC Frames                   180771
+TX OFDMA Frames                  0
+Tx OFDMA Frames Retried          0
+Tx Data Frames  12 Mbps  (Mon)   0
+Tx Data Frames  24 Mbps  (Mon)   17
+Tx Data Frames  36 Mbps  (Mon)   0
+Tx Data Frames  54 Mbps  (Mon)   0
+Tx Data Frames  72 Mbps  (Mon)   0
+Tx Data Frames 108 Mbps  (Mon)   0
+Tx Data Frames 300 Mbps  (Mon)   2756
+Tx Data Frames 450 Mbps  (Mon)   74586
+Tx Data Frames 1300 Mbps  (Mon)  103429
+Tx Data Frames 1300 Mbps+ (Mon)  0
+Tx WMM [BK]                      19
+Tx WMM [BE]                      180763
+Tx WMM [VI]                      4
+Tx WMM [VO]                      2
+Tx UAPSD OverflowDrop            0
+Tx AMSDU pkt count               0
+Tx EAPOL Frames Rcvd             17
+Tx EAPOL Frames Dropped          0
+Tx Data Frames MCS 1 :           17
+Tx Data Frames MCS 5 :           172
+Tx Data Frames MCS 6 :           5728
+Tx Data Frames MCS 7 :           5695
+Tx Data Frames MCS 8 :           63165
+Tx Data Frames MCS 9 :           56999
+Tx Data Frames MCS 10 :          40767
+Tx Data Frames MCS 11 :          8245
+Tx Data Frames NSS1 :            2599
+Tx Data Frames NSS2 :            178189
+Tx Data Frames GI(0.8) :         180788
+Tx Data Frames BW 20 :           19
+Tx Data Frames BW 40 :           180769
+----------------                 Receive Specific Statistics
+Rx Last SNR                      44
+Rx Last ACK SNR                  38
+Rx Frames Received               162680
+Rx Bad Frames                    2164
+Rx Retry Frames                  6582
+Rx Data Frames Retried           6506
+Rx Data Frames                   127579
+Rx Data Bytes                    42543913
+Rx Time Data                     2992097
+Rx Duplicate Frames              0
+Rx Null Data Frames              152716
+Rx Mgmt Frames                   37
+Rx EAPOL Frames                  17
+Rx STBC Frames                   0
+Rx LDPC Frames                   0
+RX SU Frames                     182790
+RX MU MIMO Frames                0
+RX MU OFDMA Frames               2495
+Rx Data Frames  12 Mbps  (Mon)   0
+Rx Data Frames  54 Mbps  (Mon)   17
+Rx Data Frames 108 Mbps  (Mon)   23
+Rx Data Frames 300 Mbps  (Mon)   1329
+Rx Data Frames 450 Mbps  (Mon)   99576
+Rx Data Frames 1300 Mbps  (Mon)  26634
+Rx Data Frames 1300 Mbps+ (Mon)  0
+Rx Data Frames MCS 1 :           17
+Rx Data Frames MCS 2 :           23
+Rx Data Frames MCS 3 :           5
+Rx Data Frames MCS 4 :           243
+Rx Data Frames MCS 5 :           102
+Rx Data Frames MCS 6 :           15113
+Rx Data Frames MCS 7 :           32769
+Rx Data Frames MCS 8 :           43003
+Rx Data Frames MCS 9 :           30917
+Rx Data Frames MCS 10 :          5235
+Rx Data Frames MCS 11 :          152
+Rx WMM [BK]                      616
+Rx WMM [BE]                      129404
+Rx WMM [VO]                      60
+Rx Data Frames NSS1 :            17
+Rx Data Frames NSS2 :            127562
+Rx Data Frames GI(0.8) :         104888
+Rx Data Frames GI(1.6) :         22691
+Rx Data Frames BW 20 :           70
+Rx Data Frames BW 40 :           127509
+Max Negotiated Tx Rate (Kbps)    573529
+SLB: Total Clients Found         0
+SLB: Active Clients Found        0
+SLB: Auth Requests Refused       0
+SLB: Assoc Requests Refused      0
+AP Type                          802.11ax"""
+    trail = f"""Client Trail Info
+-----------------
+MAC                BSSID              ESSID  AP-name       VLAN  Deauth Reason                     Alert
+---                -----              -----  -------       ----  -------------                     -----
+{mac}  68:28:cf:08:fb:f0  EURO   {ap:<14}1612  STA has left and is disassociated  STA has roamed to another AP
+
+Deauth Reason
+-------------
+Reason                                Timestamp
+------                                ---------
+STA has left and is disassociated     Dec 30 13:22:24
+STA has left and is disassociated     Dec 30 13:22:15
+STA has left and is disassociated     Dec 30 13:22:11
+STA has left and is disassociated     Dec 30 13:22:09
+STA has left and is disassociated     Dec 30 13:20:22
+STA has left and is disassociated     Dec 30 13:20:19
+Disconnect User                       Dec 30 10:06:58
+Wlan driver wireless client out of range  Dec 28 14:49:18
+Response to challenge failed          Dec 28 14:48:51
+Disconnect User                       Dec 28 09:35:54
+Num Deauths:10
+
+Alerts
+------
+Reason                        Timestamp
+------                        ---------
+STA has roamed to another AP  Dec 30 10:07:39
+STA has roamed to another AP  Dec 28 14:48:45
+STA has roamed to another AP  Dec 28 14:47:49
+STA has roamed to another AP  Dec 28 10:08:22
+STA has roamed to another AP  Dec 15 17:30:53
+STA has roamed to another AP  Dec 15 14:31:03
+STA has roamed to another AP  Dec 10 18:19:00
+Num Alerts:7
+
+Mobility Trail
+--------------
+BSSID              ESSID  AP-name       VLAN  Timestamp
+-----              -----  -------       ----  ---------
+68:28:cf:08:fb:f0  EURO   {ap:<14}1612  Dec 30 13:22:27
+68:28:cf:08:fb:f0  EURO   {ap:<14}1680  Dec 30 13:22:27
+68:28:cf:08:fb:f0  EURO   {ap:<14}1680  Dec 30 13:22:24
+68:28:cf:08:fb:f0  EURO   {ap:<14}1680  Dec 30 13:22:21
+68:28:cf:08:fc:10  EURO   AP-MIA-13-05  1680  Dec 30 10:07:39
+68:28:cf:08:fb:f0  EURO   {ap:<14}1680  Dec 28 14:48:45"""
+    radio = """Tx WMM [BK]                      1102532
+Tx WMM [BE]                      11776612
+Tx WMM [VI]                      425598
+Tx WMM [VO]                      66248
+Tx WMM [BK] Dropped              302
+Tx WMM [BE] Dropped              30030
+Tx WMM [VI] Dropped              42
+Tx WMM [VO] Dropped              60
+Tx Data Frames Dropped           3
+Tx Data Frames MCS 0 :           473730
+Tx Data Frames MCS 7 :           1854138
+----------------                 Receive
+Rx Last SNR                      30
+Rx Last ACK SNR                  96
+Rx Frames Received               894366775
+Rx Good Frames                   893817892
+Rx Bad Frames                    548883
+Rx Total Beacons Received        580855514
+Rx Retry Frames                  1912317
+Channel Busy 1s                  47
+Channel Busy 4s                  38
+Channel Busy 64s                 37
+Ch Busy perct @ beacon intvl     47 47 47 47 47 47 47 47 47 47 41 41 41 41 41 41 41 41 41 41 42 42 42 42 42 42 42 42 42 42
+Rx Time perct @ beacon intvl     43 43 43 43 43 43 43 43 43 43 38 38 38 38 38 38 38 38 38 38 39 39 39 39 39 39 39 39 39 39
+Rx CRC Errors                    46970
+Rx PLCP Errors                   0
+Rx Undecryptable                 10709
+Max Negotiated Tx Rate (Kbps)    573529
+
+ANUL RADIO Stats
+----------------
+Parameter                        Value
+---------                        -----
+ANUL Assoc Rejects               0
+ANUL Auth Rejects                0
+ANUL Dos STA Rejects             0
+ANUL Auth Throttle Rejects       89
+ANUL Max STA Rejects             0
+ANUL Stale STA Ageouts           5
+ANUL Auth/Assoc-Disallowed       0
+ANUL Imminent VAP Down Rejects   0"""
+    user = WIFI_SIM_SESSOES.get(mac, "")
+    pr = "(SP3MCONDUCTOR01) *[mynode]#"
+    L = lambda t: t.split("\n")  # noqa: E731
+    return [{"command": "show user mac " + mac, "lines": L(user), "error": None, "duracao_ms": 210},
+            {"command": "show ap association client-mac " + mac, "lines": L(assoc), "error": None, "duracao_ms": 640},
+            {"command": "show ap debug client-stats client-mac " + mac, "lines": L(stats), "error": None, "duracao_ms": 880},
+            {"command": "show ap client trail-info " + mac, "lines": L(trail), "error": None, "duracao_ms": 410},
+            {"command": f"show ap debug radio-stats ap-name {ap} radio 1", "lines": L(radio), "error": None, "duracao_ms": 930}], pr
+
+
+WIFI_MAX_ABAS = 6  # sessões consultadas de uma vez quando o usuário tem vários dispositivos
+
+
+async def _wifi_status(mac, sess, simular, st_r, req, quem):
+    """Client Status de um MAC → aba {ok, mac, sessao, cliente, metricas, ...} ou {ok: False, erro} / {nao_encontrado: True}."""
+    if simular:
+        sim_ap = next((x["ap_name"] for x in (aruba_linha_usuario(l) for l in WIFI_SIM_SESSOES.values()) if x and x["mac"] == mac), None) or "AP-MIA-13-03"
+        res, prompt = wifi_sim_saidas(mac, sim_ap)
+        sess = sess or next((x for x in (aruba_linha_usuario(l) for l in WIFI_SIM_SESSOES.values()) if x and x["mac"] == mac), None)
+        d = {"ok": True, "equipamento": prompt.strip("*# ").split()[0].strip("()"), "results": res, "sessao": sess, "md_name": "SP3MCONDUCTOR01", "controller_ip": "10.33.1.20"}
+        await asyncio.sleep(0.6)
+    else:
+        if not st_r:
+            return {"ok": False, "mac": mac, "sessao": sess, "erro": "Nenhuma API Aruba de Client Status ativa no HUB de APIs."}
+        rota = dict(st_r)  # cópia: o api_preparar grava os valores na rota, e as abas rodam em paralelo
+        st_, d = await api_rodar(rota, {_wifi_var(rota, "mac", "mac"): mac}, req, quem, "phantom")
+        if d.get("equipamentos"):  # vários Conductors: fica com o que encontrou o cliente
+            d = next((x for x in d["equipamentos"] if x.get("ok") and not x.get("nao_encontrado")), None) or {**d["equipamentos"][0], "nao_encontrado": True}
+        if st_ == 404 or d.get("nao_encontrado"):
+            return {"ok": True, "mac": mac, "sessao": sess, "cliente": None, "nao_encontrado": True, "erro": d.get("erro")}
+        if not any(r.get("lines") for r in d.get("results") or [] if not r.get("contexto")):  # nada voltou: erro de conexão, MD não achado etc.
+            return {"ok": False, "mac": mac, "sessao": sess, "erro": d.get("erro") or next((r["error"] for r in d.get("results") or [] if r.get("error")), None)
+                    or "Falha ao consultar o Client Status."}
+    v = wifi_interpretar(d["results"])
+    sess = d.get("sessao") or sess or {}
+    v["cliente"].update({"mac": v["cliente"]["mac"] or mac, "usuario": sess.get("user") or "", "ip": sess.get("client_ip") or "", "role": sess.get("role") or "",
+                         "auth_metodo": sess.get("auth_method") or "", "so": sess.get("device_os") or "", "controller": d.get("controller_ip") or sess.get("controller_ip") or "",
+                         "md": d.get("md_name") or "", "equipamento": d.get("equipamento") or ""})
+    if not v["cliente"].get("ssid") and sess.get("ssid"):
+        v["cliente"]["ssid"] = sess["ssid"]
+    return {"ok": True, "mac": mac, "sessao": sess or None, **v,
+            "brutos": [{"command": r["command"], "lines": r.get("lines") or [], "error": r.get("error"), "duracao_ms": r.get("duracao_ms")} for r in d["results"] if not r.get("contexto")]}
+
+
+async def wifi_cliente_api(req):
+    """GET /api/wifi/cliente?q=<mac ou usuário>. Usuário: roda a rota de sessões e consulta o Client Status de todas as sessões
+    (em paralelo, uma aba por sessão); MAC: Client Status direto. A primeira aba também vai no nível de cima da resposta."""
+    if not usuario_da_sessao(req.cookies.get(COOKIE)):
+        return erro("Sessão expirada.", 401)
+    q = (req.query_params.get("q") or "").strip()
+    if not q or len(q) > 80 or not re.fullmatch(r"[A-Za-z0-9._@:\-\\ ]+", q):
+        return erro("Informe um MAC address ou um usuário válido.", 422)
+    ses_r, st_r = wifi_rotas()
+    u, p, _ = api_credenciais("aruba")
+    simular = not (u and p) or os.environ.get("PHANTOM_WIFI_SIMULAR", "").strip() in ("1", "sim", "true")
+    quem = usuario_da_sessao(req.cookies.get(COOKIE))["usuario"]
+    rotas = {"sessoes": ses_r["nome"] if ses_r else None, "status": st_r["nome"] if st_r else None}
+    t0 = time.time()
+    base = lambda **k: {"ok": True, "simulado": simular, "rotas": rotas, "q": q, "duracao_ms": int((time.time() - t0) * 1000), **k}  # noqa: E731
+    mac = wifi_mac_norm(q) if WIFI_MAC_RE.match(q) else ""
+    sessoes = []
+    if not mac:  # por usuário: sessões primeiro
+        if simular:
+            sessoes = [x for x in (aruba_linha_usuario(l) for l in WIFI_SIM_SESSOES.values()) if x and q.lower() in (x["user"] or "").lower()]
+        else:
+            if not ses_r:
+                return erro("Nenhuma API Aruba com \"show global-user-table\" ativa no HUB de APIs.", 404)
+            st_, d = await api_rodar(ses_r, {_wifi_var(ses_r, "usuario", "user"): q}, req, quem, "phantom")
+            if d.get("equipamentos"):  # rota com vários Conductors: junta as sessões de todos
+                d = {"ok": any(x.get("ok") for x in d["equipamentos"]), "erro": d.get("erro"), "sessions": [s_ for x in d["equipamentos"] for s_ in (x.get("sessions") or [])]}
+            if not d.get("ok") and not d.get("sessions"):
+                return j({"ok": False, "erro": d.get("erro") or "Falha ao consultar as sessões.", "rotas": rotas}, 502)
+            sessoes = d.get("sessions") or []
+        vistos, uniq = set(), []
+        for s_ in sessoes:  # o mesmo MAC pode aparecer em mais de uma linha
+            if s_["mac"] not in vistos:
+                vistos.add(s_["mac"]); uniq.append(s_)
+        sessoes = uniq
+        if not sessoes:
+            return j(base(sessoes=[], abas=[], cliente=None))
+        pedido = wifi_mac_norm(req.query_params.get("mac") or "")
+        alvo = [s_ for s_ in sessoes if s_["mac"] == pedido] or sessoes[:WIFI_MAX_ABAS]
+    else:
+        alvo = [None]
+    abas = await asyncio.gather(*[_wifi_status(s_["mac"] if s_ else mac, s_, simular, st_r, req, quem) for s_ in alvo])
+    abas = list(abas)
+    prim = abas[0]
+    corpo = base(sessoes=sessoes, abas=abas, quando=agora(), mac=prim["mac"], **{k: v for k, v in prim.items() if k not in ("ok", "mac")})
+    if not any(a.get("ok") for a in abas):  # nenhuma aba deu certo: erro no nível de cima também
+        corpo.update({"ok": False, "erro": prim.get("erro")})
+        return j(corpo, 502)
+    return j(corpo)
+
+
+# ---------------------------------------------------------------- Checklist do ambiente (checklist matinal)
+# Junta, num lugar só, o que está errado em cada área com os dados que o Phantom já tem: links, F5, clouds,
+# Looking Glass, domínios, ACI (BGP, switches, System Health, interfaces, transceivers), BGP do syslog, Equinix e o próprio Phantom.
+# Cada item: sev (crit | warn | info), obj (equipamento/objeto), ip, cat (categoria entre colchetes), msg e ir (onde abrir).
+CHK_MAX_ACI = 12  # itens por tipo de problema em cada fabric; o resto vira uma linha de resumo
+
+
+CHK_SITES_PADRAO = ["SP3", "SP4", "SPCT", "RJM", "BH", "NY", "MIA", "COLO", "AZURE", "RLJ", "Espaços XP"]
+CHK_DOM_NOME = {"registrobr": "Registro BR", "godaddy": "GoDaddy", "namecheap": "Namecheap"}
+
+
+def chk_conf():
+    try:
+        d = json.loads(cfg().get("chk_conf") or "{}")
+    except ValueError:
+        d = {}
+    lst = lambda k: [str(x).strip()[:300] for x in (d.get(k) or []) if str(x).strip()][:50]  # noqa: E731
+    return {"sites": lst("sites") or list(CHK_SITES_PADRAO), "apelidos": {str(k).strip().upper(): str(v).strip() for k, v in (d.get("apelidos") or {"SPA": "COLO"}).items() if str(k).strip() and str(v).strip()},
+            "obs": lst("obs"), "prb": lst("prb"), "inc": lst("inc"), "muted": lst("muted")}
+
+
+def chk_resolver(conf):
+    """Função que acha o site de um texto (nome de equipamento, fabric, cage, site do link...) pelos códigos dos sites e apelidos."""
+    cod = {}
+    for s_ in conf["sites"]:
+        cod[_bz_norm(s_).upper()] = s_
+    for k, v in conf["apelidos"].items():
+        alvo = next((s_ for s_ in conf["sites"] if s_.upper() == v.upper()), v)
+        cod[_bz_norm(k).upper()] = alvo
+    pads = []
+    for k in sorted(cod, key=len, reverse=True):
+        fim = "" if (len(k) >= 4 or k[-1].isdigit()) else r"(?![A-Z])"
+        pads.append((re.compile(r"(?:(?<![A-Z0-9])|(?<=SW))" + re.escape(k) + fim), cod[k]))
+
+    def achar(*textos):  # em cada texto vale o código que aparece primeiro (ex.: "SP3:2.1:02:ColoArea" é SP3, não COLO)
+        for t in textos:
+            if not t:
+                continue
+            u = _bz_norm(str(t)).upper()
+            ach = [(m.start(), -len(rx.pattern), site) for rx, site in pads for m in [rx.search(u)] if m]
+            if ach:
+                return min(ach)[2]
+        return ""
+    return achar
+
+
+def checklist_dados():
+    from concurrent.futures import ThreadPoolExecutor
+    G, DOM = [], {}
+
+    def grupo(nome, itens, erro=""):
+        G.append({"nome": nome, "itens": itens, "erro": erro})
+
+    def it(sev, obj, cat, msg, ip="", ir=None, h=None):
+        return {"sev": sev, "obj": obj or "", "ip": ip or "", "cat": cat, "msg": msg, "ir": ir or {}, "h": [x for x in (h or []) if x]}
+
+    def seguro(nome, fn):
+        try:
+            fn()
+        except Exception as ex:  # uma fonte com problema não derruba o checklist inteiro
+            grupo(nome, [], f"Não foi possível montar esta parte: {str(ex)[:200]}")
+
+    # ACI e F5 consultam os equipamentos: em paralelo, enquanto o resto lê o banco
+    fabrics = aci_fabrics()
+    with closing(conectar()) as c:
+        f5d = [dict(r) for r in c.execute("SELECT id, nome, host, site FROM f5_devices ORDER BY nome")]
+    ex = ThreadPoolExecutor(max_workers=max(2, len(fabrics) + len(f5d)))
+    fut_aci = {f["id"]: ex.submit(aci_dash_fabric, f, False) for f in fabrics}
+    fut_trx = {f["id"]: ex.submit(aci_trx_fabric, f, False) for f in fabrics}
+
+    def f5_ler(dev):
+        if not (os.environ.get("F5_API_USUARIO") and os.environ.get("F5_API_SENHA")):
+            return _f5_status.get(dev["id"])
+        ks = ("__leitura__", dev["id"])
+        with _f5_lock:
+            t = _f5_tokens.get(ks)
+        if not t or t["exp"] <= time.time():
+            tok, exp = f5_login(dev["host"], os.environ["F5_API_USUARIO"], os.environ["F5_API_SENHA"])
+            with _f5_lock:
+                _f5_tokens[ks] = {"token": tok, "exp": exp, "usuario": os.environ["F5_API_USUARIO"]}
+            t = {"token": tok}
+        st = uma_vez("f5st:" + dev["host"].lower(), lambda: f5_ler_status(dev["host"], t["token"]))
+        _f5_status[dev["id"]] = st
+        return st
+    fut_f5 = {d["id"]: ex.submit(f5_ler, d) for d in f5d}
+
+    # Links (Painel de Links)
+    def links():
+        L = []
+        with closing(conectar()) as c:
+            circs = [dict(r) for r in c.execute("SELECT c.id, c.nome, c.operadora, c.host, c.equipamento, c.interface, c.papel, c.ligado, c.teste_ok, c.teste_motivo, c.grupo_id, "
+                                                "c.site AS csite, g.nome AS gnome, g.modo AS gmodo, g.site AS gsite, l.codigo AS loc FROM circuitos c JOIN grupos g ON g.id=c.grupo_id "
+                                                "LEFT JOIN localidades l ON l.id=g.localidade_id ORDER BY g.ordem, g.nome, c.nome")]
+            manut = links_manut_ativas(c)
+            ini = (agora_sp() - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+            hist = [dict(r) for r in c.execute("SELECT quando, usuario, circuito, grupo, acao, resultado FROM historico WHERE quando>=? ORDER BY quando DESC", (ini,))]
+        nome = lambda x: f"{x['operadora'] + ' · ' if x['operadora'] else ''}{x['nome']}"  # noqa: E731
+        por_g = {}
+        for x in circs:
+            por_g.setdefault(x["grupo_id"], []).append(x)
+        for gid, cs in por_g.items():
+            g = cs[0]
+            if gid in manut["g"]:
+                L.append(it("info", g["gnome"], "Manutenção", "Grupo em janela de manutenção", ir={"h": "#/links"}, h=[g["loc"], g["gsite"], g["gnome"]]))
+                continue
+            lig = [x for x in cs if x["ligado"]]
+            if not lig:
+                L.append(it("crit", g["gnome"], "Links", "Nenhum link ligado no grupo", ir={"h": "#/links"}, h=[g["loc"], g["gsite"], g["gnome"]]))
+            elif g["gmodo"] != "ativo-ativo" and any(x["papel"] == "ativo" for x in cs) and not any(x["papel"] == "ativo" for x in lig):
+                L.append(it("warn", g["gnome"], "Links", "Operando pelo link de backup", ir={"h": "#/links"}, h=[g["loc"], g["gsite"], g["gnome"]]))
+            for x in cs:
+                if x["id"] in manut["c"]:
+                    continue
+                if x["ligado"] and x["teste_ok"] == 0:
+                    L.append(it("crit", f"{x['equipamento'] or x['host']} - {x['interface']}", "Link Down", f"{nome(x)} · {g['gnome']}" + (f" · {x['teste_motivo'][:120]}{'…' if len(x['teste_motivo']) > 120 else ''}" if x["teste_motivo"] else ""),
+                                ip=x["host"], ir={"h": "#/links"}, h=[x["csite"], g["loc"], g["gsite"], x["equipamento"], g["gnome"]]))
+                elif not x["ligado"]:
+                    L.append(it("warn", f"{x['equipamento'] or x['host']} - {x['interface']}", "Link desligado", f"{nome(x)} · {g['gnome']}", ip=x["host"], ir={"h": "#/links"},
+                                h=[x["csite"], g["loc"], g["gsite"], x["equipamento"], g["gnome"]]))
+        falhas = [h for h in hist if h["resultado"] != "ok"]
+        for h in falhas[:10]:
+            gx = next((cs[0] for cs in por_g.values() if cs[0]["gnome"] == h["grupo"]), None)
+            L.append(it("warn", h["grupo"], "Comutação", f"{h['acao'].capitalize()} {h['circuito']} falhou às {h['quando'][11:16]} ({h['usuario'] or '-'})", ir={"h": "#/links/historico"},
+                        h=[gx["loc"], gx["gsite"]] if gx else None))
+        ok_ = len(hist) - len(falhas)
+        if ok_:
+            L.append(it("info", "", "Comutação", f"{ok_} comutação(ões) de link nas últimas 24 h", ir={"h": "#/links/historico"}))
+        grupo("Links", L)
+
+    # F5: failover (active/standby do par), sync, CPU e memória
+    def f5():
+        L, st = [], {}
+        for d in f5d:
+            try:
+                st[d["id"]] = fut_f5[d["id"]].result(timeout=40)
+            except Exception as e:
+                st[d["id"]] = {"erro": str(e)}
+        nomes = {(s_ or {}).get("nome"): (d, s_) for d in f5d for s_ in [st.get(d["id"])] if s_ and s_.get("nome")}
+        for d in f5d:
+            s_ = st.get(d["id"])
+            ir = {"h": "#/f5"}
+            n0 = len(L)
+            if not s_:
+                L.append(it("warn", d["nome"], "F5", "Sem status lido (configure F5_API_USUARIO e F5_API_SENHA para leitura automática)", ip=d["host"], ir=ir))
+                continue
+            if s_.get("erro"):
+                L.append(it("warn", d["nome"], "F5", f"Sem resposta: {s_['erro'][:160]}", ip=d["host"], ir=ir))
+                continue
+            fo = s_.get("failover") or ""
+            if fo not in ("ACTIVE", "STANDBY"):
+                L.append(it("crit", d["nome"], "Failover", f"Estado {fo or 'desconhecido'}", ip=d["host"], ir=ir))
+            for par in s_.get("ha_par") or []:
+                pd = nomes.get(par)
+                if pd and fo == "ACTIVE" and (pd[1].get("failover") == "ACTIVE") and d["id"] < pd[0]["id"]:
+                    L.append(it("crit", d["nome"], "Failover", f"{d['nome']} e {pd[0]['nome']} os dois ACTIVE", ip=d["host"], ir=ir))
+            if s_.get("ha_par") and s_.get("sync") not in (None, "?", "In Sync"):
+                L.append(it("warn", d["nome"], "Sync", f"Config sync: {s_.get('sync')}", ip=d["host"], ir=ir))
+            for k, rot in (("cpu", "CPU"), ("mem", "Memória")):
+                v = s_.get(k)
+                if v is not None and v >= 85:
+                    L.append(it("crit" if v >= 95 else "warn", d["nome"], rot, f"Uso de {rot.lower()} {str(v).replace('.', ',')}%", ip=d["host"], ir=ir))
+            for x in L[n0:]:
+                x["h"] = [d.get("site")]
+        grupo("F5", L)
+
+    # Clouds
+    def clouds():
+        r = cloud_resumo()
+        if r is None:
+            return
+        L = []
+        for p in r["provedores"]:
+            if p["estado"] == "fa":
+                for i in p["incidentes"] or [{"titulo": p["rotulo"], "sev": "critico"}]:
+                    L.append(it("crit" if i.get("sev") == "critico" else "warn", p["nome"], "Incidente", i["titulo"], ir={"h": "#/cloud"}))
+            elif p["estado"] == "al":
+                L.append(it("warn", p["nome"], "Cloud", p["rotulo"] + (f": {', '.join(p['degradados'])}" if p.get("degradados") else ""), ir={"h": "#/cloud"}))
+        grupo("Cloud", L)
+
+    # Looking Glass
+    def lg():
+        r = lg_resumo_home()
+        if r is None:
+            return
+        L = [it("crit" if o["estado"] == "fa" else "warn", o["titulo"], "Looking Glass", f"{o['status']}" + (f" · {o['rotulo']}" if o.get("rotulo") else ""), ir={"h": "#/lg"})
+             for o in r["itens"] if o["estado"] in ("fa", "al")]
+        grupo("Looking Glass", L)
+
+    # Domínios
+    def dominios():
+        rows, lim = dom_linhas()
+        if not rows:
+            return
+        L = []
+        for r in rows:
+            if (r["dias"] is not None and r["dias"] < 0) or r["a_vencer"]:
+                DOM.setdefault(CHK_DOM_NOME.get(r["provedor"], r["provedor"] or "Outros"), []).append(
+                    {"dominio": r["dominio"], "dias": r["dias"], "expira": (r.get("expira") or "")[:10]})
+            elif r.get("status") == "erro":
+                L.append(it("info", r["dominio"], "Domínio", "Falha na última consulta ao registrador", ir={"h": "#/dominios"}))
+        grupo("Domínios", L)
+
+    # ACI: um grupo por fabric, com os problemas do Dashboard do ACI e as ópticas fora do limite
+    def aci():
+        CAT = {"Inventário": "Switch", "BGP": "BGP ACI", "System Health": "System Health", "Interfaces": "Interface Errors", "Transceivers": "Transceiver Down"}
+        for f in fabrics:
+            try:
+                d = fut_aci[f["id"]].result(timeout=90)
+            except Exception as e:
+                grupo(f"ACI {f['nome']}", [], f"Sem resposta do APIC: {str(e)[:160]}")
+                continue
+            L = []
+            ers = d.get("erros") or {}
+            if ers and len(set(ers.values())) == 1:  # mesma falha em todas as consultas (ex.: sem conta ou APIC fora): uma linha só
+                L.append(it("warn", f["nome"], "APIC", next(iter(ers.values()))[:200], ir={"h": "#/aci/dashboard"}))
+            else:
+                for k, v in ers.items():
+                    L.append(it("warn", f["nome"], "APIC", f"{({'inv': 'Inventário', 'bgp': 'BGP', 'saude': 'System Health', 'if': 'Interfaces', 'trx': 'Transceivers'}).get(k, k)}: {v[:160]}",
+                                ir={"h": "#/aci/dashboard"}))
+            for p in d.get("problemas") or []:
+                cat = CAT.get(p["origem"], p["origem"])
+                ir = {"aci": f["id"], "node": p.get("node") or ""}
+                if p["origem"] in ("Interfaces", "Transceivers") and p.get("node"):
+                    ir["porta"] = p["detalhe"].split(" ")[0]
+                if p["origem"] == "BGP":
+                    ir = {"h": "#/aci/bgp"}
+                L.append(it("crit" if p["sev"] == "critico" else "warn", p["device"] or f["nome"], cat, p["detalhe"], ir=ir))
+            try:
+                trx = (fut_trx[f["id"]].result(timeout=60) or {}).get("trx") or []
+            except Exception:
+                trx = []
+            ruins = [t for t in trx if t.get("oper") == "up" and t.get("dom") in ("alarm", "warning")]
+            for t in ruins[:CHK_MAX_ACI]:
+                med = " · ".join(x for x in (f"Rx {t.get('rx')} dBm" if t.get("rx") not in (None, "NA") else "", f"Tx {t.get('tx')} dBm" if t.get("tx") not in (None, "NA") else "",
+                                                f"{t.get('temp')} °C" if t.get("temp") not in (None, "NA") else "") if x)
+                L.append(it("crit" if t["dom"] == "alarm" else "warn", t.get("node_nome"), "Óptica", f"{t.get('interface')} {t.get('pid')} {'em alarme' if t['dom'] == 'alarm' else 'em aviso'}" + (f" · {med}" if med else ""),
+                            ir={"aci": f["id"], "node": t.get("node"), "porta": t.get("interface")}))
+            if len(ruins) > CHK_MAX_ACI:
+                L.append(it("warn", "", "Óptica", f"Mais {len(ruins) - CHK_MAX_ACI} ópticas fora do limite em ACI › Transceivers", ir={"h": "#/aci/transceivers"}))
+            for x in L:
+                x["h"] = x["h"] + [x["obj"], f["nome"]]
+            grupo(f"ACI {f['nome']}", L)
+
+    # BGP pelos logs (syslog): sessões down, estabilizando e quedas nas últimas 24 h
+    def bgp_syslog():
+        fim = agora_sp() + timedelta(minutes=1)
+        r = _syslog_bgp_tudo(fim - timedelta(hours=24), fim).get("bgp")
+        if r is None:
+            return
+        L = []
+        for x in r["ligacoes"]:
+            if x.get("ack"):
+                continue
+            p = x["pontas"][0]
+            obj, viz = p["equipamento"] or p["ip"], p["vizinho_nome"] or p["vizinho"]
+            if x["estado"] == "down":
+                L.append(it("crit", obj, "BGP", f"Neighbor {viz} down desde {x['desde'][8:10]}/{x['desde'][5:7]} {x['desde'][11:16]}", ip=p["ip"], ir={"h": "#/syslog"}))
+            elif x["estado"] == "estabilizando":
+                L.append(it("warn", obj, "BGP", f"Neighbor {viz} voltou às {x['desde'][11:16]} e ainda está estabilizando · {x['quedas']} queda(s) em 24 h", ip=p["ip"], ir={"h": "#/syslog"}))
+            elif x["quedas"]:
+                L.append(it("info", obj, "BGP", f"Neighbor {viz} normalizado · {x['quedas']} queda(s) em 24 h", ip=p["ip"], ir={"h": "#/syslog"}))
+        grupo("BGP (syslog)", L)
+
+    # Equinix
+    def equinix():
+        with closing(conectar()) as c:
+            try:
+                tem = c.execute("SELECT 1 FROM eqx_cage LIMIT 1").fetchone() or c.execute("SELECT 1 FROM eqx_temp LIMIT 1").fetchone()
+            except sqlite3.Error:
+                tem = None
+        if not tem:
+            return
+        L = []
+        d = eqx_dashboard(None, 30)
+        for g in d.get("risco") or []:
+            L.append(it("crit" if g["pct"] >= 100 else "warn", g["cabinet"], "Redundância", f"Primary + Redundant {str(round(g['pct'], 1)).replace('.', ',')}% da capacidade de um lado",
+                        ir={"eqx": "eqe_rr"}))
+        n_r = (d.get("kpi") or {}).get("risco") or 0
+        if n_r > len(d.get("risco") or []):
+            L.append(it("warn", "", "Redundância", f"Mais {n_r - len(d['risco'])} cabinet(s) com risco de redundância em Equinix › Energia", ir={"eqx": "eqe_rr"}))
+        for cg in d.get("cages") or []:
+            pct = cg.get("peak30_pct") or 0
+            if pct >= 80:
+                L.append(it("crit" if pct >= 90 else "warn", cg["cage"], "Contrato", f"Uso de {str(round(pct, 1)).replace('.', ',')}% do contratado no pico de 30 dias", ir={"eqx": "eqe_cages"}))
+        t = eqx_temperatura(None, 7)
+        for x in t.get("insights") or []:
+            if x["nivel"] in ("fa", "al"):
+                L.append(it("crit" if x["nivel"] == "fa" else "warn", "", "Ambiente", f"{x['titulo']}: {x['texto']}", ir={"eqx": "eqt_visao"}))
+        grupo("Equinix", L)
+
+    # O próprio Phantom: trabalhadores em segundo plano
+    def phantom():
+        L = [it("crit" if t["estado"] == "parado" else "warn", t["nome"], "Phantom", f"Trabalhador {t['estado']}" + (f" · último sinal há {t['ultimo_s'] // 60} min" if t.get("ultimo_s") else ""),
+                ir={"h": "#/admin/saude"}) for t in saude_trabalhadores() if t["estado"] in ("parado", "atrasado")]
+        grupo("Phantom", L)
+
+    for nome, fn in (("Links", links), ("F5", f5), ("Cloud", clouds), ("Looking Glass", lg), ("Domínios", dominios), ("ACI", aci),
+                     ("BGP (syslog)", bgp_syslog), ("Equinix", equinix), ("Phantom", phantom)):
+        seguro(nome, fn)
+    ex.shutdown(wait=False)
+    CAT_EN = {"Links": "Link Group", "Link desligado": "Link Disabled", "Comutação": "Link Failover", "Manutenção": "Maintenance", "Failover": "HA Failover",
+              "Sync": "Config Sync", "Memória": "Memory", "Incidente": "Cloud Incident", "Cloud": "Cloud Status", "Domínio": "Domain", "Switch": "Node Inactive",
+              "Óptica": "Optics", "BGP": "BGP Neighbor", "Redundância": "Power Redundancy", "Contrato": "Power Contract", "Ambiente": "Environment", "Phantom": "Phantom Worker"}
+    for g in G:
+        for x in g["itens"]:
+            if not (g["nome"].startswith("ACI ") and x["cat"] == "BGP"):
+                x["cat"] = CAT_EN.get(x["cat"], x["cat"])
+        sevs = {x["sev"] for x in g["itens"]}
+        g["status"] = "crit" if "crit" in sevs or g["erro"] else "warn" if "warn" in sevs else "ok"
+    tot = [x for g in G for x in g["itens"]]
+    # por site: cada item vai para o site achado nas dicas (h), no objeto ou na mensagem; sem site vai para OUTROS
+    conf = chk_conf()
+    achar = chk_resolver(conf)
+    sites = {s_: [] for s_ in conf["sites"]}
+    outros, erros = [], []
+    for g in G:
+        if g["erro"]:
+            erros.append({"sev": "crit", "obj": g["nome"], "ip": "", "cat": "Phantom", "msg": g["erro"], "ir": {}, "h": []})
+        for x in g["itens"]:
+            x["area"] = g["nome"]
+            site = achar(*x["h"], x["obj"]) or achar(x["msg"])
+            (sites.setdefault(site, []) if site else outros).append(x)
+    st = lambda L: "crit" if any(x["sev"] == "crit" for x in L) else "warn" if any(x["sev"] == "warn" for x in L) else "ok"  # noqa: E731
+    S = [{"nome": k, "itens": v, "status": st(v)} for k, v in sites.items()]
+    if outros or erros:
+        S.append({"nome": "OUTROS", "itens": erros + outros, "status": st(erros + outros)})
+    dom = [{"registrador": k, "dominios": sorted(v, key=lambda x: (x["dias"] if x["dias"] is not None else 9999))} for k, v in sorted(DOM.items())]
+    for x in tot:
+        x.pop("h", None)
+    return {"ok": True, "gerado": agora(), "grupos": G, "sites": S, "dominios": dom, "manual": conf,
+            "crit": sum(x["sev"] == "crit" for x in tot), "warn": sum(x["sev"] == "warn" for x in tot), "info": sum(x["sev"] == "info" for x in tot)}
+
+
+async def checklist_config_api(req):
+    if not pode(req, "operador"):
+        return erro("Sem permissão para alterar o checklist.", 403)
+    b = await corpo(req)
+    ant = chk_conf()
+    lst = lambda k: [str(x).strip()[:300] for x in (b.get(k) or []) if str(x).strip()][:50]  # noqa: E731
+    novo = {"sites": lst("sites") or list(CHK_SITES_PADRAO), "obs": lst("obs"), "prb": lst("prb"), "inc": lst("inc"), "muted": lst("muted"),
+            "apelidos": {str(k).strip().upper()[:40]: str(v).strip()[:60] for k, v in (b.get("apelidos") or {}).items() if str(k).strip() and str(v).strip()}}
+    cfg_salvar({"chk_conf": json.dumps(novo, ensure_ascii=False)})
+    _cache_dash.pop(("checklist",), None)
+    auditar(req, "checklist", "alterou o checklist", "Checklist", {k: novo[k] for k in novo if novo[k] != ant.get(k)})
+    return j({"ok": True})
+
+
+async def checklist_api(req):
+    forcar = req.query_params.get("forcar") == "1"
+    return j(await run_in_threadpool(cache_curto, ("checklist",), 0 if forcar else 60, checklist_dados))
 
 
 def _bz_cache(tipo, f):
@@ -17757,7 +18698,7 @@ async def webhooks_testar(req):
 routes = [
     Route("/", index), Route("/health", health),
     Route("/manifest.webmanifest", manifest), Route("/apple-touch-icon.png", touch_icon),
-    Route("/api/estado", estado), Route("/api/dashboard", dashboard), Route("/api/atividade", atividade), Route("/api/catalogo", catalogo),
+    Route("/api/wifi/cliente", wifi_cliente_api), Route("/api/checklist", checklist_api), Route("/api/checklist/config", checklist_config_api, methods=["POST"]), Route("/api/estado", estado), Route("/api/dashboard", dashboard), Route("/api/atividade", atividade), Route("/api/catalogo", catalogo),
     Route("/api/catalogo", catalogo_add, methods=["POST"]),
     Route("/api/catalogo/{id:int}", catalogo_del, methods=["DELETE"]),
     Route("/api/catalogo/nativo", catalogo_nativo_del, methods=["DELETE"]),
