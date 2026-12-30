@@ -7604,7 +7604,8 @@ function eqmLigarEditor() {
     if (e.button !== 0) return;
     const [cx, cy] = cel(e), alvo = e.target.closest('[data-eqm-it]'), rs = e.target.closest('[data-eqm-rs]');
     if (rs) { const x = lay.itens.find(i => i.id === rs.dataset.eqmRs); eqmMarca(); A = {modo: 'rs', it: x}; svg.setPointerCapture(e.pointerId); return; }
-    if (EQXM.ferr === 'sel') {
+    const sobre = alvo && lay.itens.find(i => i.id === alvo.dataset.eqmIt);
+    if (EQXM.ferr === 'sel' || (sobre && !['frio', 'quente'].includes(sobre.tipo) && EQXM.ferr !== 'fila')) {  // clicar num item existente seleciona e arrasta, em qualquer ferramenta
       if (!alvo) { if (EQXM.sel) { EQXM.sel = null; eqmDesenhar(); } return; }
       const x = lay.itens.find(i => i.id === alvo.dataset.eqmIt); if (!x) return;
       const mudou = EQXM.sel !== x.id; EQXM.sel = x.id; eqmMarca();
