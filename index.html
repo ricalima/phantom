@@ -7498,7 +7498,11 @@ function eqmSvg(lay, ver) {
   let g = `<rect x="0" y="0" width="${W}" height="${H}" rx="14" fill="#0e131a"/>`;
   if (!ver) g += `<defs><pattern id="eqm_gr" width="${C}" height="${C}" patternUnits="userSpaceOnUse"><path d="M ${C} 0 L 0 0 0 ${C}" fill="none" stroke="#1d2632" stroke-width="1"/></pattern></defs><rect x="0" y="0" width="${W}" height="${H}" fill="url(#eqm_gr)"/>`;
   const fundo = {frio: ['#58a6ff', .12], quente: ['#f47067', .12]};
-  lay.itens.filter(it => fundo[it.tipo]).forEach(it => { const [c, o] = fundo[it.tipo]; g += `<g class="eqm-it" data-eqm-it="${it.id}"><rect x="${it.x * C}" y="${it.y * C}" width="${it.w * C}" height="${it.h * C}" rx="8" fill="${c}" fill-opacity="${o}" stroke="${!ver && EQXM.multi.has(it.id) ? '#58a6ff' : c}" stroke-opacity="${!ver && EQXM.multi.has(it.id) ? 1 : .45}" stroke-width="${!ver && EQXM.multi.has(it.id) ? 2.2 : 1}" stroke-dasharray="6 5"/><text x="${(it.x + it.w / 2) * C}" y="${(it.y + it.h / 2) * C}" fill="${c}" fill-opacity=".75" font-size="11" text-anchor="middle" dominant-baseline="middle">${esc(it.rot || EQM_TIPOS[it.tipo][0])}</text></g>`; });
+  lay.itens.filter(it => fundo[it.tipo]).forEach(it => { const [c, o] = fundo[it.tipo]; g += `<g class="eqm-it" data-eqm-it="${it.id}"><rect x="${it.x * C}" y="${it.y * C}" width="${it.w * C}" height="${it.h * C}" rx="8" fill="${c}" fill-opacity="${o}" stroke="${!ver && EQXM.multi.has(it.id) ? '#58a6ff' : c}" stroke-opacity="${!ver && EQXM.multi.has(it.id) ? 1 : .45}" stroke-width="${!ver && EQXM.multi.has(it.id) ? 2.2 : 1}" stroke-dasharray="6 5"/>${(() => {  // área em pé (mais alta que larga) escreve o nome na vertical, de baixo para cima; a fonte diminui se o nome não couber
+    const tx = (it.x + it.w / 2) * C, ty = (it.y + it.h / 2) * C, vert = it.h > it.w, nome = it.rot || EQM_TIPOS[it.tipo][0];
+    const comp = (vert ? it.h : it.w) * C - 16, larg = (vert ? it.w : it.h) * C - 6, fs = Math.max(6, Math.min(11, comp / (nome.length * .58), larg * .8));
+    return `<text x="${tx}" y="${ty}" fill="${c}" fill-opacity=".75" font-size="${fs.toFixed(1)}" text-anchor="middle" dominant-baseline="middle"${vert ? ` transform="rotate(-90 ${tx} ${ty})"` : ''}>${esc(nome)}</text>`;
+  })()}</g>`; });
   if (ver) g += eqmCalor(lay, cam);
   // grades: faixa do centro da primeira célula ao centro da última, em duas passadas (contorno e tela), para que as junções fiquem unidas sem sobras
   // grades: faixa do centro da primeira célula ao centro da última, em duas passadas (contorno e tela), para que as junções fiquem unidas sem sobras.
