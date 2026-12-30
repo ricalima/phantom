@@ -2955,6 +2955,7 @@ const SW_COR = {up: '#2ea043', down: '#da3633', adm: '#4a5363'};
 const SW_CAT = [['fibra-mm', 'Fibra multimodo', 'SR, SR4, BIDI'], ['fibra-sm', 'Fibra monomodo', 'LR, LR4, ER'], ['eletrico', 'Elétrico RJ45', 'GLC-TE, SFP-10G-T'], ['dac', 'DAC (cobre twinax)', 'SFP-H10GB-CU, QSFP-CU']];
 const SW_CAT_NOME = {'fibra-mm': 'fibra multimodo', 'fibra-sm': 'fibra monomodo', eletrico: 'elétrico RJ45', dac: 'DAC cobre', outro: 'outro'};
 const swEst = p => p.admin === 'down' ? 'adm' : p.oper === 'up' ? 'up' : 'down';
+const SW_COR_TRX = '#ff4d6d';  // cor quente para óptica fora do limite, diferente do laranja de erros
 const swTrxRuim = p => !!p.fcot && p.oper === 'up' && (p.fcot.dom === 'alarm' || p.fcot.dom === 'warning');  // mesma regra do KPI Óptica fora do limite
 const swTemTrx = p => p.forma === 'rj45' || !!p.fcot || (p.trx && p.trx !== 'sfpAbsent' && p.trx !== 'NA');
 const swErro = p => (+p.rx_err || 0) > 0 || (+p.tx_err || 0) > 0 || (+p.crc || 0) > 0;
@@ -3001,7 +3002,7 @@ function swPainel(d) {
   const led = {GREEN: '#3fb950', YELLOW: '#f5b874', RED: '#f85149'}[st] || '#30363d';
   const porta = (x, y, p, w, h) => {
     const on = p.interface === sel;
-    let o = `<g class="sw-pt" data-swp="${esc(p.interface)}" data-swcat="${p.nao_config ? '' : p.fcot ? esc(p.fcot.categoria) : p.forma !== 'rj45' && !swTemTrx(p) ? 'vazia' : ''}" data-swpid="${p.fcot ? esc(p.fcot.pid) : ''}" data-dica="${esc(p.nao_config ? `${p.interface} · não configurada no APIC` : `${p.interface} · ${p.admin === 'down' ? 'admin down' : p.oper}${p.fcot ? ' · ' + p.fcot.pid : p.forma === 'rj45' ? ' · RJ45' : ' · sem transceiver'}${p.descricao && p.descricao !== 'NA' ? ' · ' + p.descricao : ''}${swErro(p) ? ' · com erros' : ''}`)}">`;
+    let o = `<g class="sw-pt" data-swp="${esc(p.interface)}" data-swcat="${p.nao_config ? '' : p.fcot ? esc(p.fcot.categoria) : p.forma !== 'rj45' && !swTemTrx(p) ? 'vazia' : ''}" data-swpid="${p.fcot ? esc(p.fcot.pid) : ''}" data-dica="${esc(p.nao_config ? `${p.interface} · não configurada no APIC` : `${p.interface} · ${p.admin === 'down' ? 'admin down' : p.oper}${p.fcot ? ' · ' + p.fcot.pid : p.forma === 'rj45' ? ' · RJ45' : ' · sem transceiver'}${p.descricao && p.descricao !== 'NA' ? ' · ' + p.descricao : ''}${swErro(p) ? ' · com erros' : ''}${swTrxRuim(p) ? (p.fcot.dom === 'alarm' ? ' · óptica em alarme' : ' · óptica em aviso') : ''}`)}">`;
     if (on) o += `<rect x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="8" fill="none" stroke="#58a6ff" stroke-width="2.5"/>`;
     const lbl = p.sub ? p.num + '/' + p.sub : p.num;
     if (p.nao_config) {
@@ -3015,6 +3016,7 @@ function swPainel(d) {
     else o += `<rect class="sw-c" x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="${c}" fill-opacity=".9" stroke="#0b0f14"/><rect x="${x + 5}" y="${y + 5}" width="${w - 10}" height="${h - 10}" rx="3" fill="#0b0f14" fill-opacity=".22"/>`;
     o += `<text x="${x + w / 2}" y="${y + h / 2 + 4}" fill="${tem ? '#fff' : '#6e7681'}" font-size="11" font-weight="600" text-anchor="middle" font-family="JetBrains Mono,ui-monospace,monospace" pointer-events="none">${lbl}</text>`;
     if (swErro(p)) o += `<circle cx="${x + w - 3}" cy="${y + 3}" r="5" fill="#f5b874" stroke="#151a22" stroke-width="2" pointer-events="none"/>`;
+    if (swTrxRuim(p)) o += `<circle cx="${x + 3}" cy="${y + 3}" r="5" fill="${SW_COR_TRX}" stroke="#151a22" stroke-width="2" pointer-events="none"/>`;  // óptica fora do limite (Rx, Tx ou temperatura): bolinha no canto esquerdo
     return o + '</g>';
   };
   const fr = SW_FRENTE[d.modelo];
@@ -3351,8 +3353,8 @@ function swDesenhar() {
     ${chip('Node', n.node)}${chip('Role', n.role)}${chip('Model', d.modelo)}${chip('Serial', (s && s.serial) || n.serial)}${chip('Version', (s && s.versao) || n.versao)}${chip('Fabric State', n.estado_fabric, n.estado_fabric === 'active' ? '' : '#ffb3ae')}
     ${s ? chip('CPU', s.cpu === 'NA' ? 'NA' : s.cpu + '%') + chip('Memory', s.memoria === 'NA' ? 'NA' : s.memoria + '%') + chip('PSU', psu[0], psu[1]) + chip('FAN', fan[0], fan[1]) + `<div class="sw-chip"><span>Inlet / ASIC</span><b><span style="color:${tcor(ti)}">${ti ? ti.atual + ' °C' : 'NA'}</span> / <span style="color:${tcor(ta)}">${ta ? ta.atual + ' °C' : 'NA'}</span></b></div>` + chip('Uptime', swUptime(s.uptime)) : ''}</section>`;
   const erros = Object.entries(d.erros || {});
-  const cnt = {up: 0, down: 0, adm: 0, vazio: 0, erro: 0, nc: 0};
-  P.forEach(p => { if (p.nao_config) { cnt.nc++; return; } if (!swTemTrx(p)) cnt.vazio++; else cnt[swEst(p)]++; if (swErro(p)) cnt.erro++; });
+  const cnt = {up: 0, down: 0, adm: 0, vazio: 0, erro: 0, nc: 0, trx: 0};
+  P.forEach(p => { if (p.nao_config) { cnt.nc++; return; } if (!swTemTrx(p)) cnt.vazio++; else cnt[swEst(p)]++; if (swErro(p)) cnt.erro++; if (swTrxRuim(p)) cnt.trx++; });
   const nPeq = P.filter(p => p.forma === 'sfp').length, nRj = P.filter(p => p.forma === 'rj45').length, nRjC = P.filter(p => p.forma === 'rj45' && !p.nao_config).length, nLar = P.filter(p => p.forma === 'qsfp').length;
   const comp = [nRj ? `${nRj} RJ45` : '', nPeq ? `${nPeq} SFP` : '', nLar ? `${nLar} QSFP` : ''].filter(Boolean).join(' + ');
   const pTot = P.length, pOc = P.filter(x => !x.nao_config && x.oper === 'up').length, pLiv = pTot - pOc, pPct = pTot ? pOc * 100 / pTot : 0;
@@ -3362,7 +3364,7 @@ function swDesenhar() {
       <span><b>${pPct.toFixed(1)}%</b> ocupadas <span class="sub">(${nfmt(pOc)})</span></span></div>` : '';
   const painel = `<section class="card sw-painel${ACISW.tras ? ' tras' : ''}" style="margin-top:12px;scroll-margin-top:calc(var(--tb-b, 80px) + 12px)"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px"><span style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button type="button" class="sw-vira" id="sw_vira" role="switch" aria-checked="${ACISW.tras}" data-dica="Alternar entre a frente e a traseira do equipamento"><span>Frente</span><span>Traseira</span><i></i></button><b style="font-size:14.5px" class="sw-lf">Painel frontal · ${P.length} portas${comp ? ` (${comp})` : ''}${cnt.nc ? `<span class="sub" style="font-weight:400;font-size:12.5px"> · ${P.length - cnt.nc} configuradas no APIC</span>` : ''}${d.catalogo ? '' : '<span class="sub" style="font-weight:400;font-size:12.5px"> · modelo fora do catálogo, layout deduzido</span>'}</b><b style="font-size:14.5px" class="sw-lt">Painel traseiro · fans e fontes</b></span>
     <div class="sw-lt" style="gap:16px;flex-wrap:wrap;align-items:center"><span class="sw-lg"><i style="background:#12301f;border:1px solid #3fb950"></i>OK</span><span class="sw-lg"><i style="background:#3a1715;border:1px solid #f85149"></i>Falha</span><span class="sw-lg"><i style="background:#10141b;border:1px dashed #6e7681"></i>Ausente</span></div>
-    <div class="sw-lf" style="gap:16px;flex-wrap:wrap;align-items:center">${ocup}<span class="sw-lg"><i style="background:${SW_COR.up}"></i>Up ${cnt.up}</span><span class="sw-lg"><i style="background:${SW_COR.down}"></i>Down ${cnt.down}</span><span class="sw-lg"><i style="background:${SW_COR.adm}"></i>Admin down ${cnt.adm}</span><span class="sw-lg"><i style="background:#0b0f14;border:1px dashed #3a4352"></i>Sem transceiver ${cnt.vazio}</span><span class="sw-lg"><i style="background:#10141b;border:1px dashed #454d59"></i>Não configurada ${cnt.nc}</span><span class="sw-lg"><i style="background:#f5b874;border-radius:50%;width:10px;height:10px"></i>Com erros ${cnt.erro}</span></div></div>
+    <div class="sw-lf" style="gap:16px;flex-wrap:wrap;align-items:center">${ocup}<span class="sw-lg"><i style="background:${SW_COR.up}"></i>Up ${cnt.up}</span><span class="sw-lg"><i style="background:${SW_COR.down}"></i>Down ${cnt.down}</span><span class="sw-lg"><i style="background:${SW_COR.adm}"></i>Admin down ${cnt.adm}</span><span class="sw-lg"><i style="background:#0b0f14;border:1px dashed #3a4352"></i>Sem transceiver ${cnt.vazio}</span><span class="sw-lg"><i style="background:#10141b;border:1px dashed #454d59"></i>Não configurada ${cnt.nc}</span><span class="sw-lg"><i style="background:#f5b874;border-radius:50%;width:10px;height:10px"></i>Com erros ${cnt.erro}</span><span class="sw-lg" data-dica="Transceiver com Rx, Tx ou temperatura em alarme ou aviso (DOM)"><i style="background:${SW_COR_TRX};border-radius:50%;width:10px;height:10px"></i>Óptica fora do limite ${cnt.trx}</span></div></div>
     ${(() => { const fr = P.length ? swPainel(d) : '<div class="vazio">Nenhuma interface retornada para esse switch.</div>', w = +((fr.match(/viewBox="0 0 (\d+(?:\.\d+)?)/) || [])[1] || 1200); return `<div class="sw-flip"><div class="sw-flip-in"><div class="sw-face sw-fr" style="overflow-x:auto">${fr}</div><div class="sw-face sw-tr" style="overflow-x:auto">${swTraseira(d, w)}</div></div></div>`; })()}</section>`;
   const p = P.find(x => x.interface === ACISW.sel);
   let det;
