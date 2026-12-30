@@ -10920,6 +10920,8 @@ def _eqx_mapa_layout(L):
         n = lambda k, lo, hi, p=1: max(lo, min(hi, int(round(float(x.get(k) or p)))))  # noqa: E731
         it = {"id": str(x.get("id") or "")[:20] or secrets.token_hex(4), "tipo": x["tipo"], "x": n("x", 0, cols - 1, 0), "y": n("y", 0, rows - 1, 0),
               "w": n("w", 1, cols), "h": n("h", 1, rows), "ref": str(x.get("ref") or "")[:80], "rot": str(x.get("rot") or "")[:60]}
+        if it["tipo"] == "cab" and x.get("desc"):
+            it["desc"] = str(x.get("desc"))[:120]  # descrição livre do rack, exibida na dica do mapa
         if it["tipo"] == "porta":
             it["lado"] = n("lado", 0, 3, 0)  # lado da dobradiça e da abertura quando a porta está numa grade
         itens.append(it)
