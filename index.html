@@ -661,6 +661,7 @@ aside.fechado .bz-w{display:flex;justify-content:center}aside.fechado .bz-f{widt
 .eqv-2b{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .eqv-ins{display:flex;flex-direction:column;gap:10px}.eqv-in{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:14px;border:1px solid color-mix(in srgb,var(--c) 25%,#1f2733);background:color-mix(in srgb,var(--c) 6%,#10151c)}.eqv-in b{font-size:13.5px}.eqv-in .sub{font-size:12.5px;margin-top:2px;line-height:1.45}.eqv-in .ah-ic{flex:none}
 .eqv-z-ex{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px;padding:10px 12px;border-radius:12px;background:#0f141b;border:1px solid #1e2632}.eqv-z-ex>div{display:flex;flex-direction:column;gap:2px;min-width:0}.eqv-z-ex .sub{font-size:11px}.eqv-z-ex b{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.eqz-b.gira svg{animation:eqzGira .9s linear infinite}.eqz-b.gira[disabled]{opacity:1;color:var(--blue)}@keyframes eqzGira{to{transform:rotate(360deg)}}
 .eqz{display:inline-flex;align-items:center;gap:4px;padding:3px;border-radius:99px;border:1px solid var(--line2);background:var(--deep)}
 .eqz-b{all:unset;box-sizing:border-box;width:32px;height:30px;border-radius:99px;display:grid;place-items:center;color:var(--ink2);cursor:pointer;transition:background .12s ease,color .12s ease}
 .eqz-b:hover:not([disabled]){background:#1f2733;color:#fff}.eqz-b[disabled]{opacity:.3;cursor:default}.eqz-b:focus-visible{outline:2px solid var(--blue)}
@@ -7475,7 +7476,7 @@ function eqxDesenhar() {
   const d = EQX.d, k = d.kpi, ibxCor = {}; d.ibxs.forEach((x, i) => ibxCor[x] = EQX_COR[i % EQX_COR.length]);
   const chip = (t, on, at) => `<button class="eqx-chip${on ? ' on' : ''}" ${at}>${t}</button>`;
   $('#eqx_ctl').innerHTML = (d.ibxs.length > 1 ? chip('Todos os IBX', !EQX.ibx, 'data-eqi=""') + d.ibxs.map(x => chip(esc(x), EQX.ibx === x, `data-eqi="${esc(x)}"`)).join('') + '<span style="width:6px"></span>' : '')
-    + [7, 30, 90].map(n => chip(n + ' dias', !EQX.jan && EQX.dias === n, `data-eqd="${n}"`)).join('') + eqzBarra(EQX, d) + (EU.perfil !== 'leitura' ? `<button class="btn" id="eqx_at" style="border-radius:12px">↻ Coletar agora</button>` : '');
+    + [7, 30, 90].map(n => chip(n + ' dias', !EQX.jan && EQX.dias === n, `data-eqd="${n}"`)).join('') + eqzBarra(EQX, d) + (EU.perfil !== 'leitura' ? `<span class="eqz"><button class="eqz-b" id="eqx_at" aria-label="Coletar agora" data-dica="Coletar agora na Equinix"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></button></span>` : '');
   const nCages = d.cages.length;
   $('#eqx_sub').textContent = d.dias.cage || d.dias.temp ? `Relatórios de ${eqxDia(d.dias.ref)}/${d.dias.ref.slice(0, 4)} · ${d.ibxs.length} IBX · ${nCages} cage${nCages === 1 ? '' : 's'} · ${esc(d.agenda || '')}` : 'Nenhum relatório coletado ainda';
   const ult = d.coletas[0], iOk = d.coletas.findIndex(c => c.relatorio === 'lista' && !c.erro), falhas = d.coletas.slice(0, iOk < 0 ? 4 : iOk).filter(c => c.erro);
@@ -7534,7 +7535,7 @@ function eqxLigar() {
   document.querySelectorAll('[data-eqi]').forEach(b => b.onclick = () => { EQX.ibx = b.dataset.eqi; eqxCarregar(); });
   document.querySelectorAll('[data-eqd]').forEach(b => b.onclick = () => { EQX.dias = +b.dataset.eqd; EQX.jan = null; EQX.pilha = []; eqxCarregar(); });
   if (EQX.d) eqzLigar(EQX, EQX.d, eqxCarregar);
-  const at = $('#eqx_at'); if (at) at.onclick = async () => { at.disabled = true; at.textContent = 'Coletando…'; const r = await api('/api/equinix/coletar', {method: 'POST'}); at.disabled = false; at.textContent = '↻ Coletar agora';
+  const at = $('#eqx_at'); if (at) at.onclick = async () => { at.disabled = true; at.classList.add('gira'); const r = await api('/api/equinix/coletar', {method: 'POST'}); at.disabled = false; at.classList.remove('gira');
     if (!r.ok && r.erro) toast(r.erro, true); else { const V = Object.values(r.relatorios || {}), n = V.reduce((t, x) => t + (x.relatorios || 0), 0), f = V.filter(x => x.erro); toast(f.length ? `Coleta com falha: ${f[0].erro}` : n ? `${n} relatório(s) novo(s) gravado(s)` : 'Nenhum relatório novo na Equinix', !!f.length); } eqxCarregar(); };
 }
 // ---------------------------------------------------------------- Busca geral (campo abaixo do logo, Ctrl K)
