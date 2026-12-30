@@ -10903,7 +10903,7 @@ async def eqx_coletar_api(req):
 
 
 # ---------------------------------------------------------------- Equinix › Mapa: planta da cage desenhada pelo usuário, com mapa de calor dos relatórios
-EQX_MAPA_TIPOS = {"cab", "frio", "quente", "parede", "grade", "porta", "sensor", "texto"}
+EQX_MAPA_TIPOS = {"cab", "frio", "quente", "parede", "grade", "clausura", "porta", "sensor", "texto"}
 
 
 def _eqx_mapa_layout(L):
