@@ -661,6 +661,14 @@ aside.fechado .bz-w{display:flex;justify-content:center}aside.fechado .bz-f{widt
 .eqv-2b{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .eqv-ins{display:flex;flex-direction:column;gap:10px}.eqv-in{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:14px;border:1px solid color-mix(in srgb,var(--c) 25%,#1f2733);background:color-mix(in srgb,var(--c) 6%,#10151c)}.eqv-in b{font-size:13.5px}.eqv-in .sub{font-size:12.5px;margin-top:2px;line-height:1.45}.eqv-in .ah-ic{flex:none}
 .eqv-z-ex{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px;padding:10px 12px;border-radius:12px;background:#0f141b;border:1px solid #1e2632}.eqv-z-ex>div{display:flex;flex-direction:column;gap:2px;min-width:0}.eqv-z-ex .sub{font-size:11px}.eqv-z-ex b{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.eqz{display:inline-flex;align-items:center;gap:4px;padding:3px;border-radius:99px;border:1px solid var(--line2);background:var(--deep)}
+.eqz-b{all:unset;box-sizing:border-box;width:32px;height:30px;border-radius:99px;display:grid;place-items:center;color:var(--ink2);cursor:pointer;transition:background .12s ease,color .12s ease}
+.eqz-b:hover:not([disabled]){background:#1f2733;color:#fff}.eqz-b[disabled]{opacity:.3;cursor:default}.eqz-b:focus-visible{outline:2px solid var(--blue)}
+.eqz-l{display:inline-flex;align-items:center;gap:6px;padding:0 8px;font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--muted)}.eqz-l b{color:var(--ink);font-weight:600}
+.eqz-sep{width:1px;height:18px;background:var(--line2);margin:0 2px}
+svg[data-zoom]{cursor:crosshair;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.eqz-sel{fill:rgba(88,166,255,.16);stroke:#58a6ff;stroke-width:1.2;pointer-events:none}
+body.eqz-arr .ph-dica{display:none}
 .eqc-r{display:grid;grid-template-columns:minmax(190px,.9fr) minmax(300px,2fr) 160px 40px;gap:10px;align-items:center}
 .eqc-cab{color:var(--muted);font-size:12px;padding:0 2px}
 .eqc-rot{display:flex;flex-direction:column;gap:2px;padding:0 4px}.eqc-rot b{font-size:13.5px}
@@ -6969,14 +6977,78 @@ async function rota() {
 }
 window.addEventListener('hashchange', rota);
 // ---------------------------------------------------------------- Equinix › Dashboard (energia e temperatura dos relatórios da Equinix)
-const EQX = {ibx: '', dias: 30, d: null};
+const EQX = {ibx: '', dias: 30, d: null, jan: null, pilha: []};
 const EQX_COR = ['#58a6ff', '#a371f7', '#2ee6d6', '#f0855e', '#d2a8ff', '#3fb984'];
 const eqxN = (v, d = 1) => v == null ? '-' : (+v).toLocaleString('pt-BR', {minimumFractionDigits: d, maximumFractionDigits: d});
 const eqxDia = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '';
 const eqxCorP = p => p >= 80 ? '#f47067' : p >= 60 ? '#e0a33a' : '#3fb984';
+const eqzQ = st => st.jan ? `&ini=${st.jan.ini}&fim=${st.jan.fim}` : '';
+// ---------- navegação dos gráficos da Equinix: arrastar para aproximar, voltar, avançar, afastar
+const EQZ = {cb: null, back: null};
+const eqzSoma = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const eqzDif = (a, b) => Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 864e5);
+const eqzFmt = d => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+function eqzBarra(st, d) {
+  const j = d.dias || {}; if (!j.ini || !j.fim) return '';
+  const ic = p => `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  const ant = !j.min || j.ini <= j.min, prox = j.fim >= j.ref, L = eqzDif(j.ini, j.fim) + 1;
+  return `<div class="eqz" role="group" aria-label="Período dos gráficos">
+    <button class="eqz-b" data-eqz="ant" ${ant ? 'disabled' : ''} aria-label="Período anterior" data-dica="Voltar ${L} dia${L === 1 ? '' : 's'}">${ic('<path d="m15 18-6-6 6-6"/>')}</button>
+    <span class="eqz-l" data-dica="Arraste sobre um gráfico para aproximar um trecho. Duplo clique no gráfico volta ao período anterior.">${ic('<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/>')}<b>${eqzFmt(j.ini)}</b><span class="sub">a</span><b>${eqzFmt(j.fim)}</b></span>
+    <button class="eqz-b" data-eqz="prox" ${prox ? 'disabled' : ''} aria-label="Próximo período" data-dica="Avançar ${L} dia${L === 1 ? '' : 's'}">${ic('<path d="m9 18 6-6-6-6"/>')}</button>
+    <span class="eqz-sep"></span>
+    <button class="eqz-b" data-eqz="out" ${ant && prox ? 'disabled' : ''} aria-label="Afastar" data-dica="Afastar: dobra o período">${ic('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6"/>')}</button>
+    <button class="eqz-b" data-eqz="volta" ${st.pilha && st.pilha.length ? '' : 'disabled'} aria-label="Desfazer" data-dica="Voltar ao período anterior">${ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
+  </div>`;
+}
+function eqzLigar(st, d, recarregar) {
+  const j = d.dias || {}; if (!j.ini || !j.fim) { EQZ.cb = EQZ.back = null; return; }
+  st.pilha = st.pilha || [];
+  const ir = (ini, fim) => { if (ini === j.ini && fim === j.fim) return; st.pilha.push({ini: j.ini, fim: j.fim}); if (st.pilha.length > 30) st.pilha.shift(); st.jan = {ini, fim}; recarregar(); };
+  const voltar = () => { const p = st.pilha.pop(); if (!p) return; st.jan = p; recarregar(); };
+  const L = eqzDif(j.ini, j.fim) + 1;
+  const acoes = {
+    ant: () => { const fim = eqzSoma(j.ini, -1); ir(eqzSoma(fim, -(L - 1)), fim); },
+    prox: () => { let ini = eqzSoma(j.fim, 1), fim = eqzSoma(ini, L - 1); if (fim > j.ref) { fim = j.ref; ini = eqzSoma(fim, -(L - 1)); } ir(ini, fim); },
+    out: () => { const x = Math.ceil(L / 2); let ini = eqzSoma(j.ini, -x), fim = eqzSoma(j.fim, x); if (fim > j.ref) fim = j.ref; if (j.min && ini < j.min) ini = j.min; ir(ini, fim); },
+    volta: voltar};
+  document.querySelectorAll('[data-eqz]').forEach(b => b.onclick = () => acoes[b.dataset.eqz]());
+  EQZ.cb = (a, b) => ir(a, b); EQZ.back = voltar;
+}
+(function () {  // seleção arrastando sobre qualquer gráfico com data-zoom
+  let S = null;
+  const pos = (sv, cx) => { const r = sv.getBoundingClientRect(), vb = sv.viewBox.baseVal; return vb.x + (cx - r.left) * vb.width / r.width; };
+  const idx = (sv, x) => {
+    const D = sv.dataset.zoom.split(','), x0 = +sv.dataset.x0, x1 = +sv.dataset.x1, n = D.length, f = Math.max(0, Math.min(1, (x - x0) / (x1 - x0)));
+    return sv.dataset.modo === 'bar' ? Math.min(n - 1, Math.floor(f * n)) : Math.round(f * (n - 1));
+  };
+  document.addEventListener('pointerdown', e => {
+    const sv = e.target.closest && e.target.closest('svg[data-zoom]');
+    if (!sv || e.button !== 0 || !EQZ.cb || sv.dataset.zoom.split(',').length < 2) return;
+    const vb = sv.viewBox.baseVal, x = pos(sv, e.clientX);
+    const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    r.setAttribute('class', 'eqz-sel'); r.setAttribute('y', vb.y); r.setAttribute('height', vb.height); r.setAttribute('x', x); r.setAttribute('width', 0); r.setAttribute('rx', 4);
+    sv.appendChild(r); S = {sv, r, x0: x, cx: e.clientX, mov: false}; document.body.classList.add('eqz-arr');
+  });
+  document.addEventListener('pointermove', e => {
+    if (!S) return; const x = pos(S.sv, e.clientX);
+    if (Math.abs(e.clientX - S.cx) > 5) S.mov = true;
+    S.r.setAttribute('x', Math.min(x, S.x0)); S.r.setAttribute('width', Math.abs(x - S.x0));
+  });
+  const fim = e => {
+    if (!S) return; const {sv, r, x0, mov} = S; S = null; r.remove(); document.body.classList.remove('eqz-arr');
+    if (!mov || !e || e.type === 'pointercancel') return;
+    const D = sv.dataset.zoom.split(','), a = idx(sv, x0), b = idx(sv, pos(sv, e.clientX));
+    if (a !== b && EQZ.cb) EQZ.cb(D[Math.min(a, b)], D[Math.max(a, b)]);
+  };
+  document.addEventListener('pointerup', fim); document.addEventListener('pointercancel', fim);
+  document.addEventListener('dblclick', e => { if (e.target.closest && e.target.closest('svg[data-zoom]') && EQZ.back) EQZ.back(); });
+  addEventListener('hashchange', () => { EQZ.cb = EQZ.back = null; });
+})();
+
 // ---------------------------------------------------------------- Equinix › Energia e Temperatura
-const EQXE = {ibx: '', dias: 30, d: null, busca: '', lado: '', so80: false, ord: 'uso', todos: false, cage: '', rtodos: false};
-const EQXT = {ibx: '', dias: 30, d: null, off: new Set(), htodos: false};
+const EQXE = {jan: null, pilha: [], ibx: '', dias: 30, d: null, busca: '', lado: '', so80: false, ord: 'uso', todos: false, cage: '', rtodos: false};
+const EQXT = {jan: null, pilha: [], ibx: '', dias: 30, d: null, off: new Set(), htodos: false};
 const EQX_GRAD = 'linear-gradient(90deg,#3fb984 0%,#8fce5a 40%,#e3b341 62%,#f0883e 80%,#f47067 100%)';
 const eqxEsc = p => { const x = Math.max(0, Math.min(100, +p || 0)); return x < 50 ? '#3fb984' : x < 62 ? '#8fce5a' : x < 75 ? '#e3b341' : x < 88 ? '#f0883e' : '#f47067'; };
 const eqxHeat = p => { const x = Math.max(0, Math.min(100, +p || 0)); return `hsl(${Math.round(145 - x * 1.45)} ${x < 15 ? 38 : 62}% ${x < 15 ? 30 : 44}%)`; };
@@ -7045,16 +7117,16 @@ function eqxLinhas(dias, series, o = {}) {  // gráfico de linhas com faixa de r
     const linhas = vis.map(s => s.v[i] == null ? '' : `${s.nome}: ${eqxN(s.v[i], o.dec ?? 1)} ${o.un || ''}${s.mn && s.mx && s.mn[i] != null ? ` (${eqxN(s.mn[i], o.dec ?? 1)} a ${eqxN(s.mx[i], o.dec ?? 1)})` : ''}`).filter(Boolean);
     return `<g class="eqv-hc" data-dica="${esc(`${eqxDia(d)}/${d.slice(0, 4)}\n${linhas.join('\n')}`)}"><rect x="${(X(i) - larg / 2).toFixed(1)}" y="${pt}" width="${larg.toFixed(1)}" height="${H - pt - pb}" fill="transparent"/><line x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${pt}" y2="${H - pb}" stroke="#8b949e" stroke-opacity=".5"/></g>`;
   }).join('');
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="${esc(o.aria || 'Gráfico')}">${g}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="${esc(o.aria || 'Gráfico')}" data-zoom="${dias.join(',')}" data-x0="${pl}" data-x1="${W - pr}" data-modo="pt">${g}</svg>`;
 }
 function eqxFiltros(st, ibxs, pre) {
   const chip = (t, on, at) => `<button class="eqx-chip${on ? ' on' : ''}" ${at}>${t}</button>`;
   return (ibxs.length > 1 ? chip('Todos os IBX', !st.ibx, `data-${pre}i=""`) + ibxs.map(x => chip(esc(x), st.ibx === x, `data-${pre}i="${esc(x)}"`)).join('') + '<span style="width:6px"></span>' : '')
-    + [7, 30, 90].map(n => chip(n + ' dias', st.dias === n, `data-${pre}d="${n}"`)).join('');
+    + [7, 30, 90].map(n => chip(n + ' dias', !st.jan && st.dias === n, `data-${pre}d="${n}"`)).join('');
 }
 function eqxLigarFiltros(st, pre, recarregar) {
   document.querySelectorAll(`[data-${pre}i]`).forEach(b => b.onclick = () => { st.ibx = b.getAttribute(`data-${pre}i`); st.cage = ''; recarregar(); });
-  document.querySelectorAll(`[data-${pre}d]`).forEach(b => b.onclick = () => { st.dias = +b.getAttribute(`data-${pre}d`); recarregar(); });
+  document.querySelectorAll(`[data-${pre}d]`).forEach(b => b.onclick = () => { st.dias = +b.getAttribute(`data-${pre}d`); st.jan = null; st.pilha = []; recarregar(); });
 }
 const eqxVazio = d => `${!d.url ? '<div class="falhou" style="margin-top:14px">Configure <b>EQUINIX_CLIENT_ID</b> e <b>EQUINIX_CLIENT_SECRET</b> no .env e reinicie o Phantom.</div>' : ''}<section class="card" style="margin-top:14px;border-radius:18px"><div class="vazio">Ainda não há relatórios desse tipo no banco.</div></section>`;
 
@@ -7064,15 +7136,15 @@ async function viewEqxEnergia() {
   eqxEnergiaCarregar();
 }
 async function eqxEnergiaCarregar() {
-  const d = await api(`/api/equinix/energia?dias=${EQXE.dias}${EQXE.ibx ? '&ibx=' + encodeURIComponent(EQXE.ibx) : ''}`);
+  const d = await api(`/api/equinix/energia?dias=${EQXE.dias}${EQXE.ibx ? '&ibx=' + encodeURIComponent(EQXE.ibx) : ''}${eqzQ(EQXE)}`);
   if (!$('#eqe_c')) return;
   if (!d.ok) { $('#eqe_c').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
   EQXE.d = d; eqxEnergiaDesenhar();
 }
 function eqxEnergiaDesenhar() {
   const d = EQXE.d, k = d.kpi;
-  $('#eqe_ctl').innerHTML = eqxFiltros(EQXE, d.ibxs, 'eqe');
-  eqxLigarFiltros(EQXE, 'eqe', eqxEnergiaCarregar);
+  $('#eqe_ctl').innerHTML = eqxFiltros(EQXE, d.ibxs, 'eqe') + eqzBarra(EQXE, d);
+  eqxLigarFiltros(EQXE, 'eqe', eqxEnergiaCarregar); eqzLigar(EQXE, d, eqxEnergiaCarregar);
   const ref = d.dias.circuito || d.dias.cabinet || d.dias.cage;
   $('#eqe_sub').textContent = ref ? `Relatórios de ${eqxDia(ref)}/${ref.slice(0, 4)} · ${d.cages.length} cage${d.cages.length === 1 ? '' : 's'} · ${k.cab_total} cabinets · ${k.circ_total} circuitos` : 'Nenhum relatório de energia coletado ainda';
   if (!d.cages.length && !d.cabinets.length && !d.circuitos.length) { $('#eqe_c').innerHTML = eqxVazio(d); return; }
@@ -7118,7 +7190,7 @@ function eqxEnergiaDesenhar() {
       if (i % cada === 0 || i === dias.length - 1) g += `<text x="${(pl + i * bw + bw / 2).toFixed(1)}" y="${H - 8}" fill="#7d8590" font-size="11" text-anchor="middle">${eqxDia(dd)}</text>`;
     });
     g = g.replace(/<rect class="eqv-hb"/g, '<rect class="eqv-hb" rx="3"');
-    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Consumo por dia">${g}</svg><div class="eqv-leg">${d.cages.map(c => `<span><b class="eqv-dot" style="background:${cageCor[c.cage]}"></b>${esc(c.cage)}</span>`).join('')}</div>`;
+    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Consumo por dia" data-zoom="${dias.join(',')}" data-x0="${pl}" data-x1="${W - 10}" data-modo="bar">${g}</svg><div class="eqv-leg">${d.cages.map(c => `<span><b class="eqv-dot" style="background:${cageCor[c.cage]}"></b>${esc(c.cage)}</span>`).join('')}</div>`;
   })();
   h += `<div class="eqv-2"><section class="card eqv-s"><div class="eqv-h"><div><h2>Consumo por dia</h2><div class="sub">kWh por cage · ${eqxN(k.kwh_periodo / 1000, 1)} MWh em ${d.dias.n} dia${d.dias.n === 1 ? '' : 's'}</div></div></div>${barrasDia}</section>
     <section class="card eqv-s"><div class="eqv-h"><div><h2>Uso dos circuitos</h2><div class="sub">Draw kVA contra o Usable kVA de cada circuito${EQXE.cage ? ' · ' + esc(EQXE.cage) : ''}</div></div></div>
@@ -7195,15 +7267,15 @@ async function viewEqxTemperatura() {
   eqxTempCarregar();
 }
 async function eqxTempCarregar() {
-  const d = await api(`/api/equinix/temperatura?dias=${EQXT.dias}${EQXT.ibx ? '&ibx=' + encodeURIComponent(EQXT.ibx) : ''}`);
+  const d = await api(`/api/equinix/temperatura?dias=${EQXT.dias}${EQXT.ibx ? '&ibx=' + encodeURIComponent(EQXT.ibx) : ''}${eqzQ(EQXT)}`);
   if (!$('#eqt_c')) return;
   if (!d.ok) { $('#eqt_c').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
   EQXT.d = d; eqxTempDesenhar();
 }
 function eqxTempDesenhar() {
   const d = EQXT.d, k = d.kpi, [lo, hi] = d.faixa_t, [ulo, uhi] = d.faixa_u, urec = d.u_rec, [olo, ohi] = d.faixa_orv, omax = d.orv_max;
-  $('#eqt_ctl').innerHTML = eqxFiltros(EQXT, d.ibxs, 'eqt');
-  eqxLigarFiltros(EQXT, 'eqt', eqxTempCarregar);
+  $('#eqt_ctl').innerHTML = eqxFiltros(EQXT, d.ibxs, 'eqt') + eqzBarra(EQXT, d);
+  eqxLigarFiltros(EQXT, 'eqt', eqxTempCarregar); eqzLigar(EQXT, d, eqxTempCarregar);
   $('#eqt_sub').textContent = d.dias.temp ? `Relatório de ${eqxDia(d.dias.temp)}/${d.dias.temp.slice(0, 4)} · ${k.zonas} zona${k.zonas === 1 ? '' : 's'} · ${d.ibxs.join(', ')} · referência ASHRAE` : 'Nenhum relatório de temperatura ou umidade coletado ainda';
   if (!d.zonas.length) { $('#eqt_c').innerHTML = eqxVazio(d); return; }
   const zc = {}; d.zonas.forEach((z, i) => zc[z.zona] = EQX_COR[i % EQX_COR.length]);
@@ -7394,7 +7466,7 @@ async function viewEqx() {
   await eqxCarregar();
 }
 async function eqxCarregar() {
-  const r = await api(`/api/equinix/dashboard?dias=${EQX.dias}${EQX.ibx ? '&ibx=' + encodeURIComponent(EQX.ibx) : ''}`);
+  const r = await api(`/api/equinix/dashboard?dias=${EQX.dias}${EQX.ibx ? '&ibx=' + encodeURIComponent(EQX.ibx) : ''}${eqzQ(EQX)}`);
   if (!location.hash.startsWith('#/equinix')) return;
   if (!r.ok) { $('#eqx_c').innerHTML = `<div class="falhou" style="margin-top:14px">${esc(r.erro || 'Falha ao carregar.')}</div>`; return; }
   EQX.d = r; eqxDesenhar();
@@ -7403,7 +7475,7 @@ function eqxDesenhar() {
   const d = EQX.d, k = d.kpi, ibxCor = {}; d.ibxs.forEach((x, i) => ibxCor[x] = EQX_COR[i % EQX_COR.length]);
   const chip = (t, on, at) => `<button class="eqx-chip${on ? ' on' : ''}" ${at}>${t}</button>`;
   $('#eqx_ctl').innerHTML = (d.ibxs.length > 1 ? chip('Todos os IBX', !EQX.ibx, 'data-eqi=""') + d.ibxs.map(x => chip(esc(x), EQX.ibx === x, `data-eqi="${esc(x)}"`)).join('') + '<span style="width:6px"></span>' : '')
-    + [7, 30, 90].map(n => chip(n + ' dias', EQX.dias === n, `data-eqd="${n}"`)).join('') + (EU.perfil !== 'leitura' ? `<button class="btn" id="eqx_at" style="border-radius:12px">↻ Coletar agora</button>` : '');
+    + [7, 30, 90].map(n => chip(n + ' dias', !EQX.jan && EQX.dias === n, `data-eqd="${n}"`)).join('') + eqzBarra(EQX, d) + (EU.perfil !== 'leitura' ? `<button class="btn" id="eqx_at" style="border-radius:12px">↻ Coletar agora</button>` : '');
   const nCages = d.cages.length;
   $('#eqx_sub').textContent = d.dias.cage || d.dias.temp ? `Relatórios de ${eqxDia(d.dias.ref)}/${d.dias.ref.slice(0, 4)} · ${d.ibxs.length} IBX · ${nCages} cage${nCages === 1 ? '' : 's'} · ${esc(d.agenda || '')}` : 'Nenhum relatório coletado ainda';
   const ult = d.coletas[0], iOk = d.coletas.findIndex(c => c.relatorio === 'lista' && !c.erro), falhas = d.coletas.slice(0, iOk < 0 ? 4 : iOk).filter(c => c.erro);
@@ -7437,7 +7509,7 @@ function eqxDesenhar() {
   const barras = dias.map((dia, i) => { let y = H; return ibs.map((ib, j) => { const v = by[dia + '|' + ib] || 0, h = v / mx * H; y -= h; return `<rect x="${i * bw + Math.min(3, bw * .15)}" y="${y}" width="${Math.max(1, bw - Math.min(6, bw * .3))}" height="${h}" rx="${j === ibs.length - 1 ? 3 : 0}" fill="${ibxCor[ib] || '#58a6ff'}"/>`; }).join('') + `<rect x="${i * bw}" y="0" width="${bw}" height="${H}" fill="transparent" data-dica="${eqxDia(dia)}: ${ibs.map(ib => `${ib} ${eqxN(by[dia + '|' + ib] || 0, 0)} kWh`).join(' · ')} · total ${eqxN(tot(dia), 0)} kWh"/>`; }).join('');
   const fmtK = v => v >= 1000 ? eqxN(v / 1000, v >= 10000 ? 0 : 1) + 'k' : eqxN(v, 0);
   const eixoX = dias.length ? `<text x="0" y="${H + 17}" fill="#8b949e" font-size="11">${eqxDia(dias[0])}</text>${dias.length > 2 ? `<text x="${W / 2 - 14}" y="${H + 17}" fill="#8b949e" font-size="11">${eqxDia(dias[Math.floor(dias.length / 2)])}</text>` : ''}<text x="${W - 34}" y="${H + 17}" fill="#8b949e" font-size="11">${eqxDia(dias[dias.length - 1])}</text>` : '';
-  const gKwh = dias.length ? `<svg viewBox="0 -12 ${W + 40} ${H + 34}" style="width:100%;height:auto">${grade.map(v => `<line x1="0" x2="${W}" y1="${H - v / mx * H}" y2="${H - v / mx * H}" stroke="#ffffff12"/><text x="${W + 6}" y="${H - v / mx * H + 4}" fill="#8b949e" font-size="11">${fmtK(v)}</text>`).join('')}${barras}${eixoX}</svg>` : '<div class="vazio">Sem dados de energia no período.</div>';
+  const gKwh = dias.length ? `<svg viewBox="0 -12 ${W + 40} ${H + 34}" style="width:100%;height:auto" data-zoom="${dias.join(',')}" data-x0="0" data-x1="${W}" data-modo="bar">${grade.map(v => `<line x1="0" x2="${W}" y1="${H - v / mx * H}" y2="${H - v / mx * H}" stroke="#ffffff12"/><text x="${W + 6}" y="${H - v / mx * H + 4}" fill="#8b949e" font-size="11">${fmtK(v)}</text>`).join('')}${barras}${eixoX}</svg>` : '<div class="vazio">Sem dados de energia no período.</div>';
   const legK = `<div class="eqx-lg">${ibs.map(ib => `<span><i style="background:${ibxCor[ib]}"></i>${esc(ib)}</span>`).join('')}</div>`;
   // temperatura por zona (°C) com faixa ASHRAE
   const zonas = [...new Set(d.serie_temp.map(x => x.zona))], dT = [...new Set(d.serie_temp.map(x => x.dia))].sort(), tv = d.serie_temp.map(x => x.t_med_c).filter(v => v != null);
@@ -7445,7 +7517,7 @@ function eqxDesenhar() {
   const zCor = {}; zonas.forEach((z, i) => zCor[z] = EQX_COR[i % EQX_COR.length]);
   const linhas = zonas.map(z => { const P = d.serie_temp.filter(x => x.zona === z && x.t_med_c != null); if (!P.length) return '';
     return `<polyline points="${P.map(x => `${xT(x.dia)},${yT(x.t_med_c)}`).join(' ')}" fill="none" stroke="${zCor[z]}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>${P.map(x => `<circle cx="${xT(x.dia)}" cy="${yT(x.t_med_c)}" r="${dT.length > 40 ? 2 : 3.2}" fill="${zCor[z]}" data-dica="${esc(z)} · ${eqxDia(x.dia)}: média ${eqxN(x.t_med_c, 1)} °C (mín ${eqxN(x.t_min_c, 1)}, máx ${eqxN(x.t_max_c, 1)})"/>`).join('')}`; }).join('');
-  const gT = dT.length ? `<svg viewBox="0 -12 ${W + 40} ${H + 34}" style="width:100%;height:auto"><rect x="0" y="${yT(27)}" width="${W}" height="${yT(18) - yT(27)}" rx="6" fill="#3fb98412" stroke="#3fb98450" stroke-dasharray="4 4"/><text x="8" y="${yT(27) + 15}" fill="#7ee2b0" font-size="11">Faixa recomendada ASHRAE 18 a 27 °C</text>${[18, 22, 26].map(v => `<line x1="0" x2="${W}" y1="${yT(v)}" y2="${yT(v)}" stroke="#ffffff0d"/><text x="${W + 6}" y="${yT(v) + 4}" fill="#8b949e" font-size="11">${v}°</text>`).join('')}${linhas}<text x="0" y="${H + 17}" fill="#8b949e" font-size="11">${eqxDia(dT[0])}</text><text x="${W - 34}" y="${H + 17}" fill="#8b949e" font-size="11">${eqxDia(dT[dT.length - 1])}</text></svg>` : '<div class="vazio">Sem dados de temperatura no período.</div>';
+  const gT = dT.length ? `<svg viewBox="0 -12 ${W + 40} ${H + 34}" style="width:100%;height:auto" data-zoom="${dT.join(',')}" data-x0="0" data-x1="${W}" data-modo="pt"><rect x="0" y="${yT(27)}" width="${W}" height="${yT(18) - yT(27)}" rx="6" fill="#3fb98412" stroke="#3fb98450" stroke-dasharray="4 4"/><text x="8" y="${yT(27) + 15}" fill="#7ee2b0" font-size="11">Faixa recomendada ASHRAE 18 a 27 °C</text>${[18, 22, 26].map(v => `<line x1="0" x2="${W}" y1="${yT(v)}" y2="${yT(v)}" stroke="#ffffff0d"/><text x="${W + 6}" y="${yT(v) + 4}" fill="#8b949e" font-size="11">${v}°</text>`).join('')}${linhas}<text x="0" y="${H + 17}" fill="#8b949e" font-size="11">${eqxDia(dT[0])}</text><text x="${W - 34}" y="${H + 17}" fill="#8b949e" font-size="11">${eqxDia(dT[dT.length - 1])}</text></svg>` : '<div class="vazio">Sem dados de temperatura no período.</div>';
   const legT = `<div class="eqx-lg">${d.temp.map(t => `<span><i style="background:${zCor[t.zona] || '#58a6ff'};height:3px;width:12px"></i>${esc(t.zona)} <b>${eqxN(t.t_med_c, 1)} °C</b></span>`).join('')}</div>`;
   const umid = d.temp.length ? d.temp.map(t => { const v = t.u_med, cor = v == null ? '#6e7681' : v < 40 || v > 60 ? '#e0a33a' : '#3fb984';
     return `<div class="eqx-u"><span class="sub m" data-dica="${esc(t.zona)}">${esc(t.zona)}</span><div class="eqx-bar" data-dica="Mín ${eqxN(t.u_min, 1)}% · máx ${eqxN(t.u_max, 1)}%"><u style="left:40%;width:20%"></u><i style="width:${Math.min(100, v || 0)}%;background:${cor}"></i></div><b>${eqxN(v, 1)}%</b></div>`; }).join('') : '<div class="vazio">Sem dados de umidade.</div>';
@@ -7454,13 +7526,14 @@ function eqxDesenhar() {
     : `<div class="sub idb-v">${d.dias.circuito ? 'Nenhum cabinet com Primary + Redundant acima de 80% da capacidade de um lado.' : 'Sem dados de circuito.'}</div>`;
   $('#eqx_c').innerHTML = aviso + kpis
     + (cages ? `<div style="margin-top:12px">${card('Uso do contrato por cage', 'Pico médio de 30 dias contra o Draw Cap / PEC Cap · marcas em 60% e 80%', `<div class="eqx-cages">${cages}</div>`)}</div>` : '')
-    + `<div class="eqx-g2">${card('Energia por dia', `kWh por IBX · últimos ${EQX.dias} dias`, gKwh, legK)}${card('Temperatura por zona', 'Média diária em °C', gT + legT)}</div>`
+    + `<div class="eqx-g2">${card('Energia por dia', `kWh por IBX · ${eqxDia(d.dias.ini)} a ${eqxDia(d.dias.fim)}`, gKwh, legK)}${card('Temperatura por zona', 'Média diária em °C', gT + legT)}</div>`
     + `<div class="eqx-g3">${card('Umidade por zona', `Média de ${eqxDia(d.dias.temp)} · faixa ideal 40 a 60%`, umid)}${card('Cabinets mais carregados', 'Pico médio de 30 dias contra o Usable kVA Installed', cabs)}${card('Risco de redundância', 'Se um lado cair, o outro precisa suportar a soma', risco)}</div>`;
   eqxLigar();
 }
 function eqxLigar() {
   document.querySelectorAll('[data-eqi]').forEach(b => b.onclick = () => { EQX.ibx = b.dataset.eqi; eqxCarregar(); });
-  document.querySelectorAll('[data-eqd]').forEach(b => b.onclick = () => { EQX.dias = +b.dataset.eqd; eqxCarregar(); });
+  document.querySelectorAll('[data-eqd]').forEach(b => b.onclick = () => { EQX.dias = +b.dataset.eqd; EQX.jan = null; EQX.pilha = []; eqxCarregar(); });
+  if (EQX.d) eqzLigar(EQX, EQX.d, eqxCarregar);
   const at = $('#eqx_at'); if (at) at.onclick = async () => { at.disabled = true; at.textContent = 'Coletando…'; const r = await api('/api/equinix/coletar', {method: 'POST'}); at.disabled = false; at.textContent = '↻ Coletar agora';
     if (!r.ok && r.erro) toast(r.erro, true); else { const V = Object.values(r.relatorios || {}), n = V.reduce((t, x) => t + (x.relatorios || 0), 0), f = V.filter(x => x.erro); toast(f.length ? `Coleta com falha: ${f[0].erro}` : n ? `${n} relatório(s) novo(s) gravado(s)` : 'Nenhum relatório novo na Equinix', !!f.length); } eqxCarregar(); };
 }

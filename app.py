@@ -10553,7 +10553,7 @@ def _f2c(f):
     return None if f is None else round((f - 32) * 5 / 9, 2)
 
 
-def eqx_dashboard(ibx, dias):
+def eqx_dashboard(ibx, dias, j_ini=None, j_fim=None):
     with closing(conectar()) as c:
         _eqx_tabelas(c)
         filt, a = ("AND ibx=?", [ibx]) if ibx else ("", [])
@@ -10561,13 +10561,14 @@ def eqx_dashboard(ibx, dias):
         ult = lambda t: c.execute(f"SELECT MAX(dia) FROM {t} WHERE 1=1 {filt}", a).fetchone()[0]  # noqa: E731
         d_cage, d_cab, d_circ, d_temp = ult("eqx_cage"), ult("eqx_cabinet"), ult("eqx_circuito"), ult("eqx_amb")
         ref = max([x for x in (d_cage, d_cab, d_circ, d_temp) if x] or [datetime.now(FUSO).strftime("%Y-%m-%d")])
-        ini = (datetime.strptime(ref, "%Y-%m-%d") - timedelta(days=dias - 1)).strftime("%Y-%m-%d")
+        ini, fim = _eqx_janela(ref, dias, j_ini, j_fim)
+        dmin = _eqx_minimo(c, ("eqx_cage", "eqx_amb"), filt, a)
         cages = [dict(r) for r in c.execute(f"SELECT * FROM eqx_cage WHERE dia=? {filt} ORDER BY peak30_pct DESC", [d_cage, *a])] if d_cage else []
-        serie_kwh = [dict(r) for r in c.execute(f"SELECT dia, ibx, SUM(kwh) kwh FROM eqx_cage WHERE dia>=? {filt} AND {EQX_ATU_CAGE} GROUP BY dia, ibx ORDER BY dia", [ini, *a])]
+        serie_kwh = [dict(r) for r in c.execute(f"SELECT dia, ibx, SUM(kwh) kwh FROM eqx_cage WHERE dia>=? AND dia<=? {filt} AND {EQX_ATU_CAGE} GROUP BY dia, ibx ORDER BY dia", [ini, fim, *a])]
         media30 = c.execute(f"SELECT AVG(t) FROM (SELECT SUM(kwh) t FROM eqx_cage WHERE dia>=? AND dia<? {filt} AND {EQX_ATU_CAGE} GROUP BY dia)",
                             [(datetime.strptime(ref, "%Y-%m-%d") - timedelta(days=30)).strftime("%Y-%m-%d"), d_cage or ref, *a]).fetchone()[0]
         temp_hoje = [dict(r) for r in c.execute(f"SELECT * FROM eqx_amb WHERE dia=? {filt} ORDER BY ibx, zona", [d_temp, *a])] if d_temp else []
-        serie_temp = [dict(r) for r in c.execute(f"SELECT dia, ibx, zona, t_med, t_min, t_max, u_med FROM eqx_amb WHERE dia>=? {filt} AND {EQX_ATU_ZONA} ORDER BY dia", [ini, *a])]
+        serie_temp = [dict(r) for r in c.execute(f"SELECT dia, ibx, zona, t_med, t_min, t_max, u_med FROM eqx_amb WHERE dia>=? AND dia<=? {filt} AND {EQX_ATU_ZONA} ORDER BY dia", [ini, fim, *a])]
         cabs = [dict(r) for r in c.execute(f"SELECT * FROM eqx_cabinet WHERE dia=? {filt} AND peak30_pct IS NOT NULL ORDER BY peak30_pct DESC LIMIT 8", [d_cab, *a])] if d_cab else []
         circ = [dict(r) for r in c.execute(f"SELECT * FROM eqx_circuito WHERE dia=? {filt}", [d_circ, *a])] if d_circ else []
         col = [dict(r) for r in c.execute("SELECT * FROM eqx_coletas ORDER BY id DESC LIMIT 8")]
@@ -10598,7 +10599,7 @@ def eqx_dashboard(ibx, dias):
          "t_max": max(temp_hoje, key=lambda t: t["t_max_c"] or -99) if temp_hoje else None,
          "u_med": round(sum(t["u_med"] for t in temp_hoje if t["u_med"] is not None) / max(1, sum(1 for t in temp_hoje if t["u_med"] is not None)), 1) if temp_hoje else None,
          "u_fora": sum(1 for t in temp_hoje if t["u_med"] is not None and not 40 <= t["u_med"] <= 60), "risco": len(risco)}
-    return {"ok": True, "url": bool(eqx_url()), "ibxs": ibxs, "dias": {"cage": d_cage, "cabinet": d_cab, "circuito": d_circ, "temp": d_temp, "ref": ref, "ini": ini},
+    return {"ok": True, "url": bool(eqx_url()), "ibxs": ibxs, "dias": {"cage": d_cage, "cabinet": d_cab, "circuito": d_circ, "temp": d_temp, "ref": ref, "ini": ini, "fim": fim, "min": dmin},
             "kpi": k, "cages": cages, "serie_kwh": serie_kwh, "temp": temp_hoje, "serie_temp": serie_temp, "cabinets": cabs, "risco": risco[:8], "coletas": col,
             "proxima": None, "agenda": eqx_agenda_txt()}
 
@@ -10612,32 +10613,43 @@ def eqx_ibxs(c, *tabelas):
     return sorted({r[0] for t in tabelas for r in c.execute(f"SELECT DISTINCT ibx FROM {t} WHERE ibx IS NOT NULL AND dia=(SELECT MAX(dia) FROM {t})")})
 
 
-def _eqx_periodo(c, tabelas, filt, a, dias):
+def _eqx_janela(ref, dias, ini=None, fim=None):
+    """Janela dos gráficos: os últimos `dias` até o relatório mais recente, ou o período escolhido (ini, fim) ao navegar nos gráficos."""
+    fim = min(fim, ref) if fim else ref
+    ini = ini if ini and ini <= fim else (datetime.strptime(fim, "%Y-%m-%d") - timedelta(days=dias - 1)).strftime("%Y-%m-%d")
+    return ini, fim
+
+
+def _eqx_minimo(c, tabelas, filt, a):
+    return min([x for x in (c.execute(f"SELECT MIN(dia) FROM {t} WHERE 1=1 {filt}", a).fetchone()[0] for t in tabelas) if x] or [None])
+
+
+def _eqx_periodo(c, tabelas, filt, a, dias, ini=None, fim=None):
     ref = max([x for x in (c.execute(f"SELECT MAX(dia) FROM {t} WHERE 1=1 {filt}", a).fetchone()[0] for t in tabelas) if x] or [datetime.now(FUSO).strftime("%Y-%m-%d")])
-    return ref, (datetime.strptime(ref, "%Y-%m-%d") - timedelta(days=dias - 1)).strftime("%Y-%m-%d")
+    return (ref, *_eqx_janela(ref, dias, ini, fim), _eqx_minimo(c, tabelas, filt, a))
 
 
-def eqx_energia(ibx, dias):
+def eqx_energia(ibx, dias, j_ini=None, j_fim=None):
     """Equinix › Energia: cages, cabinets e circuitos do último relatório de cada tipo, mais a série do período."""
     with closing(conectar()) as c:
         _eqx_tabelas(c)
         filt, a = ("AND ibx=?", [ibx]) if ibx else ("", [])
         ibxs = eqx_ibxs(c, "eqx_cage", "eqx_cabinet", "eqx_circuito")
-        ref, ini = _eqx_periodo(c, ("eqx_cage", "eqx_cabinet", "eqx_circuito"), filt, a, dias)
+        ref, ini, fim, dmin = _eqx_periodo(c, ("eqx_cage", "eqx_cabinet", "eqx_circuito"), filt, a, dias, j_ini, j_fim)
         ult = lambda t: c.execute(f"SELECT MAX(dia) FROM {t} WHERE 1=1 {filt}", a).fetchone()[0]  # noqa: E731
         d_cage, d_cab, d_circ = ult("eqx_cage"), ult("eqx_cabinet"), ult("eqx_circuito")
         cages = [dict(r) for r in c.execute(f"SELECT * FROM eqx_cage WHERE dia=? {filt} ORDER BY peak30_pct DESC", [d_cage, *a])] if d_cage else []
-        serie_cage = [dict(r) for r in c.execute(f"SELECT dia, cage, ibx, avg_kva, peak_kva, pri_kva, red_kva, peak30_pct, kwh FROM eqx_cage WHERE dia>=? {filt} AND {EQX_ATU_CAGE} ORDER BY dia", [ini, *a])]
+        serie_cage = [dict(r) for r in c.execute(f"SELECT dia, cage, ibx, avg_kva, peak_kva, pri_kva, red_kva, peak30_pct, kwh FROM eqx_cage WHERE dia>=? AND dia<=? {filt} AND {EQX_ATU_CAGE} ORDER BY dia", [ini, fim, *a])]
         cabs = [dict(r) for r in c.execute(f"SELECT * FROM eqx_cabinet WHERE dia=? {filt} ORDER BY cage, cabinet", [d_cab, *a])] if d_cab else []
         circ = [dict(r) for r in c.execute(f"SELECT * FROM eqx_circuito WHERE dia=? {filt}", [d_circ, *a])] if d_circ else []
         def serie(sql):  # {chave: [valor por dia do período]}, alinhado com a lista de dias devolvida
-            dl = [r[0] for r in c.execute(f"SELECT DISTINCT dia FROM ({sql}) ORDER BY dia", [ini, *a])]
+            dl = [r[0] for r in c.execute(f"SELECT DISTINCT dia FROM ({sql}) ORDER BY dia", [ini, fim, *a])]
             ix, S = {d: i for i, d in enumerate(dl)}, {}
-            for k_, d_, v_ in c.execute(sql, [ini, *a]):
+            for k_, d_, v_ in c.execute(sql, [ini, fim, *a]):
                 S.setdefault(k_, [None] * len(dl))[ix[d_]] = None if v_ is None else round(v_, 1)
             return dl, S
-        dl_circ, serie_circ = serie(f"SELECT serial, dia, draw_usable_pct FROM eqx_circuito WHERE dia>=? {filt}")
-        dl_cab, serie_cab = serie(f"SELECT cabinet, dia, peak30_pct FROM eqx_cabinet WHERE dia>=? {filt}")
+        dl_circ, serie_circ = serie(f"SELECT serial, dia, draw_usable_pct FROM eqx_circuito WHERE dia>=? AND dia<=? {filt}")
+        dl_cab, serie_cab = serie(f"SELECT cabinet, dia, peak30_pct FROM eqx_cabinet WHERE dia>=? AND dia<=? {filt}")
         ant = {}  # circuito no relatório anterior: variação do uso
         d_ant = c.execute(f"SELECT MAX(dia) FROM eqx_circuito WHERE dia<? {filt}", [d_circ or "0", *a]).fetchone()[0]
         if d_ant:
@@ -10674,7 +10686,7 @@ def eqx_energia(ibx, dias):
          "circ_60": sum(1 for x in circ if 60 <= (x.get("draw_usable_pct") or 0) < 80),
          "cab_total": len(cabs), "cab_80": sum(1 for x in cabs if (x.get("peak30_pct") or 0) >= 80),
          "risco": sum(1 for g in redund if g["pct"] >= 80)}
-    return {"ok": True, "url": bool(eqx_url()), "ibxs": ibxs, "dias": {"cage": d_cage, "cabinet": d_cab, "circuito": d_circ, "ref": ref, "ini": ini, "n": len(dias_cage)},
+    return {"ok": True, "url": bool(eqx_url()), "ibxs": ibxs, "dias": {"cage": d_cage, "cabinet": d_cab, "circuito": d_circ, "ref": ref, "ini": ini, "fim": fim, "min": dmin, "n": len(dias_cage)},
             "kpi": k, "cages": cages, "serie_cage": serie_cage, "cabinets": cabs, "circuitos": circ, "redundancia": redund, "agenda": eqx_agenda_txt(),
             "dias_circ": dl_circ, "dias_cab": dl_cab}
 
@@ -10694,16 +10706,16 @@ def eqx_orvalho(t, u):
     return round(243.12 * g / (17.62 - g), 2)
 
 
-def eqx_temperatura(ibx, dias):
+def eqx_temperatura(ibx, dias, j_ini=None, j_fim=None):
     """Equinix › Temperatura: zonas do último relatório (temperatura e umidade) e série diária do período, em °C, com análise do ambiente."""
     with closing(conectar()) as c:
         _eqx_tabelas(c)
         filt, a = ("AND ibx=?", [ibx]) if ibx else ("", [])
         ibxs = eqx_ibxs(c, "eqx_amb")
-        ref, ini = _eqx_periodo(c, ("eqx_amb",), filt, a, dias)
+        ref, ini, fim, dmin = _eqx_periodo(c, ("eqx_amb",), filt, a, dias, j_ini, j_fim)
         d_temp = c.execute(f"SELECT MAX(dia) FROM eqx_amb WHERE 1=1 {filt}", a).fetchone()[0]
         hoje = [dict(r) for r in c.execute(f"SELECT * FROM eqx_amb WHERE dia=? {filt} ORDER BY ibx, zona", [d_temp, *a])] if d_temp else []
-        serie = [dict(r) for r in c.execute(f"SELECT dia, ibx, zona, t_med, t_min, t_max, u_med, u_min, u_max FROM eqx_amb WHERE dia>=? {filt} AND {EQX_ATU_ZONA} ORDER BY dia, ibx, zona", [ini, *a])]
+        serie = [dict(r) for r in c.execute(f"SELECT dia, ibx, zona, t_med, t_min, t_max, u_med, u_min, u_max FROM eqx_amb WHERE dia>=? AND dia<=? {filt} AND {EQX_ATU_ZONA} ORDER BY dia, ibx, zona", [ini, fim, *a])]
     for x in hoje + serie:
         x.update(t_med=_f2c(x["t_med"]), t_min=_f2c(x["t_min"]), t_max=_f2c(x["t_max"]))
         x["orvalho"] = eqx_orvalho(x["t_med"], x["u_med"])
@@ -10790,7 +10802,7 @@ def eqx_temperatura(ibx, dias):
          "u_med": med([z["u_med"] for z in comU]), "u_max": max(comU, key=lambda z: z["u_med"], default=None),
          "orv_max": max(comO, key=lambda z: z["orvalho"], default=None),
          "fora": sum(1 for z in hoje if z["t_ok"] is False or z["u_ok"] is False), "zonas": len(hoje)}
-    return {"ok": True, "url": bool(eqx_url()), "ibxs": ibxs, "dias": {"temp": d_temp, "ref": ref, "ini": ini, "n": len({x["dia"] for x in serie})},
+    return {"ok": True, "url": bool(eqx_url()), "ibxs": ibxs, "dias": {"temp": d_temp, "ref": ref, "ini": ini, "fim": fim, "min": dmin, "n": len({x["dia"] for x in serie})},
             "faixa_t": EQX_T_FAIXA, "faixa_u": EQX_U_FAIXA, "u_rec": EQX_U_REC, "faixa_orv": EQX_ORV_FAIXA, "orv_max": EQX_ORV_MAX,
             "kpi": k, "zonas": hoje, "serie": serie, "insights": ins, "agenda": eqx_agenda_txt()}
 
@@ -10800,7 +10812,8 @@ def _eqx_q(req):
         dias = max(7, min(365, int(req.query_params.get("dias") or 30)))
     except ValueError:
         dias = 30
-    return (req.query_params.get("ibx") or "").strip()[:10], dias
+    data = lambda k: v if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v := (req.query_params.get(k) or "").strip()) else None  # noqa: E731
+    return (req.query_params.get("ibx") or "").strip()[:10], dias, data("ini"), data("fim")
 
 
 async def eqx_energia_api(req):
@@ -10812,12 +10825,7 @@ async def eqx_temperatura_api(req):
 
 
 async def eqx_dashboard_api(req):
-    try:
-        dias = max(7, min(365, int(req.query_params.get("dias") or 30)))
-    except ValueError:
-        dias = 30
-    ibx = (req.query_params.get("ibx") or "").strip()[:10]
-    return j(await run_in_threadpool(eqx_dashboard, ibx, dias))
+    return j(await run_in_threadpool(eqx_dashboard, *_eqx_q(req)))
 
 
 EQX_NOME_OK = re.compile(r"^[A-Za-z0-9 _:\-]{1,120}$")  # o que o portal da Equinix aceita no nome do relatório
