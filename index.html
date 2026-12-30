@@ -674,6 +674,15 @@ body.eqz-arr .ph-dica{display:none}
 .eqm-cams{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .eqm-av{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;background:rgba(8,11,15,.45)}.eqm-av>div{pointer-events:auto;max-width:420px;text-align:center;padding:20px 24px;border-radius:16px;border:1px solid var(--line2);background:#121821;box-shadow:0 14px 40px rgba(0,0,0,.5)}.eqm-av b{font-size:15px}.eqm-av .sub{margin-top:6px;line-height:1.5}
 .eqm-pt{cursor:grab}
+.eqm-zw{overflow:auto;max-height:76vh;scrollbar-width:thin;scrollbar-color:#2d3644 transparent}
+.eqm-zw svg{margin:0 auto}
+.eqm-zw.pan,.eqm-zw.pan *{cursor:grabbing!important}
+.eqm-zc{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:4px;padding:4px;border-radius:14px;background:rgba(11,15,20,.82);border:1px solid #232c38;box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:3}
+.eqm-zc .eqz-b{width:28px;height:28px}
+.eqm-zp{min-width:48px;height:28px;border:0;border-radius:10px;background:transparent;color:#c9d1d9;font:600 12px inherit;font-family:inherit;cursor:pointer}
+.eqm-zp:hover{background:#1b2330}
+.eqm-rot{cursor:pointer}
+.eqm-rot:hover circle{fill:#13233a}
 .eqm-box{fill:rgba(88,166,255,.12);stroke:#58a6ff;stroke-width:1.4;stroke-dasharray:5 4;pointer-events:none}
 .eqm-g{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}.eqm-g>.eqv-s,.eqm-lado>.eqv-s{margin-top:14px}.eqm-lado{display:flex;flex-direction:column}
 .eqm-area{border-radius:14px;overflow:hidden;background:#0b0f14;border:1px solid #1e2632}
@@ -7383,7 +7392,7 @@ function eqxTempDesenhar() {
 }
 
 // ---------- Equinix › Mapa: planta da cage com mapa de calor
-const EQXM = {multi: new Set(), lista: null, id: null, d: null, modo: 'ver', camada: 'carga', ferr: 'sel', lay: null, sel: null, sujo: false, cache: {}, play: null, hist: [], fila: {fila: '01', ini: 1, qtd: 10, ori: 'h'}};
+const EQXM = {zoom: 1, multi: new Set(), lista: null, id: null, d: null, modo: 'ver', camada: 'carga', ferr: 'sel', lay: null, sel: null, sujo: false, cache: {}, play: null, hist: [], fila: {fila: '01', ini: 1, qtd: 10, ori: 'h'}};
 const EQM_C = 24;  // pixels por célula no desenho
 const EQM_CAMADAS = [
   ['carga', 'Carga do cabinet', '%', 0, 100, 'Pico médio de 30 dias contra o Usable kVA'],
@@ -7417,6 +7426,7 @@ async function eqmAbrir(id, dia) {
   if (!$('#eqm_c')) return;
   if (!d.ok) { toast(d.erro || 'Falha ao abrir o mapa.', true); return; }
   EQXM.cache[k] = d; EQXM.cache[id + '|' + d.dia] = d;
+  if (EQXM.id !== id) EQXM.zoom = 1;
   EQXM.id = id; EQXM.d = d;
   if (EQXM.modo !== 'editar') EQXM.lay = JSON.parse(JSON.stringify(d.mapa.layout));
   eqmDesenhar();
@@ -7442,8 +7452,10 @@ function eqmDesenhar() {
   }
   const m = d.mapa;
   $('#eqm_sub').textContent = `${m.cage} · ${m.ibx}${m.atualizado ? ` · desenho atualizado em ${m.atualizado.slice(8, 10)}/${m.atualizado.slice(5, 7)} por ${m.por || '-'}` : ''}`;
+  const zw0 = $('.eqm-zw'), sc = zw0 ? [zw0.scrollLeft, zw0.scrollTop] : null;  // mantém a posição do zoom ao redesenhar
   $('#eqm_c').innerHTML = ed ? eqmHtmlEditor() : eqmHtmlVer();
   ed ? eqmLigarEditor() : eqmLigarVer();
+  eqmZoomLigar(sc);
 }
 // ----- valores por item da camada
 function eqmValor(it, cam) {
@@ -7543,7 +7555,15 @@ function eqmSvg(lay, ver) {
   });
   const ar = !ver && EQXM.multi.size === 1 && lay.itens.find(i => EQXM.multi.has(i.id) && fundo[i.tipo]);
   if (ar) g += `<rect class="eqm-rs" data-eqm-rs="${ar.id}" x="${(ar.x + ar.w) * C - 7}" y="${(ar.y + ar.h) * C - 7}" width="12" height="12" rx="3" fill="#58a6ff" stroke="#0b0f14" stroke-width="2"/>`;
-  return `<svg id="eqm_svg" viewBox="-4 -4 ${W + 8} ${H + 8}" style="width:100%;height:auto;max-height:76vh;display:block;${ver ? '' : 'touch-action:none;'}" role="img" aria-label="Planta da cage"><defs><pattern id="eqm_grade" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#7d8794" fill-opacity=".08"/><path d="M0 0V6M0 0H6" stroke="#9aa4b1" stroke-opacity=".55" stroke-width="1"/></pattern></defs>${g}</svg>`;
+  const SG = !ver ? lay.itens.filter(i => EQXM.multi.has(i.id)) : [];
+  if (SG.length) {
+    const bx0 = Math.min(...SG.map(i => i.x)) * C, by0 = Math.min(...SG.map(i => i.y)) * C, bx1 = Math.max(...SG.map(i => i.x + i.w)) * C, by1 = Math.max(...SG.map(i => i.y + i.h)) * C;
+    if (SG.length > 1) g += `<rect x="${bx0 - 3}" y="${by0 - 3}" width="${bx1 - bx0 + 6}" height="${by1 - by0 + 6}" rx="6" fill="none" stroke="#58a6ff" stroke-opacity=".7" stroke-width="1.2" stroke-dasharray="5 4" pointer-events="none"/>`;
+    const rx = Math.min(W + 6, bx1 + 9), ry = Math.max(-6, by0 - 9);
+    g += `<g class="eqm-rot" data-eqm-rot="1" data-dica="Girar 90°"><circle cx="${rx}" cy="${ry}" r="9" fill="#0b0f14" stroke="#58a6ff" stroke-width="1.4"/><path d="M${rx + 4},${ry - 1.5}a4.3,4.3 0 1 1-1.3-3.1" fill="none" stroke="#58a6ff" stroke-width="1.6" stroke-linecap="round"/><path d="M${rx + 4.6},${ry - 5.6}v3.6h-3.6" fill="none" stroke="#58a6ff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+  }
+  const mg = ver ? 4 : 18;
+  return `<svg id="eqm_svg" viewBox="-${mg} -${mg} ${W + 2 * mg} ${H + 2 * mg}" style="width:100%;height:auto;max-height:76vh;display:block;${ver ? '' : 'touch-action:none;'}" role="img" aria-label="Planta da cage"><defs><pattern id="eqm_grade" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#7d8794" fill-opacity=".08"/><path d="M0 0V6M0 0H6" stroke="#9aa4b1" stroke-opacity=".55" stroke-width="1"/></pattern></defs>${g}</svg>`;
 }
 // ----- visualizar
 function eqmHtmlVer() {
@@ -7561,7 +7581,7 @@ function eqmHtmlVer() {
   const aviso = !semDado ? '' : `<div class="eqm-av"><div><b>${avT}</b><div class="sub">${avS}</div>${avB && eqmPode() ? `<button class="btn pri" id="eqm_ir_sensor" style="margin-top:12px;border-radius:12px">${avB}</button>` : ''}</div></div>`;
   return `<div class="eqm-g"><section class="card eqv-s eqm-pl"><div class="eqm-hd"><h2>${esc(d.mapa.nome)}</h2><div class="sub eqm-ds">${esc(info[5])}</div></div>
       <div class="eqm-cams">${EQM_CAMADAS.map(c => `<button class="eqx-chip${c[0] === cam ? ' on' : ''}" data-eqm-cam="${c[0]}">${c[1]}</button>`).join('')}</div>
-      <div class="eqm-area" style="position:relative">${eqmSvg(lay, true)}${aviso}</div>
+      <div class="eqm-area" style="position:relative"><div class="eqm-zw">${eqmSvg(lay, true)}</div><div class="eqm-zc"><button class="eqz-b" data-eqm-z="-" aria-label="Diminuir zoom" data-dica="Diminuir zoom"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/></svg></button><button class="eqm-zp" data-eqm-z="1" data-dica="Ajustar à tela">${Math.round(EQXM.zoom * 100)}%</button><button class="eqz-b" data-eqm-z="+" aria-label="Aumentar zoom" data-dica="Aumentar zoom (Ctrl + roda do mouse)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>${aviso}</div>
       ${di.length ? `<div class="eqm-tl"><button class="eqz-b" id="eqm_play" aria-label="${EQXM.play ? 'Pausar' : 'Reproduzir os dias'}" data-dica="${EQXM.play ? 'Pausar' : 'Reproduzir os dias'}">${EQXM.play ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>' : '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg>'}</button>
         <input type="range" id="eqm_dia" min="0" max="${di.length - 1}" value="${ix < 0 ? di.length - 1 : ix}" aria-label="Dia do mapa"><b class="eqm-tl-d">${d.dia ? eqzFmt(d.dia) : '-'}</b></div>` : ''}</section>
     <aside class="eqm-lado">
@@ -7586,6 +7606,52 @@ function eqmLigarVer() {
     const passo = async () => { if (!location.hash.startsWith('#/equinix/mapa') || !EQXM.play) return eqmPararPlay(); await eqmAbrir(EQXM.id, di[i]); i++; if (i >= di.length) { eqmPararPlay(); eqmDesenhar(); } };
     EQXM.play = setInterval(passo, 800); passo();
   };
+}
+// ----- zoom da planta: a planta cresce dentro de uma área com rolagem; Ctrl + roda (ou pinça) aproxima no ponto do cursor
+function eqmZoomAplicar(foco, sc) {
+  const zw = $('.eqm-zw'), svg = $('#eqm_svg'); if (!zw || !svg) return;
+  const vb = svg.viewBox.baseVal, z = EQXM.zoom, s = Math.min(zw.clientWidth / vb.width, innerHeight * .76 / vb.height);
+  const ra = svg.getBoundingClientRect(), rz = zw.getBoundingClientRect(), [fx, fy] = foco || [zw.clientWidth / 2, zw.clientHeight / 2];
+  const rx = (fx - (ra.left - rz.left)) / (ra.width || 1), ry = (fy - (ra.top - rz.top)) / (ra.height || 1);  // ponto da planta sob o cursor, em fração
+  const nw = vb.width * s * z, nh = vb.height * s * z;
+  svg.style.width = nw + 'px'; svg.style.height = nh + 'px'; svg.style.maxHeight = 'none';
+  zw.style.height = Math.min(nh, innerHeight * .76) + 'px';
+  if (sc) { zw.scrollLeft = sc[0]; zw.scrollTop = sc[1]; }
+  else { const ox = Math.max(0, (zw.clientWidth - nw) / 2); zw.scrollLeft = ox + rx * nw - fx; zw.scrollTop = ry * nh - fy; }
+  const zp = $('.eqm-zp'); if (zp) zp.textContent = Math.round(z * 100) + '%';
+}
+function eqmZoom(z, foco) { EQXM.zoom = Math.max(1, Math.min(6, Math.round(z * 100) / 100)); eqmZoomAplicar(foco); }
+function eqmZoomLigar(sc) {
+  const zw = $('.eqm-zw'); if (!zw) return;
+  eqmZoomAplicar(null, sc);
+  zw.onwheel = e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const r = zw.getBoundingClientRect(); eqmZoom(EQXM.zoom * Math.exp(-e.deltaY * .0025), [e.clientX - r.left, e.clientY - r.top]); };
+  document.querySelectorAll('[data-eqm-z]').forEach(b => b.onclick = () => { const v = b.dataset.eqmZ; eqmZoom(v === '1' ? 1 : EQXM.zoom * (v === '+' ? 1.4 : 1 / 1.4)); });
+  // arrastar para navegar: botão esquerdo na visualização, botão do meio (ou espaço + arrastar) no editor
+  let P = null;
+  zw.onpointerdown = e => {
+    const ed = EQXM.modo === 'editar';
+    if (EQXM.zoom <= 1 || !(e.button === 1 || (!ed && e.button === 0) || (ed && e.button === 0 && eqmZoomLigar.espaco))) return;
+    e.preventDefault(); e.stopPropagation(); P = {x: e.clientX, y: e.clientY, l: zw.scrollLeft, t: zw.scrollTop}; zw.setPointerCapture(e.pointerId); zw.classList.add('pan');
+  };
+  zw.onpointermove = e => { if (P) { zw.scrollLeft = P.l - (e.clientX - P.x); zw.scrollTop = P.t - (e.clientY - P.y); } };
+  zw.onpointerup = zw.onpointercancel = () => { P = null; zw.classList.remove('pan'); };
+  if (!eqmZoomLigar.teclas) {
+    eqmZoomLigar.teclas = true;
+    addEventListener('keydown', e => { if (e.code === 'Space' && EQXM.modo === 'editar' && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement?.tagName || '') && location.hash.startsWith('#/equinix/mapa')) { eqmZoomLigar.espaco = true; e.preventDefault(); } });
+    addEventListener('keyup', e => { if (e.code === 'Space') eqmZoomLigar.espaco = false; });
+    addEventListener('resize', () => { if (location.hash.startsWith('#/equinix/mapa')) eqmZoomAplicar(); });
+  }
+}
+// gira 90° no sentido horário os itens selecionados, em torno do centro do conjunto, sem sair da planta
+function eqmGirar() {
+  const lay = EQXM.lay, G = lay.itens.filter(i => EQXM.multi.has(i.id)); if (!G.length) return;
+  const x0 = Math.min(...G.map(i => i.x)), y0 = Math.min(...G.map(i => i.y)), x1 = Math.max(...G.map(i => i.x + i.w)), y1 = Math.max(...G.map(i => i.y + i.h));
+  if (y1 - y0 > lay.cols || x1 - x0 > lay.rows) { toast('O conjunto girado não cabe na planta.', true); return; }
+  const bw = x1 - x0, bh = y1 - y0, d = Math.trunc((bw - bh) / 2), nx = x0 + d, ny = y0 - d;  // trunc é simétrico: 4 giros voltam ao lugar
+  const novo = G.map(i => ({i, x: nx + bh - (i.y - y0) - i.h, y: ny + i.x - x0, w: i.h, h: i.w}));
+  const dx = Math.max(0, -Math.min(...novo.map(n => n.x))) - Math.max(0, Math.max(...novo.map(n => n.x + n.w)) - lay.cols);
+  const dy = Math.max(0, -Math.min(...novo.map(n => n.y))) - Math.max(0, Math.max(...novo.map(n => n.y + n.h)) - lay.rows);
+  eqmMarca(); novo.forEach(n => { n.i.x = n.x + dx; n.i.y = n.y + dy; n.i.w = n.w; n.i.h = n.h; });
 }
 function eqmPararPlay() { if (EQXM.play) clearInterval(EQXM.play); EQXM.play = null; }
 // ----- editor
@@ -7613,7 +7679,7 @@ function eqmHtmlEditor() {
   return `<div class="eqm-g"><section class="card eqv-s eqm-pl"><div class="eqm-tb">${Object.keys(nomes).map(k => `<button class="eqm-tf${EQXM.ferr === k ? ' on' : ''}" data-eqm-f="${k}" aria-label="${nomes[k]}" data-dica="${nomes[k]}">${eqxIco(ic[k])}</button>`).join('')}
         <span class="eqz-sep"></span><button class="eqm-tf" id="eqm_undo" ${EQXM.hist.length ? '' : 'disabled'} aria-label="Desfazer" data-dica="Desfazer (Ctrl Z)">${eqxIco('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
         <span style="flex:1"></span><label class="eqm-tam">Colunas<input class="in m" id="eqm_cols" type="number" min="10" max="160" value="${lay.cols}"></label><label class="eqm-tam">Linhas<input class="in m" id="eqm_rows" type="number" min="8" max="120" value="${lay.rows}"></label></div>
-      <div class="eqm-area eqm-ed eqm-f-${EQXM.ferr}">${eqmSvg(lay, false)}</div></section>
+      <div class="eqm-area eqm-ed eqm-f-${EQXM.ferr}" style="position:relative"><div class="eqm-zw">${eqmSvg(lay, false)}</div><div class="eqm-zc"><button class="eqz-b" data-eqm-z="-" aria-label="Diminuir zoom" data-dica="Diminuir zoom"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14"/></svg></button><button class="eqm-zp" data-eqm-z="1" data-dica="Ajustar à tela">${Math.round(EQXM.zoom * 100)}%</button><button class="eqz-b" data-eqm-z="+" aria-label="Aumentar zoom" data-dica="Aumentar zoom (Ctrl + roda do mouse)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div></div></section>
     <aside class="eqm-lado"><section class="card eqv-s"><label class="f">Nome do mapa<input class="in" id="eqm_nome" value="${esc(d.mapa.nome)}" maxlength="60"></label></section>
       <section class="card eqv-s" id="eqm_props">${props}</section>
       <section class="card eqv-s"><div class="sub" style="margin-bottom:8px">Cabinets do relatório fora do mapa · ${nfmt(falta.length)}</div>
@@ -7673,6 +7739,7 @@ function eqmLigarEditor() {
     if (rs) { const x = lay.itens.find(i => i.id === rs.dataset.eqmRs); eqmMarca(); A = {modo: 'rs', it: x}; svg.setPointerCapture(e.pointerId); return; }
     const sobre = alvo && lay.itens.find(i => i.id === alvo.dataset.eqmIt);
     // ponta de grade ou parede: clicar e arrastar estica a linha (como no draw.io)
+    if (e.target.closest('[data-eqm-rot]')) { eqmGirar(); eqmDesenhar(); return; }
     const pt = e.target.closest('[data-eqm-pt]');
     let ponta = null;
     if (pt) { const [pid, k] = pt.dataset.eqmPt.split(':'); ponta = {it: lay.itens.find(i => i.id === pid), k: +k}; }
