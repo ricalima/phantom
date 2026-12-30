@@ -11927,7 +11927,10 @@ async def wifi_ap_api(req):
     res = [r for r in d.get("results") or [] if not r.get("contexto")]
     if not any(r.get("lines") for r in res):
         return j({"ok": False, "erro": d.get("erro") or next((r["error"] for r in res if r.get("error")), None) or "Falha ao consultar o AP."})
-    v = wifi_ap_interpretar(res) if parte == "ap" else wifi_saude_interpretar([l for r in res if "system-status" in r["command"] for l in (r.get("lines") or [])])
+    ls_saude = [l for r in res if "system-status" in r["command"] for l in (r.get("lines") or [])]
+    v = wifi_ap_interpretar(res) if parte == "ap" else wifi_saude_interpretar(ls_saude)
+    if parte == "ap" and ls_saude:  # rota única: o system-status veio junto, a saúde já vai nesta resposta
+        v["saude"] = {"ok": True, "parte": "saude", **wifi_saude_interpretar(ls_saude), "brutos": []}
     return j({"ok": True, "parte": parte, "mac": mac, "ap": d.get("ap_name") or "", "rota": rota["nome"], "duracao_ms": int((time.time() - t0) * 1000), "quando": agora(), **v,
               "brutos": [{"command": r["command"], "lines": r.get("lines") or [], "error": r.get("error"), "duracao_ms": r.get("duracao_ms")} for r in res]})
 

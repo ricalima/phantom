@@ -8500,7 +8500,7 @@ function viewWifiCliente() {
   else { wfDesenhar(true); inp.focus(); }
 }
 async function wfConsultar(q, mac) {
-  WF.q = q; const usr = !wfMac(q) && !mac;
+  WF.q = q; WF.ap = {}; WF.saude = {}; const usr = !wfMac(q) && !mac;
   const passos = (usr ? [['ses', 'Localizando sessões do usuário (global-user-table)'], ['st', 'Consultando o Client Status de cada sessão no Conductor']] : [['st', 'Consultando Client Status no Conductor']]).concat([['int', 'Interpretando as métricas']]);
   wfDesenhar(true, `<div class="card wf-passos" id="wf_ps" style="margin:0 auto 14px">${passos.map((p, i) => `<div class="wf-passo${i ? '' : ' at'}" data-p="${p[0]}"><i></i>${esc(p[1])}</div>`).join('')}</div>`);
   $('#wf_bt').disabled = true; $('#wf_badge').innerHTML = '';
@@ -8610,16 +8610,19 @@ function wfAtualizarExtras() {  // análises e saídas do cliente + do AP + da s
   $('#wf_raw').innerHTML = wfRawLista(B); $('#wf_rawn').textContent = B.length + ' comandos';
 }
 async function wfApCarregar(mac) {
-  if (WF.ap[mac] && WF.ap[mac].ok !== undefined) return wfApDesenhar();
+  if (WF.ap[mac] && WF.ap[mac].ok !== undefined && !WF.ap[mac].sem_rota) return wfApDesenhar();
   if (WF.ap[mac] && WF.ap[mac].carregando) return;
-  WF.ap[mac] = {carregando: true}; if (!WF.saude[mac]) wfSaudeCarregar(mac); wfApDesenhar();
+  WF.ap[mac] = {carregando: true}; wfApDesenhar();
   let r; try { r = await api('/api/wifi/ap?mac=' + encodeURIComponent(mac)); } catch { r = {ok: false, erro: 'Falha na consulta.'}; }
   WF.ap[mac] = r;
+  if (r.saude) WF.saude[mac] = r.saude;  // rota única com o system-status
+  else if (r.ok) wfSaudeCarregar(mac);  // rota de saúde separada (compatibilidade)
   if (WF.d && WF.d.cliente.mac === mac && !WF.vz) { wfApDesenhar(); wfAtualizarExtras(); }
 }
 async function wfSaudeCarregar(mac) {
   WF.saude[mac] = {carregando: true}; wfApDesenhar();
   let r; try { r = await api('/api/wifi/ap?parte=saude&mac=' + encodeURIComponent(mac)); } catch { r = {ok: false, erro: 'Falha na consulta.'}; }
+  if (r.sem_rota) r = {};  // sem rota de saúde separada: o card fica só com os dados do show ap details
   WF.saude[mac] = r;
   if (WF.d && WF.d.cliente.mac === mac && !WF.vz) { wfApDesenhar(); wfAtualizarExtras(); }
 }
@@ -11827,10 +11830,8 @@ async function viewApiForm(id) {
   const MODELOS_ARUBA = {
     status: {nome: 'Status do cliente Wi-Fi', slug: 'wifi-client-status', descricao: 'Localiza o MAC no Conductor, entra no MD do cliente e coleta usuário, associação, estatísticas, trail e rádio do AP.',
       comandos: 'cd {md}\nmd\nno paging\nshow user mac {mac}\nshow ap association client-mac {mac}\nshow ap debug client-stats client-mac {mac}\nshow ap client trail-info {mac}\nshow ap debug radio-stats ap-name {ap} radio 1\nshow auth-tracebuf mac {mac}\nping {ip_cliente}'},
-    ap: {nome: 'Status do AP Wi-Fi', slug: 'wifi-ap-status', descricao: 'AP onde o cliente está: vizinhos, redes externas, clientes, rádios, histórico e mapa de canais, detalhes e portas.',
-      comandos: 'cd {md}\nmd\nno paging\nshow ap arm state ap-name {ap}\nshow ap monitor ap-list ap-name {ap}\nshow ap association ap-name {ap}\nshow ap active ap-name {ap}\nshow ap radio-summary ap-name {ap}\nshow ap arm history ap-name {ap}\nshow ap arm rf-summary ap-name {ap}\nshow ap details ap-name {ap}\nshow ap port status ap-name {ap}'},
-    saude: {nome: 'Saúde do AP Wi-Fi', slug: 'wifi-ap-saude', descricao: 'Diagnóstico do AP onde o cliente está: último reboot, energia PoE, links, CPU, memória e descartes.',
-      comandos: 'cd {md}\nmd\nno paging\nshow ap debug system-status ap-name {ap}'},
+    ap: {nome: 'Status do AP Wi-Fi', slug: 'wifi-ap-status', descricao: 'AP onde o cliente está: vizinhos, redes externas, clientes, rádios, histórico e mapa de canais, detalhes, portas e saúde.',
+      comandos: 'cd {md}\nmd\nno paging\nshow user mac {mac}\nshow ap arm state ap-name {ap}\nshow ap monitor ap-list ap-name {ap}\nshow ap association ap-name {ap}\nshow ap active ap-name {ap}\nshow ap radio-summary ap-name {ap}\nshow ap arm history ap-name {ap}\nshow ap arm rf-summary ap-name {ap}\nshow ap details ap-name {ap}\nshow ap port status ap-name {ap}\nshow ap debug system-status ap-name {ap}'},
     sessoes: {nome: 'Sessões Wi-Fi do usuário', slug: 'wifi-user-sessions', descricao: 'Sessões ativas do usuário na global-user-table (IP, MAC, AP, SSID, controller).',
       comandos: 'show global-user-table list | include {user}'},
   };
@@ -11886,7 +11887,7 @@ async function viewApiForm(id) {
       ${noMD() && !macs.length ? '<div class="falhou" style="font-size:13px">Para usar as variáveis da sessão, inclua também uma variável do tipo <b>Endereço MAC</b> (ex.: <span style="font-family:var(--mono)">show user mac {mac}</span>).</div>' : ''}
       ${noMD() && macs.length > 1 ? `<label class="f">Variável com o MAC do cliente<select class="in" id="fa_varmac">${macs.map(n => `<option ${FA.opcoes.var_mac === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
       <div class="sub">Com <span style="font-family:var(--mono)">show global-user-table</span> a resposta também traz <b>sessions</b> já interpretadas.</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="sub" style="align-self:center">Modelos:</span><button class="btn peq" type="button" data-mod="status">Status do cliente (MAC)</button><button class="btn peq" type="button" data-mod="sessoes">Sessões do usuário</button><button class="btn peq" type="button" data-mod="ap">Status do AP</button><button class="btn peq" type="button" data-mod="saude">Saúde do AP</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="sub" style="align-self:center">Modelos:</span><button class="btn peq" type="button" data-mod="status">Status do cliente (MAC)</button><button class="btn peq" type="button" data-mod="sessoes">Sessões do usuário</button><button class="btn peq" type="button" data-mod="ap">Status do AP</button></div>
       <div class="sub">Conta SSH: <span style="font-family:var(--mono)">ARUBA_USERNAME</span>/<span style="font-family:var(--mono)">ARUBA_PASSWORD</span> no .env${ARU.credencial_ok ? ' ✓' : ' — <span style="color:var(--down)">não configurada</span>'}.</div></div>`;
     $('#fa_hosts').placeholder = ARU.conductor ? `vazio = Conductor do .env (${ARU.conductor})` : 'IP do Mobility Conductor';
     if ($('#fa_varmac')) $('#fa_varmac').onchange = () => { FA.opcoes.var_mac = $('#fa_varmac').value; };
