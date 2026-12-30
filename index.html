@@ -659,6 +659,9 @@ aside.fechado .bz-w{display:flex;justify-content:center}aside.fechado .bz-f{widt
 @media (max-width:1000px){.eqv-2,.eqv-cab{grid-template-columns:1fr}.eqv-top{border-left:0;padding-left:0}}
 @media (max-width:760px){.eqv-g5{grid-template-columns:1fr 1fr}.eqv-cr{grid-template-columns:1fr 1fr 1fr}.eqv-cr-n,.eqv-cr-p{grid-column:1/-1}.eqv-cr-p{align-items:flex-start}.eqv-zonas,.eqv-cages{grid-template-columns:1fr}}
 .eqv-2b{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.eqv-ins.eqx-vis{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:10px;margin-top:12px}
+.eqv-in[role=button],.eqx-k[role=button]{cursor:pointer;transition:transform .15s ease,border-color .15s ease}.eqv-in[role=button]:hover{transform:translateY(-1px);border-color:color-mix(in srgb,var(--c) 55%,#1f2733)}
+.eqx-ir{flex:none}
 .eqv-ins{display:flex;flex-direction:column;gap:10px}.eqv-in{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:14px;border:1px solid color-mix(in srgb,var(--c) 25%,#1f2733);background:color-mix(in srgb,var(--c) 6%,#10151c)}.eqv-in b{font-size:13.5px}.eqv-in .sub{font-size:12.5px;margin-top:2px;line-height:1.45}.eqv-in .ah-ic{flex:none}
 .eqv-z-ex{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px;padding:10px 12px;border-radius:12px;background:#0f141b;border:1px solid #1e2632}.eqv-z-ex>div{display:flex;flex-direction:column;gap:2px;min-width:0}.eqv-z-ex .sub{font-size:11px}.eqv-z-ex b{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .eqz-b.gira svg{animation:eqzGira .9s linear infinite}.eqz-b.gira[disabled]{opacity:1;color:var(--blue)}@keyframes eqzGira{to{transform:rotate(360deg)}}
@@ -691,7 +694,7 @@ body.eqz-arr .ph-dica{display:none}
 .eqm-cab rect{transition:fill .35s ease}.eqm-cab:hover rect{stroke:#e6edf3;stroke-width:2}.eqm-rs{cursor:nwse-resize}
 .eqm-tl{display:flex;align-items:center;gap:12px;margin-top:12px;padding:6px 10px;border-radius:99px;border:1px solid var(--line2);background:var(--deep)}.eqm-tl input{flex:1;accent-color:#58a6ff}.eqm-tl-d{font-variant-numeric:tabular-nums;font-size:13px;min-width:86px;text-align:right}
 .eqm-leg{height:12px;border-radius:99px}.eqm-leg-v{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:6px;font-variant-numeric:tabular-nums}
-.eqm-st{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.eqm-st div{display:flex;flex-direction:column;gap:2px}.eqm-st b{font-size:18px}
+.eqm-st{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-items:stretch}.eqm-st div{display:flex;flex-direction:column;gap:6px}.eqm-st .sub{line-height:1.35}.eqm-st b{font-size:18px;margin-top:auto;line-height:1}  /* número sempre na base: rótulos de 1 ou 2 linhas ficam alinhados */
 .eqm-tb{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .eqm-tf{all:unset;box-sizing:border-box;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;border:1px solid var(--line2);background:var(--deep);color:var(--ink2);cursor:pointer;transition:background .12s,border-color .12s}
 .eqm-tf:hover:not([disabled]){border-color:#3a4658;color:#fff}.eqm-tf.on{background:#1f6feb;border-color:#1f6feb;color:#fff}.eqm-tf[disabled]{opacity:.3;cursor:default}
@@ -813,7 +816,7 @@ body.eqz-arr .ph-dica{display:none}
 .sw-tc{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px;background:var(--deep);text-align:center}
 .sw-tc{cursor:pointer;transition:border-color .15s,background .15s}.sw-tc:hover{border-color:#3d6fb3;background:rgba(56,139,253,.06)}
 .sw-pidl{cursor:pointer;border-radius:6px;padding-left:6px;padding-right:6px}.sw-pidl:hover{background:rgba(56,139,253,.08)}
-.sw-pt.sw-pula rect.sw-c{animation:swPisca 1.2s ease-in-out 6}
+.sw-pt.sw-pula rect.sw-c,.sw-pt.sw-foco rect.sw-c{animation:swPisca 1.2s ease-in-out 6}
 @keyframes swPisca{0%,100%{stroke:#0b0f14;stroke-width:1;filter:none}50%{stroke:#ffd33d;stroke-width:3;filter:drop-shadow(0 0 7px rgba(255,211,61,.95)) brightness(1.25)}}
 .sw-tc .q{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
 .sw-dt td{padding:7px 0;border-top:1px solid var(--line);vertical-align:top}.sw-dt td:first-child{width:140px;color:var(--muted);font-size:13px}.sw-dt td:last-child{font-family:var(--mono);font-size:13px;word-break:break-all}
@@ -3181,7 +3184,7 @@ async function viewAciSwitch() {
   const fid = partes[0] || '', node = partes[1] || '';
   const chave = fid + '|' + node;
   if (ACISW.chave !== chave) { ACISW.d = null; ACISW.sel = ''; ACISW.chave = chave; }
-  const pq = new URLSearchParams(qs || '').get('porta'); if (pq) ACISW.sel = pq;
+  const pq = new URLSearchParams(qs || '').get('porta'); if (pq) { ACISW.sel = pq; ACISW.foco = pq; }  // porta pedida por outra tela: seleciona e pisca ao abrir
   $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">ACI › Switch</div><h1 style="margin-top:4px" id="sw_tit">${node ? 'Carregando…' : 'Switch'}</h1><div class="sub" id="sw_sub" style="margin-top:2px">${node ? '' : 'Visão de um switch com o painel frontal, interfaces e transceivers'}</div></div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="sw-busca"><input class="in" id="sw_q" style="width:320px" placeholder="${node ? 'Trocar de switch: nome ou node…' : 'Buscar switch: nome ou node…'}" autocomplete="off" spellcheck="false"></div>${node ? '<button class="btn" id="sw_at">↻ Atualizar agora</button>' : ''}</div></div><div id="sw"><div class="vazio">${node ? 'Consultando os APICs…' : 'Carregando a lista de switches…'}</div></div></div>`;
   swBuscaLigar($('#sw_q'));
@@ -3330,6 +3333,13 @@ function swTraseira(d, W) {  // painel traseiro: fans e fontes (PSU) com o statu
 function swDesenhar() {
   const d = ACISW.d, A = $('#sw'); if (!d || !A) return;
   const n = d.node, s = d.saude, P = d.portas;
+  let foco = null;
+  if (ACISW.foco) {  // interface física (eth1/x) ou nome de port-channel / vPC (policy group): pisca todas as portas membro
+    const f = ACISW.foco; ACISW.foco = '';
+    const alvo = P.filter(x => !x.nao_config && (x.interface === f || String(x.policy || '').split(';').includes(f)));
+    if (alvo.length) { ACISW.sel = alvo[0].interface; foco = alvo.map(x => x.interface); if (alvo.length > 1 || alvo[0].interface !== f) toast(`${f}: ${foco.join(', ')}`); }
+    else { ACISW.sel = ''; toast(`A interface ${f} não foi encontrada nas portas deste switch.`, true); }
+  }
   $('#sw_tit').textContent = n.node_nome;
   $('#sw_sub').textContent = `Fabric ${d.fabric.nome}${d.fabric.quando ? ' · atualizado ' + sdBgpDt(d.fabric.quando).slice(6) : ''}`;
   const chip = (k, v, cor) => `<div class="sw-chip"><span>${k}</span><b${cor ? ` style="color:${cor}"` : ''}>${esc(v)}</b></div>`;
@@ -3385,6 +3395,11 @@ function swDesenhar() {
   A.innerHTML = `${erros.length ? `<div class="falhou" style="margin-bottom:12px">${erros.map(([k, v]) => `<b>${({inv: 'Inventário', saude: 'System Health', if: 'Interfaces', trx: 'Transceivers'})[k]}:</b> ${esc(v)}`).join('<br>')}</div>` : ''}${cab}${painel}
     <div class="dz-g dz-meio" style="grid-template-columns:1.1fr 1.4fr;margin-top:12px">${det}${trx}</div>`;
   A.querySelectorAll('[data-swp]').forEach(g => g.onclick = () => { ACISW.sel = ACISW.sel === g.dataset.swp ? '' : g.dataset.swp; swDesenhar(); });
+  if (foco) {  // porta vinda de outra tela: pisca no padrão (6 vezes em amarelo) e o painel desce até ela
+    const gs = [...A.querySelectorAll('[data-swp]')].filter(g => foco.includes(g.dataset.swp));
+    gs.forEach(g => { g.classList.add('sw-foco'); g.addEventListener('animationend', () => g.classList.remove('sw-foco'), {once: true}); });
+    const pn = A.querySelector('.sw-painel'); if (pn) requestAnimationFrame(() => pn.scrollIntoView({behavior: 'smooth', block: 'start'}));
+  }
   const pular = sel => {  // as portas do tipo clicado piscam devagar em amarelo 6 vezes e param; clicar de novo repete
     const gs = [...A.querySelectorAll('[data-swp]')].filter(sel);
     gs.forEach(g => { g.classList.remove('sw-pula'); void g.getBoundingClientRect(); g.classList.add('sw-pula'); g.addEventListener('animationend', () => g.classList.remove('sw-pula'), {once: true}); });
@@ -3439,7 +3454,7 @@ function aciBgpDetalhe(f, i) {
   dialogo(`<div><div class="aviso">ACI · BGP</div><h3 style="margin:4px 0 0">${esc(p.peer)} <span class="es-tag ${p.up ? 'ok' : 'fa'}" style="vertical-align:middle">${esc(p.status)}</span></h3></div>
     <table class="dn-t"><tbody>${L.map(([k, v]) => `<tr><td class="sub" style="white-space:nowrap;width:160px">${k}</td><td style="font-family:var(--mono);font-size:13px;word-break:break-all">${esc(v)}</td></tr>`).join('')}</tbody></table>
     <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" id="abd_sw">Abrir switch</button><button class="btn" id="abd_cp">Copiar</button><button class="btn pri" data-fechar>Fechar</button></div>`);
-  $('#abd_sw').onclick = () => { fechar(); location.hash = swLink(f.id, p.node); };
+  $('#abd_sw').onclick = () => { fechar(); location.hash = swLink(f.id, p.node, p.interface && p.interface !== 'NA' ? p.interface : ''); };
   $('#abd_cp').onclick = () => copiar(L.map(([k, v]) => `${k}: ${v}`).join('\n'), 'Detalhes copiados.');
 }
 async function aciFabricsEditar(depois) {
@@ -7081,6 +7096,30 @@ function eqzLigar(st, d, recarregar) {
 
 // ---------------------------------------------------------------- Equinix › Energia e Temperatura
 const EQXE = {jan: null, pilha: [], ibx: '', dias: 30, d: null, busca: '', lado: '', so80: false, ord: 'uso', todos: false, cage: '', rtodos: false};
+// navegação entre o dashboard e as seções de Energia e Temperatura: data-eqx-ir="#/rota|id-da-seção"
+let EQX_IR = '';
+function eqxIrAplicar() { if (!EQX_IR) return; const el = document.getElementById(EQX_IR); if (!el) return; EQX_IR = ''; el.style.scrollMarginTop = '16px'; requestAnimationFrame(() => el.scrollIntoView({behavior: 'smooth', block: 'start'})); }
+function eqxIrLigar() {
+  document.querySelectorAll('[data-eqx-ir]').forEach(b => {
+    const ir = () => {
+      const [rota, alvo] = b.dataset.eqxIr.split('|');
+      if (location.hash.split('?')[0] === rota) { EQX_IR = alvo; eqxIrAplicar(); return; }
+      if (location.hash.split('?')[0] === '#/equinix') {  // vindo do dashboard: leva o IBX e o período junto
+        const S = rota.includes('energia') ? EQXE : EQXT; S.ibx = EQX.ibx; S.dias = EQX.dias; S.jan = EQX.jan; S.pilha = [];
+      }
+      EQX_IR = alvo; location.hash = rota;
+    };
+    b.onclick = e => { if (e.target.closest('a,input,select') && e.target !== b) return; ir(); };
+    b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ir(); } };
+  });
+}
+const eqxIrAt = (rota, alvo, dica) => `role="button" tabindex="0" data-eqx-ir="${rota}|${alvo}" data-dica="${dica}"`;
+const eqxIrBt = (rota, alvo, dica) => `<button class="eqz-b eqx-ir" ${eqxIrAt(rota, alvo, dica).replace('role="button" tabindex="0" ', '')} aria-label="${dica}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>`;
+// lista de análises (visão geral) com ícone por nível
+function eqxInsHtml(L) {
+  const NIV = {ok: ['#3fb984', '<path d="M20 6 9 17l-5-5"/>'], al: ['#f0883e', EQX_IC.alerta], fa: ['#f47067', EQX_IC.alerta], info: ['#58a6ff', '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>']};
+  return L.map(x => { const [c, ic] = NIV[x.nivel] || NIV.info; return `<div class="eqv-in" style="--c:${c}"${x.ir ? ` ${eqxIrAt(x.ir[0], x.ir[1], x.ir[2])}` : ''}><span class="ah-ic">${eqxIco(ic)}</span><div><b>${esc(x.titulo)}</b><div class="sub">${esc(x.texto)}</div></div></div>`; }).join('');
+}
 const EQXT = {jan: null, pilha: [], ibx: '', dias: 30, d: null, off: new Set(), htodos: false};
 const EQX_GRAD = 'linear-gradient(90deg,#3fb984 0%,#8fce5a 40%,#e3b341 62%,#f0883e 80%,#f47067 100%)';
 const eqxEsc = p => { const x = Math.max(0, Math.min(100, +p || 0)); return x < 50 ? '#3fb984' : x < 62 ? '#8fce5a' : x < 75 ? '#e3b341' : x < 88 ? '#f0883e' : '#f47067'; };
@@ -7185,16 +7224,16 @@ function eqxEnergiaDesenhar() {
   const delta = k.kwh_media ? (k.kwh - k.kwh_media) * 100 / k.kwh_media : null;
   const mc = k.max_cage;
   let h = `<div class="eqv-g5">
-    ${eqxKpi('raio', '#58a6ff', 'Consumo no dia', `${eqxN(k.kwh, 0)} <span class="eqv-un">kWh</span>`, delta == null ? 'sem histórico' : `${delta >= 0 ? '▲' : '▼'} ${eqxN(Math.abs(delta), 1)}% contra a média de ${d.dias.n} dias`)}
-    ${eqxKpi('kva', '#2ee6d6', 'Carga média', `${eqxN(k.avg_kva, 1)} <span class="eqv-un">kVA</span>`, `pico do dia ${eqxN(k.peak_kva, 1)} kVA · ${k.pec ? eqxN(k.avg_kva * 100 / k.pec, 1) + '% do contratado' : ''}`)}
-    ${eqxKpi('contrato', mc ? eqxCorP(mc.peak30_pct) : '#8b949e', 'Contrato mais utilizado', mc ? `${eqxN(mc.peak30_pct, 1)}<span class="eqv-un">%</span>` : '-', mc ? `${esc(mc.cage)} · ${eqxN(mc.peak30_kva, 1)} de ${eqxN(mc.pec_cap, 0)} kVA` : 'sem dados de cage')}
+    ${eqxKpi('raio', '#58a6ff', 'Consumo no dia', `${eqxN(k.kwh, 0)} <span class="eqv-un">kWh</span>`, delta == null ? 'sem histórico' : `${delta >= 0 ? '▲' : '▼'} ${eqxN(Math.abs(delta), 1)}% contra a média de ${d.dias.n} dias`, eqxIrAt('#/equinix/energia', 'eqe_consumo', 'Ir para Consumo por dia'))}
+    ${eqxKpi('kva', '#2ee6d6', 'Carga média', `${eqxN(k.avg_kva, 1)} <span class="eqv-un">kVA</span>`, `pico do dia ${eqxN(k.peak_kva, 1)} kVA · ${k.pec ? eqxN(k.avg_kva * 100 / k.pec, 1) + '% do contratado' : ''}`, eqxIrAt('#/equinix/energia', 'eqe_cages', 'Ir para Cages'))}
+    ${eqxKpi('contrato', mc ? eqxCorP(mc.peak30_pct) : '#8b949e', 'Contrato mais utilizado', mc ? `${eqxN(mc.peak30_pct, 1)}<span class="eqv-un">%</span>` : '-', mc ? `${esc(mc.cage)} · ${eqxN(mc.peak30_kva, 1)} de ${eqxN(mc.pec_cap, 0)} kVA` : 'sem dados de cage', eqxIrAt('#/equinix/energia', 'eqe_cages', 'Ir para Cages'))}
     ${eqxKpi('circ', k.circ_80 ? '#f47067' : '#3fb984', 'Circuitos acima de 80%', `${nfmt(k.circ_80)} <span class="eqv-un">de ${nfmt(k.circ_total)}</span>`, `${nfmt(k.circ_60)} entre 60% e 80% do Usable kVA`, `role="button" tabindex="0" data-eqe-k80 data-dica="Mostrar só os circuitos acima de 80%"`)}
     ${eqxKpi('escudo', k.risco ? '#f0883e' : '#3fb984', 'Risco de redundância', `${nfmt(k.risco)} <span class="eqv-un">cabinet${k.risco === 1 ? '' : 's'}</span>`, 'carga acima de 80% se um lado cair', `role="button" tabindex="0" data-eqe-krr data-dica="Ir para Risco de redundância"`)}
   </div>`;
   // cages
   if (d.cages.length) {
     const porCage = {}; d.serie_cage.forEach(x => (porCage[x.cage] = porCage[x.cage] || []).push(x));
-    h += `<section class="card eqv-s"><div class="eqv-h"><div><h2>Cages</h2><div class="sub">Pico médio de 30 dias contra o contratado (PEC Cap). Clique em uma cage para filtrar cabinets e circuitos.</div></div>${EQXE.cage ? `<button class="eqx-chip on" data-eqe-cage="">${esc(EQXE.cage)} ✕</button>` : ''}</div>
+    h += `<section class="card eqv-s" id="eqe_cages"><div class="eqv-h"><div><h2>Cages</h2><div class="sub">Pico médio de 30 dias contra o contratado (PEC Cap). Clique em uma cage para filtrar cabinets e circuitos.</div></div>${EQXE.cage ? `<button class="eqx-chip on" data-eqe-cage="">${esc(EQXE.cage)} ✕</button>` : ''}</div>
       <div class="eqv-cages">${d.cages.map(c => {
         const p = c.peak30_pct || 0, cor = eqxCorP(p), S = porCage[c.cage] || [], pr = c.pri_kva || 0, rd = c.red_kva || 0, t = pr + rd || 1;
         return `<button class="eqv-cage${EQXE.cage === c.cage ? ' sel' : ''}" data-eqe-cage="${esc(c.cage)}" style="--c:${cageCor[c.cage]}">
@@ -7225,7 +7264,7 @@ function eqxEnergiaDesenhar() {
     g = g.replace(/<rect class="eqv-hb"/g, '<rect class="eqv-hb" rx="3"');
     return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Consumo por dia" data-zoom="${dias.join(',')}" data-x0="${pl}" data-x1="${W - 10}" data-modo="bar">${g}</svg><div class="eqv-leg">${d.cages.map(c => `<span><b class="eqv-dot" style="background:${cageCor[c.cage]}"></b>${esc(c.cage)}</span>`).join('')}</div>`;
   })();
-  h += `<div class="eqv-2"><section class="card eqv-s"><div class="eqv-h"><div><h2>Consumo por dia</h2><div class="sub">kWh por cage · ${eqxN(k.kwh_periodo / 1000, 1)} MWh em ${d.dias.n} dia${d.dias.n === 1 ? '' : 's'}</div></div></div>${barrasDia}</section>
+  h += `<div class="eqv-2"><section class="card eqv-s" id="eqe_consumo"><div class="eqv-h"><div><h2>Consumo por dia</h2><div class="sub">kWh por cage · ${eqxN(k.kwh_periodo / 1000, 1)} MWh em ${d.dias.n} dia${d.dias.n === 1 ? '' : 's'}</div></div></div>${barrasDia}</section>
     <section class="card eqv-s"><div class="eqv-h"><div><h2>Uso dos circuitos</h2><div class="sub">Draw kVA contra o Usable kVA de cada circuito${EQXE.cage ? ' · ' + esc(EQXE.cage) : ''}</div></div></div>
       <div class="eqv-hist">${faixas.map(([a, b], i) => { const cor = eqxEsc(b > 100 ? 95 : (a + Math.min(b, 100)) / 2); return `<div class="eqv-hr" data-dica="${fx[i]} circuito${fx[i] === 1 ? '' : 's'} entre ${a}% e ${b > 100 ? 'acima' : b + '%'}"><span>${b > 100 ? `≥ ${a}%` : `${a} a ${b}%`}</span><div><i style="width:${fx[i] * 100 / fxm}%;background:${cor}"></i></div><b>${nfmt(fx[i])}</b></div>`; }).join('')}</div>
       <div class="eqv-sum"><div><span class="sub">Média</span><b>${circF.length ? eqxN(circF.reduce((t, x) => t + (x.draw_usable_pct || 0), 0) / circF.length, 1) : '-'}%</b></div><div><span class="sub">Draw total</span><b>${eqxN(circF.reduce((t, x) => t + (x.draw_kva || 0), 0), 1)} kVA</b></div><div><span class="sub">Consumo</span><b>${eqxN(circF.reduce((t, x) => t + (x.kwh || 0), 0), 0)} kWh</b></div></div></section></div>`;
@@ -7239,6 +7278,7 @@ function eqxEnergiaDesenhar() {
   document.querySelectorAll('[data-eqe-cage]').forEach(b => b.onclick = () => { const c = b.dataset.eqeCage; EQXE.cage = EQXE.cage === c ? '' : c; eqxEnergiaDesenhar(); });
   const k80 = $('[data-eqe-k80]'); if (k80) k80.onclick = () => { EQXE.so80 = true; EQXE.todos = true; eqxEnergiaCircuitos(); $('#eqe_circ').scrollIntoView({behavior: 'smooth', block: 'start'}); };
   const krr = $('[data-eqe-krr]'); if (krr) krr.onclick = () => $('#eqe_rr').scrollIntoView({behavior: 'smooth', block: 'start'});
+  eqxIrLigar(); eqxIrAplicar();
 }
 function eqxEnergiaCircuitos() {
   const d = EQXE.d, q = norm(EQXE.busca);
@@ -7318,22 +7358,23 @@ function eqxTempDesenhar() {
   const est = z => z.t_ok === false ? (z.t_max > hi ? ['fa', 'Temperatura acima da faixa'] : ['al', 'Temperatura abaixo da faixa']) : z.u_ok === false ? ['fa', 'Umidade fora do permitido'] : z.u_rec === false ? ['al', 'Umidade acima da recomendada'] : ['ok', 'Dentro da faixa'];
   const ko = k.orv_max, ku = k.u_max;
   let h = `<div class="eqv-g5">
-    ${eqxKpi('term', '#58a6ff', 'Temperatura média', k.t_med == null ? '-' : `${eqxN(k.t_med, 1)} <span class="eqv-un">°C</span>`, k.t_max ? `mais quente ${esc(curto(k.t_max.zona))} · ${eqxN(k.t_max.t_max, 1)} °C` : '')}
-    ${eqxKpi('gota', ku ? corU(ku.u_med) : '#a371f7', 'Umidade média', k.u_med == null ? '-' : `${eqxN(k.u_med, 1)} <span class="eqv-un">%</span>`, ku ? `mais úmida ${esc(curto(ku.zona))} · ${eqxN(ku.u_med, 1)}%` : '')}
-    ${eqxKpi('alerta', ko ? corO(ko.orvalho) : '#2ee6d6', 'Ponto de orvalho máximo', ko ? `${eqxN(ko.orvalho, 1)} <span class="eqv-un">°C</span>` : '-', ko ? `${esc(curto(ko.zona))} · recomendado até ${ohi} °C` : 'precisa de temperatura e umidade')}
-    ${eqxKpi('desce', '#2ee6d6', 'Mais fria', k.t_min ? `${eqxN(k.t_min.t_min, 1)} <span class="eqv-un">°C</span>` : '-', k.t_min ? esc(k.t_min.zona) : '')}
-    ${eqxKpi('escudo', k.fora ? '#f47067' : '#3fb984', 'Zonas fora do permitido', `${nfmt(k.fora)} <span class="eqv-un">de ${nfmt(k.zonas)}</span>`, `temperatura ${lo} a ${hi} °C · umidade ${ulo} a ${uhi}%`)}
+    ${eqxKpi('term', '#58a6ff', 'Temperatura média', k.t_med == null ? '-' : `${eqxN(k.t_med, 1)} <span class="eqv-un">°C</span>`, k.t_max ? `mais quente ${esc(curto(k.t_max.zona))} · ${eqxN(k.t_max.t_max, 1)} °C` : '', eqxIrAt('#/equinix/temperatura', 'eqt_tz', 'Ir para Temperatura por zona'))}
+    ${eqxKpi('gota', ku ? corU(ku.u_med) : '#a371f7', 'Umidade média', k.u_med == null ? '-' : `${eqxN(k.u_med, 1)} <span class="eqv-un">%</span>`, ku ? `mais úmida ${esc(curto(ku.zona))} · ${eqxN(ku.u_med, 1)}%` : '', eqxIrAt('#/equinix/temperatura', 'eqt_uz', 'Ir para Umidade por zona'))}
+    ${eqxKpi('alerta', ko ? corO(ko.orvalho) : '#2ee6d6', 'Ponto de orvalho máximo', ko ? `${eqxN(ko.orvalho, 1)} <span class="eqv-un">°C</span>` : '-', ko ? `${esc(curto(ko.zona))} · recomendado até ${ohi} °C` : 'precisa de temperatura e umidade', eqxIrAt('#/equinix/temperatura', 'eqt_oz', 'Ir para Ponto de orvalho por zona'))}
+    ${eqxKpi('desce', '#2ee6d6', 'Mais fria', k.t_min ? `${eqxN(k.t_min.t_min, 1)} <span class="eqv-un">°C</span>` : '-', k.t_min ? esc(k.t_min.zona) : '', eqxIrAt('#/equinix/temperatura', 'eqt_zonas', 'Ir para Zonas'))}
+    ${eqxKpi('escudo', k.fora ? '#f47067' : '#3fb984', 'Zonas fora do permitido', `${nfmt(k.fora)} <span class="eqv-un">de ${nfmt(k.zonas)}</span>`, `temperatura ${lo} a ${hi} °C · umidade ${ulo} a ${uhi}%`, eqxIrAt('#/equinix/temperatura', 'eqt_zonas', 'Ir para Zonas'))}
   </div>`;
   // visão geral: análise + gráfico temperatura x umidade
-  const NIV = {ok: ['#3fb984', '<path d="M20 6 9 17l-5-5"/>'], al: ['#f0883e', EQX_IC.alerta], fa: ['#f47067', EQX_IC.alerta], info: ['#58a6ff', '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>']};
-  const ins = d.insights.map(x => { const [c, ic] = NIV[x.nivel] || NIV.info; return `<div class="eqv-in" style="--c:${c}"><span class="ah-ic">${eqxIco(ic)}</span><div><b>${esc(x.titulo)}</b><div class="sub">${esc(x.texto)}</div></div></div>`; }).join('');
+  const ins = eqxInsHtml(d.insights);
   const porZ = {}; d.serie.forEach(x => (porZ[x.zona] = porZ[x.zona] || []).push(x));
   const disp = (() => {  // temperatura x umidade, com o envelope recomendado da ASHRAE (temperatura, umidade máxima e ponto de orvalho)
-    const W = 560, H = 330, pl = 44, pr = 14, pt = 12, pb = 34, x0 = 14, x1 = 32, y0 = 0, y1 = 90;
+    const W = 560, H = 346, pl = 58, pr = 14, pt = 12, pb = 50, x0 = 14, x1 = 32, y0 = 0, y1 = 90;
     const X = t => pl + (t - x0) * (W - pl - pr) / (x1 - x0), Y = u => pt + (y1 - u) * (H - pt - pb) / (y1 - y0);
     const rh = (t, td) => 100 * Math.exp(17.62 * td / (243.12 + td) - 17.62 * t / (243.12 + t));
     let g = [0, 20, 40, 60, 80].map(u => `<line x1="${pl}" x2="${W - pr}" y1="${Y(u)}" y2="${Y(u)}" stroke="#222a35" stroke-dasharray="3 5"/><text x="${pl - 8}" y="${Y(u)}" fill="#7d8590" font-size="11" text-anchor="end" dominant-baseline="middle">${u}%</text>`).join('')
-      + [14, 18, 22, 27, 32].map(t => `<text x="${X(t)}" y="${H - 14}" fill="#7d8590" font-size="11" text-anchor="middle">${t} °C</text>`).join('');
+      + [14, 18, 22, 27, 32].map(t => `<text x="${X(t)}" y="${H - pb + 18}" fill="#7d8590" font-size="11" text-anchor="middle">${t} °C</text>`).join('')
+      + `<text x="${(pl + W - pr) / 2}" y="${H - 6}" fill="#9aa4b0" font-size="11.5" font-weight="600" text-anchor="middle">Temperatura (°C) · mais quente →</text>`
+      + `<text x="14" y="${(pt + H - pb) / 2}" fill="#9aa4b0" font-size="11.5" font-weight="600" text-anchor="middle" transform="rotate(-90 14 ${(pt + H - pb) / 2})">Umidade relativa (%) · mais úmido →</text>`;
     const pts = (f, a, b, n = 24) => [...Array(n + 1)].map((_, i) => { const t = a + (b - a) * i / n; return [t, f(t)]; });
     const perm = [...pts(t => Math.min(uhi, rh(t, omax)), 15, 32), ...pts(t => Math.max(ulo, rh(t, -12)), 15, 32).reverse()];
     const rec = [...pts(t => Math.min(urec, rh(t, ohi)), lo, hi), ...pts(t => rh(t, olo), lo, hi).reverse()];
@@ -7344,8 +7385,8 @@ function eqxTempDesenhar() {
     d.zonas.forEach(z => { if (z.t_med == null || z.u_med == null) return; g += `<g data-dica="${esc(`${z.zona}\n${eqxN(z.t_med, 1)} °C · ${eqxN(z.u_med, 1)}% · orvalho ${eqxN(z.orvalho, 1)} °C`)}"><circle cx="${X(z.t_med).toFixed(1)}" cy="${Y(z.u_med).toFixed(1)}" r="11" fill="${zc[z.zona]}" opacity=".18"/><circle cx="${X(z.t_med).toFixed(1)}" cy="${Y(z.u_med).toFixed(1)}" r="6" fill="${zc[z.zona]}" stroke="#0d1117" stroke-width="2"/></g>`; });
     return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block" role="img" aria-label="Temperatura e umidade das zonas">${g}</svg>`;
   })();
-  h += `<div class="eqv-2 eqv-2b"><section class="card eqv-s"><div class="eqv-h"><div><h2>Visão geral do ambiente</h2><div class="sub">Análise do último relatório e da tendência de ${d.dias.n} dia${d.dias.n === 1 ? '' : 's'}</div></div></div><div class="eqv-ins">${ins || '<div class="vazio">Sem dados suficientes.</div>'}</div></section>
-    <section class="card eqv-s"><div class="eqv-h"><div><h2>Temperatura x umidade</h2><div class="sub">Posição de cada zona no envelope da ASHRAE · pontos claros são os dias do período</div></div></div>${disp}
+  h += `<div class="eqv-2 eqv-2b"><section class="card eqv-s" id="eqt_visao"><div class="eqv-h"><div><h2>Visão geral do ambiente</h2><div class="sub">Análise do último relatório e da tendência de ${d.dias.n} dia${d.dias.n === 1 ? '' : 's'}</div></div></div><div class="eqv-ins">${ins || '<div class="vazio">Sem dados suficientes.</div>'}</div></section>
+    <section class="card eqv-s" id="eqt_disp"><div class="eqv-h"><div><h2>Temperatura x umidade</h2><div class="sub">Cada bolinha é uma zona: quanto mais à direita, mais quente; quanto mais acima, mais úmida. Dentro da área verde é o ideal, na amarela ainda é aceitável e fora dela pede atenção. Os pontos claros são os dias anteriores do período.</div></div></div>${disp}
       <div class="eqv-leg">${d.zonas.filter(z => z.t_med != null && z.u_med != null).map(z => `<span><b class="eqv-dot" style="background:${zc[z.zona]}"></b>${esc(curto(z.zona))} <span class="sub">${esc(z.ibx)}</span></span>`).join('')}</div></section></div>`;
   const ESC = [14, 32], seg = 36;
   const led = z => {
@@ -7358,7 +7399,7 @@ function eqxTempDesenhar() {
       <div class="eqv-led-e">${[14, 18, 22, 27, 32].map(v => `<span style="left:${pos(v)}%">${v}°</span>`).join('')}</div></div>`;
   };
   const seta = (v, un, dec = 1) => v == null ? '' : Math.abs(v) < (un === '°C' ? .1 : .5) ? '<span class="sub">estável</span>' : `<span style="color:${v > 0 ? '#ffb3ae' : '#8ee0b5'}">${v > 0 ? '▲' : '▼'} ${eqxN(Math.abs(v), dec)} ${un}</span>`;
-  h += `<section class="card eqv-s"><div class="eqv-h"><div><h2>Zonas</h2><div class="sub">Temperatura em °C (o relatório da Equinix vem em °F), umidade relativa e ponto de orvalho do último relatório</div></div></div>
+  h += `<section class="card eqv-s" id="eqt_zonas"><div class="eqv-h"><div><h2>Zonas</h2><div class="sub">Temperatura em °C (o relatório da Equinix vem em °F), umidade relativa e ponto de orvalho do último relatório</div></div></div>
     <div class="eqv-zonas">${d.zonas.map(z => {
       const [c, t] = est(z), S = porZ[z.zona] || [], u = z.u_med;
       return `<div class="eqv-z" style="--c:${zc[z.zona]}">
@@ -7376,23 +7417,24 @@ function eqxTempDesenhar() {
   const leg = `<div class="eqv-leg">${d.zonas.map(z => `<button class="eqv-lz${EQXT.off.has(z.zona) ? ' off' : ''}" data-eqt-z="${esc(z.zona)}" data-dica="Mostrar ou ocultar ${esc(z.zona)}"><b class="eqv-dot" style="background:${zc[z.zona]}"></b>${esc(curto(z.zona))} <span class="sub">${esc(z.ibx)}</span></button>`).join('')}</div>`;
   const banda = L => L.filter(s => !s.off).length === 1 ? L : L.map(s => ({...s, mn: null, mx: null}));
   const ts = ser('t_med', 't_min', 't_max'), us = ser('u_med', 'u_min', 'u_max'), os = ser('orvalho');
-  h += `<section class="card eqv-s"><div class="eqv-h"><div><h2>Temperatura por zona</h2><div class="sub">Média diária em °C · faixa recomendada pela ASHRAE em verde · com uma zona só, mostra a faixa entre mínima e máxima</div></div>${leg}</div>
+  h += `<section class="card eqv-s" id="eqt_tz"><div class="eqv-h"><div><h2>Temperatura por zona</h2><div class="sub">Média diária em °C · faixa recomendada pela ASHRAE em verde · com uma zona só, mostra a faixa entre mínima e máxima</div></div>${leg}</div>
       ${eqxLinhas(dias, banda(ts), {un: '°C', faixa: d.faixa_t, faixaRot: 'ASHRAE', aria: 'Temperatura por zona'})}</section>
-    <section class="card eqv-s"><div class="eqv-h"><div><h2>Umidade por zona</h2><div class="sub">Umidade relativa média diária (%) · recomendada até ${urec}%, permitida até ${uhi}%</div></div></div>
+    <section class="card eqv-s" id="eqt_uz"><div class="eqv-h"><div><h2>Umidade por zona</h2><div class="sub">Umidade relativa média diária (%) · recomendada até ${urec}%, permitida até ${uhi}%</div></div></div>
       ${eqxLinhas(dias, banda(us), {un: '%', dec: 0, h: 220, aria: 'Umidade por zona', refs: [[urec, 'Recomendada máx.', '#f0883e'], [uhi, 'Permitida máx.', '#f47067']]})}</section>
-    <section class="card eqv-s"><div class="eqv-h"><div><h2>Ponto de orvalho por zona</h2><div class="sub">Calculado da temperatura e da umidade · recomendado até ${ohi} °C, permitido até ${omax} °C</div></div></div>
+    <section class="card eqv-s" id="eqt_oz"><div class="eqv-h"><div><h2>Ponto de orvalho por zona</h2><div class="sub">Calculado da temperatura e da umidade · recomendado até ${ohi} °C, permitido até ${omax} °C</div></div></div>
       ${eqxLinhas(dias, os, {un: '°C', h: 220, aria: 'Ponto de orvalho por zona', refs: [[ohi, 'Recomendado máx.', '#f0883e'], [omax, 'Permitido máx.', '#f47067']]})}</section>`;
   const H = [...d.serie].sort((a, b) => b.dia.localeCompare(a.dia) || a.zona.localeCompare(b.zona)), HV = EQXT.htodos ? H : H.slice(0, 24);
   const ct = v => v == null ? '<td class="m sub" style="text-align:right">-</td>' : `<td class="m" style="text-align:right;${v > hi ? 'color:#ffb3ae;font-weight:600' : v < lo ? 'color:#79c0ff;font-weight:600' : ''}">${eqxN(v, 1)} °C</td>`;
   const cu = v => v == null ? '<td class="m sub" style="text-align:right">-</td>' : `<td class="m" style="text-align:right;${v < ulo || v > uhi ? 'color:#ffb3ae;font-weight:600' : v > urec ? 'color:#f5b874;font-weight:600' : ''}">${eqxN(v, 1)}%</td>`;
   const co = v => v == null ? '<td class="m sub" style="text-align:right">-</td>' : `<td class="m" style="text-align:right;color:${v > omax ? '#ffb3ae' : v > ohi ? '#f5b874' : 'inherit'}">${eqxN(v, 1)} °C</td>`;
-  h += `<section class="card eqv-s"><div class="eqv-h"><div><h2>Histórico</h2><div class="sub">${nfmt(H.length)} registros diários no período</div></div></div>
+  h += `<section class="card eqv-s" id="eqt_hist"><div class="eqv-h"><div><h2>Histórico</h2><div class="sub">${nfmt(H.length)} registros diários no período</div></div></div>
     <div style="overflow-x:auto"><table class="dz-t"><thead><tr><th>Data</th><th>IBX</th><th>Zona</th><th style="text-align:right">Temp. mín.</th><th style="text-align:right">Temp. média</th><th style="text-align:right">Temp. máx.</th><th style="text-align:right">Umidade mín.</th><th style="text-align:right">Umidade média</th><th style="text-align:right">Umidade máx.</th><th style="text-align:right">Ponto de orvalho</th></tr></thead>
     <tbody>${HV.map(x => `<tr><td>${eqxDia(x.dia)}/${x.dia.slice(0, 4)}</td><td>${esc(x.ibx)}</td><td class="m">${esc(x.zona)}</td>${ct(x.t_min)}${ct(x.t_med)}${ct(x.t_max)}${cu(x.u_min)}${cu(x.u_med)}${cu(x.u_max)}${co(x.orvalho)}</tr>`).join('')}</tbody></table></div>
     ${H.length > 24 ? `<button class="btn" id="eqt_hmais" style="margin-top:12px;border-radius:12px">${EQXT.htodos ? 'Mostrar só os 24 mais recentes' : `Mostrar todos os ${nfmt(H.length)} registros`}</button>` : ''}</section>`;
   $('#eqt_c').innerHTML = h;
   document.querySelectorAll('[data-eqt-z]').forEach(b => b.onclick = () => { const z = b.dataset.eqtZ; EQXT.off.has(z) ? EQXT.off.delete(z) : EQXT.off.add(z); if (EQXT.off.size >= d.zonas.length) EQXT.off.delete(z); eqxTempDesenhar(); });
   const m = $('#eqt_hmais'); if (m) m.onclick = () => { EQXT.htodos = !EQXT.htodos; eqxTempDesenhar(); };
+  eqxIrLigar(); eqxIrAplicar();
 }
 
 // ---------- Equinix › Mapa: planta da cage com mapa de calor
@@ -8096,7 +8138,9 @@ async function viewEqx() {
   await eqxCarregar();
 }
 async function eqxCarregar() {
-  const r = await api(`/api/equinix/dashboard?dias=${EQX.dias}${EQX.ibx ? '&ibx=' + encodeURIComponent(EQX.ibx) : ''}${eqzQ(EQX)}`);
+  const q = `dias=${EQX.dias}${EQX.ibx ? '&ibx=' + encodeURIComponent(EQX.ibx) : ''}${eqzQ(EQX)}`;
+  const [r, t] = await Promise.all([api(`/api/equinix/dashboard?${q}`), api(`/api/equinix/temperatura?${q}`)]);
+  EQX.amb = t && t.ok ? t.insights || [] : [];
   if (!location.hash.startsWith('#/equinix')) return;
   if (!r.ok) { $('#eqx_c').innerHTML = `<div class="falhou" style="margin-top:14px">${esc(r.erro || 'Falha ao carregar.')}</div>`; return; }
   EQX.d = r; eqxDesenhar();
@@ -8113,17 +8157,25 @@ function eqxDesenhar() {
     : falhas.length ? `<div class="falhou" style="margin-top:14px">Última coleta com falha em ${esc(falhas.map(c => c.relatorio).join(', '))}: ${esc(falhas[0].erro)}</div>` : '';
   if (!d.dias.cage && !d.dias.temp && !d.dias.cabinet) { $('#eqx_c').innerHTML = aviso + `<section class="card" style="margin-top:14px;border-radius:18px"><div class="vazio">Ainda não há relatórios no banco.${d.url && EU.perfil !== 'leitura' ? ' Use "Coletar agora" para buscar na Equinix.' : ''}</div></section>`; eqxLigar(); return; }
   const sv = p => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
-  const kpi = (ic, cor, rot, v, sub) => `<div class="card eqx-k" style="--c:${cor}"><div style="display:flex;align-items:center;gap:10px"><span class="ah-ic">${ic}</span><span class="sub" style="font-size:12.5px">${rot}</span></div><div class="eqx-kv">${v}</div><div class="sub" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${sub}</div></div>`;
+  const kpi = (ic, cor, rot, v, sub, ir) => `<div class="card eqx-k eqv-k" style="--c:${cor}" ${ir || ''}><div style="display:flex;align-items:center;gap:10px"><span class="ah-ic">${ic}</span><span class="sub" style="font-size:12.5px">${rot}</span></div><div class="eqx-kv">${v}</div><div class="sub" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${sub}</div></div>`;
   const var30 = k.kwh_media30 ? (k.kwh - k.kwh_media30) * 100 / k.kwh_media30 : null;
   const mp = k.max_pct;
   const kpis = `<div class="eqx-g6">
-    ${kpi(sv('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'), '#e0a33a', 'Energia no dia', `${eqxN(k.kwh, 0)} kWh`, `${nCages} cage${nCages === 1 ? '' : 's'}${var30 != null ? ` · ${var30 >= 0 ? '+' : ''}${eqxN(var30, 1)}% vs média 30d` : ''}`)}
-    ${kpi(sv('<path d="M3 12h4l3-8 4 16 3-8h4"/>'), '#58a6ff', 'Carga média', `${eqxN(k.avg_kva, 0)} kVA`, `de ${eqxN(k.pec, 0)} kVA contratados`)}
-    ${kpi(sv('<path d="M12 20V10M18 20V4M6 20v-4"/>'), mp ? eqxCorP(mp.peak30_pct) : '#6e7681', 'Maior uso do contrato', mp ? `${eqxN(mp.peak30_pct, 1)}%` : '-', mp ? `${esc(mp.cage)} · pico 30d` : '')}
-    ${kpi(sv('<path d="M14 14.8V4a2 2 0 1 0-4 0v10.8a4 4 0 1 0 4 0z"/>'), k.t_med == null ? '#6e7681' : k.t_med > 27 || k.t_med < 18 ? '#f47067' : '#3fb984', 'Temperatura média', k.t_med == null ? '-' : `${eqxN(k.t_med, 1)} °C`, k.t_max ? `máx ${eqxN(k.t_max.t_max_c, 1)} °C em ${esc(k.t_max.zona)}` : '')}
-    ${kpi(sv('<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>'), k.u_fora ? '#e0a33a' : '#2ee6d6', 'Umidade média', k.u_med == null ? '-' : `${eqxN(k.u_med, 1)}%`, k.u_fora ? `${k.u_fora} zona${k.u_fora > 1 ? 's' : ''} fora de 40 a 60%` : 'todas entre 40 e 60%')}
-    ${kpi(sv('<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'), k.risco ? '#f47067' : '#3fb984', 'Risco de redundância', `${k.risco} cabinet${k.risco === 1 ? '' : 's'}`, 'Primary + Redundant acima de 80%')}
+    ${kpi(sv('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'), '#e0a33a', 'Energia no dia', `${eqxN(k.kwh, 0)} kWh`, `${nCages} cage${nCages === 1 ? '' : 's'}${var30 != null ? ` · ${var30 >= 0 ? '+' : ''}${eqxN(var30, 1)}% vs média 30d` : ''}`, eqxIrAt('#/equinix/energia', 'eqe_consumo', 'Ver em Energia › Consumo por dia'))}
+    ${kpi(sv('<path d="M3 12h4l3-8 4 16 3-8h4"/>'), '#58a6ff', 'Carga média', `${eqxN(k.avg_kva, 0)} kVA`, `de ${eqxN(k.pec, 0)} kVA contratados`, eqxIrAt('#/equinix/energia', 'eqe_cages', 'Ver em Energia › Cages'))}
+    ${kpi(sv('<path d="M12 20V10M18 20V4M6 20v-4"/>'), mp ? eqxCorP(mp.peak30_pct) : '#6e7681', 'Maior uso do contrato', mp ? `${eqxN(mp.peak30_pct, 1)}%` : '-', mp ? `${esc(mp.cage)} · pico 30d` : '', eqxIrAt('#/equinix/energia', 'eqe_cages', 'Ver em Energia › Cages'))}
+    ${kpi(sv('<path d="M14 14.8V4a2 2 0 1 0-4 0v10.8a4 4 0 1 0 4 0z"/>'), k.t_med == null ? '#6e7681' : k.t_med > 27 || k.t_med < 18 ? '#f47067' : '#3fb984', 'Temperatura média', k.t_med == null ? '-' : `${eqxN(k.t_med, 1)} °C`, k.t_max ? `máx ${eqxN(k.t_max.t_max_c, 1)} °C em ${esc(k.t_max.zona)}` : '', eqxIrAt('#/equinix/temperatura', 'eqt_tz', 'Ver em Temperatura › Temperatura por zona'))}
+    ${kpi(sv('<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>'), k.u_fora ? '#e0a33a' : '#2ee6d6', 'Umidade média', k.u_med == null ? '-' : `${eqxN(k.u_med, 1)}%`, k.u_fora ? `${k.u_fora} zona${k.u_fora > 1 ? 's' : ''} fora de 40 a 60%` : 'todas entre 40 e 60%', eqxIrAt('#/equinix/temperatura', 'eqt_uz', 'Ver em Temperatura › Umidade por zona'))}
+    ${kpi(sv('<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'), k.risco ? '#f47067' : '#3fb984', 'Risco de redundância', `${k.risco} cabinet${k.risco === 1 ? '' : 's'}`, 'Primary + Redundant acima de 80%', eqxIrAt('#/equinix/energia', 'eqe_rr', 'Ver em Energia › Risco de redundância'))}
   </div>`;
+  const NO = {fa: 0, al: 1, info: 2, ok: 3};
+  const insE = [];
+  if (d.dias.circuito) insE.push(k.risco ? {nivel: 'fa', titulo: `Risco de redundância em ${k.risco} cabinet${k.risco === 1 ? '' : 's'}`, texto: `Se um lado cair, a soma Primary + Redundant passaria de 80% da capacidade de um lado: ${d.risco.slice(0, 3).map(g => g.cabinet).join(', ')}${d.risco.length > 3 ? '…' : ''}.`, ir: ['#/equinix/energia', 'eqe_rr', 'Ver em Energia › Risco de redundância']}
+    : {nivel: 'ok', titulo: 'Redundância elétrica garantida', texto: 'Nenhum cabinet passaria de 80% da capacidade se um dos lados cair.', ir: ['#/equinix/energia', 'eqe_rr', 'Ver em Energia › Risco de redundância']});
+  if (mp) insE.push({nivel: mp.peak30_pct >= 80 ? 'fa' : mp.peak30_pct >= 60 ? 'al' : 'ok', titulo: `Contrato mais utilizado: ${eqxN(mp.peak30_pct, 1)}%`, texto: `${mp.cage} usa ${eqxN(mp.peak30_pct, 1)}% do contratado no pico médio de 30 dias${mp.peak30_pct >= 80 ? '; avalie ampliar o contrato ou redistribuir a carga.' : mp.peak30_pct >= 60 ? '; acompanhe o crescimento.' : '; folga confortável.'}`, ir: ['#/equinix/energia', 'eqe_cages', 'Ver em Energia › Cages']});
+  if (var30 != null && Math.abs(var30) >= 5) insE.push({nivel: 'info', titulo: `Consumo ${var30 > 0 ? 'acima' : 'abaixo'} da média`, texto: `${eqxN(k.kwh, 0)} kWh no dia, ${eqxN(Math.abs(var30), 1)}% ${var30 > 0 ? 'acima' : 'abaixo'} da média de 30 dias.`, ir: ['#/equinix/energia', 'eqe_consumo', 'Ver em Energia › Consumo por dia']});
+  const insA = (EQX.amb || []).map(x => ({...x, ir: ['#/equinix/temperatura', 'eqt_visao', 'Ver em Temperatura › Visão geral do ambiente']}));
+  const insT = [...insE, ...insA].sort((a, b) => (NO[a.nivel] ?? 2) - (NO[b.nivel] ?? 2));
   const card = (t, sub, corpo, ex = '') => `<section class="card eqx-c"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div><b style="font-size:15px">${t}</b>${sub ? `<div class="sub" style="font-size:12px;margin-top:2px">${sub}</div>` : ''}</div>${ex}</div>${corpo}</section>`;
   const cages = d.cages.map(c => { const p = c.peak30_pct ?? (c.pec_cap ? c.peak30_kva * 100 / c.pec_cap : 0), cor = eqxCorP(p);
     return `<div class="eqx-cage"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="m" style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.cage)}</span><span class="eqx-ib" style="--c:${ibxCor[c.ibx] || '#58a6ff'}">${esc(c.ibx || '')}</span></div>
@@ -8154,11 +8206,13 @@ function eqxDesenhar() {
   const cabs = d.cabinets.length ? d.cabinets.map(c => `<div class="eqx-r3"><span class="m" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.cabinet)}</span><div class="eqx-bar" data-dica="Pico 30d ${eqxN(c.peak30_kva, 2)} de ${eqxN(c.usable_kva, 2)} kVA · ${eqxN(c.kwh, 1)} kWh no dia"><i style="width:${Math.min(100, c.peak30_pct)}%;background:${eqxCorP(c.peak30_pct)}"></i></div><b>${eqxN(c.peak30_pct, 1)}%</b></div>`).join('') : '<div class="vazio">Sem dados de cabinet.</div>';
   const risco = d.risco.length ? d.risco.map(g => `<div class="idb-r"><span><span class="m">${esc(g.cabinet)}</span><div class="sub">Primary ${eqxN(g.pri, 2)} + Redundant ${eqxN(g.red, 2)} kVA · soma ${eqxN(g.soma, 2)} de ${eqxN(g.cap, 2)} kVA de um lado</div></span><span class="es-tag ${g.pct >= 100 ? 'fa' : 'al'}">${g.pct >= 100 ? 'Acima' : eqxN(g.pct, 0) + '%'}</span></div>`).join('')
     : `<div class="sub idb-v">${d.dias.circuito ? 'Nenhum cabinet com Primary + Redundant acima de 80% da capacidade de um lado.' : 'Sem dados de circuito.'}</div>`;
+  const ir = (alvo, rota, dica) => eqxIrBt(rota, alvo, dica);
   $('#eqx_c').innerHTML = aviso + kpis
-    + (cages ? `<div style="margin-top:12px">${card('Uso do contrato por cage', 'Pico médio de 30 dias contra o Draw Cap / PEC Cap · marcas em 60% e 80%', `<div class="eqx-cages">${cages}</div>`)}</div>` : '')
-    + `<div class="eqx-g2">${card('Energia por dia', `kWh por IBX · ${eqxDia(d.dias.ini)} a ${eqxDia(d.dias.fim)}`, gKwh, legK)}${card('Temperatura por zona', 'Média diária em °C', gT + legT)}</div>`
-    + `<div class="eqx-g3">${card('Umidade por zona', `Média de ${eqxDia(d.dias.temp)} · faixa ideal 40 a 60%`, umid)}${card('Cabinets mais carregados', 'Pico médio de 30 dias contra o Usable kVA Installed', cabs)}${card('Risco de redundância', 'Se um lado cair, o outro precisa suportar a soma', risco)}</div>`;
-  eqxLigar();
+    + (insT.length ? `<div style="margin-top:12px">${card('Visão geral do ambiente', 'Energia, temperatura e umidade do último relatório e da tendência do período', `<div class="eqv-ins eqx-vis">${eqxInsHtml(insT)}</div>`)}</div>` : '')
+    + (cages ? `<div style="margin-top:12px">${card('Uso do contrato por cage', 'Pico médio de 30 dias contra o Draw Cap / PEC Cap · marcas em 60% e 80%', `<div class="eqx-cages">${cages}</div>`, ir('eqe_cages', '#/equinix/energia', 'Ver em Energia › Cages'))}</div>` : '')
+    + `<div class="eqx-g2">${card('Energia por dia', `kWh por IBX · ${eqxDia(d.dias.ini)} a ${eqxDia(d.dias.fim)}`, gKwh + legK, ir('eqe_consumo', '#/equinix/energia', 'Ver em Energia › Consumo por dia'))}${card('Temperatura por zona', 'Média diária em °C', gT + legT, ir('eqt_tz', '#/equinix/temperatura', 'Ver em Temperatura › Temperatura por zona'))}</div>`
+    + `<div class="eqx-g3">${card('Umidade por zona', `Média de ${eqxDia(d.dias.temp)} · faixa ideal 40 a 60%`, umid, ir('eqt_uz', '#/equinix/temperatura', 'Ver em Temperatura › Umidade por zona'))}${card('Cabinets mais carregados', 'Pico médio de 30 dias contra o Usable kVA Installed', cabs, ir('eqe_cab', '#/equinix/energia', 'Ver em Energia › Cabinets'))}${card('Risco de redundância', 'Se um lado cair, o outro precisa suportar a soma', risco, ir('eqe_rr', '#/equinix/energia', 'Ver em Energia › Risco de redundância'))}</div>`;
+  eqxLigar(); eqxIrLigar();
 }
 function eqxLigar() {
   document.querySelectorAll('[data-eqi]').forEach(b => b.onclick = () => { EQX.ibx = b.dataset.eqi; eqxCarregar(); });
