@@ -7494,7 +7494,8 @@ function eqmSvg(lay, ver) {
   const gr = [];
   lay.itens.filter(it => it.tipo === 'grade').forEach(it => {
     const vert = it.h > it.w, m = 5, a0 = ((vert ? it.y : it.x) + .5) * C - m, a1 = ((vert ? it.y + it.h : it.x + it.w) - .5) * C + m, c = ((vert ? it.x : it.y) + .5) * C;
-    const vaos = portas.filter(o => o.g === it).map(o => vert ? [o.p.y * C, (o.p.y + o.p.h) * C] : [o.p.x * C, (o.p.x + o.p.w) * C]).sort((a, b) => a[0] - b[0]);
+    const vaos = portas.filter(o => eqmPortaToca(o.p, it))  // o vão vale para toda grade em que a porta encosta, inclusive na emenda de duas grades
+      .map(o => vert ? [o.p.y * C, (o.p.y + o.p.h) * C] : [o.p.x * C, (o.p.x + o.p.w) * C]).sort((a, b) => a[0] - b[0]);
     let ini = a0; const seg = [];
     vaos.forEach(([v0, v1]) => { if (v0 > ini) seg.push([ini, Math.min(v0, a1)]); ini = Math.max(ini, v1); });
     if (a1 > ini) seg.push([ini, a1]);
@@ -7623,12 +7624,12 @@ function eqmMarca() { EQXM.hist.push(JSON.stringify(EQXM.lay)); if (EQXM.hist.le
 // grade e parede de 1 célula de espessura são linhas: têm pontas que podem ser esticadas
 function eqmLinha(it) { return (it.tipo === 'grade' || it.tipo === 'parede') && (it.w === 1 || it.h === 1); }
 // porta encostada numa grade: mesma linha central e sobreposta a ela; vira vão com folha e arco de abertura
-function eqmPortaGrade(p, lay) {
-  if (p.tipo !== 'porta') return null;
-  const vert = p.h > p.w;
-  return lay.itens.find(g => g.tipo === 'grade' && (vert ? g.h > g.w && g.w === 1 && g.x >= p.x && g.x < p.x + p.w && g.y < p.y + p.h && g.y + g.h > p.y
-    : g.h === 1 && g.y >= p.y && g.y < p.y + p.h && g.x < p.x + p.w && g.x + g.w > p.x)) || null;
+function eqmPortaToca(p, g) {
+  if (p.tipo !== 'porta' || g.tipo !== 'grade') return false;
+  return p.h > p.w ? g.w === 1 && g.x >= p.x && g.x < p.x + p.w && g.y < p.y + p.h && g.y + g.h > p.y
+    : g.h === 1 && g.y >= p.y && g.y < p.y + p.h && g.x < p.x + p.w && g.x + g.w > p.x;
 }
+function eqmPortaGrade(p, lay) { return p.tipo === 'porta' && lay.itens.find(g => eqmPortaToca(p, g)) || null; }
 function eqmNovoId() { return Math.random().toString(36).slice(2, 10); }
 function eqmLigarEditor() {
   const lay = EQXM.lay, d = EQXM.d, svg = $('#eqm_svg'), C = EQM_C;
