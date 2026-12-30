@@ -8385,6 +8385,8 @@ def api_cmd_problema(cmd, fab=None):
     cmd = (cmd or "").strip()
     if fab == "aruba" and ARUBA_CTX_RE.fullmatch(cmd):
         return None
+    if fab == "aruba" and re.fullmatch(r"(?i)ping\s+(\{[a-z_]+\}|X|(?:\d{1,3}\.){3}\d{1,3})", cmd):
+        return None  # ping até o cliente (ex.: ping {ip_cliente}): só consulta, sem opções
     if fab == "aci":
         if not cmd:
             return "consulta vazia"
@@ -11167,7 +11169,8 @@ def wifi_interpretar(results):
     for r in results:
         cmd = r["command"]
         k = ("assoc" if "ap association" in cmd else "stats" if "client-stats" in cmd else "trail" if "trail-info" in cmd
-             else "radio" if "radio-stats" in cmd else "user" if "show user" in cmd else "gut" if "global-user-table" in cmd else "")
+             else "radio" if "radio-stats" in cmd else "user" if "show user" in cmd else "gut" if "global-user-table" in cmd
+             else "auth" if "auth-tracebuf" in cmd else "ping" if cmd.lower().startswith("ping") else "")
         if k:
             por[k] = r.get("lines") or []
     def _depois_stats(L):  # na associação só o bloco "<mac>-<bssid> Stats" é chave-valor (a Association Table vem à parte)
@@ -11286,7 +11289,18 @@ def wifi_interpretar(results):
             "trocar de AP ao andar pelo escritório é normal · muitas trocas parado no mesmo lugar indicam APs com sinal parecido brigando pelo cliente")
     if m["anul_throttle"]:
         add("info", "Rejeições de autenticação no rádio", f"{nfmt_py(m['anul_throttle'])} tentativas de conexão foram recusadas pelo AP por excesso de autenticações (Auth Throttle Rejects).")
-    return {"cliente": cli, "metricas": m, "dist": d, "trilha": {"deauth": deauth, "alertas": alertas, "mobilidade": mob}, "secoes": secoes, "analises": ins}
+    ping = wifi_ping(por["ping"]) if "ping" in por else None
+    m["ping"] = ping
+    if ping:
+        if ping["sucesso_pct"] < 100 or (ping["media"] or 0) >= 100:
+            add("al" if ping["sucesso_pct"] >= 60 else "fa", f"Ping até o cliente: {ping['sucesso_pct']}% de resposta, média {br(round(ping['media'] or 0))} ms",
+                "Latência ou perda no trecho entre a controladora e o dispositivo (inclui o ar).", "100% de resposta e média abaixo de 50 ms é o esperado")
+    auth = wifi_auth_trace(por["auth"]) if "auth" in por else None
+    if auth and any(e["falha"] for e in auth):
+        f_ = [e for e in auth if e["falha"]]
+        add("fa" if any("reject" in e["evento"] or "failure" in e["evento"] for e in f_) else "al", f"{len(f_)} falha{'s' if len(f_) > 1 else ''} de autenticação recente{'s' if len(f_) > 1 else ''}",
+            "; ".join(f"{e['quando']} {e['evento']}{(' (' + e['extra'] + ')') if e['extra'] else ''}" for e in f_[-3:]) + ".", "rad-reject = credencial ou política recusada no ISE · rad-timeout = servidor RADIUS não respondeu")
+    return {"cliente": cli, "metricas": m, "dist": d, "trilha": {"deauth": deauth, "alertas": alertas, "mobilidade": mob, "auth": auth}, "secoes": secoes, "analises": ins}
 
 
 def nfmt_py(v):
@@ -11552,6 +11566,370 @@ ANUL Imminent VAP Down Rejects   0"""
             {"command": "show ap debug client-stats client-mac " + mac, "lines": L(stats), "error": None, "duracao_ms": 880},
             {"command": "show ap client trail-info " + mac, "lines": L(trail), "error": None, "duracao_ms": 410},
             {"command": f"show ap debug radio-stats ap-name {ap} radio 1", "lines": L(radio), "error": None, "duracao_ms": 930}], pr
+
+
+# ---- Wi-Fi: comandos do AP (segunda API do HUB) e saúde detalhada sob demanda
+WIFI_ARM_MOTIVO = {"I": "Interferência", "R": "Radar detectado (canal DFS)", "N": "Ruído acima do limite", "Q": "Qualidade do canal ruim", "E": "Limite de erros excedido",
+                   "INV": "Canal inválido", "G": "Contenção de AP rogue", "M": "Canal vazio disponível", "P+": "Aumento de potência", "P-": "Redução de potência",
+                   "40INT": "Intolerância a 40 MHz no 2,4 GHz", "NO40INT": "Intolerância a 40 MHz encerrada", "OFF(R)": "Rádio desligado por radar",
+                   "OFF(MA)": "Rádio desligado (Mode Aware)", "ON": "Rádio ligado", "D": "Troca dinâmica de largura", "Opmode": "Mudança de modo de operação",
+                   "I*": "Interferência CCA", "C": "Radar liberado", "NC": "Ruído normalizado", "Random": "Canal inicial (aleatório)", "AM RD": "Mudança de reg-domain",
+                   "AM DRT": "Mudança de arquivo DRT", "AM MinCBW": "Mudança de largura mínima", "AM MaxCBW": "Mudança de largura máxima", "AM MinEIRP": "Mudança de EIRP mínimo",
+                   "AM MaxEIRP": "Mudança de EIRP máximo", "RMC": "Mudança de modo do rádio", "RCP": "Mudança de preferência de cliente", "OFF(C)": "Rádio desligado por configuração",
+                   "U": "UTB", "F": "Atualização AFC"}
+
+
+def _wifi_secao(lines, titulo_re):
+    """Linhas de uma seção (do título até a próxima linha em branco dupla/título conhecido)."""
+    for i, l in enumerate(lines):
+        if re.match(titulo_re, l.strip()):
+            return lines[i + 1:]
+    return []
+
+
+def _wifi_n(v):
+    try:
+        return float(re.sub(r"[^\d.\-]", "", str(v))) if re.search(r"\d", str(v)) else None
+    except ValueError:
+        return None
+
+
+def wifi_arm_state(lines):
+    out, cur = [], None
+    for l in lines:
+        s = l.strip()
+        m = re.match(r"AP:(\S+)\s+MAC:(\S+)\s+Band:(\S+)\s+Channel:(\S+)\s+EIRP:(\S+)\s+Max EIRP:(\S+)\s+Neighbors\(T/V\):(\d+)/(\d+)", s)
+        if m:
+            cur = {"ap": m.group(1), "bssid": m.group(2), "banda": m.group(3), "canal": m.group(4), "eirp": _wifi_n(m.group(5)), "eirp_max": _wifi_n(m.group(6)), "vizinhos": []}
+            out.append(cur); continue
+        if cur and s.startswith("Moves"):
+            for k, a, b in re.findall(r"([A-Za-z\-]+)\s*\(T/S\):(\d+)/(\d+)", s):
+                cur[k.lower().replace("-", "_")] = [int(a), int(b)]
+            continue
+        m = re.match(r"(\S+)\s+((?:\d{1,3}\.){3}\d{1,3})\s+(\d+)\s+(\d+)\s+(\S+GHz)\s+(\S+)/([\d.]+)$", s)
+        if cur and m:
+            ch = m.group(6)
+            cur["vizinhos"].append({"ap": m.group(1), "ip": m.group(2), "snr": int(m.group(3)), "path_loss": int(m.group(4)), "banda": m.group(5), "canal": ch,
+                                    "pwr": _wifi_n(m.group(7)), "mesmo_canal": re.sub(r"[+\-ES]$", "", ch) == re.sub(r"[+\-ES]$", "", cur["canal"])})
+    return out
+
+
+def wifi_monitor(lines):
+    redes = []
+    for l in lines:
+        s = l.strip()
+        m = re.match(r"([0-9a-f]{2}(?::[0-9a-f]{2}){5})(\([*+]\))?\s+(.*?)\s*((?:2\.4|5|6)GHz)/([^/\s]+)/([^/\s]+)/(\S+)\s+(valid|interfering|unsecure|suspected-rogue|rogue|neighbor|known-interfering|manual-contained)\s+(.*)$", s)
+        if not m:
+            continue
+        resto = m.group(9).split()
+        # dos dt/mt ut/it encr nstas avg-snr curr-snr avg-rssi curr-rssi ...
+        g = lambda i: resto[i] if len(resto) > i else ""  # noqa: E731
+        redes.append({"bssid": m.group(1), "proprio": m.group(2) == "(+)", "essid": m.group(3).strip(), "banda": m.group(4), "canal": m.group(5), "largura": m.group(6),
+                      "ht": m.group(7), "tipo": m.group(8), "encr": g(3), "nstas": _wifi_n(g(4)), "snr": max(_wifi_n(g(5)) or 0, _wifi_n(g(6)) or 0)})
+    return redes
+
+
+def wifi_tabela_simples(lines, cab_re):
+    """Tabela "colunas separadas por 2+ espaços" a partir do cabeçalho que bate com cab_re."""
+    for i, l in enumerate(lines):
+        if re.match(cab_re, l.strip()):
+            cols = re.split(r"\s{2,}", l.strip())
+            rows = []
+            for l2 in lines[i + 1:]:
+                s = l2.strip()
+                if not s:
+                    if rows:
+                        break
+                    continue
+                if re.fullmatch(r"[-\s]+", s):
+                    continue
+                p = re.split(r"\s{2,}", s)
+                if len(p) < 2:
+                    break
+                rows.append(dict(zip(cols, p)))
+            return rows
+    return []
+
+
+def wifi_ap_interpretar(results):
+    por = {}
+    for r in results:
+        c = r["command"].lower()
+        for k, chave in (("arm state", "arm"), ("monitor ap-list", "monitor"), ("association ap-name", "assoc"), ("show ap active", "active"), ("radio-summary", "radios"),
+                         ("arm history", "historico"), ("arm rf-summary", "rf"), ("show ap details", "details"), ("port status", "portas")):
+            if k in c:
+                por[chave] = r.get("lines") or []
+    o = {"comandos": sorted(por)}
+    if "arm" in por:
+        o["vizinhanca"] = wifi_arm_state(por["arm"])
+    if "monitor" in por:
+        rd = wifi_monitor(por["monitor"])
+        o["redes"] = {"externas": [x for x in rd if x["tipo"] != "valid"], "proprias": [x for x in rd if x["proprio"]], "total": len(rd),
+                      "corporativas": sum(1 for x in rd if x["tipo"] == "valid" and not x["proprio"])}
+    if "assoc" in por:
+        L = por["assoc"]
+        cl = _wifi_tabela(L, "Association Table")
+        tot = {k: int(v) for k, v in re.findall(r"Total num of (?:dual-band capable )?clients in (2\.4G|5G|6G) band:(\d+)", "\n".join(L))}
+        cl = [x for x in cl if re.fullmatch(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}", x.get("mac", ""))]
+        o["clientes"] = {"lista": [{"mac": x.get("mac", ""), "ssid": x.get("essid", ""), "vlan": x.get("vlan-id", ""), "phy": x.get("phy", ""), "tempo": x.get("assoc. time", ""),
+                                    "flags": x.get("Flags", ""), "phy_cap": x.get("phy_cap", "")} for x in cl],
+                         "total": int((re.search(r"Num Clients:(\d+)", "\n".join(L)) or [0, len(cl)])[1]), "por_banda": tot}
+    if "active" in por:
+        for l in por["active"]:
+            rad = re.findall(r"AP:(\d(?:\.\d)?GHz)-(\S+?):(\S+)/([\d.]+)/([\d.]+)/(\d+)", l)
+            if rad:
+                p = l.split()
+                o["ativo"] = {"ap": p[0], "grupo": p[1], "ip": p[2], "modelo": p[3], "flags": p[4], "uptime": p[5],
+                              "radios": [{"banda": b, "modo": mo, "canal": ch, "eirp": float(e), "eirp_max": float(mx), "clientes": int(n)} for b, mo, ch, e, mx, n in rad]}
+                break
+    if "radios" in por:
+        rs = []
+        for l in por["radios"]:
+            m = re.search(r"\s((?:2\.4|5|6)GHz)\s+(\S+)\s+([\d.]+)/([\d.]+)\s+(-?\d+)/(\d+)/(\d+)", l)
+            if m:
+                rs.append({"banda": m.group(1), "modo": m.group(2), "canal": m.group(2).split(":")[-1], "eirp": float(m.group(3)), "eirp_max": float(m.group(4)),
+                           "ruido": int(m.group(5)), "util": int(m.group(6)), "interf": int(m.group(7))})
+        o["radios"] = rs
+    if "historico" in por:
+        hist, banda = [], ""
+        for l in por["historico"]:
+            s = l.strip()
+            m = re.match(r"Phy-Type\s*:(\S+)", s)
+            if m:
+                banda = m.group(1); continue
+            m = re.match(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.+?)\s+(\S+)$", s)
+            if m:
+                mot = m.group(6).strip()
+                hist.append({"banda": banda, "quando": m.group(1), "de": m.group(2), "para": m.group(3), "pot_de": m.group(4), "pot_para": m.group(5),
+                             "motivo": mot, "motivo_txt": WIFI_ARM_MOTIVO.get(mot, mot)})
+        o["historico"] = sorted(hist, key=lambda x: x["quando"], reverse=True)
+    if "rf" in por:
+        canais = []
+        for l in por["rf"]:
+            m = re.match(r"\s*((?:2\.4|5|6)GHz)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\*?\s+(\d+)/(\d+)/(\d+)/(\d+)/(\d+)\s+(\d+)/(\d+)\((\d+)\)\s+\S*\((\d+)\)", l)
+            if m:
+                canais.append({"banda": m.group(1), "canal": int(m.group(2)), "retry": int(m.group(3)), "ruido": -int(m.group(6)), "util": int(m.group(7)),
+                               "qualidade": int(m.group(11)), "cobertura": int(m.group(14)), "interf": int(m.group(15))})
+        atr = {}
+        for k, v in re.findall(r"Phy-Type\s*:(\S+)\s*\n\s*Current ARM Assignment\s*:(\S+)", "\n".join(l.strip() for l in por["rf"])):
+            atr[k] = v
+        o["canais"] = {"lista": [c for c in canais if c["banda"] != "6GHz" or c["util"] or c["interf"]], "atribuicao": atr}
+    if "details" in por:
+        d, chaves = {}, ("AP IP Address", "Serving LMS IP Address", "Group", "Status", "Up time", "Installation", "AP Type", "Serial #", "Wired MAC Address",
+                         "AP State", "Entry created", "Last activity", "Reboots", "Bootstraps", "Bootstrap Threshold")
+        for l in por["details"]:
+            s = l.strip()
+            for k in chaves:
+                if s.startswith(k + " ") and k not in d:
+                    d[k] = s[len(k):].strip(); break
+        o["detalhes"] = {"ip": d.get("AP IP Address"), "lms": d.get("Serving LMS IP Address"), "grupo": d.get("Group"), "status": d.get("Status"), "uptime": d.get("Up time"),
+                         "modelo": d.get("AP Type"), "serial": d.get("Serial #"), "reboots": _wifi_n(d.get("Reboots")), "bootstraps": _wifi_n(d.get("Bootstraps")),
+                         "criado": d.get("Entry created"), "estado": d.get("AP State"), "instalacao": d.get("Installation")}
+    if "portas" in por:
+        ps = []
+        for l in por["portas"]:
+            m = re.match(r"\s*(\d+)\s+([0-9a-f:]{17})\s+(\S+)\s+(\S+)\s+(enabled|disabled)\s+(up|down)\s+(N/A|[\d.]+ [GM]b/s)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)(?:\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+))?", l)
+            if m:
+                ps.append({"porta": m.group(1), "mac": m.group(2), "tipo": m.group(3), "admin": m.group(5), "oper": m.group(6), "velocidade": m.group(7), "duplex": m.group(8),
+                           "eee": m.group(9), "nbaset": m.group(10), "poe": m.group(11), "tx_bytes": int(m.group(15) or 0), "rx_bytes": int(m.group(17) or 0)})
+        o["portas"] = ps
+    base = lambda c: re.sub(r"[+\-ES]$", "", str(c or ""))  # noqa: E731
+    canal_ap = {r["banda"]: base(r["canal"]) for r in o.get("vizinhanca", [])} or {r["banda"]: base(r["canal"]) for r in o.get("radios", [])}
+    for x in (o.get("redes") or {}).get("externas", []):
+        x["mesmo_canal"] = canal_ap.get(x["banda"]) == base(x["canal"])
+    o["canal_ap"] = canal_ap
+    o["analises"] = wifi_ap_analises(o)
+    return o
+
+
+def wifi_ap_analises(o):
+    ins = []
+    add = lambda nv, t, x, f="": ins.append({"nivel": nv, "titulo": t, "texto": x, "faixa": f})  # noqa: E731
+    for r in o.get("vizinhanca", []):
+        mc = [v for v in r["vizinhos"] if v["mesmo_canal"] and v["snr"] >= 15]
+        if mc:
+            add("al" if r["banda"].startswith("2.4") or len(mc) > 1 else "info", f"{len(mc)} AP{'s' if len(mc) > 1 else ''} no mesmo canal ({r['banda']}, canal {r['canal']})",
+                "Disputam o mesmo tempo de transmissão: " + ", ".join(f"{v['ap']} ({v['snr']} dB)" for v in mc[:4]) + ".",
+                "vizinho no mesmo canal ouvido acima de 15 dB divide a capacidade do canal")
+    ext = [x for x in (o.get("redes") or {}).get("externas", []) if x["snr"] >= 20 and x.get("mesmo_canal")]
+    if ext:
+        add("al", f"{len(ext)} rede{'s' if len(ext) > 1 else ''} externa{'s' if len(ext) > 1 else ''} forte{'s' if len(ext) > 1 else ''} no canal do AP",
+            "Redes fora da XP no mesmo canal: " + ", ".join(f"{x['essid'] or x['bssid']} (canal {x['canal']}, {int(x['snr'])} dB)" for x in ext[:4]) + ".",
+            "redes externas acima de 20 dB no mesmo canal disputam o ar com a rede da XP")
+    for r in o.get("radios", []):
+        if r["util"] >= 50:
+            add("al" if r["util"] < 70 else "fa", f"Rádio {r['banda']} ocupado {r['util']}%", "Utilização alta do rádio do AP (todos os clientes somados).", "abaixo de 50% normal · 50 a 70% atenção · acima de 70% congestionado")
+    cl = o.get("clientes")
+    if cl and cl["total"] >= 20:
+        add("al", f"AP com {cl['total']} clientes", "Muitos dispositivos dividindo o mesmo AP.", "até ~20 clientes ativos por rádio é confortável para escritório")
+    recent = [h for h in o.get("historico", []) if h["motivo"] != "Random" and h["quando"] >= (agora_sp() - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")]
+    if recent:
+        add("al", f"{len(recent)} troca{'s' if len(recent) > 1 else ''} de canal nas últimas 24 h", "; ".join(f"{h['quando'][11:16]} {h['de']}→{h['para']} ({h['motivo_txt']})" for h in recent[:3]) + ". Cada troca derruba os clientes por instantes.",
+            "trocas raras são normais; várias no mesmo dia indicam interferência ou radar")
+    for p in o.get("portas", []):
+        if p["tipo"] != "USB" and p["oper"] == "up" and p["velocidade"] not in ("2.5 Gb/s", "5 Gb/s", "10 Gb/s") and p["tipo"] in ("2.5G", "5G"):
+            add("al", f"Uplink do AP em {p['velocidade']}", f"A porta {p['porta']} suporta {p['tipo']} mas negociou {p['velocidade']} (cabo, patch panel ou porta do switch).", "porta 2.5G deveria negociar 2,5 Gb/s")
+    up_ports = [p for p in o.get("portas", []) if p["tipo"] != "USB"]
+    if len(up_ports) >= 2 and sum(1 for p in up_ports if p["oper"] == "up") == 1:
+        add("al", "Só um uplink do AP ativo", "O AP tem duas portas cabeadas mas só uma está up: sem redundância de link.")
+    d = o.get("detalhes") or {}
+    up = d.get("uptime") or ""
+    m = re.match(r"(\d+)d:(\d+)h", up)
+    if m and int(m.group(1)) == 0:
+        add("fa", f"AP reiniciado há {m.group(2)} h", "Reboot recente do AP: veja o motivo em Saúde detalhada.")
+    return ins
+
+
+def wifi_saude_interpretar(lines):
+    txt = "\n".join(lines)
+    o = {}
+    m = re.search(r"AP rebooted (.+?);\s*(.+)", txt)
+    if m:
+        o["reboot"] = {"quando": m.group(1).strip(), "motivo": m.group(2).strip()}
+    rb = []
+    for l in _wifi_secao(lines, r"Rebootstrap Information$"):
+        s = l.strip()
+        if re.match(r"(HA Failover|Cluster Failover|Recent Control)", s):
+            break
+        m = re.match(r"(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})\s+\d+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+(.+)$", s)
+        if m:
+            rb.append({"quando": f"{m.group(1)} {m.group(2)}", "motivo": m.group(3).strip()})
+    o["rebootstraps"] = rb
+    cr = _wifi_secao(lines, r"Crash Information$")
+    crash = next((l.strip() for l in cr if l.strip() and not re.fullmatch(r"-+", l.strip())), "")
+    o["crash"] = "" if crash.startswith("(none") else crash
+    cpu = []
+    for l in _wifi_secao(lines, r"CPU and Memory Usage$"):
+        m = re.match(r"\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s+(\d+)\s+(\d+)", l)
+        if m:
+            cpu.append([m.group(1)[11:], int(m.group(2)), int(m.group(3))])
+        elif cpu and not l.strip():
+            break
+    o["cpu_mem"] = list(reversed(cpu))
+    m = re.search(r"Peak CPU Util in the last one hour[\s\S]*?(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s+(\d+)\s+(\d+)", txt)
+    if m:
+        o["pico_cpu"] = {"quando": m.group(1), "cpu": int(m.group(2)), "mem": int(m.group(3))}
+    itf = []
+    for l in _wifi_secao(lines, r"Interface counters$"):
+        m = re.match(r"\s*(wifi\d)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)", l)
+        if m:
+            tx, txd = int(m.group(5)), int(m.group(7))
+            itf.append({"if": m.group(1), "banda": {"wifi0": "5GHz", "wifi1": "2.4GHz", "wifi2": "6GHz"}.get(m.group(1), m.group(1)), "rx": int(m.group(2)), "rx_drop": int(m.group(4)),
+                        "tx": tx, "tx_drop": txd, "tx_drop_pct": round(txd / tx * 100, 2) if tx else None})
+        elif itf and not l.strip():
+            break
+    o["interfaces"] = itf
+    m = re.search(r"AP Uptime\s*\n-+\s*\n\s*(.+)", txt)
+    if m:
+        o["uptime"] = m.group(1).strip()
+    mt, ma = re.search(r"MemTotal:\s+(\d+)", txt), re.search(r"MemAvailable:\s+(\d+)", txt)
+    if mt and ma:
+        o["memoria_pct"] = round((1 - int(ma.group(1)) / int(mt.group(1))) * 100, 1)
+    bm = []
+    for l in _wifi_secao(lines, r"Member bonding info$"):
+        m = re.match(r"\s*(\d+)\s+(eth\d)\s+(UP|DOWN)\s+(\S+)\s+(\d+)", l)
+        if m:
+            bm.append({"porta": m.group(2), "link": m.group(3), "estado": m.group(4), "quedas": int(m.group(5))})
+        elif bm and not l.strip():
+            break
+    o["bonding"] = bm
+    sp = []
+    for l in _wifi_secao(lines, r"Ethernet Duplex/Speed Settings$"):
+        m = re.match(r"\s*(on|off)\s+(\S+)\s+(\S+)\s+(eth\d)", l)
+        if m:
+            sp.append({"porta": m.group(4), "velocidade": m.group(2), "duplex": m.group(3)})
+        elif sp and not l.strip():
+            break
+    o["ethernet"] = sp
+    pw = {}
+    for k, chave in (("Power Supply", "fonte"), ("LLDP Power", "lldp"), ("Current Operational State", "estado"), ("POE Mode", "modo")):
+        m = re.search(re.escape(k) + r"\s*:\s*(.+)", txt)
+        if m:
+            pw[chave] = m.group(1).strip()
+    m = re.search(r"Current\(mW\)\s+Average\(mW\)\s+Minimum\(mW\)\s+Maximum\(mW\)\s*\n[-\s]+\n\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)", txt)
+    if m:
+        pw.update({"atual_w": int(m.group(1)) / 1000, "media_w": int(m.group(2)) / 1000, "min_w": int(m.group(3)) / 1000, "max_w": int(m.group(4)) / 1000})
+    o["energia"] = pw
+    m = re.search(r"Primary LMS\s+(\S+)", txt)
+    if m:
+        o["lms"] = m.group(1)
+    ins = []
+    add = lambda nv, t, x, f="": ins.append({"nivel": nv, "titulo": t, "texto": x, "faixa": f})  # noqa: E731
+    if o["crash"]:
+        add("fa", "Crash registrado no AP", o["crash"])
+    if "estado" in pw and "restrict" in pw["estado"].lower() and "no restriction" not in pw["estado"].lower():
+        add("fa", "AP com energia limitada (PoE)", f"{pw.get('fonte', '')}: {pw['estado']}. O AP desliga recursos por falta de energia da porta do switch.", "AP 6xx/5xx precisa de PoE-AT (802.3at) para funcionar sem restrições")
+    for x in itf:
+        if x["tx_drop_pct"] and x["tx_drop_pct"] >= 1:
+            add("al" if x["tx_drop_pct"] < 5 else "fa", f"Descartes no rádio {x['banda']}: {str(x['tx_drop_pct']).replace('.', ',')}%", "Percentual de pacotes que o rádio do AP descartou sem conseguir transmitir.", "abaixo de 1% normal · 1 a 5% atenção · acima de 5% problema")
+    for b in bm:
+        if b["link"] != "UP":
+            add("al", f"Porta {b['porta']} do AP sem link", f"{b['quedas']} quedas de link registradas.")
+    for r in rb[-3:]:
+        if "heartbeat" in r["motivo"].lower():
+            add("al", "Perdeu comunicação com a controladora", f"{r['quando']}: {r['motivo'][:140]}")
+            break
+    o["analises"] = ins
+    return o
+
+
+def wifi_auth_trace(lines):
+    ev = []
+    for l in lines:
+        m = re.match(r"\s*([A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2})\s+(\S+)\s+(\S+)\s+([0-9a-f:]{17})\s+([0-9a-f:]{17})\s*(.*)$", l)
+        if m:
+            e = m.group(2)
+            ruim = bool(re.search(r"reject|fail|timeout|deauth|err|denied", e, re.I))
+            ev.append({"quando": m.group(1), "evento": e, "dir": m.group(3), "bssid": m.group(5), "extra": m.group(6).strip(), "falha": ruim})
+    return ev
+
+
+def wifi_ping(lines):
+    txt = "\n".join(lines)
+    m = re.search(r"Success rate is (\d+) percent \((\d+)/(\d+)\)(?:, round-trip min/avg/max = ([\d.]+)/([\d.]+)/([\d.]+))?", txt)
+    if not m:
+        return None
+    return {"sucesso_pct": int(m.group(1)), "recebidos": int(m.group(2)), "enviados": int(m.group(3)), "min": _wifi_n(m.group(4)), "media": _wifi_n(m.group(5)), "max": _wifi_n(m.group(6))}
+
+
+def wifi_rotas_ap():
+    """(rota do AP, rota da saúde detalhada) entre as APIs Aruba ativas do HUB."""
+    with closing(conectar()) as c:
+        rs = [api_rota_dict(r) for r in c.execute("SELECT * FROM api_rotas WHERE fabricante='aruba' AND ativo=1 ORDER BY id")]
+    ap = next((r for r in rs if any(("arm state" in x or "radio-summary" in x or "arm rf-summary" in x) for x in r["comandos"])), None)
+    sa = next((r for r in rs if any("system-status" in x for x in r["comandos"])), None)
+    return ap, sa
+
+
+async def wifi_ap_api(req):
+    """GET /api/wifi/ap?mac=<mac>&parte=ap|saude. Roda a API do AP (ou a de saúde detalhada) do HUB para o AP onde o cliente está."""
+    u = usuario_da_sessao(req.cookies.get(COOKIE))
+    if not u:
+        return erro("Sessão expirada.", 401)
+    mac = wifi_mac_norm(req.query_params.get("mac") or "")
+    parte = req.query_params.get("parte") or "ap"
+    if not mac or parte not in ("ap", "saude"):
+        return erro("Parâmetros inválidos.", 422)
+    ap_r, sa_r = wifi_rotas_ap()
+    rota = ap_r if parte == "ap" else sa_r
+    if not rota:
+        return j({"ok": False, "sem_rota": True, "erro": "Nenhuma API Aruba de " + ("status do AP (show ap arm state / radio-summary)" if parte == "ap" else "saúde do AP (show ap debug system-status)") + " ativa no HUB de APIs."})
+    cu, cp, _ = api_credenciais("aruba")
+    if not (cu and cp):
+        return j({"ok": False, "simulado": True, "erro": "Disponível com a conta da Aruba configurada (Conductor ou aruba-sim)."})
+    t0 = time.time()
+    rota = dict(rota)
+    st_, d = await api_rodar(rota, {_wifi_var(rota, "mac", "mac"): mac}, req, u["usuario"], "phantom")
+    if d.get("equipamentos"):
+        d = next((x for x in d["equipamentos"] if x.get("ok") and not x.get("nao_encontrado")), None) or {**d["equipamentos"][0], "nao_encontrado": True}
+    if st_ == 404 or d.get("nao_encontrado"):
+        return j({"ok": False, "erro": d.get("erro") or "Cliente não encontrado no Conductor."})
+    res = [r for r in d.get("results") or [] if not r.get("contexto")]
+    if not any(r.get("lines") for r in res):
+        return j({"ok": False, "erro": d.get("erro") or next((r["error"] for r in res if r.get("error")), None) or "Falha ao consultar o AP."})
+    v = wifi_ap_interpretar(res) if parte == "ap" else wifi_saude_interpretar([l for r in res if "system-status" in r["command"] for l in (r.get("lines") or [])])
+    return j({"ok": True, "parte": parte, "mac": mac, "ap": d.get("ap_name") or "", "rota": rota["nome"], "duracao_ms": int((time.time() - t0) * 1000), "quando": agora(), **v,
+              "brutos": [{"command": r["command"], "lines": r.get("lines") or [], "error": r.get("error"), "duracao_ms": r.get("duracao_ms")} for r in res]})
 
 
 WIFI_MAX_ABAS = 6  # sessões consultadas de uma vez quando o usuário tem vários dispositivos
@@ -18698,7 +19076,7 @@ async def webhooks_testar(req):
 routes = [
     Route("/", index), Route("/health", health),
     Route("/manifest.webmanifest", manifest), Route("/apple-touch-icon.png", touch_icon),
-    Route("/api/wifi/cliente", wifi_cliente_api), Route("/api/checklist", checklist_api), Route("/api/checklist/config", checklist_config_api, methods=["POST"]), Route("/api/estado", estado), Route("/api/dashboard", dashboard), Route("/api/atividade", atividade), Route("/api/catalogo", catalogo),
+    Route("/api/wifi/cliente", wifi_cliente_api), Route("/api/wifi/ap", wifi_ap_api), Route("/api/checklist", checklist_api), Route("/api/checklist/config", checklist_config_api, methods=["POST"]), Route("/api/estado", estado), Route("/api/dashboard", dashboard), Route("/api/atividade", atividade), Route("/api/catalogo", catalogo),
     Route("/api/catalogo", catalogo_add, methods=["POST"]),
     Route("/api/catalogo/{id:int}", catalogo_del, methods=["DELETE"]),
     Route("/api/catalogo/nativo", catalogo_nativo_del, methods=["DELETE"]),

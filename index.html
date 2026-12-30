@@ -1200,6 +1200,66 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .wf-rt .ln{flex:1;min-width:34px;max-width:150px;height:2px;margin-top:22px;background:linear-gradient(90deg,#2a3342,#3b5a8a);position:relative;border-radius:2px}
 .wf-rt .ln em{position:absolute;right:-4px;top:-7px;color:#3b5a8a;transform:rotate(90deg);display:flex}
 .wf-ph .wf-rt .nd .pt{color:#3a4352}.wf-ph .wf-rt .nd b,.wf-ph .wf-rt .nd time{color:#4b5563}
+.wf-apld{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);padding:14px 0}
+.wf-apld i{width:16px;height:16px;border-radius:50%;border:2px solid #3b82f6;border-top-color:transparent;animation:wfGira .8s linear infinite}
+.wf-rdw{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:16px;align-items:start}
+@media (max-width:900px){.wf-rdw{grid-template-columns:1fr}}
+.wf-rd{width:100%;height:auto;display:block;background:radial-gradient(circle,#141c28 0%,#10151d 70%);border-radius:50%;border:1px solid #1f2733}
+.wf-nl>div{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:7px 10px;border-radius:10px;font-size:12.5px}
+.wf-nl>div:nth-child(odd){background:#121821}.wf-nl>div span{font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wf-nl>div em{font-style:normal;color:var(--muted);font-family:var(--mono)}.wf-nl>div b{font-family:var(--mono)}
+.wf-nl>div.mc{box-shadow:inset 3px 0 0 #f47067}.wf-nl>div.mc em{color:#f47067}
+.wf-ext{display:flex;flex-direction:column;gap:6px;max-height:330px;overflow:auto}
+.wf-ext>div{display:grid;grid-template-columns:1fr auto 90px 46px;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;background:#121821}
+.wf-ext>div.mc{box-shadow:inset 3px 0 0 #f47067}
+.wf-ext .n{display:flex;flex-direction:column;min-width:0}.wf-ext .n b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wf-ext .n span{font-size:11px;color:var(--muted);font-family:var(--mono)}
+.wf-ext .sb{height:6px;border-radius:6px;background:#232a35;overflow:hidden}.wf-ext .sb i{display:block;height:100%;border-radius:6px}
+.wf-ext em{font-style:normal;font-family:var(--mono);font-size:12px;text-align:right}
+.wf-c.wf-rm+div,.wf-cm+.wf-cm{margin-top:6px}
+.card.wf-c:has(.wf-cm){margin-bottom:14px}
+.wf-cm{display:grid;grid-template-columns:52px 1fr;gap:10px;align-items:end;margin-bottom:12px}
+.wf-cm .t{font-size:12px;color:var(--muted);padding-bottom:22px}
+.wf-cm .b{display:flex;gap:4px;align-items:flex-end;overflow-x:auto;padding:16px 0 2px}
+.wf-cm .c{position:relative;flex:1;min-width:26px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:default}
+.wf-cm .c .u{width:100%;height:70px;background:#151c26;border-radius:7px 7px 3px 3px;display:flex;align-items:flex-end;overflow:hidden}
+.wf-cm .c .u i{display:block;width:100%;border-radius:6px 6px 2px 2px}
+.wf-cm .c .x{width:100%;height:6px;border-radius:4px}
+.wf-cm .c .n{font-size:10.5px;color:var(--muted);font-family:var(--mono)}
+.wf-cm .c .v{height:14px}.wf-cm .c .v i{display:inline-grid;place-items:center;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:#8957e5;color:#fff;font-size:9.5px;font-style:normal;font-weight:700}
+.wf-cm .c.ap .u{box-shadow:0 0 0 2px #58a6ff}.wf-cm .c.ap .n{color:#79b8ff;font-weight:700}
+.wf-cm .c .tag{position:absolute;top:-2px;font-size:9px;font-weight:700;color:#79b8ff;letter-spacing:.4px}
+.wf-cm .c.ap .v{visibility:hidden}
+.wf-lt{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center;margin-bottom:12px}
+.wf-lt .big{display:flex;flex-direction:column;align-items:center;padding:10px 16px;border-radius:14px;background:var(--deep);border:1px solid var(--line)}
+.wf-lt .big b{font-size:30px;line-height:1}.wf-lt .big span{font-size:11.5px;color:var(--muted);margin-top:4px}
+.wf-lt .rad>div{display:grid;grid-template-columns:110px 1fr 30px;gap:8px;align-items:center;font-size:12px;color:var(--muted);margin:6px 0}
+.wf-lt .rad .bar{height:8px;border-radius:6px;background:#232a35;overflow:hidden}.wf-lt .rad .bar i{display:block;height:100%;background:linear-gradient(90deg,#1f6feb,#58a6ff);border-radius:6px}
+.wf-lt .rad b{color:var(--ink);text-align:right}
+.wf-cl{max-height:560px;overflow:auto;display:flex;flex-direction:column;gap:3px}#wf_ins{max-height:760px;overflow:auto;padding-right:4px}
+.wf-cl>div>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wf-cl>div{display:grid;grid-template-columns:118px 52px 1fr 70px;gap:8px;font-size:11.5px;padding:6px 8px;border-radius:8px;color:var(--ink2)}
+.wf-cl>div:nth-child(odd){background:#121821}.wf-cl .m{font-family:var(--mono)}.wf-cl em{font-style:normal;text-align:right;color:var(--muted);font-family:var(--mono)}
+.wf-cl>div.eu{background:#1b2a42;box-shadow:inset 3px 0 0 #58a6ff;color:var(--ink)}
+.wf-hs{display:flex;flex-direction:column;gap:6px;max-height:330px;overflow:auto}
+.wf-hs>div{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;padding:9px 12px;border-radius:12px;background:#121821;box-shadow:inset 3px 0 0 var(--c)}
+.wf-hs time{font-size:11.5px;color:var(--muted);font-family:var(--mono)}.wf-hs .ch{font-family:var(--mono);font-size:12.5px;text-align:right}
+.wf-hs b{grid-column:1/-1;font-size:12.5px;color:var(--c);font-weight:600}
+.wf-pt{display:flex;gap:8px;margin:14px 0 10px}
+.wf-pt>div{flex:1;display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:12px;background:#121821;border:1px solid var(--line);font-size:12.5px}
+.wf-pt>div i{width:9px;height:9px;border-radius:50%;background:#3a4352}.wf-pt>div.up i{background:#3fb984;box-shadow:0 0 0 3px rgba(63,185,132,.18)}.wf-pt>div.dn i{background:#f47067}
+.wf-pt>div b{margin-left:auto;font-family:var(--mono);font-size:12px}
+.wf-rs2{display:flex;flex-direction:column;gap:6px}
+.wf-rs2>div{display:grid;grid-template-columns:1fr repeat(3,64px);gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+.wf-rs2 em{font-style:normal;display:flex;flex-direction:column;align-items:center;font-size:10.5px;padding:5px 0;border-radius:9px;background:#121821}.wf-rs2 em b{color:var(--ink);font-size:12.5px;font-family:var(--mono)}
+.wf-sbtn{width:100%;margin-top:14px;border-radius:12px}
+.wf-sd{margin-top:14px;display:flex;flex-direction:column;gap:6px}
+.wf-sd .r{display:grid;grid-template-columns:110px 1fr;gap:2px 10px;padding:8px 10px;border-radius:10px;background:#121821;font-size:12.5px}
+.wf-sd .r span{color:var(--muted)}.wf-sd .r b{font-weight:600}.wf-sd .r em{grid-column:2;font-style:normal;font-size:11.5px;color:var(--muted)}
+.wf-sd .r.fa{box-shadow:inset 3px 0 0 #f47067}.wf-sd .r.fa b{color:#f47067}.wf-sd .r.al{box-shadow:inset 3px 0 0 #e3b341}.wf-sd .r.al b{color:#e3b341}
+.wf-au{display:flex;flex-direction:column;gap:3px;max-height:260px;overflow:auto}
+.wf-au>div{display:grid;grid-template-columns:120px 170px 30px 1fr;gap:10px;font-size:12px;padding:6px 10px;border-radius:8px;font-family:var(--mono)}
+.wf-au>div:nth-child(odd){background:#121821}.wf-au time,.wf-au span{color:var(--muted)}.wf-au em{font-style:normal;color:var(--ink2)}
+.wf-au>div.f{box-shadow:inset 3px 0 0 #f47067}.wf-au>div.f b{color:#f47067}
+.wf-ph .wf-rd circle[fill="url(#wfg)"]{fill:#232c3b}.wf-ph .wf-cm .c .x{background:#202836!important;opacity:1!important}
 .wf-trf>div{padding:14px;border-radius:14px;background:var(--deep);border:1px solid var(--line)}
 .wf-trf .t{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}.wf-trf b{display:block;font-size:20px;margin-top:6px}.wf-trf .sub{font-size:12px}
 </style>
@@ -8536,6 +8596,117 @@ function wfRoamHtml(r, vz) {  // trajeto de APs do dia (Mobility Trail), do prim
     return `${i ? `<i class="ln"><em>${wfIco('up', 12)}</em></i>` : ''}<div class="nd${at ? ' at' : ''}" data-dica="${esc(x.ap)}${x.bssid ? '\nBSSID ' + esc(x.bssid) : ''}${x.h ? '\nEntrou às ' + x.h : ''}${at ? '\nAP atual' : ''}"><span class="pt">${wfIco('ap', 18)}</span><b>${esc(x.ap)}</b><time>${at ? (x.h ? x.h + ' · agora' : 'agora') : x.h}</time></div>`; }).join('');
   return `<div class="card wf-c wf-rm">${tit}<span class="sub">${trocas ? 'Mobility Trail' : 'Nenhuma troca de AP hoje'}</span></h3>${res}<div class="wf-rt">${nos || '<div class="wf-vz">Sem registro de AP hoje.</div>'}</div></div>`;
 }
+// ---- Wi-Fi: cards do AP (segunda API do HUB) e saúde detalhada sob demanda
+WF.ap = {}; WF.saude = {}; WF.radar = '5GHz';
+const wfBase = c => String(c || '').replace(/[+\-ES]$/, '');
+const wfInsLista = L => L.length ? L.map(a => eqxInsHtml([a]).replace(/<\/div><\/div>$/, a.faixa ? `<div class="wf-fx"><b>Referência</b><span>${esc(a.faixa)}</span></div></div></div>` : '</div></div>')).join('') : '<div class="wf-vz">As análises do cliente aparecem aqui após a consulta.</div>';
+const wfRawLista = B => B.length ? B.map(b => `<details class="wf-raw"><summary>${esc(b.command)}<span class="sub">${b.error ? 'erro' : `${b.lines.length} linhas`}${b.duracao_ms != null ? ` · ${wfN(b.duracao_ms)} ms` : ''}</span></summary><pre>${esc(b.lines.join('\n') || b.error || '')}</pre></details>`).join('') : '<div class="wf-vz">A saída de cada comando executado no Conductor aparece aqui.</div>';
+function wfAtualizarExtras() {  // análises e saídas do cliente + do AP + da saúde, no mesmo lugar
+  if (WF.vz || !WF.d || !$('#wf_ins')) return;
+  const mac = WF.d.cliente.mac, a = WF.ap[mac], s = WF.saude[mac];
+  const L = [...WF.d.analises, ...((a && a.ok && a.analises) || []), ...((s && s.ok && s.analises) || [])];
+  $('#wf_ins').innerHTML = wfInsLista(L);
+  const B = [...WF.d.brutos, ...((a && a.ok && a.brutos) || []), ...((s && s.ok && s.brutos) || [])];
+  $('#wf_raw').innerHTML = wfRawLista(B); $('#wf_rawn').textContent = B.length + ' comandos';
+}
+async function wfApCarregar(mac) {
+  if (WF.ap[mac] && WF.ap[mac].ok !== undefined) return wfApDesenhar();
+  if (WF.ap[mac] && WF.ap[mac].carregando) return;
+  WF.ap[mac] = {carregando: true}; if (!WF.saude[mac]) wfSaudeCarregar(mac); wfApDesenhar();
+  let r; try { r = await api('/api/wifi/ap?mac=' + encodeURIComponent(mac)); } catch { r = {ok: false, erro: 'Falha na consulta.'}; }
+  WF.ap[mac] = r;
+  if (WF.d && WF.d.cliente.mac === mac && !WF.vz) { wfApDesenhar(); wfAtualizarExtras(); }
+}
+async function wfSaudeCarregar(mac) {
+  WF.saude[mac] = {carregando: true}; wfApDesenhar();
+  let r; try { r = await api('/api/wifi/ap?parte=saude&mac=' + encodeURIComponent(mac)); } catch { r = {ok: false, erro: 'Falha na consulta.'}; }
+  WF.saude[mac] = r;
+  if (WF.d && WF.d.cliente.mac === mac && !WF.vz) { wfApDesenhar(); wfAtualizarExtras(); }
+}
+function wfApDesenhar() {
+  const el = $('#wf_ap'); if (!el) return;
+  const mac = !WF.vz && WF.d ? WF.d.cliente.mac : null;
+  el.innerHTML = wfApHtml(mac ? WF.ap[mac] : null, mac ? WF.saude[mac] : null, !mac);
+  el.querySelectorAll('[data-wfrb]').forEach(b => b.onclick = () => { WF.radar = b.dataset.wfrb; wfApDesenhar(); });
+  const bs = $('#wf_sbt'); if (bs) bs.onclick = () => wfSaudeCarregar(mac);
+}
+function wfRadar(r, vz) {
+  const W = 300, C = W / 2, R = 128, viz = vz ? [] : r.vizinhos;
+  const rr = snr => C - 22 - Math.max(0, Math.min(1, (snr - 5) / 40)) * (R - 30) + (R - 30) - (R - 30) + 0;
+  const rad = snr => 26 + (1 - Math.max(0, Math.min(1, (snr - 5) / 40))) * (R - 26);
+  const an = s => { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) % 3600; return h / 3600 * Math.PI * 2; };
+  const aneis = [40, 30, 20, 10].map(s => `<circle cx="${C}" cy="${C}" r="${rad(s)}" fill="none" stroke="#232a35" stroke-dasharray="${s === 10 ? '0' : '3 5'}"/><text x="${C + 4}" y="${C - rad(s) + 12}" fill="#4b5563" font-size="9">${s} dB</text>`).join('');
+  const pts = viz.map(v => { const a = an(v.ap), d = rad(v.snr), x = C + Math.cos(a) * d, y = C + Math.sin(a) * d;
+    const cor = v.mesmo_canal ? (v.snr >= 15 ? '#f47067' : '#e3b341') : '#58a6ff', rz = 4 + Math.min(6, v.snr / 7);
+    return `<g data-dica="${esc(v.ap)}\nCanal ${esc(v.canal)} · SNR ${v.snr} dB${v.mesmo_canal ? '\nMesmo canal do AP' : ''}"><line x1="${C}" y1="${C}" x2="${x}" y2="${y}" stroke="${cor}" stroke-opacity=".18"/><circle cx="${x}" cy="${y}" r="${rz + 5}" fill="${cor}" fill-opacity=".12"/><circle cx="${x}" cy="${y}" r="${rz}" fill="${cor}"/><text x="${x}" y="${y + rz + 11}" text-anchor="middle" fill="#9aa4b0" font-size="9.5">${esc(v.ap.split('-').slice(-2).join('-'))}</text></g>`; }).join('');
+  return `<svg viewBox="0 0 ${W} ${W}" class="wf-rd">${aneis}${pts}<circle cx="${C}" cy="${C}" r="16" fill="url(#wfg)"/><defs><linearGradient id="wfg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#1f6feb"/><stop offset="1" stop-color="#8957e5"/></linearGradient></defs><text x="${C}" y="${C + 4}" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">AP</text></svg>`;
+}
+function wfApHtml(a, s, vz) {
+  const ok = a && a.ok, car = a && a.carregando, falha = a && a.ok === false;
+  const msg = car ? '<div class="wf-apld"><i></i>Consultando o AP no Conductor…</div>' : falha ? `<div class="wf-vz">${esc(a.erro || 'Falha ao consultar o AP.')}</div>` : '';
+  const ph = !ok;  // cards em estado vazio enquanto não há dados
+  const cls = ph ? ' wf-ph' : '';
+  // Vizinhança
+  const viz = ok ? (a.vizinhanca || []) : [];
+  const rv = viz.find(x => x.banda === WF.radar) || viz[0] || {vizinhos: [], banda: WF.radar, canal: '-'};
+  const mc = rv.vizinhos.filter(v => v.mesmo_canal);
+  const radar = `<div class="card wf-c${cls}"><h3>${wfIco('ap')} ${'<span class="wf-tm" data-dica="APs da XP que o AP do cliente escuta. Quanto mais perto do centro, mais forte o sinal do vizinho. Vermelho: vizinho no mesmo canal ouvido acima de 15 dB, que divide o tempo de transmissão. Amarelo: mesmo canal com sinal fraco. Azul: outro canal.">Vizinhança do AP</span>'}<span class="sub">${ok && a.ap ? esc(a.ap) : 'show ap arm state'}</span></h3>
+    <div class="wf-tf">${['5GHz', '2.4GHz'].map(b => `<button class="${(rv.banda || WF.radar) === b ? 'on' : ''}" data-wfrb="${b}">${b.replace('.', ',')}${ok ? ` · canal ${esc((viz.find(x => x.banda === b) || {}).canal || '-')}` : ''}</button>`).join('')}</div>
+    <div class="wf-rdw">${wfRadar(rv, !ok)}<div class="wf-rdl">${ok ? `<div class="wf-chips" style="margin:0 0 10px">${[['Vizinhos', rv.vizinhos.length], ['Mesmo canal', mc.length], ['Moves', (rv.moves || [0])[0]], ['Sticky', (rv.sticky || [0])[0]], ['Bandsteer', (rv.bandsteer || [0])[0]], ['Loadbal', (rv.loadbal || [0])[0]]].map(x => `<span class="wf-chip"><b>${x[0]}</b>${x[1]}</span>`).join('')}</div>` : ''}
+      <div class="wf-nl">${ok ? rv.vizinhos.slice(0, 9).map(v => `<div class="${v.mesmo_canal ? 'mc' : ''}"><span>${esc(v.ap)}</span><em>${esc(v.canal)}</em><b>${v.snr} dB</b></div>`).join('') || '<div class="wf-vz">Nenhum vizinho.</div>' : msg || '<div class="wf-vz">Os APs vizinhos aparecem aqui após a consulta.</div>'}</div></div></div></div>`;
+  // Redes externas
+  const ext = ok && a.redes ? a.redes.externas.slice().sort((x, y) => (y.mesmo_canal - x.mesmo_canal) || (y.snr - x.snr)) : [];
+  const redes = `<div class="card wf-c${cls}"><h3>${wfIco('ruido')} <span class="wf-tm" data-dica="Redes que não são da XP (vizinhos do prédio, impressoras, ar-condicionado, hotspots) ouvidas pelo AP. As que estão no mesmo canal do AP e com sinal forte disputam o ar com a rede da XP.">Redes externas</span><span class="sub">show ap monitor ap-list</span></h3>
+    ${ok ? `<div class="wf-chips" style="margin:0 0 12px"><span class="wf-chip"><b>Externas</b>${ext.length}</span><span class="wf-chip" style="${ext.filter(x => x.mesmo_canal).length ? 'border-color:#f4706755;color:#f47067' : ''}"><b style="color:inherit">No canal do AP</b>${ext.filter(x => x.mesmo_canal).length}</span><span class="wf-chip"><b>APs da XP ouvidos</b>${a.redes.corporativas}</span></div>` : ''}
+    <div class="wf-ext">${ok ? ext.slice(0, 10).map(x => `<div class="${x.mesmo_canal ? 'mc' : ''}"><div class="n"><b>${esc(x.essid || '(rede oculta)')}</b><span>${esc(x.bssid)} · ${esc(x.encr || '')}</span></div><span class="wf-chip">${esc(x.banda.replace('.', ','))} · ${esc(x.canal)}</span><div class="sb" data-dica="SNR ${x.snr} dB"><i style="width:${Math.min(100, x.snr / 50 * 100)}%;background:${x.mesmo_canal && x.snr >= 20 ? '#f47067' : x.snr >= 20 ? '#e3b341' : '#58a6ff'}"></i></div><em>${x.snr} dB</em></div>`).join('') || '<div class="wf-vz">Nenhuma rede externa ouvida.</div>' : msg || '<div class="wf-vz">As redes externas ouvidas pelo AP aparecem aqui.</div>'}</div></div>`;
+  // Mapa de canais
+  const can = ok && a.canais ? a.canais.lista : [], cap = ok ? (a.canal_ap || {}) : {};
+  const vizCh = {}; viz.forEach(r => r.vizinhos.forEach(v => { const k = r.banda + wfBase(v.canal); vizCh[k] = (vizCh[k] || 0) + 1; }));
+  const faixa = (banda, lista) => { const L = ok ? can.filter(c => c.banda === banda) : (banda === '5GHz' ? [36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 149, 153, 157, 161, 165] : [1, 6, 11]).map(c => ({canal: c, util: 0, interf: 0}));
+    const mx = Math.max(100, ...L.map(c => c.interf));
+    return `<div class="wf-cm"><div class="t">${banda.replace('.', ',')}</div><div class="b">${L.map(c => { const ap = String(c.canal) === cap[banda], nv = vizCh[banda + c.canal] || 0;
+      const cor = c.interf >= 100 ? '#f47067' : c.interf >= 40 ? '#e3b341' : '#3fb984';
+      return `<div class="c${ap ? ' ap' : ''}" data-dica="${banda.replace('.', ',')} canal ${c.canal}${ap ? ' (canal do AP)' : ''}\nUtilização ${c.util}%\nÍndice de interferência ${c.interf}${c.ruido != null ? `\nRuído ${c.ruido} dBm` : ''}${c.qualidade != null ? `\nQualidade ${c.qualidade}` : ''}${nv ? `\n${nv} AP vizinho${nv > 1 ? 's' : ''} neste canal` : ''}"><span class="v">${nv ? `<i>${nv}</i>` : ''}</span><div class="u"><i style="height:${Math.max(3, c.util)}%;background:${ap ? 'linear-gradient(180deg,#58a6ff,#1f6feb)' : '#2f6f57'}"></i></div><div class="x" style="background:${cor};opacity:${0.25 + Math.min(.75, c.interf / mx)}"></div><span class="n">${c.canal}</span>${ap ? '<span class="tag">AP</span>' : ''}</div>`; }).join('')}</div></div>`; };
+  const mapa = `<div class="card wf-c${cls}"><h3>${wfIco('canal')} <span class="wf-tm" data-dica="Situação de cada canal na visão do AP. A barra mostra a utilização do canal; a faixa colorida embaixo é o índice de interferência (verde baixo, amarelo médio, vermelho alto). O número em cima indica quantos APs vizinhos da XP usam aquele canal. O canal atual do AP fica destacado.">Mapa de canais</span><span class="sub">show ap arm rf-summary</span></h3>${faixa('5GHz')}${faixa('2.4GHz')}
+    <div class="wf-leg"><span><i style="background:#1f6feb"></i>Canal do AP</span><span><i style="background:#2f6f57"></i>Utilização</span><span><i style="background:#3fb984"></i>Interferência baixa</span><span><i style="background:#e3b341"></i>Média</span><span><i style="background:#f47067"></i>Alta</span><span><i style="background:#8957e5;border-radius:50%"></i>APs vizinhos no canal</span></div>${!ok && msg ? msg : ''}</div>`;
+  // Lotação
+  const cl = ok ? a.clientes : null, at = ok ? a.ativo : null, meu = WF.d && !vz ? WF.d.cliente.mac : '';
+  const lot = `<div class="card wf-c${cls}"><h3>${wfIco('user')} <span class="wf-tm" data-dica="Quantos dispositivos estão no mesmo AP do cliente, por rádio. Ajuda a separar problema do dispositivo de problema do AP: se o AP está cheio ou o canal ocupado, todos sentem.">Lotação do AP</span><span class="sub">show ap association</span></h3>
+    <div class="wf-lt"><div class="big"><b>${cl ? cl.total : '-'}</b><span>clientes no AP</span></div><div class="rad">${(at ? at.radios : [{banda: '5GHz', clientes: null}, {banda: '2.4GHz', clientes: null}]).map(r => `<div><span>${esc(r.banda.replace('.', ','))}${r.canal ? ' · canal ' + esc(r.canal) : ''}</span><div class="bar"><i style="width:${cl && cl.total ? Math.max(2, (r.clientes || 0) / cl.total * 100) : 0}%"></i></div><b>${r.clientes ?? '-'}</b></div>`).join('')}</div></div>
+    <div class="wf-cl">${cl ? cl.lista.map(x => `<div class="${x.mac === meu ? 'eu' : ''}"><span class="m">${esc(x.mac)}</span><span>${esc(x.ssid)}</span><span>${esc(x.phy)}</span><em>${esc(x.tempo)}</em></div>`).join('') : msg || '<div class="wf-vz">Os dispositivos do AP aparecem aqui.</div>'}</div></div>`;
+  // Histórico de canal
+  const hs = ok ? (a.historico || []) : [];
+  const corM = m => /^R$|OFF\(R\)/.test(m) ? '#f47067' : /^(I|I\*|N|Q|E)$/.test(m) ? '#e3b341' : /^Random$/.test(m) ? '#5b6573' : '#58a6ff';
+  const hist = `<div class="card wf-c${cls}"><h3>${wfIco('retry')} <span class="wf-tm" data-dica="Trocas automáticas de canal ou potência feitas pelo AirMatch/ARM. Cada troca de canal derruba os clientes do AP por alguns instantes. Radar (R) acontece em canais DFS do 5 GHz.">Histórico de canal</span><span class="sub">show ap arm history</span></h3>
+    <div class="wf-hs">${ok ? hs.slice(0, 12).map(h => `<div style="--c:${corM(h.motivo)}"><time>${esc(h.quando.slice(0, 16))}</time><span class="ch">${esc(h.banda.replace('.', ','))} · ${esc(h.de)} → ${esc(h.para)}</span><b>${esc(h.motivo_txt)}</b></div>`).join('') || '<div class="wf-vz">Nenhuma troca registrada.</div>' : msg || '<div class="wf-vz">As trocas de canal do AP aparecem aqui.</div>'}</div></div>`;
+  // Saúde do AP
+  const dt = ok ? (a.detalhes || {}) : {}, pr = ok ? (a.portas || []).filter(p => p.tipo !== 'USB') : [], rs = ok ? (a.radios || []) : [];
+  const sd = s && s.ok ? s : null;
+  const sau = `<div class="card wf-c${cls}"><h3>${wfIco('ap')} <span class="wf-tm" data-dica="Dados do AP: modelo, tempo ligado, reinicializações, uplink cabeado e situação de cada rádio (ruído, utilização e interferência). Também traz motivo do último reboot, energia PoE, links, CPU, memória e descartes por rádio.">Saúde do AP</span><span class="sub">show ap details</span></h3>
+    <div class="wf-kv">${[['Modelo', dt.modelo ? 'AP-' + dt.modelo : null], ['Serial', dt.serial], ['Grupo', dt.grupo], ['IP', dt.ip], ['LMS', dt.lms], ['Uptime', dt.uptime], ['Reboots', dt.reboots], ['Bootstraps', dt.bootstraps]].map(x => `<span>${x[0]}</span><b>${x[1] == null ? '-' : esc(x[1])}</b>`).join('')}</div>
+    <div class="wf-pt">${(pr.length ? pr : [{porta: '0'}, {porta: '1'}]).map(p => `<div class="${p.oper === 'up' ? 'up' : p.oper ? 'dn' : ''}" data-dica="${p.oper ? `Porta ${p.porta} (${esc(p.tipo)})\n${p.oper === 'up' ? `${esc(p.velocidade)} ${esc(p.duplex)}` : 'Sem link'}` : 'Porta cabeada do AP'}"><i></i><span>eth${p.porta}</span><b>${p.oper === 'up' ? esc(p.velocidade) : p.oper ? 'down' : '-'}</b></div>`).join('')}</div>
+    <div class="wf-rs2">${(rs.length ? rs : [{banda: '5GHz'}, {banda: '2.4GHz'}]).map(r => `<div><span>${esc(r.banda.replace('.', ','))}${r.canal ? ' · ' + esc(r.canal) : ''}</span>${[['Ruído', r.ruido != null ? r.ruido + ' dBm' : '-', 'Piso de ruído do rádio'], ['Uso', r.util != null ? r.util + '%' : '-', 'Utilização do canal'], ['Interf.', r.interf != null ? r.interf + '%' : '-', 'Interferência']].map(x => `<em data-dica="${x[2]}"><b>${x[1]}</b>${x[0]}</em>`).join('')}</div>`).join('')}</div>
+    ${ok ? (s && s.carregando ? '<div class="wf-apld"><i></i>Coletando o diagnóstico completo do AP…</div>' : sd ? wfSaudeHtml(sd) : (s && s.ok === false ? `<div class="wf-vz">${esc(s.erro || 'Falha no diagnóstico.')}</div>` : '')) : (msg || '')}</div>`;
+  return `<div class="wf-g2">${radar}${redes}</div>${mapa}<div class="wf-g3">${lot}${hist}${sau}</div>`;
+}
+function wfSaudeHtml(s) {
+  const e = s.energia || {}, cpu = s.cpu_mem || [];
+  const W = 260, H = 56, mxc = 100, px = i => cpu.length > 1 ? i / (cpu.length - 1) * W : 0, py = v => H - 4 - v / mxc * (H - 8);
+  const sp = cpu.length > 1 ? `<svg viewBox="0 0 ${W} ${H}" class="wf-spk" style="height:56px" preserveAspectRatio="none"><path d="${cpu.map((c, i) => `${i ? 'L' : 'M'}${px(i)} ${py(c[1])}`).join(' ')}" fill="none" stroke="#f0883e" stroke-width="2" vector-effect="non-scaling-stroke"/><path d="${cpu.map((c, i) => `${i ? 'L' : 'M'}${px(i)} ${py(c[2])}`).join(' ')}" fill="none" stroke="#58a6ff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>` : '';
+  return `<div class="wf-sd">
+    ${s.reboot ? `<div class="r"><span>Último reboot</span><b>${esc(s.reboot.motivo)}</b><em>${esc(s.reboot.quando)}</em></div>` : ''}
+    ${s.crash ? `<div class="r fa"><span>Crash</span><b>${esc(s.crash)}</b></div>` : ''}
+    ${e.fonte ? `<div class="r${/restrict/i.test(e.estado || '') && !/no restriction/i.test(e.estado || '') ? ' fa' : ''}"><span>Energia (PoE)</span><b>${esc(e.fonte)} · ${esc(e.lldp || '')}</b><em>${esc(e.estado || '')}${e.media_w ? ` · consumo ${String(e.media_w.toFixed(1)).replace('.', ',')} W` : ''}</em></div>` : ''}
+    ${(s.bonding || []).length ? `<div class="r"><span>Links</span><b>${s.bonding.map(b => `${esc(b.porta)} ${b.link === 'UP' ? 'up' : 'down'}${b.quedas ? ` (${b.quedas} quedas)` : ''}`).join(' · ')}</b><em>${(s.ethernet || []).map(x => `${esc(x.porta)} ${esc(x.velocidade)} ${esc(x.duplex)}`).join(' · ')}</em></div>` : ''}
+    ${(s.interfaces || []).filter(x => x.tx).map(x => `<div class="r${x.tx_drop_pct >= 5 ? ' fa' : x.tx_drop_pct >= 1 ? ' al' : ''}"><span>Descartes ${esc(x.banda.replace('.', ','))}</span><b>${String(x.tx_drop_pct).replace('.', ',')}% do transmitido</b><em>${wfN(x.tx_drop)} de ${wfN(x.tx)} pacotes</em></div>`).join('')}
+    ${cpu.length ? `<div class="r"><span>CPU · memória</span><b>${cpu[cpu.length - 1][1]}% · ${cpu[cpu.length - 1][2]}%</b><em>${s.pico_cpu ? `pico de CPU na última hora: ${s.pico_cpu.cpu}%` : ''}</em></div>${sp}<div class="wf-leg" style="margin-top:2px"><span><i style="background:#f0883e"></i>CPU</span><span><i style="background:#58a6ff"></i>Memória</span></div>` : ''}
+    ${(s.rebootstraps || []).length ? `<div class="r"><span>Rebootstraps</span><b>${s.rebootstraps.length}</b><em>${esc(s.rebootstraps[s.rebootstraps.length - 1].quando)}: ${esc(s.rebootstraps[s.rebootstraps.length - 1].motivo.slice(0, 90))}</em></div>` : ''}</div>`;
+}
+function wfAuthHtml(ev) {
+  if (!ev || !ev.length) return '';
+  return `<div class="card wf-c" style="margin-bottom:14px"><h3>${wfIco('user')} <span class="wf-tm" data-dica="Eventos recentes de autenticação do dispositivo (802.1X/RADIUS) guardados pela controladora. rad-reject: o ISE recusou (credencial, certificado ou política). rad-timeout: o servidor RADIUS não respondeu. eap-failure: autenticação terminou com falha.">Autenticação</span><span class="sub">show auth-tracebuf</span></h3>
+    <div class="wf-au">${ev.slice(-30).reverse().map(e => `<div class="${e.falha ? 'f' : ''}"><time>${esc(e.quando)}</time><b>${esc(e.evento)}</b><span>${esc(e.dir)}</span><em>${esc(e.extra)}</em></div>`).join('')}</div></div>`;
+}
 function wfDesenhar(vz, topo = '') {  // vz: layout com os cards vazios (antes da consulta, carregando, erro ou não encontrado)
   const r = vz ? WF_VAZIO : WF.d, c = r.cliente, m = r.metricas, D = r.dist, tr = r.trilha, [sc0, [scN0, scC0]] = wfScore(m, tr);
   const semAs = !vz && c.associado === false, sc = vz || semAs ? '-' : sc0, scN = vz ? 'Saúde' : semAs ? 'Sem associação' : scN0, scC = vz || semAs ? '#3a4352' : scC0;
@@ -8558,6 +8729,7 @@ function wfDesenhar(vz, topo = '') {  // vz: layout com os cards vazios (antes d
     ${wfKpi('ack', 'Tx Missed ACKs', wfN(m.tx_missed_ack_pct, 1), '%', `${wfN(m.tx_missed_ack)} ACKs perdidos`, wfNiv(m.tx_missed_ack_pct, 10, 20), m.tx_missed_ack_pct, 'Pacotes enviados pelo AP que ficaram sem a confirmação de recebimento (ACK) do cliente.\nReferência: abaixo de 10% normal · 10 a 20% atenção · acima de 20% problema.')}
     ${wfKpi('canal', 'Channel Busy 64s', wfN(m.busy_64s), '%', `Canal ${esc(m.canal || '-')} · 1s ${wfN(m.busy_1s)}% · 4s ${wfN(m.busy_4s)}%`, wfNiv(m.busy_64s, 50, 70), m.busy_64s, 'Percentual do tempo em que o canal do AP esteve ocupado (média de 64 segundos). Canal ocupado faz todo mundo esperar para transmitir.\nReferência: abaixo de 50% normal · 50 a 70% atenção · acima de 70% congestionado.')}
     ${wfKpi('ruido', 'Channel Noise', wfN(m.ruido_dbm), 'dBm', `Channel Frame Error ${wfN(m.canal_erro_pct)}%`, wfNiv(m.ruido_dbm, -85, -75), null, 'Ruído de fundo do canal medido pelo AP (interferência de outras redes e equipamentos). Quanto mais negativo, melhor.\nReferência: -85 dBm ou menos normal · -85 a -75 atenção · acima de -75 problema.')}
+    ${wfKpi('vel', 'Ping Latency', m.ping ? wfN(m.ping.media, 0) : '-', 'ms', m.ping ? `${m.ping.recebidos}/${m.ping.enviados} respostas · min ${wfN(m.ping.min, 0)} · max ${wfN(m.ping.max, 0)} ms` : '', !m.ping ? '#58a6ff' : m.ping.sucesso_pct < 100 ? '#f47067' : (m.ping.media || 0) >= 100 ? '#e3b341' : '#3fb984', null, 'Tempo de ida e volta de um ping da controladora até o dispositivo (inclui o trecho Wi-Fi).\nReferência: 100% de resposta e média abaixo de 50 ms.')}
     ${wfKpi('deauth', 'Deauths', vz ? '-' : wfN(tr.deauth.length), '', vz ? '' : esc(c.deauth_ultimo || 'Nenhum registro'), tr.deauth.length >= 5 ? '#e3b341' : '#3fb984', null, 'Desconexões do cliente registradas pelo Conductor (Client Trail Info).\nReferência: até 2 por dia é comum · 3 ou mais no mesmo dia merece atenção.')}
     ${wfKpi('roam', 'Roamings', vz ? '-' : wfN(roams), '', vz ? '' : tr.alertas[0] ? 'Último em ' + esc(tr.alertas[0].quando) : 'Nenhum registro', '#bc8cff', null, 'Trocas de AP (roaming) registradas pelo Conductor. Trocar ao andar pelo escritório é normal; muitas trocas com o dispositivo parado indicam APs com sinal parecido disputando o cliente.')}</div>`;
   const ksF = vz ? ks.replace(/<div class="s">.*?<\/div>/g, '') : ks;
@@ -8577,7 +8749,7 @@ function wfDesenhar(vz, topo = '') {  // vz: layout com os cards vazios (antes d
     <div class="wf-cap">${vz ? `<div><div class="l"><span>Channel width</span><b>-</b></div>${segs(0, 0, 4)}</div><div><div class="l"><span>Spatial streams</span><b>-</b></div>${segs(0, 0, 4)}</div>` : ''}${wOn ? `<div><div class="l">${tt('Channel width', 'Largura do canal em uso. Mais largura = mais velocidade, mas também mais chance de interferência. A barra clara mostra até onde o dispositivo suportaria.')}<b>${m.largura_mhz} MHz${m.cap_largura_mhz ? ` de ${m.cap_largura_mhz} MHz suportados` : ''}</b></div>${segs(wOn, Math.max(wOn, wCap), 4)}</div>` : ''}
       ${m.ss ? `<div><div class="l">${tt('Spatial streams', 'Quantas antenas transmitem ao mesmo tempo. Cada stream a mais multiplica a velocidade possível.')}<b>${m.ss}ss${m.cap_ss ? ` de ${m.cap_ss}ss` : ''}</b></div>${segs(m.ss, Math.max(m.ss, m.cap_ss || 0), 4)}</div>` : ''}</div>
     ${c.flags.length ? `<div class="wf-flags">${c.flags.map(f => `<span class="wf-flag" data-dica="Flag ${esc(f.f)}"><i>${esc(f.f)}</i>${esc(f.nome)}</span>`).join('')}</div>` : ''}</div>`;
-  const ins = `<div class="card wf-c"><h3>${wfIco('busca')} Visão geral<span class="sub">Gerada por regras a cada consulta</span></h3><div class="eqv-ins">${r.analises.length ? r.analises.map(a => eqxInsHtml([a]).replace(/<\/div><\/div>$/, a.faixa ? `<div class="wf-fx"><b>Referência</b><span>${esc(a.faixa)}</span></div></div></div>` : '</div></div>')).join('') : '<div class="wf-vz">As análises do cliente aparecem aqui após a consulta.</div>'}</div></div>`;
+  const ins = `<div class="card wf-c"><h3>${wfIco('busca')} Visão geral<span class="sub">Gerada por regras a cada consulta</span></h3><div class="eqv-ins" id="wf_ins">${wfInsLista(r.analises)}</div></div>`;
   const pk = `<div class="card wf-c"><h3>${wfIco('banda')} ${tt('Tráfego', 'Volume trocado entre o AP e o dispositivo desde a conexão. WMM é a fila de prioridade de cada pacote: BE (normal), BK (baixa prioridade), VI (vídeo) e VO (voz).')}</h3><div class="wf-trf">
       <div><div class="t" style="color:#58a6ff">${wfIco('down', 15)} Para o cliente (Tx)</div><b>${wfBytes(m.tx_bytes)}</b><div class="sub">${wfN(m.tx_pkts)} pacotes</div></div>
       <div><div class="t" style="color:#3fb984">${wfIco('up', 15)} Do cliente (Rx)</div><b>${wfBytes(m.rx_bytes)}</b><div class="sub">${wfN(m.rx_pkts)} pacotes</div></div></div>
@@ -8604,11 +8776,12 @@ function wfDesenhar(vz, topo = '') {  // vz: layout com os cards vazios (antes d
     ${D.radio_tx_wmm.length ? `<div style="margin-top:14px">${D.radio_tx_wmm.map(([ac, v]) => { const dr = (D.radio_tx_wmm_drop.find(y => y[0] === ac) || [0, 0])[1]; return wfEmp(`Tx WMM [${ac}]`, [['Enviados', v - dr], ['Dropped', dr]], ['#2f6f57', '#f47067']); }).join('')}</div>` : ''}</div>`;
   const aviso = !vz && c.associado === false ? `<div class="wf-aviso">${wfIco('ap', 18)}<span><b>Sem associação ativa.</b> O cliente está na global-user-table, mas não aparece associado a nenhum AP do ${esc(c.md || 'MD')} agora. Os dados abaixo são o histórico do Client Trail Info.</span></div>` : '';
   $('#wf').className = vz ? 'wf-ph' : ''; WF.vz = !!vz;
-  $('#wf').innerHTML = topo + aviso + hero + wfRoamHtml(r, vz) + ksF + `<div class="wf-g2">${con}${ins}</div><div class="wf-g2">${mcs}${tax}</div><div class="wf-g3">${phy}${pk}${rad}</div>
+  $('#wf').innerHTML = topo + aviso + hero + wfRoamHtml(r, vz) + ksF + `<div class="wf-g2">${con}${ins}</div><div class="wf-g2">${mcs}${tax}</div><div class="wf-g3">${phy}${pk}${rad}</div><div id="wf_ap"></div>${vz ? '' : wfAuthHtml(tr.auth)}
     <div class="wf-g2"><div class="card wf-c"><h3>${wfIco('mov')} Linha do tempo<span class="sub">Client Trail Info</span></h3><div class="wf-tf" id="wf_tf"></div><div class="wf-hl" id="wf_hl"></div></div>
     <div class="card wf-c"><h3>${wfIco('busca')} Todas as métricas<span class="sub" id="wf_mn"></span></h3><input class="in" id="wf_mq" placeholder="Filtrar métricas" style="margin-bottom:10px;height:40px;font-size:14px;border-radius:12px"><div class="wf-tbw"><table class="wf-tb"><thead><tr><th>Parameter</th><th style="text-align:right">Value</th></tr></thead><tbody id="wf_mt"></tbody></table></div></div></div>
-    <div class="card wf-c"><h3>${wfIco('canal')} Saída dos comandos<span class="sub">${r.brutos.length} comandos</span></h3>${r.brutos.length ? '' : '<div class="wf-vz">A saída de cada comando executado no Conductor aparece aqui.</div>'}${r.brutos.map(b => `<details class="wf-raw"><summary>${esc(b.command)}<span class="sub">${b.error ? 'erro' : `${b.lines.length} linhas`}${b.duracao_ms != null ? ` · ${wfN(b.duracao_ms)} ms` : ''}</span></summary><pre>${esc(b.lines.join('\n') || b.error || '')}</pre></details>`).join('')}</div>`;
-  wfEventos(); wfMetricas();
+    <div class="card wf-c"><h3>${wfIco('canal')} Saída dos comandos<span class="sub" id="wf_rawn">${r.brutos.length} comandos</span></h3><div id="wf_raw">${wfRawLista(r.brutos)}</div></div>`;
+  wfEventos(); wfMetricas(); wfApDesenhar();
+  if (!vz) { wfApCarregar(c.mac); wfAtualizarExtras(); }
   $('#wf_mq').oninput = e => { WF.mf = e.target.value; wfMetricas(); };
 }
 function wfEventos() {
@@ -11653,7 +11826,11 @@ async function viewApiForm(id) {
   const ehAruba = () => FA.fabricante === 'aruba', noMD = () => ehAruba() && Object.keys(ARU.auto).some(a => FA.comandos.includes('{' + a + '}'));
   const MODELOS_ARUBA = {
     status: {nome: 'Status do cliente Wi-Fi', slug: 'wifi-client-status', descricao: 'Localiza o MAC no Conductor, entra no MD do cliente e coleta usuário, associação, estatísticas, trail e rádio do AP.',
-      comandos: 'cd {md}\nmd\nno paging\nshow user mac {mac}\nshow ap association client-mac {mac}\nshow ap debug client-stats client-mac {mac}\nshow ap client trail-info {mac}\nshow ap debug radio-stats ap-name {ap} radio 1'},
+      comandos: 'cd {md}\nmd\nno paging\nshow user mac {mac}\nshow ap association client-mac {mac}\nshow ap debug client-stats client-mac {mac}\nshow ap client trail-info {mac}\nshow ap debug radio-stats ap-name {ap} radio 1\nshow auth-tracebuf mac {mac}\nping {ip_cliente}'},
+    ap: {nome: 'Status do AP Wi-Fi', slug: 'wifi-ap-status', descricao: 'AP onde o cliente está: vizinhos, redes externas, clientes, rádios, histórico e mapa de canais, detalhes e portas.',
+      comandos: 'cd {md}\nmd\nno paging\nshow ap arm state ap-name {ap}\nshow ap monitor ap-list ap-name {ap}\nshow ap association ap-name {ap}\nshow ap active ap-name {ap}\nshow ap radio-summary ap-name {ap}\nshow ap arm history ap-name {ap}\nshow ap arm rf-summary ap-name {ap}\nshow ap details ap-name {ap}\nshow ap port status ap-name {ap}'},
+    saude: {nome: 'Saúde do AP Wi-Fi', slug: 'wifi-ap-saude', descricao: 'Diagnóstico do AP onde o cliente está: último reboot, energia PoE, links, CPU, memória e descartes.',
+      comandos: 'cd {md}\nmd\nno paging\nshow ap debug system-status ap-name {ap}'},
     sessoes: {nome: 'Sessões Wi-Fi do usuário', slug: 'wifi-user-sessions', descricao: 'Sessões ativas do usuário na global-user-table (IP, MAC, AP, SSID, controller).',
       comandos: 'show global-user-table list | include {user}'},
   };
@@ -11709,7 +11886,7 @@ async function viewApiForm(id) {
       ${noMD() && !macs.length ? '<div class="falhou" style="font-size:13px">Para usar as variáveis da sessão, inclua também uma variável do tipo <b>Endereço MAC</b> (ex.: <span style="font-family:var(--mono)">show user mac {mac}</span>).</div>' : ''}
       ${noMD() && macs.length > 1 ? `<label class="f">Variável com o MAC do cliente<select class="in" id="fa_varmac">${macs.map(n => `<option ${FA.opcoes.var_mac === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
       <div class="sub">Com <span style="font-family:var(--mono)">show global-user-table</span> a resposta também traz <b>sessions</b> já interpretadas.</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="sub" style="align-self:center">Modelos:</span><button class="btn peq" type="button" data-mod="status">Status do cliente (MAC)</button><button class="btn peq" type="button" data-mod="sessoes">Sessões do usuário</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="sub" style="align-self:center">Modelos:</span><button class="btn peq" type="button" data-mod="status">Status do cliente (MAC)</button><button class="btn peq" type="button" data-mod="sessoes">Sessões do usuário</button><button class="btn peq" type="button" data-mod="ap">Status do AP</button><button class="btn peq" type="button" data-mod="saude">Saúde do AP</button></div>
       <div class="sub">Conta SSH: <span style="font-family:var(--mono)">ARUBA_USERNAME</span>/<span style="font-family:var(--mono)">ARUBA_PASSWORD</span> no .env${ARU.credencial_ok ? ' ✓' : ' — <span style="color:var(--down)">não configurada</span>'}.</div></div>`;
     $('#fa_hosts').placeholder = ARU.conductor ? `vazio = Conductor do .env (${ARU.conductor})` : 'IP do Mobility Conductor';
     if ($('#fa_varmac')) $('#fa_varmac').onchange = () => { FA.opcoes.var_mac = $('#fa_varmac').value; };
