@@ -673,6 +673,7 @@ body.eqz-arr .ph-dica{display:none}
 .eqm-hd{margin-bottom:12px}.eqm-hd h2{margin:0;font-size:17px}.eqm-ds{margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .eqm-cams{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .eqm-av{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;background:rgba(8,11,15,.45)}.eqm-av>div{pointer-events:auto;max-width:420px;text-align:center;padding:20px 24px;border-radius:16px;border:1px solid var(--line2);background:#121821;box-shadow:0 14px 40px rgba(0,0,0,.5)}.eqm-av b{font-size:15px}.eqm-av .sub{margin-top:6px;line-height:1.5}
+.eqm-box{fill:rgba(88,166,255,.12);stroke:#58a6ff;stroke-width:1.4;stroke-dasharray:5 4;pointer-events:none}
 .eqm-g{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}.eqm-g>.eqv-s,.eqm-lado>.eqv-s{margin-top:14px}.eqm-lado{display:flex;flex-direction:column}
 .eqm-area{border-radius:14px;overflow:hidden;background:#0b0f14;border:1px solid #1e2632}
 .eqm-calor{pointer-events:none}.eqm-it{cursor:default}.eqm-ed .eqm-it{cursor:move}.eqm-ed.eqm-f-sel svg{cursor:default}.eqm-ed:not(.eqm-f-sel) svg{cursor:crosshair}
@@ -7381,7 +7382,7 @@ function eqxTempDesenhar() {
 }
 
 // ---------- Equinix › Mapa: planta da cage com mapa de calor
-const EQXM = {lista: null, id: null, d: null, modo: 'ver', camada: 'carga', ferr: 'sel', lay: null, sel: null, sujo: false, cache: {}, play: null, hist: [], fila: {fila: '01', ini: 1, qtd: 10, ori: 'h'}};
+const EQXM = {multi: new Set(), lista: null, id: null, d: null, modo: 'ver', camada: 'carga', ferr: 'sel', lay: null, sel: null, sujo: false, cache: {}, play: null, hist: [], fila: {fila: '01', ini: 1, qtd: 10, ori: 'h'}};
 const EQM_C = 24;  // pixels por célula no desenho
 const EQM_CAMADAS = [
   ['carga', 'Carga do cabinet', '%', 0, 100, 'Pico médio de 30 dias contra o Usable kVA'],
@@ -7419,6 +7420,8 @@ async function eqmAbrir(id, dia) {
   if (EQXM.modo !== 'editar') EQXM.lay = JSON.parse(JSON.stringify(d.mapa.layout));
   eqmDesenhar();
 }
+function eqmSel(id) { EQXM.multi = new Set(id ? [id] : []); EQXM.sel = id || null; }
+function eqmSync() { EQXM.sel = EQXM.multi.size === 1 ? [...EQXM.multi][0] : null; }
 function eqmPode() { return EU.perfil !== 'leitura'; }
 function eqmDesenhar() {
   const L = EQXM.lista, d = EQXM.d, ed = EQXM.modo === 'editar';
@@ -7428,7 +7431,7 @@ function eqmDesenhar() {
     + (ed ? `<button class="btn" id="eqm_canc" style="border-radius:12px">Cancelar</button><button class="btn ok" id="eqm_salv" style="border-radius:12px">Salvar mapa</button>` : '');
   document.querySelectorAll('[data-eqm-id]').forEach(b => b.onclick = async () => { if (ed && EQXM.sujo && !confirm('Descartar as alterações do mapa?')) return; EQXM.modo = 'ver'; EQXM.sujo = false; await eqmAbrir(+b.dataset.eqmId); });
   const nv = $('#eqm_novo'); if (nv) nv.onclick = eqmNovo;
-  const eb = $('#eqm_ed'); if (eb) eb.onclick = () => { EQXM.modo = 'editar'; EQXM.lay = JSON.parse(JSON.stringify(d.mapa.layout)); EQXM.hist = []; EQXM.sel = null; EQXM.ferr = 'sel'; eqmDesenhar(); };
+  const eb = $('#eqm_ed'); if (eb) eb.onclick = () => { EQXM.modo = 'editar'; EQXM.lay = JSON.parse(JSON.stringify(d.mapa.layout)); EQXM.hist = []; eqmSel(null); EQXM.ferr = 'sel'; eqmDesenhar(); };
   const cb = $('#eqm_canc'); if (cb) cb.onclick = () => { if (EQXM.sujo && !confirm('Descartar as alterações do mapa?')) return; EQXM.modo = 'ver'; EQXM.sujo = false; EQXM.lay = JSON.parse(JSON.stringify(d.mapa.layout)); eqmDesenhar(); };
   const sb = $('#eqm_salv'); if (sb) sb.onclick = eqmSalvar;
   if (!EQXM.id || !d) {
@@ -7481,10 +7484,10 @@ function eqmSvg(lay, ver) {
   let g = `<rect x="0" y="0" width="${W}" height="${H}" rx="14" fill="#0e131a"/>`;
   if (!ver) g += `<defs><pattern id="eqm_gr" width="${C}" height="${C}" patternUnits="userSpaceOnUse"><path d="M ${C} 0 L 0 0 0 ${C}" fill="none" stroke="#1d2632" stroke-width="1"/></pattern></defs><rect x="0" y="0" width="${W}" height="${H}" fill="url(#eqm_gr)"/>`;
   const fundo = {frio: ['#58a6ff', .12], quente: ['#f47067', .12]};
-  lay.itens.filter(it => fundo[it.tipo]).forEach(it => { const [c, o] = fundo[it.tipo]; g += `<g class="eqm-it" data-eqm-it="${it.id}"><rect x="${it.x * C}" y="${it.y * C}" width="${it.w * C}" height="${it.h * C}" rx="8" fill="${c}" fill-opacity="${o}" stroke="${c}" stroke-opacity=".45" stroke-dasharray="6 5"/><text x="${(it.x + it.w / 2) * C}" y="${(it.y + it.h / 2) * C}" fill="${c}" fill-opacity=".75" font-size="11" text-anchor="middle" dominant-baseline="middle">${esc(it.rot || EQM_TIPOS[it.tipo][0])}</text></g>`; });
+  lay.itens.filter(it => fundo[it.tipo]).forEach(it => { const [c, o] = fundo[it.tipo]; g += `<g class="eqm-it" data-eqm-it="${it.id}"><rect x="${it.x * C}" y="${it.y * C}" width="${it.w * C}" height="${it.h * C}" rx="8" fill="${c}" fill-opacity="${o}" stroke="${!ver && EQXM.multi.has(it.id) ? '#58a6ff' : c}" stroke-opacity="${!ver && EQXM.multi.has(it.id) ? 1 : .45}" stroke-width="${!ver && EQXM.multi.has(it.id) ? 2.2 : 1}" stroke-dasharray="6 5"/><text x="${(it.x + it.w / 2) * C}" y="${(it.y + it.h / 2) * C}" fill="${c}" fill-opacity=".75" font-size="11" text-anchor="middle" dominant-baseline="middle">${esc(it.rot || EQM_TIPOS[it.tipo][0])}</text></g>`; });
   if (ver) g += eqmCalor(lay, cam);
   lay.itens.filter(it => !fundo[it.tipo]).forEach(it => {
-    const x = it.x * C, y = it.y * C, w = it.w * C, h = it.h * C, s = EQXM.sel === it.id && !ver;
+    const x = it.x * C, y = it.y * C, w = it.w * C, h = it.h * C, s = !ver && EQXM.multi.has(it.id);
     if (it.tipo === 'cab') {
       const c = EQXM.d.cabinets[it.ref], v = ver ? eqmValor(it, cam) : null, cor = v == null ? null : eqmRgb((v - mn) / (mx - mn || 1));
       const dica = c ? `${it.ref}\nPico 30 dias ${eqxN(c.peak30_kva, 2)} kVA (${eqxN(c.peak30_pct, 1)}%) · média ${eqxN(c.avg_kva, 2)} kVA\nUsable ${eqxN(c.usable_kva, 2)} kVA · ${eqxN(c.kwh, 1)} kWh no dia${c.circ ? `\nCircuitos: maior uso ${eqxN(c.circ.max_pct, 1)}%${c.circ.redund_pct != null ? ` · sem um lado ${eqxN(c.circ.redund_pct, 1)}%` : ''}` : ''}` : it.ref ? `${it.ref}\nSem dados neste dia` : 'Cabinet sem vínculo com o relatório';
@@ -7500,8 +7503,10 @@ function eqmSvg(lay, ver) {
       g += `<g class="eqm-it${s ? ' sel' : ''}" data-eqm-it="${it.id}" data-dica="${esc(dica)}"><circle cx="${cx}" cy="${cy}" r="${C * .62}" fill="#0b0f14" stroke="${s ? '#58a6ff' : it.ref ? '#e6edf3' : '#f5b874'}" stroke-width="2" ${it.ref ? '' : 'stroke-dasharray="4 3"'}/><path d="M${cx + 1.6},${cy + 1.5}V${cy - 6}a1.6,1.6 0 0 0-3.2,0V${cy + 1.5}a3.2,3.2 0 1 0 3.2,0z" fill="none" stroke="#e6edf3" stroke-width="1.4"/>`
         + (ver && z ? (() => { const pw = cam === 'umid' ? 46 : 54, px = cx + C * .7 + pw > W ? cx - C * .7 - pw : cx + C * .7; return `<rect x="${px}" y="${cy - 10}" width="${pw}" height="20" rx="10" fill="#0b0f14" fill-opacity=".85" stroke="#2d3644"/><text x="${px + pw / 2}" y="${cy + .5}" fill="#e6edf3" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="middle">${cam === 'umid' ? eqxN(z.u_med, 0) + '%' : eqxN(z.t_med, 1) + ' °C'}</text>`; })() : '') + `</g>`;
     }
-    if (s) g += `<rect class="eqm-rs" data-eqm-rs="${it.id}" x="${x + w - 7}" y="${y + h - 7}" width="12" height="12" rx="3" fill="#58a6ff" stroke="#0b0f14" stroke-width="2"/>`;
+    if (s && EQXM.multi.size === 1) g += `<rect class="eqm-rs" data-eqm-rs="${it.id}" x="${x + w - 7}" y="${y + h - 7}" width="12" height="12" rx="3" fill="#58a6ff" stroke="#0b0f14" stroke-width="2"/>`;
   });
+  const ar = !ver && EQXM.multi.size === 1 && lay.itens.find(i => EQXM.multi.has(i.id) && fundo[i.tipo]);
+  if (ar) g += `<rect class="eqm-rs" data-eqm-rs="${ar.id}" x="${(ar.x + ar.w) * C - 7}" y="${(ar.y + ar.h) * C - 7}" width="12" height="12" rx="3" fill="#58a6ff" stroke="#0b0f14" stroke-width="2"/>`;
   return `<svg id="eqm_svg" viewBox="-4 -4 ${W + 8} ${H + 8}" style="width:100%;height:auto;max-height:76vh;display:block;${ver ? '' : 'touch-action:none;'}" role="img" aria-label="Planta da cage">${g}</svg>`;
 }
 // ----- visualizar
@@ -7533,7 +7538,7 @@ function eqmHtmlVer() {
 }
 function eqmLigarVer() {
   document.querySelectorAll('[data-eqm-cam]').forEach(b => b.onclick = () => { EQXM.camada = b.dataset.eqmCam; eqmDesenhar(); });
-  const is = $('#eqm_ir_sensor'); if (is) is.onclick = () => { EQXM.modo = 'editar'; EQXM.lay = JSON.parse(JSON.stringify(EQXM.d.mapa.layout)); EQXM.hist = []; const sv = EQXM.lay.itens.find(i => i.tipo === 'sensor' && !i.ref); EQXM.sel = sv ? sv.id : null; EQXM.ferr = sv ? 'sel' : 'sensor'; eqmDesenhar(); };
+  const is = $('#eqm_ir_sensor'); if (is) is.onclick = () => { EQXM.modo = 'editar'; EQXM.lay = JSON.parse(JSON.stringify(EQXM.d.mapa.layout)); EQXM.hist = []; const sv = EQXM.lay.itens.find(i => i.tipo === 'sensor' && !i.ref); eqmSel(sv ? sv.id : null); EQXM.ferr = sv ? 'sel' : 'sensor'; eqmDesenhar(); };
   const r = $('#eqm_dia'), di = EQXM.d.dias;
   if (r) {
     r.oninput = () => { $('.eqm-tl-d').textContent = eqzFmt(di[+r.value]); };
@@ -7556,7 +7561,9 @@ function eqmHtmlEditor() {
     porta: '<path d="M4 20h16"/><path d="M6 20V4h9l3 2v14"/>', sensor: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>', texto: '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'};
   const nomes = {sel: 'Selecionar e mover', cab: 'Cabinet', fila: 'Fileira de cabinets', frio: 'Corredor frio', quente: 'Corredor quente', parede: 'Parede', porta: 'Porta', sensor: 'Sensor de temperatura e umidade', texto: 'Texto'};
   const f = EQXM.fila;
-  const props = it ? `<div class="sub" style="margin-bottom:8px">${EQM_TIPOS[it.tipo][0]} selecionad${['porta', 'parede'].includes(it.tipo) ? 'a' : 'o'}</div>
+  const props = EQXM.multi.size > 1 ? `<div class="sub" style="margin-bottom:8px">${EQXM.multi.size} itens selecionados</div><div class="sub" style="font-size:12px;margin-bottom:12px">Arraste qualquer um deles ou use as setas para mover todos juntos.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="eqm_m_dup" style="border-radius:12px">Duplicar</button><button class="btn" id="eqm_m_del" style="border-radius:12px;color:#ffb3ae">Excluir</button></div>`
+    : it ? `<div class="sub" style="margin-bottom:8px">${EQM_TIPOS[it.tipo][0]} selecionad${['porta', 'parede'].includes(it.tipo) ? 'a' : 'o'}</div>
       ${it.tipo === 'cab' ? `<label class="f">Cabinet do relatório<select class="in" id="eqm_p_ref"><option value="">Sem vínculo</option>${[...(it.ref ? [it.ref] : []), ...falta].map(c => `<option value="${esc(c)}" ${c === it.ref ? 'selected' : ''}>${esc(c)}</option>`).join('')}${it.ref && !d.lista_cab.includes(it.ref) ? '' : ''}</select></label>` : ''}
       ${it.tipo === 'sensor' ? `<label class="f">Zona do relatório (temperatura e umidade)<select class="in" id="eqm_p_ref"><option value="">Sem vínculo</option>${d.lista_zonas.map(z => `<option value="${esc(z)}" ${z === it.ref ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select></label>${d.lista_zonas.length ? '' : `<div class="sub" style="font-size:12px;margin:-4px 0 10px">Os relatórios não trazem zonas de ${esc(d.mapa.ibx)}.</div>`}` : ''}
       ${['cab', 'frio', 'quente', 'porta', 'texto'].includes(it.tipo) ? `<label class="f">Rótulo<input class="in" id="eqm_p_rot" value="${esc(it.rot)}" maxlength="60" placeholder="${it.tipo === 'cab' ? 'Usa o final do nome do cabinet' : EQM_TIPOS[it.tipo][0]}"></label>` : ''}
@@ -7566,7 +7573,7 @@ function eqmHtmlEditor() {
       <div style="display:flex;gap:10px"><label class="f" style="flex:1">Fileira<input class="in m" id="eqm_f_fila" value="${esc(f.fila)}" maxlength="4"></label><label class="f" style="flex:1">Primeiro número<input class="in m" id="eqm_f_ini" type="number" min="1" max="99" value="${f.ini}"></label></div>
       <div style="display:flex;gap:10px"><label class="f" style="flex:1">Quantidade<input class="in m" id="eqm_f_qtd" type="number" min="1" max="60" value="${f.qtd}"></label><label class="f" style="flex:1">Sentido<select class="in" id="eqm_f_ori"><option value="h" ${f.ori === 'h' ? 'selected' : ''}>Horizontal</option><option value="v" ${f.ori === 'v' ? 'selected' : ''}>Vertical</option></select></label></div>
       <div class="sub" style="font-size:12px">Os cabinets recebem os nomes ${esc(d.mapa.cage)}:${esc(f.fila)}${String(f.ini).padStart(2, '0')} em diante.</div>`
-    : `<div class="sub">Clique em um item para editar, ou escolha uma ferramenta e clique na planta. Arraste para criar áreas.</div>`;
+    : `<div class="sub">Clique em um item para editar, ou escolha uma ferramenta e clique na planta. Arraste numa área vazia para selecionar vários itens; Shift ou Ctrl + clique adiciona à seleção.</div>`;
   return `<div class="eqm-g"><section class="card eqv-s eqm-pl"><div class="eqm-tb">${Object.keys(nomes).map(k => `<button class="eqm-tf${EQXM.ferr === k ? ' on' : ''}" data-eqm-f="${k}" aria-label="${nomes[k]}" data-dica="${nomes[k]}">${eqxIco(ic[k])}</button>`).join('')}
         <span class="eqz-sep"></span><button class="eqm-tf" id="eqm_undo" ${EQXM.hist.length ? '' : 'disabled'} aria-label="Desfazer" data-dica="Desfazer (Ctrl Z)">${eqxIco('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>')}</button>
         <span style="flex:1"></span><label class="eqm-tam">Colunas<input class="in m" id="eqm_cols" type="number" min="10" max="160" value="${lay.cols}"></label><label class="eqm-tam">Linhas<input class="in m" id="eqm_rows" type="number" min="8" max="120" value="${lay.rows}"></label></div>
@@ -7581,7 +7588,7 @@ function eqmMarca() { EQXM.hist.push(JSON.stringify(EQXM.lay)); if (EQXM.hist.le
 function eqmNovoId() { return Math.random().toString(36).slice(2, 10); }
 function eqmLigarEditor() {
   const lay = EQXM.lay, d = EQXM.d, svg = $('#eqm_svg'), C = EQM_C;
-  document.querySelectorAll('[data-eqm-f]').forEach(b => b.onclick = () => { EQXM.ferr = b.dataset.eqmF; EQXM.sel = null; EQXM.colocar = null; eqmDesenhar(); });
+  document.querySelectorAll('[data-eqm-f]').forEach(b => b.onclick = () => { EQXM.ferr = b.dataset.eqmF; eqmSel(null); EQXM.colocar = null; eqmDesenhar(); });
   const un = $('#eqm_undo'); if (un) un.onclick = eqmDesfazer;
   $('#eqm_nome').oninput = e => { d.mapa.nome = e.target.value; EQXM.sujo = true; };
   ['cols', 'rows'].forEach(k => { $('#eqm_' + k).onchange = e => { const v = Math.max(k === 'cols' ? 10 : 8, Math.min(k === 'cols' ? 160 : 120, +e.target.value || lay[k])); if (v === lay[k]) return; eqmMarca(); lay[k] = v; lay.itens.forEach(it => { if (k === 'cols') { it.x = Math.min(it.x, v - 1); it.w = Math.min(it.w, v - it.x); } else { it.y = Math.min(it.y, v - 1); it.h = Math.min(it.h, v - it.y); } }); eqmDesenhar(); }; });
@@ -7590,9 +7597,17 @@ function eqmLigarEditor() {
     const pr = $('#eqm_p_ref'); if (pr) pr.onchange = () => { eqmMarca(); it.ref = pr.value; eqmDesenhar(); };
     const pt = $('#eqm_p_rot'); if (pt) pt.onchange = () => { eqmMarca(); it.rot = pt.value.trim(); eqmDesenhar(); };
     ['w', 'h'].forEach(k => { $('#eqm_p_' + k).onchange = e => { eqmMarca(); it[k] = Math.max(1, Math.min(k === 'w' ? lay.cols - it.x : lay.rows - it.y, +e.target.value || 1)); eqmDesenhar(); }; });
-    $('#eqm_p_del').onclick = () => { eqmMarca(); lay.itens = lay.itens.filter(x => x !== it); EQXM.sel = null; eqmDesenhar(); };
+    $('#eqm_p_del').onclick = () => { eqmMarca(); lay.itens = lay.itens.filter(x => x !== it); eqmSel(null); eqmDesenhar(); };
     $('#eqm_p_gir').onclick = () => { eqmMarca(); [it.w, it.h] = [Math.min(it.h, lay.cols - it.x), Math.min(it.w, lay.rows - it.y)]; eqmDesenhar(); };
-    $('#eqm_p_dup').onclick = () => { eqmMarca(); const n = {...it, id: eqmNovoId(), ref: it.tipo === 'cab' ? '' : it.ref, x: Math.min(lay.cols - it.w, it.x + it.w)}; lay.itens.push(n); EQXM.sel = n.id; eqmDesenhar(); };
+    $('#eqm_p_dup').onclick = () => { eqmMarca(); const n = {...it, id: eqmNovoId(), ref: it.tipo === 'cab' ? '' : it.ref, x: Math.min(lay.cols - it.w, it.x + it.w)}; lay.itens.push(n); eqmSel(n.id); eqmDesenhar(); };
+  }
+  if (EQXM.multi.size > 1) {
+    const G = () => lay.itens.filter(i => EQXM.multi.has(i.id));
+    $('#eqm_m_del').onclick = () => { eqmMarca(); lay.itens = lay.itens.filter(i => !EQXM.multi.has(i.id)); eqmSel(null); eqmDesenhar(); };
+    $('#eqm_m_dup').onclick = () => {
+      eqmMarca(); const g = G(), y0 = Math.min(...g.map(i => i.y)), y1 = Math.max(...g.map(i => i.y + i.h)), dy = Math.min(y1 - y0, lay.rows - y1);
+      const novos = g.map(i => ({...i, id: eqmNovoId(), ref: i.tipo === 'cab' ? '' : i.ref, y: i.y + Math.max(0, dy)})); lay.itens.push(...novos); EQXM.multi = new Set(novos.map(i => i.id)); eqmSync(); eqmDesenhar();
+    };
   }
   if (EQXM.ferr === 'fila') {
     const F = EQXM.fila;
@@ -7601,7 +7616,7 @@ function eqmLigarEditor() {
     $('#eqm_f_qtd').oninput = e => { F.qtd = Math.max(1, Math.min(60, +e.target.value || 1)); };
     $('#eqm_f_ori').onchange = e => { F.ori = e.target.value; };
   }
-  document.querySelectorAll('[data-eqm-falta]').forEach(b => b.onclick = () => { EQXM.colocar = b.dataset.eqmFalta; EQXM.ferr = 'cab'; EQXM.sel = null; document.querySelectorAll('[data-eqm-f]').forEach(x => x.classList.toggle('on', x.dataset.eqmF === 'cab')); document.querySelectorAll('.eqm-fc').forEach(x => x.classList.toggle('on', x === b)); toast(`Clique na planta para posicionar ${eqmCurto(b.dataset.eqmFalta)}`); });
+  document.querySelectorAll('[data-eqm-falta]').forEach(b => b.onclick = () => { EQXM.colocar = b.dataset.eqmFalta; EQXM.ferr = 'cab'; eqmSel(null); document.querySelectorAll('[data-eqm-f]').forEach(x => x.classList.toggle('on', x.dataset.eqmF === 'cab')); document.querySelectorAll('.eqm-fc').forEach(x => x.classList.toggle('on', x === b)); toast(`Clique na planta para posicionar ${eqmCurto(b.dataset.eqmFalta)}`); });
   const au = $('#eqm_auto'); if (au) au.onclick = () => { eqmMarca(); eqmMontar(lay, d.lista_cab.filter(c => !lay.itens.some(x => x.ref === c)), d.mapa.cage); eqmDesenhar(); };
   // ponteiro: mover, redimensionar e criar
   const cel = e => { const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; const q = pt.matrixTransform(svg.getScreenCTM().inverse()); return [q.x / C, q.y / C]; };
@@ -7612,11 +7627,16 @@ function eqmLigarEditor() {
     if (rs) { const x = lay.itens.find(i => i.id === rs.dataset.eqmRs); eqmMarca(); A = {modo: 'rs', it: x}; svg.setPointerCapture(e.pointerId); return; }
     const sobre = alvo && lay.itens.find(i => i.id === alvo.dataset.eqmIt);
     if (EQXM.ferr === 'sel' || (sobre && !['frio', 'quente'].includes(sobre.tipo) && EQXM.ferr !== 'fila')) {  // clicar num item existente seleciona e arrasta, em qualquer ferramenta
-      if (!alvo) { if (EQXM.sel) { EQXM.sel = null; eqmDesenhar(); } return; }
-      const x = lay.itens.find(i => i.id === alvo.dataset.eqmIt); if (!x) return;
-      const mudou = EQXM.sel !== x.id; EQXM.sel = x.id; eqmMarca();
-      A = {modo: 'mv', it: x, dx: cx - x.x, dy: cy - x.y, moveu: false}; svg.setPointerCapture(e.pointerId);
-      if (mudou) eqmRedesenharSvg();
+      const mod = e.shiftKey || e.ctrlKey || e.metaKey;
+      if (!sobre) {  // área vazia: seleção por retângulo
+        if (!mod) eqmSel(null);
+        A = {modo: 'box', x0: cx, y0: cy, base: new Set(EQXM.multi)}; svg.setPointerCapture(e.pointerId); eqmRedesenharSvg(); return;
+      }
+      if (mod) { EQXM.multi.has(sobre.id) ? EQXM.multi.delete(sobre.id) : EQXM.multi.add(sobre.id); eqmSync(); eqmRedesenharSvg(); A = {modo: 'nada'}; return; }
+      if (!EQXM.multi.has(sobre.id)) { eqmSel(sobre.id); eqmRedesenharSvg(); }
+      eqmMarca();
+      const grupo = lay.itens.filter(i => EQXM.multi.has(i.id));
+      A = {modo: 'mv', grupo, orig: grupo.map(i => [i.x, i.y]), px: cx, py: cy, moveu: false}; svg.setPointerCapture(e.pointerId);
       return;
     }
     if (EQXM.ferr === 'fila') { eqmMarca(); eqmFileira(Math.floor(cx), Math.floor(cy)); eqmDesenhar(); return; }
@@ -7624,13 +7644,25 @@ function eqmLigarEditor() {
     eqmMarca();
     const livreZ = EQXM.ferr === 'sensor' ? d.lista_zonas.find(z => !lay.itens.some(i => i.tipo === 'sensor' && i.ref === z)) : '';
     const n = {id: eqmNovoId(), tipo: EQXM.ferr, x: Math.min(x0, lay.cols - w0), y: Math.min(y0, lay.rows - h0), w: w0, h: h0, ref: EQXM.colocar || livreZ || '', rot: ''};
-    lay.itens.push(n); EQXM.sel = n.id;
+    lay.itens.push(n); eqmSel(n.id);
     A = {modo: 'novo', it: n, x0, y0, moveu: false}; svg.setPointerCapture(e.pointerId);
     eqmRedesenharSvg();
   };
   svg.onpointermove = e => {
     if (!A) return; const [cx, cy] = cel(e), x = A.it;
-    if (A.modo === 'mv') { const nx = Math.max(0, Math.min(lay.cols - x.w, Math.round(cx - A.dx))), ny = Math.max(0, Math.min(lay.rows - x.h, Math.round(cy - A.dy))); if (nx !== x.x || ny !== x.y) { x.x = nx; x.y = ny; A.moveu = true; eqmRedesenharSvg(); } }
+    if (A.modo === 'mv') {  // move o grupo inteiro, sem deixar nenhum item sair da planta
+      const G = A.grupo, O = A.orig;
+      let dx = Math.round(cx - A.px), dy = Math.round(cy - A.py);
+      dx = Math.max(-Math.min(...O.map(o => o[0])), Math.min(lay.cols - Math.max(...G.map((g, i) => O[i][0] + g.w)), dx));
+      dy = Math.max(-Math.min(...O.map(o => o[1])), Math.min(lay.rows - Math.max(...G.map((g, i) => O[i][1] + g.h)), dy));
+      if (G[0].x !== O[0][0] + dx || G[0].y !== O[0][1] + dy) { G.forEach((g, i) => { g.x = O[i][0] + dx; g.y = O[i][1] + dy; }); A.moveu = true; eqmRedesenharSvg(); }
+    } else if (A.modo === 'box') {
+      const x0 = Math.min(A.x0, cx), x1 = Math.max(A.x0, cx), y0 = Math.min(A.y0, cy), y1 = Math.max(A.y0, cy);
+      EQXM.multi = new Set([...A.base, ...lay.itens.filter(i => i.x >= x0 - .01 && i.y >= y0 - .01 && i.x + i.w <= x1 + .01 && i.y + i.h <= y1 + .01).map(i => i.id)]); eqmSync();
+      eqmRedesenharSvg();
+      const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); r.setAttribute('class', 'eqm-box');
+      r.setAttribute('x', x0 * C); r.setAttribute('y', y0 * C); r.setAttribute('width', (x1 - x0) * C); r.setAttribute('height', (y1 - y0) * C); r.setAttribute('rx', 4); svg.appendChild(r);
+    }
     else if (A.modo === 'rs') { const w = Math.max(1, Math.min(lay.cols - x.x, Math.ceil(cx - x.x))), h = Math.max(1, Math.min(lay.rows - x.y, Math.ceil(cy - x.y))); if (w !== x.w || h !== x.h) { x.w = w; x.h = h; eqmRedesenharSvg(); } }
     else if (A.modo === 'novo' && x.tipo !== 'sensor') {
       const fx = Math.max(0, Math.min(lay.cols - 1, Math.floor(cx))), fy = Math.max(0, Math.min(lay.rows - 1, Math.floor(cy)));
@@ -7641,6 +7673,7 @@ function eqmLigarEditor() {
   svg.onpointerup = () => {
     if (!A) return; const m = A; A = null;
     if (m.modo === 'mv' && !m.moveu) EQXM.hist.pop();
+    if (m.modo === 'nada') return eqmDesenhar();
     if (m.modo === 'novo' && EQXM.colocar) { EQXM.colocar = null; EQXM.ferr = 'sel'; }
     eqmDesenhar();
   };
@@ -7648,11 +7681,16 @@ function eqmLigarEditor() {
   EQXM.teclaFn = e => {
     if (!location.hash.startsWith('#/equinix/mapa') || EQXM.modo !== 'editar' || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); eqmDesfazer(); return; }
-    const x = lay.itens.find(i => i.id === EQXM.sel); if (!x) return;
-    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); eqmMarca(); lay.itens = lay.itens.filter(i => i !== x); EQXM.sel = null; eqmDesenhar(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); EQXM.multi = new Set(lay.itens.map(i => i.id)); eqmSync(); eqmDesenhar(); return; }
+    const G = lay.itens.filter(i => EQXM.multi.has(i.id)); if (!G.length) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); eqmMarca(); lay.itens = lay.itens.filter(i => !EQXM.multi.has(i.id)); eqmSel(null); eqmDesenhar(); return; }
     const mv = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
-    if (mv) { e.preventDefault(); eqmMarca(); x.x = Math.max(0, Math.min(lay.cols - x.w, x.x + mv[0])); x.y = Math.max(0, Math.min(lay.rows - x.h, x.y + mv[1])); eqmRedesenharSvg(); }
-    if (e.key === 'Escape') { EQXM.sel = null; eqmDesenhar(); }
+    if (mv) {
+      e.preventDefault();
+      const ok = G.every(i => i.x + mv[0] >= 0 && i.x + i.w + mv[0] <= lay.cols && i.y + mv[1] >= 0 && i.y + i.h + mv[1] <= lay.rows); if (!ok) return;
+      eqmMarca(); G.forEach(i => { i.x += mv[0]; i.y += mv[1]; }); eqmRedesenharSvg();
+    }
+    if (e.key === 'Escape') { eqmSel(null); eqmDesenhar(); }
   };
 }
 function eqmRedesenharSvg() {  // troca só o conteúdo da planta: mantém o elemento e o arraste em andamento
@@ -7660,7 +7698,7 @@ function eqmRedesenharSvg() {  // troca só o conteúdo da planta: mantém o ele
   svg.innerHTML = h.slice(h.indexOf('>') + 1, h.lastIndexOf('</svg>'));
 }
 function eqmTecla(e) { if (EQXM.teclaFn) EQXM.teclaFn(e); }
-function eqmDesfazer() { const h = EQXM.hist.pop(); if (!h) return; EQXM.lay = JSON.parse(h); if (!EQXM.lay.itens.some(i => i.id === EQXM.sel)) EQXM.sel = null; eqmDesenhar(); }
+function eqmDesfazer() { const h = EQXM.hist.pop(); if (!h) return; EQXM.lay = JSON.parse(h); EQXM.multi = new Set([...EQXM.multi].filter(id => EQXM.lay.itens.some(i => i.id === id))); eqmSync(); eqmDesenhar(); }
 function eqmFileira(x, y) {
   const lay = EQXM.lay, F = EQXM.fila, cage = EQXM.d.mapa.cage, [, w, h] = EQM_TIPOS.cab;
   for (let i = 0; i < F.qtd; i++) {
@@ -7711,7 +7749,7 @@ function eqmNovo() {
     if (!r.ok) return toast(r.erro, true);
     fechar(); const l = await api('/api/equinix/mapas'); if (l.ok) EQXM.lista = l;
     EQXM.cache = {}; EQXM.modo = 'ver'; await eqmAbrir(r.id);
-    EQXM.modo = 'editar'; EQXM.lay = JSON.parse(JSON.stringify(EQXM.d.mapa.layout)); EQXM.hist = []; EQXM.sel = null; EQXM.ferr = 'sel'; eqmDesenhar();
+    EQXM.modo = 'editar'; EQXM.lay = JSON.parse(JSON.stringify(EQXM.d.mapa.layout)); EQXM.hist = []; eqmSel(null); EQXM.ferr = 'sel'; eqmDesenhar();
   };
 }
 
