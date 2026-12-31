@@ -20,8 +20,8 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
-PHANTOM_VERSAO = "1.23.1"
-PHANTOM_BUILD = 159
+PHANTOM_VERSAO = "1.23.2"
+PHANTOM_BUILD = 160
 PHANTOM_BUILD_DATA = "2026-12-31"
 import hashlib
 import hmac
@@ -11819,6 +11819,12 @@ def wifi_ap_interpretar(results):
     return o
 
 
+def wifi_up_dias(up):
+    """'88d:20h:15m:35s' → 88.84 dias."""
+    m = re.match(r"\s*(\d+)d:(\d+)h:(\d+)m", up or "")
+    return (int(m.group(1)) + int(m.group(2)) / 24 + int(m.group(3)) / 1440) if m else None
+
+
 def wifi_ap_analises_debug(o):
     """Insights dos comandos de debug do AP (radio-stats, counters, port status, mgmt-frames, client-table)."""
     ins = []
@@ -11831,10 +11837,13 @@ def wifi_ap_analises_debug(o):
                 "o AP nessa banda: interferência forte, canal disputado ou rádio com defeito.", "Tx Retried abaixo de 15% do Tx Transmitted é normal")
         elif r.get("retry_pct") is not None and r["retry_pct"] >= 20:
             add("al", f"Retransmissão de {r['retry_pct']:.0f}% no rádio {b}", "Muitos quadros reenviados pelo AP (todos os clientes somados).", "abaixo de 15% normal · 15 a 30% atenção")
-        if r.get("resets") is not None and r["resets"] >= 100:
-            add("fa" if r["resets"] >= 1000 else "al", f"{int(r['resets'])} resets do rádio {b}",
-                "O rádio foi reiniciado pelo próprio AP muitas vezes (Total Radio Resets). Cada reset derruba os clientes da banda. Se não houver troca de canal frequente por radar, "
-                "é candidato a abrir chamado na HPE/Aruba ou trocar o AP.", "poucos resets desde o boot são normais")
+        dias = wifi_up_dias((o.get("detalhes") or {}).get("uptime"))
+        por_dia = r["resets"] / dias if r.get("resets") is not None and dias else None
+        if por_dia is not None and por_dia >= 5 or (por_dia is None and (r.get("resets") or 0) >= 1000):
+            txt = f"{int(r['resets']):,}".replace(",", ".") + (f" resets em {dias:.0f} dias de uptime, cerca de {por_dia:.0f} por dia" if por_dia is not None else " resets")
+            add("fa" if (por_dia or 0) >= 24 else "al", f"Rádio {b} instável: {txt}",
+                "Total Radio Resets alto para o tempo ligado. Cada reset faz o rádio perder quadros e ACKs por instantes. Compare com APs vizinhas do mesmo modelo; "
+                "se só esta tem a taxa alta e não há trocas frequentes por radar, é candidata a chamado na HPE/Aruba ou troca.", "até 5 por dia é comum · 24 ou mais por dia (1 por hora) indica rádio instável")
         if r.get("beacons_falha") is not None and r.get("tx_data") and r["beacons_falha"] >= 100000:
             add("al", f"{int(r['beacons_falha']):,}".replace(",", ".") + f" beacons não enviados no {b}", "O AP não conseguiu transmitir beacons por falta de tempo no ar: canal saturado ou interferência contínua.")
         if r.get("crc_pct") is not None and r["crc_pct"] >= 5:
@@ -12132,7 +12141,7 @@ WIFI_DIAG_REC = {
 def wifi_diag_cliente(m, cli, tr, cm):
     """Evidências para o termômetro (lado 'rede' ou 'disp', peso 1 a 3) e insights em texto. O peso final é somado no navegador,
     junto com as evidências da AP (lotação, rádio, cocanal), que chegam por outra consulta."""
-    ev, ins = [], []
+    ev, ins, ok_ = [], [], []
     def add(lado, peso, cat, texto):
         ev.append({"lado": lado, "peso": peso, "cat": cat, "texto": texto})
     vbr, cmh = (cm or {}).get("vbr"), (cm or {}).get("cmh") or []
@@ -12146,6 +12155,8 @@ def wifi_diag_cliente(m, cli, tr, cm):
             add("disp", 3, "dispositivo", f"{melhor['ap']} ouve o dispositivo a {melhor['sinal']} dBm, {dif} dB melhor que a AP atual ({atual['ap']}, {atual['sinal']} dBm): o dispositivo está preso numa AP pior (sticky client).")
             ins.append(f"O dispositivo está conectado na {atual['ap']} ({atual['sinal']} dBm), mas a {melhor['ap']} o ouve a {melhor['sinal']} dBm. "
                        f"São {dif} dB de diferença: quem decide trocar é o driver do dispositivo, e ele não está trocando.")
+        elif dif >= 6:
+            add("disp", 1, "dispositivo", f"{melhor['ap']} ouve o dispositivo a {melhor['sinal']} dBm, {dif} dB melhor que a AP atual ({atual['ap']}, {atual['sinal']} dBm).")
         elif abs(dif) <= 3 and atual["sinal"] >= -70:
             add("rede", 2, "sobreposicao", f"{atual['ap']} ({atual['sinal']} dBm) e {melhor['ap']} ({melhor['sinal']} dBm) ouvem o dispositivo com sinal equivalente ({abs(dif)} dB de diferença).")
             ins.append(f"O dispositivo está no meio de duas APs: {atual['ap']} o ouve a {atual['sinal']} dBm e {melhor['ap']} a {melhor['sinal']} dBm, "
@@ -12162,13 +12173,13 @@ def wifi_diag_cliente(m, cli, tr, cm):
         ins.append(f"A trilha mostra o dispositivo alternando entre {a1} e {a2} ({q} trocas), padrão de quem está parado entre as duas APs.")
     # ClientMatch
     if cmh:
-        rej = [x for x in cmh if x["recusado"]]; to = [x for x in cmh if x["timeout"]]; ok = [x for x in cmh if x["aceito"]]
+        rej = [x for x in cmh if x["recusado"]]; to = [x for x in cmh if x["timeout"]]; ok = [x for x in cmh if x["aceito"]]  # noqa: E702
         if len(rej) + len(to) >= 2:
             add("disp", 3, "dispositivo", f"O ClientMatch tentou mover o dispositivo {len(cmh)} vezes: {len(rej)} recusa(s) e {len(to)} sem resposta (BTM-REJ/BTM-TO).")
             ins.append(f"O ClientMatch sugeriu outra AP {len(cmh)} vezes e o dispositivo recusou ou ignorou {len(rej) + len(to)}. A rede está tentando ajudar; o dispositivo não colabora.")
-        elif ok and len(ok) == len(cmh):
-            add("rede", 1, "sobreposicao" if len({x['ap_t'] for x in ok} | {x['ap_s'] for x in ok}) <= 2 else "rf",
-                f"O dispositivo aceitou todas as {len(ok)} sugestões de troca do ClientMatch (BTM-ACC): ele colabora com a rede.")
+        elif ok and len(ok) == len(cmh):  # ponto saudável: não pesa para nenhum lado
+            ins_ok = f"O dispositivo aceitou todas as {len(ok)} sugestões de troca do ClientMatch (BTM-ACC): ele colabora com a rede."
+            ok_.append(ins_ok)
     if vbr:
         if vbr.get("btm_rej") or vbr.get("btm_to") or vbr.get("falhas"):
             add("disp", 2, "dispositivo", f"Recusas consecutivas no steering: {vbr.get('falhas') or 0} falha(s), {vbr.get('btm_rej') or 0} recusa(s) BTM, {vbr.get('btm_to') or 0} timeout(s).")
@@ -12184,8 +12195,19 @@ def wifi_diag_cliente(m, cli, tr, cm):
     snr = m.get("snr")
     if snr is not None and snr < 15 and not any(e["cat"] in ("dispositivo", "cobertura") and e["peso"] == 3 for e in ev):
         add("rede", 2, "cobertura", f"SNR de {int(snr)} dB: sinal ruim no ponto onde o dispositivo está.")
-    if m.get("tx_retry_pct") is not None and m["tx_retry_pct"] >= 20 and (snr or 0) >= 25:
-        add("rede", 2, "rf", f"Retransmissão de {m['tx_retry_pct']}% mesmo com sinal bom ({int(snr)} dB): indício de interferência ou canal disputado.")
+    rt, ma, bz = m.get("tx_retry_pct"), m.get("tx_missed_ack_pct"), m.get("busy_64s")
+    if rt is not None and rt >= 20 and (snr or 0) >= 25:
+        if bz is not None and bz >= 50:
+            add("rede", 2, "rf", f"Retransmissão de {rt}% com o canal {int(bz)}% ocupado: canal disputado.")
+        elif bz is not None and bz >= 30:
+            add("rede", 1, "rf", f"Retransmissão de {rt}% com o canal {int(bz)}% ocupado.")
+        else:
+            par = ma is not None and rt and 0.8 <= ma / rt <= 1.25
+            add("disp", 2 if par else 1, "dispositivo",
+                f"Retransmissão de {rt}% com sinal bom ({int(snr)} dB) e canal livre ({int(bz) if bz is not None else '-'}% ocupado)"
+                + (f": ACKs perdidos ({ma}%) no mesmo nível, padrão de economia de energia ou driver do adaptador." if par else ": não é disputa de canal."))
+            ins.append(f"O canal está livre e o sinal é bom, mas o AP retransmite {rt}% dos quadros"
+                       + (f" e perde {ma}% dos ACKs" if ma is not None else "") + ". Isso não é RF: aponta para o adaptador do dispositivo (economia de energia ou driver) ou para o próprio rádio da AP (veja os resets do rádio).")
     for e in (tr.get("deauth") or [])[:10]:
         mo = e["motivo"].lower()
         if "out of range" in mo:
@@ -12199,7 +12221,18 @@ def wifi_diag_cliente(m, cli, tr, cm):
     p = m.get("ping")
     if p and p["sucesso_pct"] < 100:
         add("rede", 1, "rf", f"Ping até o dispositivo com {p['sucesso_pct']}% de resposta.")
-    return {"evidencias": ev, "insights": ins, "rec": WIFI_DIAG_REC, "sinais": bea[:8], "clientmatch": {"historico": cmh[:10], **({k: v for k, v in (vbr or {}).items() if k != "beacons"})}}
+    # pontos saudáveis (não pesam; ajudam a mostrar quando está tudo bem)
+    if snr is not None and snr >= 25:
+        ok_.append(f"Sinal bom: SNR de {int(snr)} dB.")
+    if bz is not None and bz < 50:
+        ok_.append(f"Canal com folga: {int(bz)}% de ocupação.")
+    if rt is not None and rt < 10:
+        ok_.append(f"Retransmissão normal: {rt}%.")
+    if p and p["sucesso_pct"] == 100 and (p.get("media") or 0) < 50:
+        ok_.append(f"Ping 100% com média de {p['media']:.0f} ms.")
+    if vbr and vbr.get("v11"):
+        ok_.append("Suporta 802.11v (aceita sugestão de troca de AP).")
+    return {"evidencias": ev, "insights": ins, "ok": ok_, "rec": WIFI_DIAG_REC, "sinais": bea[:8], "clientmatch": {"historico": cmh[:10], **({k: v for k, v in (vbr or {}).items() if k != "beacons"})}}
 
 
 def wifi_rotas_ap():

@@ -1285,7 +1285,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .wd-site .nb span.ok,.wd-site .nb span.al,.wd-site .nb span.fa{font-size:11px;margin-top:3px}
 .dg-c{border-radius:18px;padding:18px;margin-bottom:14px}
 .dg-tm{position:relative;margin:8px 4px 0;padding-top:6px}
-.dg-bar{height:14px;border-radius:999px;background:linear-gradient(90deg,#1f6feb,#58a6ff 30%,#8b7cf6 50%,#f0b429 70%,#e3891d)}.dg-bar.nz{background:linear-gradient(90deg,#24413a,#2f6f57 50%,#24413a)}
+.dg-bar{height:14px;border-radius:999px;background:linear-gradient(90deg,#1f6feb,#58a6ff 30%,#8b7cf6 50%,#f0b429 70%,#e3891d)}.dg-bar.nz{background:linear-gradient(90deg,#1f5f46,#3fb984 50%,#1f5f46)}
 .dg-pt{position:absolute;top:0;width:26px;height:26px;margin-left:-13px;border-radius:50%;background:#0d1117;border:3px solid #e6edf3;box-shadow:0 0 0 5px rgba(230,237,243,.12),0 8px 18px rgba(0,0,0,.55);transition:left 1s cubic-bezier(.2,.8,.2,1)}
 .dg-esc{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:10px}.dg-esc b{color:var(--ink2);font-weight:600}.dg-esc span:last-child{text-align:right}
 .dg-vd{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0 2px}.dg-vd b{font-size:20px;letter-spacing:-.2px}
@@ -1307,6 +1307,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .dg-s .b{height:9px;border-radius:6px;background:#1b222c;overflow:hidden}.dg-s .b i{display:block;height:100%;border-radius:6px}.dg-s>b{text-align:right;font-family:var(--mono);font-weight:600}
 .dg-cm{display:flex;flex-direction:column;gap:5px;margin-top:4px}
 .dg-cm>div{display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:center;font-size:12px;padding:6px 10px;border-radius:10px;background:var(--deep);border:1px solid var(--line)}
+.dg-cm>.wf-vz{display:block;text-align:left;padding:10px 12px}
 .dg-cm time{font-family:var(--mono);color:var(--muted);font-size:11.5px}.dg-cm span{font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dg-md{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--c)}
 .wa-tb tbody tr{cursor:pointer;transition:background .12s}.wa-tb tbody tr:hover td{background:#161d27}
@@ -9244,7 +9245,8 @@ function wfDiagEvid() {  // evidências do cliente (servidor) + as da AP, quando
     if (mc.length) ev.push({lado: 'rede', peso: 1, cat: 'rf', texto: `${mc.length} AP${mc.length > 1 ? 's' : ''} vizinha${mc.length > 1 ? 's' : ''} no mesmo canal (${mc.slice(0, 2).map(v => `${v.ap} ${v.snr} dB`).join(', ')}).`});
     (a.radio_stats || []).filter(r => r.banda === bc).forEach(r => {
       if (r.retry_pct >= 100) ev.push({lado: 'rede', peso: 2, cat: 'ap', texto: `O rádio ${r.banda.replace('.', ',')} da AP retransmite ${Math.round(r.retry_pct)}% dos quadros.`});
-      if (r.resets >= 1000) ev.push({lado: 'rede', peso: 2, cat: 'ap', texto: `${wfN(r.resets)} resets do rádio ${r.banda.replace('.', ',')} da AP.`});
+      const um = /^(\d+)d:(\d+)h/.exec((a.detalhes || {}).uptime || ''), dias = um ? +um[1] + um[2] / 24 : null, pd = dias ? r.resets / dias : null;
+      if (pd != null ? pd >= 5 : r.resets >= 1000) ev.push({lado: 'rede', peso: pd != null && pd >= 24 ? 2 : 1, cat: 'ap', texto: `Rádio ${r.banda.replace('.', ',')} da AP instável: ${wfN(r.resets)} resets${pd != null ? ` em ${Math.round(dias)} dias de uptime, cerca de ${Math.round(pd)} por dia` : ''}.`});
     });
     if (/^0d:/.test((a.detalhes || {}).uptime || '')) ev.push({lado: 'rede', peso: 1, cat: 'ap', texto: `A AP reiniciou há menos de 24 h (${a.detalhes.uptime}).`});
   }
@@ -9253,26 +9255,32 @@ function wfDiagEvid() {  // evidências do cliente (servidor) + as da AP, quando
 function wfDiagHtml() {
   const d = WF.d.diagnostico, ev = wfDiagEvid(); if (!d || !ev) return '';
   const soma = l => ev.filter(e => e.lado === l).reduce((s, e) => s + e.peso, 0), R = soma('rede'), D = soma('disp'), T = R + D;
-  const lado = !T ? '' : D > R ? 'disp' : 'rede', dom = T ? Math.max(R, D) / T : 0;
-  const cats = {}; ev.filter(e => e.lado === lado).forEach(e => cats[e.cat] = (cats[e.cat] || 0) + e.peso);
-  const cat = Object.keys(cats).sort((x, y) => cats[y] - cats[x])[0];
-  const pos = T ? D / T * 100 : 50;
-  const vd = !T ? 'Nenhum problema identificado' : R === D ? 'Indefinido: evidências equilibradas' : (lado === 'disp' ? 'Problema no dispositivo' : 'Problema na rede Wi-Fi') + (cat && !(lado === 'disp' && cat === 'dispositivo') ? ` · ${DG_CAT[cat]}` : '');
-  const cf = !T ? ['Sem evidências', '#3fb984'] : T >= 5 && dom >= .7 ? ['Confiança alta', '#3fb984'] : T >= 3 && dom >= .6 ? ['Confiança média', '#e3b341'] : ['Confiança baixa', '#8b949e'];
+  // nível: até 1 ponto = saudável · 2 a 5 = atenção · 6 ou mais = problema. Lado: só quando um dos dois tem 70% ou mais do peso
+  const niv = T <= 1 ? 'ok' : T >= 6 ? 'pr' : 'at', dom = T ? Math.max(R, D) / T : 0;
+  const lado = niv === 'ok' ? '' : dom >= .7 ? (D > R ? 'disp' : 'rede') : 'ambos';
+  const topo = l => { const c = {}; ev.filter(e => l === 'ambos' || e.lado === l).forEach(e => c[e.cat] = (c[e.cat] || 0) + e.peso); return Object.keys(c).sort((x, y) => c[y] - c[x])[0]; };
+  const cat = lado ? topo(lado) : null;
+  const pos = niv === 'ok' ? 50 : D / T * 100;
+  const pre = niv === 'pr' ? 'Problema' : 'Atenção';
+  const vd = niv === 'ok' ? 'Ambiente saudável' : lado === 'ambos' ? `${pre} na rede e no dispositivo` : lado === 'disp' ? `${pre} no dispositivo` : `${pre} na rede Wi-Fi${cat ? ' · ' + DG_CAT[cat] : ''}`;
+  const corV = niv === 'ok' ? '#3fb984' : lado === 'disp' ? '#f0b429' : lado === 'ambos' ? '#e3891d' : '#58a6ff';
+  const cf = niv === 'ok' ? ['Sem problemas', '#3fb984'] : dom >= .7 && T >= 5 ? ['Confiança alta', '#3fb984'] : T >= 3 ? ['Confiança média', '#e3b341'] : ['Confiança baixa', '#8b949e'];
   const pip = p => `<span class="p">${[1, 2, 3].map(i => `<u class="${i <= p ? 'on' : ''}"></u>`).join('')}</span>`;
-  const evs = ev.slice().sort((x, y) => y.peso - x.peso).map(e => `<div class="dg-e" style="--c:${DG_COR[e.lado]}"><i></i><span>${esc(e.texto)}<em>${e.lado === 'disp' ? 'Aponta para o dispositivo' : 'Aponta para a rede'} · ${esc(DG_CAT[e.cat] || e.cat)}</em></span><span data-dica="Peso ${e.peso} de 3">${pip(e.peso)}</span></div>`).join('') || '<div class="wf-vz">Nenhuma evidência de problema nas saídas coletadas.</div>';
-  const recK = lado === 'disp' ? 'dispositivo' : cat;
-  const rec = T && recK && d.rec[recK] ? `<div class="dg-rec"><b>Recomendação</b>${esc(d.rec[recK])}</div>` : '';
-  const ins = (d.insights || []).map(x => `<div class="dg-in">${esc(x)}</div>`).join('');
+  const evs = ev.slice().sort((x, y) => y.peso - x.peso).map(e => `<div class="dg-e" style="--c:${DG_COR[e.lado]}"><i></i><span>${esc(e.texto)}<em>${e.lado === 'disp' ? 'Aponta para o dispositivo' : 'Aponta para a rede'} · ${esc(DG_CAT[e.cat] || e.cat)}</em></span><span data-dica="Peso ${e.peso} de 3">${pip(e.peso)}</span></div>`).join('')
+    + (d.ok || []).map(t => `<div class="dg-e" style="--c:#3fb984"><i></i><span>${esc(t)}<em>Ponto saudável</em></span><span></span></div>`).join('')
+    || '<div class="wf-vz">Nenhuma evidência nas saídas coletadas.</div>';
+  const recs = niv === 'ok' ? [] : lado === 'ambos' ? [...new Set([topo('rede'), 'dispositivo'].filter(Boolean))] : [lado === 'disp' ? 'dispositivo' : cat];
+  const rec = recs.filter(k => d.rec[k]).map(k => `<div class="dg-rec"><b>Recomendação${recs.length > 1 ? (k === 'dispositivo' ? ' · dispositivo' : ' · rede') : ''}</b>${esc(d.rec[k])}</div>`).join('');
+  const ins = (niv === 'ok' && !(d.insights || []).length ? '<div class="dg-in" style="border-color:rgba(63,185,132,.35);background:rgba(63,185,132,.07)">Nenhum indicador fora da referência: conexão, canal e AP dentro do esperado.</div>' : '') + (d.insights || []).map(x => `<div class="dg-in">${esc(x)}</div>`).join('');
   const sg = (d.sinais || []), cor = v => v >= -60 ? '#3fb984' : v >= -67 ? '#8fce5a' : v >= -72 ? '#e3b341' : '#f47067';
   const sgH = sg.length ? `<div class="dg-t">${wfIco('sinal', 14)} <span class="wf-tm" data-dica="Sinal com que cada AP ouve o dispositivo (virtual-beacon-report do ClientMatch, na Conductor). A AP associada fica destacada. Diferença de 10 dB ou mais para uma AP melhor indica dispositivo preso (sticky). Diferença de até 3 dB entre duas APs fortes indica cobertura sobreposta (ping-pong).">Como as APs ouvem o dispositivo</span></div><div class="dg-sg">${sg.map(b => `<div class="dg-s${b.associado ? ' as' : ''}"><span class="n"><a href="#/wifi/aps?ap=${encodeURIComponent(b.ap)}">${esc(b.ap)}</a>${b.associado ? '<em>associado</em>' : ''}</span><span class="b" data-dica="${esc(b.ap)}\n${esc(b.banda.replace('.', ','))} canal ${esc(b.canal)} · ${b.clientes != null ? b.clientes + ' clientes' : ''}\nAtualizado ${esc(b.atualizado)}"><i style="width:${Math.max(3, Math.min(100, (b.sinal + 95) / 60 * 100))}%;background:${cor(b.sinal)}"></i></span><b style="color:${cor(b.sinal)}">${b.sinal} dBm</b></div>`).join('')}</div>` : '';
   const cm = (d.clientmatch || {}), hi = cm.historico || [], mcor = x => x.aceito ? '#3fb984' : x.recusado || x.timeout ? '#f47067' : '#8b949e';
   const cmH = hi.length || cm.v11 != null ? `<div class="dg-t" style="margin-top:14px">${wfIco('roam', 14)} <span class="wf-tm" data-dica="Tentativas do ClientMatch de mover o dispositivo para outra AP (802.11v BTM). BTM-ACC: o dispositivo aceitou. BTM-REJ: recusou. BTM-TO: não respondeu.">ClientMatch</span>${cm.v11 != null ? `<span class="dg-pl" style="margin-left:auto">802.11v <b>${cm.v11 ? 'sim' : 'não'}</b> · steer <b>${cm.steer_suc ?? '-'}/${cm.steer_tent ?? '-'}</b> · recusas <b>${cm.btm_rej ?? 0}</b> · timeouts <b>${cm.btm_to ?? 0}</b></span>` : ''}</div>
     <div class="dg-cm">${hi.slice(0, 6).map(x => `<div><time>${esc(x.quando.slice(5, 16))}</time><span data-dica="${esc(x.motivo)}\nSinal origem ${x.sinal_s ?? '-'} · destino ${x.sinal_t ?? '-'} dBm">${esc(x.ap_s)} → ${esc(x.ap_t)}</span><span class="dg-md" style="--c:${mcor(x)}">${esc(x.modo || x.status)}</span></div>`).join('') || '<div class="wf-vz">Nenhuma tentativa de steering registrada.</div>'}</div>` : '';
-  return `<div class="card dg-c"><h3 style="margin:0 0 6px;font-size:15px;display:flex;align-items:center;gap:8px">${wfIco('busca')} <span class="wf-tm" data-dica="Cada evidência encontrada nas saídas empurra o ponteiro para a rede (Wi-Fi, AP, RF) ou para o dispositivo do cliente, com peso de 1 a 3. O veredito é o lado com mais peso.">Diagnóstico</span><span class="sub" style="font-weight:400;margin-left:auto;font-size:12px">${esc(WF.ap[WF.d.cliente.mac] && WF.ap[WF.d.cliente.mac].ok ? 'Cliente, ClientMatch e AP' : 'Cliente e ClientMatch')}</span></h3>
-    <div class="dg-tm"><div class="dg-bar${T ? '' : ' nz'}"></div><span class="dg-pt" style="left:${pos}%" data-dica="Rede ${R} · Dispositivo ${D}"></span></div>
+  return `<div class="card dg-c"><h3 style="margin:0 0 6px;font-size:15px;display:flex;align-items:center;gap:8px">${wfIco('busca')} <span class="wf-tm" data-dica="Cada evidência pesa de 1 a 3 para a rede (Wi-Fi, AP, RF) ou para o dispositivo. Até 1 ponto no total: ambiente saudável (barra verde). De 2 a 5: atenção. 6 ou mais: problema. O lado só é apontado quando concentra 70% do peso; senão o veredito é rede e dispositivo.">Diagnóstico</span><span class="sub" style="font-weight:400;margin-left:auto;font-size:12px">${esc(WF.ap[WF.d.cliente.mac] && WF.ap[WF.d.cliente.mac].ok ? 'Cliente, ClientMatch e AP' : 'Cliente e ClientMatch')}</span></h3>
+    <div class="dg-tm"><div class="dg-bar${niv === 'ok' ? ' nz' : ''}"></div><span class="dg-pt" style="left:${pos}%;${niv === 'ok' ? 'border-color:#3fb984;box-shadow:0 0 0 5px rgba(63,185,132,.2),0 8px 18px rgba(0,0,0,.55)' : ''}" data-dica="Rede ${R} · Dispositivo ${D}"></span></div>
     <div class="dg-esc"><span><b>Wi-Fi / AP</b><br>peso ${R}</span><span><b>Dispositivo</b><br>peso ${D}</span></div>
-    <div class="dg-vd"><b style="color:${!T ? '#3fb984' : lado === 'disp' ? '#f0b429' : '#58a6ff'}">${esc(vd)}</b><span class="dg-cf" style="--c:${cf[1]}">${cf[0]}</span></div>
+    <div class="dg-vd"><b style="color:${corV}">${esc(vd)}</b><span class="dg-cf" style="--c:${cf[1]}">${cf[0]}</span></div>
     <div class="dg-g"><div><div class="dg-t">Evidências</div><div class="dg-ev">${evs}</div></div><div><div class="dg-t dg-esp" aria-hidden="true">&nbsp;</div>${ins}${rec}${sgH}${cmH}</div></div></div>`;
 }
 function wfDiagDesenhar() { const el = $('#wf_diag'); if (el && WF.d && !WF.vz) el.innerHTML = wfDiagHtml(); }
@@ -11345,7 +11353,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 159;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 160;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));
