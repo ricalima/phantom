@@ -4430,7 +4430,7 @@ async function lgComparar(wrap, d, cores, horas, quando) {
   const G = r.grafos[fam], L = G.lados || {}, mAntes = {}, mAgora = {};
   // comparação por ligação (AS > AS) e por posição do AS: um AS que deixou de ser upstream direto e passou a aparecer como trânsito
   // (ex.: Claro atrás da Telefonica) fica vermelho no Antes, mesmo continuando na foto do Agora em outro nível
-  const E = {}; G.arestas.forEach(([a, b, w, ant]) => E[a + '>' + b] = [w, ant || 0]);
+  const E = {...(G.arestas_cmp || {})}; G.arestas.forEach(([a, b, w, ant]) => E[a + '>' + b] = [w, ant || 0]);
   const nivelEm = g => { const m = {}; (g ? g.nos : []).forEach(n => m[n.asn] = n.nivel); return m; }, nA = nivelEm(L.antes), nG = nivelEm(L.agora);
   const entra = (g, asn, i) => (g ? g.arestas : []).filter(e => String(e[1]) === String(asn)).reduce((t, e) => t + ((E[e[0] + '>' + e[1]] || [0, 0])[i]), 0);
   (L.antes ? L.antes.nos : []).forEach(n => { if (n.nivel && nG[n.asn] !== n.nivel && !entra(L.antes, n.asn, 0)) mAntes[n.asn + ':' + n.nivel] = 'rm'; });
@@ -4825,7 +4825,7 @@ function lgMapaDesenhar(el, prefixos, d, filtroIni, guardaFiltro) {
   desenhar();
 }
 async function lgMostrar(alvo, tq, d, ir) {
-  const pre = (!d.ativo ? '<div class="card aci-proto"><span style="font-size:18px">○</span><div><b>Consulta do Looking Glass desligada</b><div class="sub">Ligue em Looking Glass › Configuração.</div></div></div>' : '') + (d.fonte && d.fonte.ok === false ? `<div class="falhou">${esc(d.fonte.erro)}</div>` : '');
+  const pre = (!d.ativo ? '<div class="card aci-proto"><span style="font-size:18px">○</span><div><b>Consulta do Looking Glass desligada</b><div class="sub">Ligue em Looking Glass › Configuração.</div></div></div>' : '') + (d.fonte && d.fonte.ok === false ? (/timed out|tempo|timeout/i.test(d.fonte.erro || '') ? `<div class="card aci-proto" style="border-color:#6b5520;background:#1a160c"><span style="font-size:18px;color:#e3b341">!</span><div><b>Última coleta incompleta</b><div class="sub" data-dica="${esc(d.fonte.erro)}">O RIPEstat não respondeu a tempo${d.fonte.quando ? ` na coleta das ${esc(d.fonte.quando.slice(11, 16))}` : ''}, mesmo depois de 3 tentativas. Os dados exibidos são da última coleta concluída; uma nova tentativa ocorre na próxima rodada.</div></div></div>` : `<div class="falhou">${esc(d.fonte.erro)}</div>`) : '');
   let x, foco = '', monit = true;
   const m = d.asns.find(a => a.tipo === 'prefixo' ? a.consulta === alvo : 'AS' + a.asn === alvo.toUpperCase().replace(/^(\d)/, 'AS$1'));
   if (m && m.tipo === 'prefixo' && !m.pendente && !tq) x = {asn: m.asn, nome: m.nome, _pfx: Object.assign({}, m.prefixos[0], {grafos: m.grafos}), _consulta: m.consulta, _chave: m.chave, rotulo: m.rotulo};
@@ -11496,7 +11496,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 165;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 167;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));

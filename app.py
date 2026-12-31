@@ -20,8 +20,8 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
-PHANTOM_VERSAO = "1.24.3"
-PHANTOM_BUILD = 165
+PHANTOM_VERSAO = "1.24.5"
+PHANTOM_BUILD = 167
 PHANTOM_BUILD_DATA = "2026-12-31"
 import hashlib
 import hmac
@@ -5187,8 +5187,23 @@ def _lg_get(chamada, **params):
     params["sourceapp"] = "phantom"
     url = f"{base}/data/{chamada}/data.json?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers={"User-Agent": "Phantom-LookingGlass/1.0", "Accept": "application/json"})
-    with saida_abrir(req, 30) as r:  # proxy só pelo HTTPS_PROXY do ambiente, como o httpx
-        d = json.loads(r.read(20 * 1024 * 1024).decode("utf-8", "replace"))
+    import urllib.error
+    for tent, tempo in enumerate((30, 60, 90)):  # o RIPEstat às vezes demora (looking-glass e bgp-state são pesados): tenta de novo com mais folga
+        try:
+            with saida_abrir(req, tempo) as r:  # proxy só pelo HTTPS_PROXY do ambiente, como o httpx
+                d = json.loads(r.read(20 * 1024 * 1024).decode("utf-8", "replace"))
+            break
+        except (TimeoutError, socket.timeout) as ex:
+            if tent == 2:
+                raise TimeoutError(f"o RIPEstat não respondeu a tempo em {chamada} (3 tentativas: 30, 60 e 90 s)") from ex
+        except urllib.error.HTTPError as ex:
+            if ex.code < 500 or tent == 2:
+                raise
+        except urllib.error.URLError as ex:
+            if not isinstance(getattr(ex, "reason", None), (TimeoutError, socket.timeout)) or tent == 2:
+                raise
+        _lg_estado["retentativas"] = _lg_estado.get("retentativas", 0) + 1
+        time.sleep(2 + 3 * tent)
     _lg_estado["chamadas"] += 1
     if d.get("status") not in (None, "ok"):
         raise RuntimeError(f"{chamada}: {d.get('status')} {d.get('messages') or ''}"[:200])
@@ -6016,6 +6031,9 @@ def lg_comparar(asn, horas=None, quando=None):
         if g:
             g["caminhos_antes"] = len(pb)
             g["lados"] = {"antes": _lg_montar(asn, fam, cb, total=len(pb)), "agora": _lg_montar(asn, fam, ca, total=len(pa))}  # fotos lado a lado
+            # contagem completa (agora, antes) de toda ligação desenhada nas fotos: o grafo combinado corta os ASs menores
+            ks = {(str(e[0]), str(e[1])) for lado in g["lados"].values() if lado for e in lado["arestas"]}
+            g["arestas_cmp"] = {f"{x}>{y}": [ca[2].get((x, y), 0), cb[2].get((x, y), 0)] for x, y in ks}
             out["grafos"][fam] = g
         mud = []
         for k in set(ca[2]) | set(cb[2]):
