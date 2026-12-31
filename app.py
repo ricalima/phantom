@@ -20,8 +20,8 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
-PHANTOM_VERSAO = "1.21.1"
-PHANTOM_BUILD = 151
+PHANTOM_VERSAO = "1.22.0"
+PHANTOM_BUILD = 152
 PHANTOM_BUILD_DATA = "2026-12-31"
 import hashlib
 import hmac
@@ -371,7 +371,7 @@ CFG_PADRAO = {
     "dom_namecheap_url": "https://api.namecheap.com/xml.response",
     "ferr_rdap_url": "https://rdap.org",
     "lg_ativo": "1", "lg_intervalo_min": "15", "lg_asns": "", "lg_url": "https://stat.ripe.net",
-    "wifi_dash_ativo": "1", "wifi_dash_intervalo_min": "5",  # Wi-Fi › Dashboard: coletor da visão geral
+    "wifi_dash_ativo": "1", "wifi_dash_intervalo_min": "5", "wifi_dash_intervalo_seg": "",  # Wi-Fi › Dashboard: coletor da visão geral
     "cloud_ativo": "1", "cloud_intervalo_min": "5", "cloud_aws": "1", "cloud_azure": "1", "cloud_akamai": "1",
     "cloud_akamai_urls": "https://www.akamaistatus.com",
     "cloud_aws_urls": "https://status.aws.amazon.com/rss/all.rss", "cloud_azure_urls": "https://azure.status.microsoft/en-us/status/feed/",
@@ -12300,12 +12300,24 @@ def wifi_dash_montar(sw, sync, red, apdb, mds, dur_ms):
         s_["aps_down"] += 0 if a["up"] else 1
         if a["md"]:
             s_["mds"][a["md"]] += 1
-    par_site = {}
+    # controller -> site: 1) o nome da controller contém o código do site (SPCTARUBA01 → SPCT, ARUBA-MC-SP-JUL-01 → SP-JUL);
+    # 2) senão, o site com mais APs atendidos pelo par (ignorando "Outros" quando há outro site)
+    for a in aps:  # MD de cada AP pelo show ap active do próprio MD (o ap database pode trazer IP de VIP/Conductor)
+        x = aps_md.get(a["nome"])
+        if x and x.get("md") and a["md"] != x["md"]:
+            sites[a["site"]]["mds"][x["md"]] += 1
+    al = lambda t: re.sub(r"[^A-Z0-9]", "", (t or "").upper())  # noqa: E731
+    cand = sorted((s_ for s_ in sites if s_ != "Outros" and len(al(s_)) >= 2), key=lambda s_: -len(al(s_)))
+    votos = {}
     for s_ in sites.values():
-        for md, _ in s_["mds"].most_common():
-            par_site.setdefault(_wifi_par(md), s_["site"])
+        for md, k in s_["mds"].items():
+            votos.setdefault(_wifi_par(md), Counter())[s_["site"]] += k
     for c in ctrls:
-        c["site"] = par_site.get(c["par"])
+        nome = al(c["nome"])
+        por_nome = next((s_ for s_ in cand if al(s_) in nome), None)
+        v = votos.get(c["par"], Counter())
+        bons = [(k, n) for k, n in v.most_common() if k != "Outros"]
+        c["site"] = por_nome or (bons[0][0] if bons else (v.most_common(1)[0][0] if v else None))
     for s_ in sites.values():
         s_["controllers"] = [c["nome"] for c in ctrls if c.get("site") == s_["site"]]
         s_["andares"] = sorted(([k, v] for k, v in por_andar.get(s_["site"], {}).items()), key=lambda x: x[0])
@@ -12471,20 +12483,34 @@ def wifi_dash_gravar(foto):
         c.execute("DELETE FROM wifi_serie WHERE quando < ?", (lim_d,))
 
 
+WIFI_DASH_SEG_MIN, WIFI_DASH_SEG_MAX = 60, 3600
+
+
+def wifi_dash_intervalo_seg(conf=None):
+    """Intervalo do coletor em segundos (wifi_dash_intervalo_seg; sem ele, o antigo wifi_dash_intervalo_min)."""
+    conf = conf or cfg()
+    try:
+        seg = int(conf.get("wifi_dash_intervalo_seg") or 0) or int(conf.get("wifi_dash_intervalo_min") or 5) * 60
+    except (TypeError, ValueError):
+        seg = 300
+    return max(WIFI_DASH_SEG_MIN, min(WIFI_DASH_SEG_MAX, seg))
+
+
 def trabalhador_wifi_dash():
     time.sleep(20)
     while True:
-        intervalo = 300
+        intervalo, t0 = 300, time.monotonic()
         try:
             conf = cfg()
-            intervalo = max(2, min(60, int(conf.get("wifi_dash_intervalo_min") or 5))) * 60
+            intervalo = wifi_dash_intervalo_seg(conf)
             if conf.get("wifi_dash_ativo", "1") == "1" and wifi_rotas_dash()[0]:
                 wifi_dash_coletar()
             else:
                 batida("wifi-dash", "desligado ou sem API no HUB")
         except Exception as ex:  # noqa: BLE001
             batida("wifi-dash", f"erro: {str(ex)[:150]}")
-        _wifi_dash_agora.wait(intervalo)
+        # o intervalo conta do início da coleta; se a coleta demorar mais que ele, a próxima começa logo (com 5 s de folga)
+        _wifi_dash_agora.wait(max(5, intervalo - (time.monotonic() - t0)))
         _wifi_dash_agora.clear()
 
 
@@ -12507,7 +12533,7 @@ async def wifi_dash_api(req):
     conf = cfg()
     return j({"ok": True, "foto": foto, "historico": {"de": ext[0], "ate": ext[1], "fotos": ext[2]},
               "coletor": {**_wifi_dash_estado, "ativo": conf.get("wifi_dash_ativo", "1") == "1", "intervalo_min": int(conf.get("wifi_dash_intervalo_min") or 5),
-                          "rota_conductor": cond_r["nome"] if cond_r else None, "rota_md": md_r["nome"] if md_r else None,
+                          "intervalo_seg": wifi_dash_intervalo_seg(conf), "rota_conductor": cond_r["nome"] if cond_r else None, "rota_md": md_r["nome"] if md_r else None,
                           "credencial_ok": all(api_credenciais("aruba")[:2])}})
 
 
@@ -12552,9 +12578,19 @@ async def wifi_dash_config_api(req):
         return erro("Sem permissão.", 403)
     b = await corpo(req)
     novos = {}
-    if "intervalo_min" in b:
+    if "intervalo_seg" in b:
+        try:
+            seg = int(b["intervalo_seg"])
+        except (TypeError, ValueError):
+            return erro("Intervalo inválido.")
+        if not WIFI_DASH_SEG_MIN <= seg <= WIFI_DASH_SEG_MAX:
+            return erro("O intervalo precisa ficar entre 1:00 e 60:00.")
+        novos["wifi_dash_intervalo_seg"] = str(seg)
+        novos["wifi_dash_intervalo_min"] = str(max(1, round(seg / 60)))
+    elif "intervalo_min" in b:
         try:
             novos["wifi_dash_intervalo_min"] = str(max(2, min(60, int(b["intervalo_min"]))))
+            novos["wifi_dash_intervalo_seg"] = ""
         except (TypeError, ValueError):
             return erro("Intervalo inválido.")
     if "ativo" in b:
