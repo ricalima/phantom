@@ -8861,7 +8861,7 @@ function wdDesenhar() {
   const pior = ctr.filter(x => x.ping && x.ping.media != null).sort((a, b) => b.ping.media - a.ping.media)[0];
   const ks = `<div class="wf-ks">
     ${wfKpi('user', 'Connected Clients', wfN(k.clientes), '', `${f.sites.length} escritórios`, '#58a6ff', null, 'Dispositivos conectados em todas as controllers no momento da coleta.')}
-    ${wfKpi('ap', 'Access Points', wfN(k.aps - k.aps_down), '/ ' + wfN(k.aps), k.aps_down ? `${k.aps_down} fora do ar` : 'Todos no ar', k.aps_down ? '#f47067' : '#3fb984', null, 'APs no ar (Up) sobre o total cadastrado na Conductor (show ap database).')}
+    ${wfKpi('ap', 'Access Points', wfN(k.aps - k.aps_down), '/ ' + wfN(k.aps), k.aps_total_conductor != null && k.aps_total_conductor !== k.aps ? `Conductor informa ${wfN(k.aps_total_conductor)}` : k.aps_down ? `${k.aps_down} fora do ar` : 'Todos no ar', k.aps_total_conductor != null && k.aps_total_conductor !== k.aps ? '#e3b341' : k.aps_down ? '#f47067' : '#3fb984', null, 'APs no ar (Up) sobre o total cadastrado na Conductor (show ap database long), incluindo APs em modo monitor.')}
     ${wfKpi('lap', 'Controllers', wfN(ctrOk), '/ ' + wfN(k.controllers), k.controllers - ctrOk ? `${k.controllers - ctrOk} com falha` : 'Todas respondendo', k.controllers - ctrOk ? '#f47067' : '#3fb984', null, 'Controllers (MDs) do show switches que responderam a coleta.')}
     ${wfKpi('sinal', 'Degraded Clients', k.degradados == null ? '-' : wfN(k.degradados), '', k.degradados == null ? 'Sem o client-table na API do MD' : `${wfN(k.degradados / Math.max(1, k.medidos) * 100, 1)}% de ${wfN(k.medidos)} medidos`, k.degradados == null ? '#58a6ff' : k.degradados / Math.max(1, k.medidos) >= .15 ? '#f47067' : k.degradados ? '#e3b341' : '#3fb984', null, 'Clientes com SNR abaixo de 25 dB ou Client health abaixo de 70 (show ap debug client-table).\nReferência: SNR 25 dB ou mais bom · 15 a 24 atenção · abaixo de 15 ruim.')}
     ${wfKpi('vel', 'Gateway Latency', wfN(k.ping_medio, 1), 'ms', pior ? `pior: ${esc(pior.nome)} ${wfN(pior.ping.media, 1)} ms` : '', WD_COR[wdCor(k.ping_pior, 50, 100)] || '#58a6ff', null, 'Ping de cada controller até o próprio gateway (lido do show ip route).\nReferência: abaixo de 50 ms normal · 50 a 100 ms atenção · acima de 100 ms problema.')}
@@ -11152,7 +11152,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 156;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 157;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));

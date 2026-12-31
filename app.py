@@ -20,8 +20,8 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
-PHANTOM_VERSAO = "1.22.4"
-PHANTOM_BUILD = 156
+PHANTOM_VERSAO = "1.22.5"
+PHANTOM_BUILD = 157
 PHANTOM_BUILD_DATA = "2026-12-31"
 import hashlib
 import hmac
@@ -12045,20 +12045,27 @@ def wifi_db_sync(lines):
             "destinos": [{"alvo": a.strip(), "ip": b.strip(), "ok": c.lower() == "succeeded"} for a, b, c in pares]}
 
 
+_WIFI_NAO_AP = re.compile(r"(?i)^(name|ap|total|flags|-+|\(.*)$")  # cabeçalho, rodapé e legenda das tabelas do AOS
+
+
 def wifi_ap_database(lines):
-    out = []
+    """Linhas do show ap database long. A AP é reconhecida pela estrutura da linha (IP na 4ª coluna e status Up/Down),
+    não pelo nome, para contar também APs com nome de fábrica (MAC) ou outro padrão."""
+    out = {}
     for l in lines:
         t = l.split()
-        if len(t) < 5 or not re.match(r"(?i)^APM?-?[A-Z]", t[0]):
+        if len(t) < 5 or _WIFI_NAO_AP.match(t[0]):
+            continue
+        tem_ip = bool(re.fullmatch(_WIFI_IP, t[3]))
+        if not tem_ip and not (t[3] in ("Up", "Down") and re.search(r"\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b", l.lower())):  # AP fora do ar sem IP na coluna
             continue
         si = next((i for i, x in enumerate(t) if i >= 3 and x in ("Up", "Down")), None)
         if si is None:
             continue
         up = _wifi_up_seg(t[si + 1]) if t[si] == "Up" and si + 1 < len(t) else None
         ips = [x for x in t[si + 1:] if re.fullmatch(_WIFI_IP, x)]
-        out.append({"nome": t[0], "grupo": t[1], "tipo": t[2], "ip": t[3] if re.fullmatch(_WIFI_IP, t[3]) else "", "up": t[si] == "Up", "uptime_s": up,
-                    "md_ip": ips[0] if ips else ""})
-    return out
+        out[t[0]] = {"nome": t[0], "grupo": t[1], "tipo": t[2], "ip": t[3] if tem_ip else "", "up": t[si] == "Up", "uptime_s": up, "md_ip": ips[0] if ips else ""}
+    return list(out.values())
 
 
 def wifi_user_table(lines):
@@ -12081,7 +12088,7 @@ def wifi_ap_active(lines):
     out = []
     for l in lines:
         t = l.split()
-        if len(t) < 5 or not re.match(r"(?i)^APM?-?[A-Z]", t[0]):
+        if len(t) < 5 or _WIFI_NAO_AP.match(t[0]) or not (re.fullmatch(_WIFI_IP, t[2]) or re.search(r":(?:2\.4|5|6)GHz-", l)):
             continue
         rad = [{"modo": m[0], "banda": m[1], "canal": m[3], "eirp": float(m[4]), "clientes": int(m[6])}
                for m in re.findall(r"\b(\w+):((?:2\.4|5|6)GHz)-(\w+):([^/\s]+)/([\d.]+)/([\d.]+)/(\d+)", l)]
@@ -12095,7 +12102,7 @@ def wifi_radio_summary_todos(lines):
     out = []
     for l in lines:
         t = l.split()
-        if len(t) < 6 or not re.match(r"(?i)^APM?-?[A-Z]", t[0]):
+        if len(t) < 6 or _WIFI_NAO_AP.match(t[0]):
             continue
         m = re.search(r"\s((?:2\.4|5|6)GHz)\s+(\S+)\s+([\d.]+)/([\d.]+)\s+(-?\d+)/(\d+)/(\d+)", l)
         if m:
@@ -12400,7 +12407,7 @@ def wifi_dash_montar(sw, sync, red, apdb, mds, dur_ms):
         "conductor": {**next(({"nome": s["nome"], "ip": s["ip"], "versao": s.get("versao"), "modelo": s.get("modelo"), "status": s["status"]} for s in sw if s["tipo"] == "Conductor"), {}),
                       "sync": sync, "redundancia": red},
         "controllers": ctrls,
-        "kpi": {"clientes": tot, "aps": len([a for a in aps if not a["monitor"]]), "aps_down": sum(1 for a in aps if not a["up"]),
+        "kpi": {"clientes": tot, "aps": len(aps), "aps_monitor": sum(1 for a in aps if a["monitor"]), "aps_down": sum(1 for a in aps if not a["up"]),
                 "controllers": len(ctrls), "controllers_down": sum(1 for c in ctrls if c["status"] != "up" or c.get("erro")),
                 "ping_medio": round(sum(pings) / len(pings), 1) if pings else None, "ping_pior": max(pings) if pings else None,
                 "aps_cheios": sum(1 for a in ativos if (a["clientes"] or 0) >= WIFI_AP_CHEIO), "aps_lotados": sum(1 for a in ativos if (a["clientes"] or 0) >= WIFI_AP_LOTADO),
@@ -12498,6 +12505,10 @@ def wifi_dash_coletar(quem="sistema"):
                 _wifi_dash_estado["progresso"] = f"{i}/{len(mds_sw)} controllers"
         dur = int((time.time() - t0) * 1000)
         foto = wifi_dash_montar(sw, sync, red, apdb, mds, dur)
+        tot = next((int(m.group(1)) for l in pc.get("apdb", []) if (m := re.search(r"(?i)Total\s+APs\s*:\s*(\d+)", l))), None)
+        foto["kpi"]["aps_total_conductor"] = tot  # "Total APs:N" do rodapé, para conferir a leitura
+        if tot is not None and tot != len(apdb):
+            print(f"{agora()} wifi-dash: show ap database long diz Total APs:{tot}, mas foram lidas {len(apdb)} linhas de AP", flush=True)
         wifi_dash_gravar(foto)
         _wifi_dash_estado.update(erro=None, dur_ms=dur)
         batida("wifi-dash", f"{foto['kpi']['clientes']} clientes · {len(mds_sw)} MDs · {dur} ms")
