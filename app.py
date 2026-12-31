@@ -18,6 +18,11 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 (e, opcional, por fabricante: SSH_USUARIO_JUNIPER, SSH_SENHA_CISCO_IOS ...).
 """
 import contextvars
+
+# Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
+PHANTOM_VERSAO = "1.20.0"
+PHANTOM_BUILD = 142
+PHANTOM_BUILD_DATA = "2026-12-30"
 import hashlib
 import hmac
 import secrets
@@ -6520,6 +6525,7 @@ async def sessao(req):
     u = req.state.usuario
     return j({"ok": True, "logado": bool(u), "usuario": pub_usuario(u) if u else None,
               "setup": total_usuarios() == 0, "modo": "real", "tacacs": tacacs_ligado(),
+              "versao": {"versao": PHANTOM_VERSAO, "build": PHANTOM_BUILD, "data": PHANTOM_BUILD_DATA},
               "tls": tls_resumo_sessao() if u and u["perfil"] == "admin" else {"ativo": TLS_ATIVO}})
 
 
