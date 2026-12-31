@@ -8650,6 +8650,7 @@ async function wfApCarregar(mac) {
   WF.ap[mac] = {carregando: true}; wfApDesenhar();
   let r; try { r = await api('/api/wifi/ap?mac=' + encodeURIComponent(mac)); } catch { r = {ok: false, erro: 'Falha na consulta.'}; }
   WF.ap[mac] = r;
+  if (WF.d && WF.d.cliente.mac === mac) wfRuidoDoAp(r);
   if (r.saude) WF.saude[mac] = r.saude;  // rota única com o system-status
   else if (r.ok) wfSaudeCarregar(mac);  // rota de saúde separada (compatibilidade)
   if (WF.d && WF.d.cliente.mac === mac && !WF.vz) { wfApDesenhar(); wfAtualizarExtras(); }
@@ -8684,6 +8685,18 @@ function wfLotCor(n) {  // até 34 normal; 35 amarelo, ficando vermelho até 40;
   if (n == null || n < 35) return null;
   const t = Math.min(1, (n - 35) / 5), m = (x, y) => Math.round(x + (y - x) * t);
   return `rgb(${m(227, 244)},${m(179, 112)},${m(65, 103)})`;
+}
+function wfKpiRuido(m) {
+  return wfKpi('ruido', 'Channel Noise', wfN(m.ruido_dbm), 'dBm', `${m.ruido_fonte === 'ap' ? 'Noise Floor do rádio do AP · ' : ''}Channel Frame Error ${wfN(m.canal_erro_pct)}%`, wfNiv(m.ruido_dbm, -85, -75), null, 'Ruído de fundo do canal medido pelo AP (interferência de outras redes e equipamentos). Quanto mais negativo, melhor.\nReferência: -85 dBm ou menos normal · -85 a -75 atenção · acima de -75 problema.');
+}
+function wfRuidoDoAp(r) {  // a controladora devolveu Channel Noise 0 (sem medição): usa o Noise Floor do rádio do AP na banda do cliente
+  const d = WF.d; if (!d || !r || !r.ok || d.metricas.ruido_dbm != null) return;
+  const rd = (r.radios || []).find(x => x.banda === d.metricas.banda && x.ruido < 0); if (!rd) return;
+  const n = rd.ruido; d.metricas.ruido_dbm = n; d.metricas.ruido_fonte = 'ap';
+  d.analises.push({nivel: n <= -85 ? 'ok' : n <= -75 ? 'al' : 'fa', titulo: `Ruído do canal ${n} dBm`,
+    texto: (n <= -85 ? 'Ambiente limpo.' : n <= -75 ? 'Ruído elevado: pode haver interferência de outros equipamentos.' : 'Ruído alto: interferência forte no canal.') + ` Noise Floor do rádio ${rd.banda.replace('.', ',')} do AP.`,
+    faixa: '-85 dBm ou menos normal (quanto mais negativo, melhor) · -85 a -75 atenção · acima de -75 problema'});
+  const k = $('#wf_kru'); if (k) k.innerHTML = wfKpiRuido(d.metricas);
 }
 function wfKpiAp(a) {  // KPI de clientes no AP (chega com a API do AP)
   const cl = a && a.ok ? a.clientes : null, cor = cl ? (wfLotCor(cl.total) || '#3fb984') : '#58a6ff';
@@ -8777,7 +8790,7 @@ function wfDesenhar(vz, topo = '') {  // vz: layout com os cards vazios (antes d
     ${wfKpi('retry', 'Tx Retry', wfN(m.tx_retry_pct, 1), '%', `${wfN(m.tx_retry)} de ${wfN(m.tx_frames)} quadros`, wfNiv(m.tx_retry_pct, 10, 20), m.tx_retry_pct, 'Percentual de pacotes que o AP precisou reenviar ao cliente porque não chegaram na primeira tentativa.\nReferência: abaixo de 10% normal · 10 a 20% atenção · acima de 20% problema.')}
     ${wfKpi('ack', 'Tx Missed ACKs', wfN(m.tx_missed_ack_pct, 1), '%', `${wfN(m.tx_missed_ack)} ACKs perdidos`, wfNiv(m.tx_missed_ack_pct, 10, 20), m.tx_missed_ack_pct, 'Pacotes enviados pelo AP que ficaram sem a confirmação de recebimento (ACK) do cliente.\nReferência: abaixo de 10% normal · 10 a 20% atenção · acima de 20% problema.')}
     ${wfKpi('canal', 'Channel Busy 64s', wfN(m.busy_64s), '%', `Canal ${esc(m.canal || '-')} · 1s ${wfN(m.busy_1s)}% · 4s ${wfN(m.busy_4s)}%`, wfNiv(m.busy_64s, 50, 70), m.busy_64s, 'Percentual do tempo em que o canal do AP esteve ocupado (média de 64 segundos). Canal ocupado faz todo mundo esperar para transmitir.\nReferência: abaixo de 50% normal · 50 a 70% atenção · acima de 70% congestionado.')}
-    ${wfKpi('ruido', 'Channel Noise', wfN(m.ruido_dbm), 'dBm', `Channel Frame Error ${wfN(m.canal_erro_pct)}%`, wfNiv(m.ruido_dbm, -85, -75), null, 'Ruído de fundo do canal medido pelo AP (interferência de outras redes e equipamentos). Quanto mais negativo, melhor.\nReferência: -85 dBm ou menos normal · -85 a -75 atenção · acima de -75 problema.')}
+<div id="wf_kru" style="display:contents">${wfKpiRuido(m)}</div>
     ${wfKpi('vel', 'Ping Latency', m.ping ? wfN(m.ping.media, 0) : '-', 'ms', m.ping ? `${m.ping.recebidos}/${m.ping.enviados} respostas · min ${wfN(m.ping.min, 0)} · max ${wfN(m.ping.max, 0)} ms` : '', !m.ping ? '#58a6ff' : m.ping.sucesso_pct < 100 ? '#f47067' : (m.ping.media || 0) >= 100 ? '#e3b341' : '#3fb984', null, 'Tempo de ida e volta de um ping da controladora até o dispositivo (inclui o trecho Wi-Fi).\nReferência: 100% de resposta e média abaixo de 50 ms.')}
     ${wfKpi('deauth', 'Deauths', vz ? '-' : wfN(tr.deauth.length), '', vz ? '' : esc(c.deauth_ultimo || 'Nenhum registro'), tr.deauth.length >= 5 ? '#e3b341' : '#3fb984', null, 'Desconexões do cliente registradas pelo Conductor (Client Trail Info).\nReferência: até 2 por dia é comum · 3 ou mais no mesmo dia merece atenção.')}
     ${wfKpi('roam', 'Roamings', vz ? '-' : wfN(roams), '', vz ? '' : tr.alertas[0] ? 'Último em ' + esc(tr.alertas[0].quando) : 'Nenhum registro', '#bc8cff', null, 'Trocas de AP (roaming) registradas pelo Conductor. Trocar ao andar pelo escritório é normal; muitas trocas com o dispositivo parado indicam APs com sinal parecido disputando o cliente.')}<div id="wf_kap" style="display:contents">${wfKpiAp(null)}</div></div>`;

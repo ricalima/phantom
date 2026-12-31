@@ -11204,7 +11204,8 @@ def wifi_interpretar(results):
     m = {
         "snr": n(A, "Client SNR") if n(A, "Client SNR") is not None else n(S, "Rx Last SNR"),
         "rx_last_snr": n(S, "Rx Last SNR"), "ack_snr": n(S, "Rx Last ACK SNR"),
-        "canal": A.get("Channel"), "ruido_dbm": -ruido if ruido and ruido > 0 else ruido,
+        "canal": A.get("Channel"), "ruido_dbm": (-ruido if ruido > 0 else ruido) if ruido else None,  # 0 = a controladora não mediu: usa o ruído do rádio (API do AP)
+       
         "banda": pm.group(1) if pm else None, "geracao": gen.get(pm.group(2)) if pm else None, "largura_mhz": int(pm.group(3)) if pm else None, "ss": int(pm.group(4)) if pm else None,
         "cap_largura_mhz": int(capm.group(3)) if capm else None, "cap_ss": int(capm.group(4)) if capm else None, "cap_geracao": gen.get(capm.group(2)) if capm else None,
         "taxa_max_mbps": round(n(S, "Max Negotiated Tx Rate (Kbps)") / 1000, 1) if n(S, "Max Negotiated Tx Rate (Kbps)") else None,
