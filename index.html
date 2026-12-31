@@ -4370,13 +4370,13 @@ function lgGrafoSvg(g, coresUp, op = {}) {  // op.cols/op.W: versão compacta (l
   const ars = g.arestas.map(([a, b, w, ant]) => {
     const A = pos[a], B = pos[b]; if (!A || !B) return '';
     const x1 = A.x + NW, y1 = A.y + NH / 2, x2 = B.x - 7, y2 = B.y + NH / 2, cx = (x2 - x1) * .5;
-    const st = (op.marca || {})[b] || ((op.marca || {})[a] === 'rm' ? 'rm' : '') || (!cmp ? '' : !w ? 'rm' : !ant ? 'nv' : w <= ant * .5 ? 'rd' : '');
+    const st = (op.aresta ? op.aresta(a, b) : '') || (!cmp ? '' : !w ? 'rm' : !ant ? 'nv' : w <= ant * .5 ? 'rd' : '');
     const cor = st === 'rm' ? '#f47067' : st === 'nv' ? '#3fb950' : st === 'rd' ? '#e3b341' : String(a) === orig ? (coresUp[b] || '#adbac7') : '#8b949e';
-    const ww = st === 'rm' ? ant : w;
+    const ww = st === 'rm' ? (ant ?? w) : w;
     return `<path class="lg-ge${st ? ' ' + st : ''}" data-a="${a}" data-b="${b}" d="M${x1},${y1} C${x1 + cx},${y1} ${x2 - cx},${y2} ${x2},${y2}" stroke="${cor}" stroke-width="${(1.1 + 5 * Math.sqrt(ww / mx)).toFixed(2)}" marker-end="url(#lgseta${st ? '-' + st : ''})" style="--c:${cor}"><title>AS${a} → AS${b}: ${cmp ? `antes ${ant}, agora ${w}` : w} caminho(s)</title></path>`;
   }).join('');
   const nos = Object.values(pos).map(({x, y, n}) => {
-    const mk = (op.marca || {})[n.asn];
+    const mk = (op.marca || {})[n.asn + ':' + n.nivel];
     const sumiu = mk === 'rm' || (n.peso_antes !== undefined && !n.peso && n.peso_antes), novo = mk === 'nv' || (n.peso_antes === 0 && n.peso), caiu = !mk && !sumiu && n.peso_antes && n.peso <= n.peso_antes * .5;
     const c = sumiu ? '#f47067' : novo ? '#3fb950' : caiu ? '#e3b341' : n.nivel === 0 ? '#7ee2a8' : n.nivel === 1 ? (coresUp[n.asn] || '#6cb6ff') : '#6cb6ff';
     return `<g class="lg-gn${n.nivel === 0 ? ' o' : ''}${sumiu ? ' rm' : ''}" data-n="${n.asn}" data-dica-tit="AS${n.asn}" data-dica="${esc(n.nome || 'Nome não disponível')}\n${n.peso_antes !== undefined ? `antes ${n.peso_antes}, agora ${n.peso} caminho(s)` : n.peso + ' caminho(s) passam por este AS'}">
@@ -4428,9 +4428,17 @@ async function lgComparar(wrap, d, cores, horas, quando) {
   if (!fam) { alvo.innerHTML = '<div class="sub">Sem caminhos para comparar.</div>'; return; }
   const mud = r.mudancas[fam] || [], cor = {'Adjacency Lost': 'rd', 'New Adjacency': 'ok', Changed: 'al'};
   const G = r.grafos[fam], L = G.lados || {}, mAntes = {}, mAgora = {};
-  G.nos.forEach(n => { if (n.peso_antes && !n.peso) mAntes[n.asn] = 'rm'; if (!n.peso_antes && n.peso) mAgora[n.asn] = 'nv'; });
-  const lado = (t, g, m, q) => `<div class="lg-ll"><div class="lg-llh"><b>${t}</b><span class="sub">${esc(q)} · ${g ? g.caminhos : 0} caminhos</span></div>${g ? lgGrafoSvg(g, cores, {cols: 3, W: 760, marca: m}) : '<div class="sub" style="padding:24px">Sem caminhos neste momento.</div>'}</div>`;
-  const visLado = `<div class="lg-lls">${lado('Antes', L.antes, mAntes, sdBgpDt(r.antes))}${lado('Agora', L.agora, mAgora, 'looking-glass')}</div>`;
+  // comparação por ligação (AS > AS) e por posição do AS: um AS que deixou de ser upstream direto e passou a aparecer como trânsito
+  // (ex.: Claro atrás da Telefonica) fica vermelho no Antes, mesmo continuando na foto do Agora em outro nível
+  const E = {}; G.arestas.forEach(([a, b, w, ant]) => E[a + '>' + b] = [w, ant || 0]);
+  const nivelEm = g => { const m = {}; (g ? g.nos : []).forEach(n => m[n.asn] = n.nivel); return m; }, nA = nivelEm(L.antes), nG = nivelEm(L.agora);
+  const entra = (g, asn, i) => (g ? g.arestas : []).filter(e => String(e[1]) === String(asn)).reduce((t, e) => t + ((E[e[0] + '>' + e[1]] || [0, 0])[i]), 0);
+  (L.antes ? L.antes.nos : []).forEach(n => { if (n.nivel && nG[n.asn] !== n.nivel && !entra(L.antes, n.asn, 0)) mAntes[n.asn + ':' + n.nivel] = 'rm'; });
+  (L.agora ? L.agora.nos : []).forEach(n => { if (n.nivel && nA[n.asn] !== n.nivel && !entra(L.agora, n.asn, 1)) mAgora[n.asn + ':' + n.nivel] = 'nv'; });
+  const stAntes = (a, b) => { const e = E[a + '>' + b]; return !e ? '' : !e[0] ? 'rm' : e[0] <= e[1] * .5 ? 'rd' : ''; };
+  const stAgora = (a, b) => { const e = E[a + '>' + b]; return e && !e[1] && e[0] ? 'nv' : ''; };
+  const lado = (t, g, m, q, fa) => `<div class="lg-ll"><div class="lg-llh"><b>${t}</b><span class="sub">${esc(q)} · ${g ? g.caminhos : 0} caminhos</span></div>${g ? lgGrafoSvg(g, cores, {cols: 3, W: 760, marca: m, aresta: fa}) : '<div class="sub" style="padding:24px">Sem caminhos neste momento.</div>'}</div>`;
+  const visLado = `<div class="lg-lls">${lado('Antes', L.antes, mAntes, sdBgpDt(r.antes), stAntes)}${lado('Agora', L.agora, mAgora, 'looking-glass', stAgora)}</div>`;
   LG_GCTX._cmpVis = LG_GCTX._cmpVis || 'lado';
   alvo.innerHTML = `<div class="lg-gvis wd-rg" style="margin-bottom:10px"><button class="${LG_GCTX._cmpVis === 'lado' ? 'on' : ''}" data-gvis="lado">Lado a lado</button><button class="${LG_GCTX._cmpVis === 'dif' ? 'on' : ''}" data-gvis="dif">Diferenças</button></div>
     <div class="lg-gleg"><span><i class="l n"></i>sem mudança</span><span><i class="l rm"></i>ligação perdida</span><span><i class="l rd"></i>ligação reduzida</span><span><i class="l nv"></i>ligação nova</span><span class="sub" data-dica="${esc(`Antes: tabela BGP dos coletores RIS (bgp-state) no momento escolhido.\nAgora: looking-glass do RIS, quase em tempo real.${lgRisAtraso(r) ? '\nO RIS ainda não processou o momento pedido; a comparação usa o último momento disponível.' : ''}`)}">${esc(sdBgpDt(r.antes))}${lgRisAtraso(r) ? ` (RIS disponível até ${esc(lgRisAtraso(r))})` : ''} comparado com agora · ${r.grafos[fam].caminhos_antes} caminhos antes, ${r.grafos[fam].caminhos} agora</span></div>
@@ -11488,7 +11496,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 164;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 165;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));
