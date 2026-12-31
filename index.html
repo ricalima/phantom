@@ -1212,6 +1212,78 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .sobre-kv{width:100%;display:grid;grid-template-columns:1fr auto;gap:8px 16px;padding:14px 16px;border-radius:14px;background:var(--deep);border:1px solid var(--line);font-size:13px;text-align:left}
 .sobre-kv span{color:var(--muted)}.sobre-kv b{font-family:var(--mono);font-weight:600;text-align:right}
 .sobre-aviso{width:100%;font-size:12.5px;color:#e3b341;background:rgba(227,179,65,.08);border:1px solid rgba(227,179,65,.3);border-radius:12px;padding:10px 12px;text-align:left}
+.wd-ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+.wd-st{font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}.wd-st b{color:var(--ink)}
+.wd-pulso{width:8px;height:8px;border-radius:50%;background:#58a6ff;animation:wdPulso 1.2s ease-in-out infinite}
+@keyframes wdPulso{50%{opacity:.25;transform:scale(.7)}}
+.wd-qq{display:inline-flex;align-items:center;gap:6px;padding:0 10px;height:34px;border-radius:12px;border:1px solid var(--line);background:var(--deep);color:var(--muted)}
+.wd-qq input{background:none;border:0;color:var(--ink);font:inherit;font-size:12.5px;color-scheme:dark;outline:none}
+.wd-ctl .btn{border-radius:12px}
+.wd-vazio{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:40px 20px;color:var(--muted)}.wd-vazio b{color:var(--ink);font-size:15px}.wd-vazio span{max-width:620px;font-size:13px}
+.wd-tl{margin-bottom:14px}
+.wd-rg{display:flex;gap:4px}.wd-rg button{background:var(--deep);border:1px solid var(--line);color:var(--muted);border-radius:10px;padding:4px 10px;font-size:12px;cursor:pointer}.wd-rg button.on{background:#1f6feb22;border-color:#1f6feb88;color:#79b8ff}
+.wd-leg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.wd-leg button{display:inline-flex;align-items:center;gap:6px;background:var(--deep);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;color:var(--ink2);cursor:pointer}
+.wd-leg button i{width:9px;height:9px;border-radius:50%}.wd-leg button b{font-family:var(--mono);font-weight:600;color:var(--ink)}.wd-leg button.off{opacity:.4}
+.wd-svg{width:100%;height:230px;display:block}.wd-hc{cursor:pointer}.wd-hc:hover line{stroke-opacity:.5}
+.wd-sites{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;margin-bottom:14px}
+.wd-site{border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.wd-site .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.wd-site .hd>div:first-child{display:flex;flex-direction:column;gap:3px}.wd-site .hd b{font-size:15px}.wd-site .hd span{font-size:12px;color:var(--muted)}
+.wd-site .nb{text-align:right}.wd-site .nb b{font-size:26px;line-height:1;font-family:var(--mono)}.wd-site .nb span{display:block;font-size:11px;color:var(--muted)}
+.wd-site em.fa{color:#f47067;font-style:normal}
+.wd-site .cs{display:flex;flex-wrap:wrap;gap:6px}
+.wd-site .cc{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:10px;background:var(--deep);border:1px solid var(--line);font-size:11.5px;font-family:var(--mono)}
+.wd-site .cc i{width:8px;height:8px;border-radius:50%;background:#3fb984;box-shadow:0 0 0 3px rgba(63,185,132,.15)}.wd-site .cc.fa i{background:#f47067;box-shadow:0 0 0 3px rgba(244,112,103,.18)}
+.wd-site .cc em{font-style:normal;font-family:inherit;color:var(--muted);font-size:10.5px;padding-left:5px;border-left:1px solid var(--line)}
+.wd-site .lt{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}.wd-site .lt b{font-family:var(--mono)}
+.wd-site .an{display:flex;align-items:flex-end;gap:4px;height:72px;padding-top:4px;border-top:1px solid var(--line)}
+.wd-site .an>div{flex:1;min-width:10px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}
+.wd-site .an>div span{display:block;width:100%;max-width:26px;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,#58a6ff,#1f6feb)}
+.wd-site .an>div em{font-style:normal;font-size:10px;color:var(--muted);font-family:var(--mono)}
+#wd .ok{color:#3fb984}#wd .al{color:#e3b341}#wd .fa{color:#f47067}
+#wd .wf-ks{grid-template-columns:repeat(7,minmax(0,1fr))}@media (max-width:1400px){#wd .wf-ks{grid-template-columns:repeat(4,minmax(0,1fr))}}@media (max-width:700px){#wd .wf-ks{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.wd-tbw{overflow-x:auto;border-radius:12px;border:1px solid var(--line)}
+.wd-tb{width:100%;border-collapse:collapse;font-size:12.5px;white-space:nowrap}
+.wd-tb th{text-align:left;font-weight:600;color:var(--muted);font-size:11.5px;padding:9px 10px;background:#121821;border-bottom:1px solid var(--line)}
+.wd-tb td{padding:8px 10px;border-bottom:1px solid #1b222c;vertical-align:top}.wd-tb tr:last-child td{border-bottom:0}
+.wd-tb td .sub{display:block;font-size:11px;margin-top:2px}.wd-tb td b{font-family:var(--mono);font-weight:600}
+.wd-tb tr.er td{background:rgba(244,112,103,.05)}
+.wd-vr{display:inline-block;padding:2px 7px;border-radius:7px;background:var(--deep);border:1px solid var(--line);font-size:11px;margin:0 4px 3px 0;color:var(--muted)}.wd-vr.m{color:#3fb984;border-color:rgba(63,185,132,.4)}
+.wd-ps{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;background:#3fb984}.wd-ps.fa{background:#f47067}
+.wd-cond{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;margin-top:12px}
+.wd-cond>div{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;background:#121821;font-size:12.5px}.wd-cond span{color:var(--muted);font-size:11.5px}.wd-cond em{font-style:normal;color:var(--muted);font-size:11.5px}
+.wd-top{display:flex;flex-direction:column;gap:6px}
+.wd-top>div{display:grid;grid-template-columns:170px 1fr 34px;gap:10px;align-items:center;font-size:12.5px}
+.wd-top .n{font-family:var(--mono);display:flex;flex-direction:column;overflow:hidden}.wd-top .n em{font-family:var(--sans,inherit);font-style:normal;font-size:11px;color:var(--muted)}
+.wd-top .b{position:relative;height:9px;border-radius:6px;background:#1b222c}.wd-top .b i{display:block;height:100%;border-radius:6px}
+.wd-top .b u{position:absolute;top:-3px;bottom:-3px;width:1px;background:#e3b34199}.wd-top .b u.r{background:#f4706799}
+.wd-top b{text-align:right;font-family:var(--mono)}
+.wd-rf{display:flex;flex-direction:column;gap:3px}
+.wd-rf>div{display:grid;grid-template-columns:1.4fr .9fr 1.2fr .5fr .7fr;gap:10px;align-items:center;font-size:12.5px;padding:6px 8px;border-radius:8px}
+.wd-rf>div:not(.h):nth-child(even){background:#121821}.wd-rf .h{color:var(--muted);font-size:11.5px}
+.wd-rf .n{font-family:var(--mono);display:flex;flex-direction:column}.wd-rf .n em{font-style:normal;font-size:11px;color:var(--muted);font-family:inherit}
+.wd-rf .u{display:flex;align-items:center;gap:8px}.wd-rf .u i{display:block;height:7px;border-radius:5px;flex:none;max-width:70%}.wd-rf .u b{font-family:var(--mono);font-weight:500}
+.wd-ls{display:flex;flex-direction:column;gap:4px;max-height:320px;overflow:auto}
+.wd-ls>div{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:7px 10px;border-radius:10px;background:#121821;font-size:12.5px}
+.wd-ls .n{font-family:var(--mono)}.wd-ls em{font-style:normal;color:var(--muted);font-size:11.5px}.wd-ls b{font-weight:600;font-size:12px}
+.wd-ds{display:flex;flex-direction:column;gap:7px}
+.wd-ds>div{display:grid;grid-template-columns:110px 1fr 48px;gap:10px;align-items:center;font-size:12.5px}
+.wd-ds span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wd-ds .b{height:9px;border-radius:6px;background:#1b222c;overflow:hidden}.wd-ds .b i{display:block;height:100%;border-radius:6px}.wd-ds b{text-align:right;font-family:var(--mono)}
+.wd-lg{display:flex;flex-direction:column;gap:5px}
+.wd-lg>div{display:grid;grid-template-columns:54px 1fr;gap:2px 12px;padding:8px 12px;border-radius:10px;background:#121821;font-size:12.5px}
+.wd-lg>div.fa{box-shadow:inset 3px 0 0 #f47067}.wd-lg>div.al{box-shadow:inset 3px 0 0 #e3b341}
+.wd-lg b{font-size:11px}.wd-lg .m{color:var(--ink2)}.wd-lg em{grid-column:2;font-style:normal;color:var(--muted);font-size:11px}
+.wd-site .nb span.ok,.wd-site .nb span.al,.wd-site .nb span.fa{font-size:11px;margin-top:3px}
+.wd-fx{display:flex;height:12px;border-radius:8px;overflow:hidden;gap:2px;margin-bottom:8px}.wd-fx i{display:block;height:100%}
+.wd-fxl{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted);margin-bottom:12px}.wd-fxl i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}.wd-fxl b{color:var(--ink);font-family:var(--mono);margin-left:6px}
+.wd-sg{display:grid;grid-template-columns:1fr 260px;gap:14px}@media (max-width:1000px){.wd-sg{grid-template-columns:1fr}}
+.wd-sn{display:flex;flex-direction:column;gap:3px;max-height:360px;overflow:auto}
+.wd-sn>a,.wd-sn>.h{display:grid;grid-template-columns:1.3fr 1.2fr .5fr .6fr .6fr;gap:10px;align-items:center;font-size:12.5px;padding:6px 8px;border-radius:8px;color:inherit;text-decoration:none}
+.wd-sn>.h{color:var(--muted);font-size:11.5px}.wd-sn>a:nth-child(even){background:#121821}.wd-sn>a:hover{background:#1b2a42}
+.wd-sn .n{font-family:var(--mono)}.wd-sn em{display:block;font-style:normal;font-size:11px;color:var(--muted);font-family:inherit}.wd-sn b{font-family:var(--mono);font-weight:600}
+.wd-sa{display:flex;flex-direction:column;gap:5px;font-size:12.5px}.wd-sa>b{font-size:12px;color:var(--muted);font-weight:500;margin-bottom:2px}
+.wd-sa>div{display:flex;justify-content:space-between;padding:7px 10px;border-radius:10px;background:#121821;font-family:var(--mono)}.wd-sa em{font-style:normal;color:#e3b341}
 .wf-apld{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);padding:14px 0}
 .wf-apld i{width:16px;height:16px;border-radius:50%;border:2px solid #3b82f6;border-top-color:transparent;animation:wfGira .8s linear infinite}
 .wf-rdw{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:16px;align-items:start}
@@ -1305,7 +1377,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       </div>
       <div class="grp">
         <button type="button" id="btwifi" class="pai" aria-expanded="false" aria-controls="subwifi"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M2 9a15 15 0 0 1 20 0"/><path d="M12 19.5h.01"/></svg><span class="rot" style="flex:1;text-align:left">Wi-Fi</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-        <div class="subm rot" id="subwifi" hidden><a href="#/wifi/client" data-r="wifi-client">Client Status</a></div>
+        <div class="subm rot" id="subwifi" hidden><a href="#/wifi/dashboard" data-r="wifi-dash">Dashboard</a><a href="#/wifi/client" data-r="wifi-client">Client Status</a></div>
       </div>
       <div class="grp">
         <button type="button" id="bteqx" class="pai" aria-expanded="false" aria-controls="subeqx"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span class="rot" style="flex:1;text-align:left">Equinix</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -1490,7 +1562,7 @@ $('#bteqx').onclick = () => {
   abrirSub('#bteqx', '#subeqx', $('#subeqx').hidden);
 };
 $('#btwifi').onclick = () => {
-  if (menu.classList.contains('fechado')) { location.hash = '#/wifi/client'; return; }
+  if (menu.classList.contains('fechado')) { location.hash = '#/wifi/dashboard'; return; }
   abrirSub('#btwifi', '#subwifi', $('#subwifi').hidden);
 };
 $('#btaci').onclick = () => {
@@ -7215,7 +7287,7 @@ async function rota() {
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
   $('#tb_pag').replaceChildren();  // tira o cabeçalho da página anterior da barra de cima: senão um id repetido (ex.: #sw_q de switch para switch) acha o elemento antigo
   const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/equinix') ? 'eqx' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/dominios') ? 'dom' : h.startsWith('/ferramentas') ? 'ferr' : h.startsWith('/admin') ? 'admin' : h.startsWith('/checklist') ? 'checklist' : h.startsWith('/wifi') ? 'wifi' : 'home';
-  const sub = sec === 'wifi' ? 'wifi-client' : sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/config') ? 'aci-config' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/switch') ? 'aci-sw' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/config') ? 'dns-config' : h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : h.startsWith('/f5/config') ? 'f5-config' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
+  const sub = sec === 'wifi' ? (h.startsWith('/wifi/dashboard') ? 'wifi-dash' : 'wifi-client') : sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/config') ? 'aci-config' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/switch') ? 'aci-sw' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/config') ? 'dns-config' : h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : h.startsWith('/f5/config') ? 'f5-config' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
@@ -7237,7 +7309,7 @@ async function rota() {
   if (sec === 'lg') { abrirSub('#btlg', '#sublg', true); return ({'lg-dash': () => viewLgDash(), 'lg-hist': () => location.replace('#/lg'), 'lg-consulta': () => viewLgConsulta(), 'lg-config': viewLgConfig}[sub] || viewLgDash)(); }
   if (sec === 'ferr') return viewFerramentas();
   if (sec === 'checklist') return viewChecklist();
-  if (sec === 'wifi') { abrirSub('#btwifi', '#subwifi', true); return viewWifiCliente(); }
+  if (sec === 'wifi') { abrirSub('#btwifi', '#subwifi', true); return h.startsWith('/wifi/dashboard') ? viewWifiDash() : viewWifiCliente(); }
   if (sec === 'eqx') { abrirSub('#bteqx', '#subeqx', true); const r = h.startsWith('/equinix/config') ? 'eqx-config' : h.startsWith('/equinix/temperatura') ? 'eqx-temp' : h.startsWith('/equinix/energia') ? 'eqx-energia' : h.startsWith('/equinix/mapa') ? 'eqx-mapa' : 'eqx-dash'; document.querySelectorAll('#subeqx a').forEach(a => a.classList.toggle('ativo', a.dataset.r === r)); return ({'eqx-config': viewEqxConfig, 'eqx-temp': viewEqxTemperatura, 'eqx-energia': viewEqxEnergia, 'eqx-mapa': viewEqxMapa, 'eqx-dash': viewEqx})[r](); }
   if (sec === 'dom') { abrirSub('#btdom', '#subdom', true); return (sub === 'dom-config' ? viewDomConfig : viewDominios)(); }
   if (sec === 'cloud') { abrirSub('#btcloud', '#subcloud', true); return ({'cloud-hist': () => viewCloudHist(), 'cloud-config': viewCloudConfig}[sub] || viewCloudDash)(); }
@@ -8543,6 +8615,11 @@ function viewWifiCliente() {
     <div id="wf" style="margin-top:16px"></div></div>`;
   const inp = $('#wf_q'), tp = () => { const v = inp.value.trim(), m = wfMac(v); $('#wf_tp').className = 'wf-tipo' + (v ? (m ? ' mac' : ' usr') : ''); $('#wf_tp').textContent = v ? (m ? 'MAC address' : 'Usuário') : '-'; };
   inp.oninput = tp; tp();
+  inp.addEventListener('paste', e => {  // cola só o texto puro (primeira linha, até 80 caracteres), sem o conteúdo formatado da área de transferência
+    e.preventDefault();
+    const t = ((e.clipboardData && e.clipboardData.getData('text/plain')) || '').split(/\r?\n/).map(x => x.trim()).find(Boolean) || '';
+    inp.setRangeText(t.slice(0, 80), inp.selectionStart, inp.selectionEnd, 'end'); tp();
+  });
   $('#wf_f').onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if (!v) return inp.focus(); const h = '#/wifi/client?q=' + encodeURIComponent(v); if (location.hash === h) wfConsultar(v); else location.hash = h; };
   if (q) wfConsultar(q);
   else { wfDesenhar(true); inp.focus(); }
@@ -8704,6 +8781,167 @@ function wfLotCor(n) {  // até 34 normal; 35 amarelo, ficando vermelho até 40;
   if (n == null || n < 35) return null;
   const t = Math.min(1, (n - 35) / 5), m = (x, y) => Math.round(x + (y - x) * t);
   return `rgb(${m(227, 244)},${m(179, 112)},${m(65, 103)})`;
+}
+// ---- Wi-Fi › Dashboard: visão geral do ambiente (coletor de tempos em tempos + histórico)
+const WD = {q: '', horas: 24, d: null, serie: null, off: {}, tm: null};
+const wdSiteNome = s => ({'SP-JUL': 'SP Julieta', 'RJM': 'RJ Mourisco', 'MIA': 'Miami', 'NY': 'New York'}[s] || s);
+const wdHora = t => t ? `${t.slice(8, 10)}/${t.slice(5, 7)} ${t.slice(11, 16)}` : '-';
+const wdUp = s => { if (s == null) return '-'; const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}min` : `${m}min`; };
+const wdCor = (v, a, b, inv) => v == null ? '' : (inv ? v <= b : v >= b) ? 'fa' : (inv ? v <= a : v >= a) ? 'al' : 'ok';
+const WD_COR = {ok: '#3fb984', al: '#e3b341', fa: '#f47067'};
+const WD_PAL = ['#58a6ff', '#3fb984', '#bc8cff', '#f0883e', '#e3b341', '#39c5cf', '#f778ba', '#a5d6ff', '#7ee787', '#d2a8ff'];
+
+async function viewWifiDash() {
+  $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo" style="flex-wrap:wrap;gap:12px"><div><div class="sub">Wi-Fi</div><h1 style="margin-top:4px">Dashboard</h1><div class="sub" style="margin-top:2px" id="wd_sub">Visão geral do ambiente via Aruba Mobility Conductor</div></div>
+    <div class="wd-ctl"><span class="wd-st" id="wd_st"></span><label class="wd-qq" data-dica="Mostra a coleta mais próxima antes deste horário">${wfIco('mov', 15)}<input type="datetime-local" id="wd_q" step="60"></label><button class="btn" id="wd_ag">Agora</button>${EU && EU.perfil !== 'leitura' ? '<button class="btn pri" id="wd_col">Coletar agora</button>' : ''}</div></div>
+    <div id="wd"><div class="vazio">Carregando…</div></div></div>`;
+  $('#wd_q').onchange = () => { WD.q = $('#wd_q').value; wdCarregar(); };
+  $('#wd_ag').onclick = () => { WD.q = ''; $('#wd_q').value = ''; wdCarregar(); };
+  const bc = $('#wd_col'); if (bc) bc.onclick = async () => { bc.disabled = true; const r = await api('/api/wifi/dashboard/coletar', {method: 'POST'}); if (!r.ok) { toast(r.erro || 'Falha ao iniciar a coleta.', true); bc.disabled = false; return; } WD.q = ''; $('#wd_q').value = ''; wdCarregar(); };
+  wdCarregar();
+}
+async function wdCarregar() {
+  clearTimeout(WD.tm);
+  const [r, s] = await Promise.all([api('/api/wifi/dashboard' + (WD.q ? '?quando=' + encodeURIComponent(WD.q) : '')), WD.serie && WD.serieH === WD.horas && !WD.q ? Promise.resolve(WD.serie) : api('/api/wifi/dashboard/serie?horas=' + WD.horas)]);
+  if (!$('#wd')) return;
+  if (!r.ok) { $('#wd').innerHTML = `<div class="falhou">${esc(r.erro || 'Falha ao carregar.')}</div>`; return; }
+  WD.d = r; if (s && s.ok) { WD.serie = s; WD.serieH = WD.horas; }
+  wdDesenhar();
+  const c = r.coletor, ag = !WD.q;
+  if (c.rodando) WD.tm = setTimeout(() => location.hash.startsWith('#/wifi/dashboard') && wdCarregar(), 3000);
+  else if (ag) WD.tm = setTimeout(() => location.hash.startsWith('#/wifi/dashboard') && (WD.serie = null, wdCarregar()), 60000);
+}
+function wdStatus() {
+  const r = WD.d, c = r.coletor, f = r.foto, b = $('#wd_col');
+  if (b) b.disabled = !!c.rodando;
+  $('#wd_st').innerHTML = c.rodando ? `<i class="wd-pulso"></i>Coletando${c.progresso ? ' · ' + esc(c.progresso) : ''}…`
+    : f ? `${WD.q ? 'Coleta de' : 'Atualizado em'} <b>${wdHora(f.quando)}</b> · ${wfN(f.dur_ms / 1000, 1)} s${!WD.q && c.ativo ? ` · a cada ${c.intervalo_min} min` : ''}${c.erro ? ` · <span style="color:#f47067" data-dica="${esc(c.erro)}">última coleta falhou</span>` : ''}` : '';
+}
+function wdDesenhar() {
+  const r = WD.d, f = r.foto, c = r.coletor;
+  wdStatus();
+  if (!f) {
+    $('#wd').innerHTML = `<div class="card wf-c wd-vazio">${wfIco('wifi', 30)}<b>${c.rodando ? 'Primeira coleta em andamento' : 'Nenhuma coleta ainda'}</b>
+      <span>${c.erro ? esc(c.erro) : !c.rota_conductor ? 'Crie no HUB de APIs a API "Wi-Fi Dashboard - Conductor" (show switches e show ap database) e a "Wi-Fi Dashboard - MD" (comandos de cada controller). Os modelos estão no editor de APIs.' : !c.rota_md ? 'Falta a API "Wi-Fi Dashboard - MD" no HUB de APIs.' : 'Clique em Coletar agora ou aguarde o próximo ciclo.'}</span></div>`;
+    return;
+  }
+  const k = f.kpi, ctr = f.controllers || [];
+  const ctrOk = ctr.filter(x => x.status === 'up' && !x.erro).length;
+  const pior = ctr.filter(x => x.ping && x.ping.media != null).sort((a, b) => b.ping.media - a.ping.media)[0];
+  const ks = `<div class="wf-ks">
+    ${wfKpi('user', 'Connected Clients', wfN(k.clientes), '', `${f.sites.length} escritórios`, '#58a6ff', null, 'Dispositivos conectados em todas as controllers no momento da coleta.')}
+    ${wfKpi('ap', 'Access Points', wfN(k.aps - k.aps_down), '/ ' + wfN(k.aps), k.aps_down ? `${k.aps_down} fora do ar` : 'Todos no ar', k.aps_down ? '#f47067' : '#3fb984', null, 'APs no ar (Up) sobre o total cadastrado na Conductor (show ap database).')}
+    ${wfKpi('lap', 'Controllers', wfN(ctrOk), '/ ' + wfN(k.controllers), k.controllers - ctrOk ? `${k.controllers - ctrOk} com falha` : 'Todas respondendo', k.controllers - ctrOk ? '#f47067' : '#3fb984', null, 'Controllers (MDs) do show switches que responderam a coleta.')}
+    ${wfKpi('sinal', 'Degraded Clients', k.degradados == null ? '-' : wfN(k.degradados), '', k.degradados == null ? 'Sem o client-table na API do MD' : `${wfN(k.degradados / Math.max(1, k.medidos) * 100, 1)}% de ${wfN(k.medidos)} medidos`, k.degradados == null ? '#58a6ff' : k.degradados / Math.max(1, k.medidos) >= .15 ? '#f47067' : k.degradados ? '#e3b341' : '#3fb984', null, 'Clientes com SNR abaixo de 25 dB ou Client health abaixo de 70 (show ap debug client-table).\nReferência: SNR 25 dB ou mais bom · 15 a 24 atenção · abaixo de 15 ruim.')}
+    ${wfKpi('vel', 'Gateway Latency', wfN(k.ping_medio, 1), 'ms', pior ? `pior: ${esc(pior.nome)} ${wfN(pior.ping.media, 1)} ms` : '', WD_COR[wdCor(k.ping_pior, 50, 100)] || '#58a6ff', null, 'Ping de cada controller até o próprio gateway (lido do show ip route).\nReferência: abaixo de 50 ms normal · 50 a 100 ms atenção · acima de 100 ms problema.')}
+    ${wfKpi('user', 'Saturated APs', wfN(k.aps_cheios), '', k.aps_lotados ? `${k.aps_lotados} com 40 ou mais` : 'nenhum com 40 ou mais', k.aps_lotados ? '#f47067' : k.aps_cheios ? '#e3b341' : '#3fb984', null, 'APs com 35 clientes ou mais.\nReferência: até 34 normal · 35 a 39 atenção · 40 ou mais problemático.')}
+    ${wfKpi('canal', 'RF Issues', wfN(k.radios_ocupados + k.radios_interf), '', `${wfN(k.radios_ocupados)} ocupados · ${wfN(k.radios_interf)} com interferência · ${wfN(k.radios)} rádios`, k.radios_ocupados + k.radios_interf ? '#e3b341' : '#3fb984', null, 'Rádios com utilização do canal de 70% ou mais, ou interferência de 20% ou mais (show ap radio-summary).')}</div>`;
+  $('#wd').innerHTML = ks + `<div class="card wf-c wd-tl"><h3>${wfIco('banda')} <span class="wf-tm" data-dica="Clique num ponto do gráfico para ver o dashboard daquele horário.">Clientes conectados</span><span class="sub wd-rg">${[[6, '6 h'], [24, '24 h'], [168, '7 dias'], [720, '30 dias']].map(([h, t]) => `<button class="${WD.horas === h ? 'on' : ''}" data-wdh="${h}">${t}</button>`).join('')}</span></h3><div id="wd_gc"></div></div>
+    <div class="wd-sites">${f.sites.map(s => wdSiteHtml(s, ctr)).join('')}</div>
+    <div class="card wf-c" style="margin-bottom:14px"><h3>${wfIco('lap')} Controllers<span class="sub">${esc(f.conductor.nome || '')}${f.conductor.versao ? ' · ' + esc(f.conductor.versao) : ''}</span></h3>${wdCtrlHtml(ctr)}${wdCondHtml(f.conductor)}</div>
+    <div class="wf-g2">${wdTopHtml(f.top_aps.slice(0, 12))}${wdRfHtml(f.radios_ruins)}</div>
+    ${f.sinal && k.medidos ? wdSinalHtml(f.sinal, k) : ''}
+    <div class="wf-g2">${wdListaHtml('Access Points fora do ar', 'down', f.aps_down, a => `<span class="n">${esc(a.nome)}</span><em>${esc(wdSiteNome(a.site))}${a.andar != null ? ' · andar ' + a.andar : ''}</em><b class="fa">Down</b>`, 'Todos os APs cadastrados estão no ar.', 'APs com status Down no show ap database da Conductor.')}
+      ${wdListaHtml('Reboots nas últimas 24 h', 'retry', f.reboots, a => `<span class="n">${esc(a.nome)}</span><em>${esc(wdSiteNome(a.site))}${a.andar != null ? ' · andar ' + a.andar : ''}</em><b class="al">ligado há ${wdUp(a.uptime_s)}</b>`, 'Nenhum AP reiniciou nas últimas 24 horas.', 'APs com uptime menor que 24 horas no show ap database.')}</div>
+    <div class="wf-g3">${wdDistHtml('SSID', 'wifi', f.clientes.ssid, k.clientes)}${wdDistHtml('Banda', 'banda', f.clientes.banda, k.clientes)}${wdDistHtml('Sistema operacional', 'lap', f.clientes.so, k.clientes)}</div>
+    ${wdLogsHtml(ctr)}`;
+  document.querySelectorAll('[data-wdh]').forEach(b => b.onclick = async () => { WD.horas = +b.dataset.wdh; WD.serie = null; const s = await api('/api/wifi/dashboard/serie?horas=' + WD.horas); if (s.ok) { WD.serie = s; WD.serieH = WD.horas; } document.querySelectorAll('[data-wdh]').forEach(x => x.classList.toggle('on', +x.dataset.wdh === WD.horas)); wdGrafico(); });
+  document.querySelectorAll('[data-wdsite]').forEach(b => b.onclick = () => { const el = b.closest('.wd-site'); el.classList.toggle('ab'); });
+  wdGrafico();
+}
+function wdGrafico() {
+  const el = $('#wd_gc'), s = WD.serie; if (!el) return;
+  if (!s || !s.tempos.length) { el.innerHTML = '<div class="vazio">O histórico aparece depois das primeiras coletas.</div>'; return; }
+  const sites = Object.keys(s.series).filter(k => k.startsWith('site:')).map(k => k.slice(5)).sort((a, b) => (s.series['site:' + b].at(-1) || 0) - (s.series['site:' + a].at(-1) || 0));
+  const series = [{chave: 'clientes', nome: 'Total', cor: '#e6edf3', v: s.series.clientes || []}, ...sites.map((x, i) => ({chave: 'site:' + x, nome: wdSiteNome(x), cor: WD_PAL[i % WD_PAL.length], v: s.series['site:' + x]}))];
+  el.innerHTML = `<div class="wd-leg">${series.map(x => `<button class="${WD.off[x.chave] ? 'off' : ''}" data-wdl="${esc(x.chave)}"><i style="background:${x.cor}"></i>${esc(x.nome)}<b>${wfN(x.v.at(-1))}</b></button>`).join('')}</div>${wdLinhas(s.tempos, series.filter(x => !WD.off[x.chave]))}`;
+  el.querySelectorAll('[data-wdl]').forEach(b => b.onclick = () => { WD.off[b.dataset.wdl] = !WD.off[b.dataset.wdl]; wdGrafico(); });
+  el.querySelectorAll('[data-wdt]').forEach(g => g.onclick = () => { WD.q = g.dataset.wdt.slice(0, 16); $('#wd_q').value = WD.q.replace(' ', 'T'); wdCarregar(); });
+}
+function wdLinhas(ts, series) {
+  const W = 1000, H = 230, pl = 44, pr = 12, pt = 12, pb = 26;
+  const vals = series.flatMap(s => s.v).filter(v => v != null);
+  if (!vals.length) return '<div class="vazio">Selecione ao menos uma série.</div>';
+  let mx = Math.max(...vals, 1); mx = Math.ceil(mx * 1.12);
+  const X = i => pl + (ts.length === 1 ? (W - pl - pr) / 2 : i * (W - pl - pr) / (ts.length - 1)), Y = v => pt + (mx - v) * (H - pt - pb) / mx;
+  let g = [0, .25, .5, .75, 1].map(f => { const v = mx * f; return `<line x1="${pl}" x2="${W - pr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#222a35" stroke-dasharray="3 5"/><text x="${pl - 8}" y="${Y(v).toFixed(1)}" fill="#7d8590" font-size="11" text-anchor="end" dominant-baseline="middle">${wfN(v)}</text>`; }).join('');
+  const longo = ts.length > 1 && (new Date(ts.at(-1).replace(' ', 'T')) - new Date(ts[0].replace(' ', 'T'))) > 36 * 3600e3;
+  const cada = Math.max(1, Math.ceil(ts.length / 9));
+  g += ts.map((t, i) => i % cada === 0 || i === ts.length - 1 ? `<text x="${X(i).toFixed(1)}" y="${H - 7}" fill="#7d8590" font-size="11" text-anchor="middle">${longo ? `${t.slice(8, 10)}/${t.slice(5, 7)}` : t.slice(11, 16)}</text>` : '').join('');
+  series.forEach(s => {
+    const P = s.v.map((v, i) => [i, v]).filter(p => p[1] != null);
+    if (s.chave === 'clientes' && P.length > 1) g += `<path d="M${X(P[0][0]).toFixed(1)},${Y(0)}${P.map(p => `L${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('')}L${X(P.at(-1)[0]).toFixed(1)},${Y(0)}Z" fill="#58a6ff" opacity=".07"/>`;
+    g += `<path d="${P.map((p, j) => `${j ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('')}" fill="none" stroke="${s.cor}" stroke-width="${s.chave === 'clientes' ? 2.6 : 1.8}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (P.length <= 40) g += P.map(p => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="${s.chave === 'clientes' ? 3.5 : 2.6}" fill="${s.cor}" stroke="#0d1117" stroke-width="1.2"/>`).join('');
+  });
+  const larg = ts.length === 1 ? W - pl - pr : (W - pl - pr) / (ts.length - 1);
+  g += ts.map((t, i) => `<g class="wd-hc" data-wdt="${t}" data-dica="${esc(`${wdHora(t)}\n${series.map(s => s.v[i] == null ? '' : `${s.nome}: ${wfN(s.v[i])}`).filter(Boolean).join('\n')}\nClique para ver este horário`)}"><rect x="${(X(i) - larg / 2).toFixed(1)}" y="${pt}" width="${Math.max(1, larg).toFixed(1)}" height="${H - pt - pb}" fill="transparent"/><line x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${pt}" y2="${H - pb}" stroke="#58a6ff" stroke-opacity="0"/></g>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="wd-svg" preserveAspectRatio="none">${g}</svg>`;
+}
+function wdSiteHtml(s, ctr) {
+  const cs = ctr.filter(c => c.site === s.site), mx = Math.max(1, ...s.andares.map(a => a[1]));
+  const ping = cs.map(c => c.ping && c.ping.media).filter(v => v != null);
+  return `<div class="card wd-site"><div class="hd" data-wdsite><div><b>${esc(wdSiteNome(s.site))}</b><span>${wfN(s.aps - s.aps_down)}/${wfN(s.aps)} APs${s.aps_down ? ` · <em class="fa">${s.aps_down} down</em>` : ''}</span></div><div class="nb"><b>${wfN(s.clientes)}</b><span>clientes</span>${s.medidos ? `<span class="${s.degradados ? (s.degradados / s.medidos >= .15 ? 'fa' : 'al') : 'ok'}" data-dica="Clientes com SNR abaixo de 25 dB ou Client health abaixo de 70">${wfN(s.degradados)} com sinal degradado</span>` : ''}</div></div>
+    <div class="cs">${cs.map(c => { const v = (c.vrrp || [])[0], eu = ((c.cluster || {}).membros || []).find(m => m.tipo === 'self'), ruim = c.status !== 'up' || c.erro || (c.fontes || []).some(p => p.ok === false);
+      return `<span class="cc ${ruim ? 'fa' : 'ok'}" data-dica="${esc(`${c.nome}${c.erro ? '\n' + c.erro : ''}${eu ? `\nCluster: ${eu.papel || ''} (${eu.status})` : ''}${v ? `\nVRRP ${v.id}: ${v.estado}` : ''}${c.ping ? `\nGateway ${c.gateway}: ${wfN(c.ping.media, 1)} ms` : ''}`)}"><i></i>${esc(c.nome)}${eu && eu.papel ? `<em>${esc(eu.papel)}</em>` : ''}${v ? `<em>${esc(v.estado)}</em>` : ''}</span>`; }).join('') || '<span class="sub">Sem controller identificada</span>'}</div>
+    ${ping.length ? `<div class="lt"><span>Gateway Latency</span><b class="${wdCor(Math.max(...ping), 50, 100)}">${wfN(Math.max(...ping), 1)} ms</b></div>` : ''}
+    <div class="an">${s.andares.length ? s.andares.map(([a, n]) => `<div data-dica="Andar ${a}: ${n} clientes"><span style="height:${Math.max(4, n / mx * 100)}%"></span><em>${a}</em></div>`).join('') : '<span class="sub">Sem clientes por andar</span>'}</div></div>`;
+}
+function wdCtrlHtml(ctr) {
+  const cel = (v, cls, t) => `<td class="${cls || ''}">${v}${t ? `` : ''}</td>`;
+  return `<div class="wd-tbw"><table class="wd-tb"><thead><tr><th>Controller</th><th>Site</th><th>Modelo · versão</th><th>Cluster</th><th>VRRP</th><th>Clientes</th><th>CPU</th><th>Memória</th><th>Disco</th><th>Temp.</th><th>Fontes</th><th>Uptime</th><th>Gateway</th><th>Latência</th><th>Logs</th></tr></thead><tbody>
+    ${ctr.map(c => { const eu = ((c.cluster || {}).membros || []).find(m => m.tipo === 'self'), vr = c.vrrp || [], ps = c.fontes || [];
+      if (c.erro) return `<tr class="er"><td><b>${esc(c.nome)}</b><span class="sub">${esc(c.ip)}</span></td><td>${esc(wdSiteNome(c.site || '-'))}</td><td colspan="13" class="fa">${esc(c.erro)}</td></tr>`;
+      return `<tr><td><b>${esc(c.nome)}</b><span class="sub">${esc(c.ip)}</span></td><td>${esc(wdSiteNome(c.site || '-'))}</td><td>${esc(c.modelo || '-')}<span class="sub">${esc(c.versao || '')}</span></td>
+        ${cel(c.cluster && c.cluster.ativo ? `${esc(eu && eu.papel || '-')}<span class="sub">${esc(c.cluster.perfil || '')}${(c.cluster.membros || []).some(m => m.status !== 'CONNECTED') ? ' · peer desconectado' : ''}</span>` : '<span class="sub">sem cluster</span>', (c.cluster.membros || []).some(m => m.status !== 'CONNECTED') ? 'fa' : '')}
+        <td>${vr.length ? vr.map(v => `<span class="wd-vr ${v.estado === 'MASTER' ? 'm' : ''}" data-dica="VRRP ${v.id}${v.desc ? ' · ' + esc(v.desc) : ''}\n${esc(v.ip || '')} · vlan ${v.vlan ?? '-'} · prioridade ${v.prioridade ?? '-'}">${v.id} ${esc(v.estado || '')}</span>`).join('') : '<span class="sub">-</span>'}</td>
+        <td>${wfN(c.usuarios)}</td>${cel(c.cpu != null ? wfN(c.cpu, 1) + '%' : '-', wdCor(c.cpu, 60, 80))}${cel(c.mem_pct != null ? wfN(c.mem_pct, 1) + '%' : '-', wdCor(c.mem_pct, 70, 85))}
+        ${cel(c.disco_pct != null ? c.disco_pct + '%' : '-', wdCor(c.disco_pct, 75, 90))}${cel(c.temp_cpu != null ? wfN(c.temp_cpu, 1) + ' °C' : '-', wdCor(c.temp_cpu, 60, 75))}
+        ${cel(ps.length ? ps.map(p => `<span class="wd-ps ${p.ok === false ? 'fa' : 'ok'}" data-dica="Fonte ${p.n}: ${p.ok === false ? 'com falha' : 'OK'}"></span>`).join('') : '-', '')}
+        <td>${esc(c.uptime_dias != null ? c.uptime_dias + ' dias' : '-')}</td><td>${esc(c.gateway || '-')}</td>
+        ${cel(c.ping ? `${wfN(c.ping.media, 1)} ms${c.ping.sucesso_pct < 100 ? `<span class="sub fa">${c.ping.sucesso_pct}% de resposta</span>` : ''}` : '-', c.ping ? (c.ping.sucesso_pct < 100 ? 'fa' : wdCor(c.ping.media, 50, 100)) : '')}
+        ${cel(c.log ? `<span class="${c.log.erros ? 'fa' : ''}">${c.log.erros} erros</span><span class="sub">${c.log.avisos} avisos</span>` : '-', '')}</tr>`; }).join('')}</tbody></table></div>`;
+}
+function wdCondHtml(k) {
+  const s = k.sync, r = k.redundancia;
+  if (!s && !r) return '';
+  return `<div class="wd-cond">${s ? `<div><span>Sincronismo do banco (L3)</span><b class="${s.l3_falhas ? 'al' : 'ok'}">${wfN(s.l3_tentativas)} sincronizações · ${wfN(s.l3_falhas)} falhas</b><em>Última: ${esc(s.ultima_l3 || '-')}</em></div>
+    ${(s.destinos || []).map(d => `<div><span>${esc(d.alvo)}</span><b class="${d.ok ? 'ok' : 'fa'}">${d.ok ? 'succeeded' : 'failed'}</b><em>${esc(d.ip)}</em></div>`).join('')}` : ''}
+    ${r ? `<div><span>Redundância da Conductor</span><b class="${r.configurada ? 'ok' : 'al'}">${r.configurada ? 'Configurada' : 'Não configurada'}</b><em>${esc(r.texto || '')}</em></div>` : ''}</div>`;
+}
+function wdSinalHtml(si, k) {
+  const fx = si.faixas || {}, tot = Math.max(1, (fx.bom || 0) + (fx.atencao || 0) + (fx.ruim || 0));
+  const barra = [['bom', 'SNR 25 dB ou mais', '#3fb984'], ['atencao', 'SNR 15 a 24 dB', '#e3b341'], ['ruim', 'SNR abaixo de 15 dB', '#f47067']];
+  return `<div class="card wf-c" style="margin-bottom:14px"><h3>${wfIco('sinal')} <span class="wf-tm" data-dica="Sinal de cada cliente medido pelo AP (Last Rx SNR) e Client health (C/R).\nDegradado: SNR abaixo de 25 dB ou Client health abaixo de 70.\nClique num cliente para abrir o Client Status.">Clientes com sinal degradado</span><span class="sub">show ap debug client-table</span></h3>
+    <div class="wd-fx">${barra.map(([c, t, cor]) => fx[c] ? `<i style="flex:${fx[c]};background:${cor}" data-dica="${t}: ${wfN(fx[c])} clientes (${wfN(fx[c] / tot * 100, 1)}%)"></i>` : '').join('')}</div>
+    <div class="wd-fxl">${barra.map(([c, t, cor]) => `<span><i style="background:${cor}"></i>${t}<b>${wfN(fx[c] || 0)}</b></span>`).join('')}</div>
+    <div class="wd-sg"><div class="wd-sn"><div class="h"><span>Cliente</span><span>AP</span><span>SNR</span><span>Health</span><span>Taxa</span></div>${si.piores.length ? si.piores.map(x => `<a href="#/wifi/client?q=${encodeURIComponent(x.mac)}"><span class="n">${esc(x.mac)}<em>${esc(x.ssid || '')}${x.so && x.so !== 'N/A' ? ' · ' + esc(x.so) : ''}</em></span><span>${esc(x.ap)}<em>${esc(wdSiteNome(x.site))}${x.andar != null ? ' · ' + x.andar + 'º' : ''}</em></span><b class="${wdCor(x.snr, 25, 15, true)}">${x.snr ?? '-'} dB</b><b class="${wdCor(Math.min(x.saude_c ?? 100, x.saude_r ?? 100), 85, 70, true)}">${x.saude_c ?? '-'}/${x.saude_r ?? '-'}</b><span>${x.tx_rate ?? '-'} Mbps</span></a>`).join('') : '<div class="wf-vz">Nenhum cliente com sinal degradado.</div>'}</div>
+      <div class="wd-sa"><b>APs com mais clientes degradados</b>${si.aps.length ? si.aps.map(([a, n]) => `<div><span>${esc(a)}</span><em>${n}</em></div>`).join('') : '<div class="wf-vz">Nenhum.</div>'}</div></div></div>`;
+}
+function wdTopHtml(L) {
+  const mx = Math.max(WIFI_LOT || 40, ...L.map(a => a.clientes || 0));
+  return `<div class="card wf-c"><h3>${wfIco('user')} <span class="wf-tm" data-dica="APs com mais clientes conectados.\nReferência: até 34 normal · 35 a 39 atenção · 40 ou mais problemático.">APs com mais clientes</span><span class="sub">show ap active</span></h3>
+    <div class="wd-top">${L.length ? L.map(a => { const cor = wfLotCor(a.clientes) || '#58a6ff';
+      return `<div data-dica="${esc(`${a.nome} · ${a.md || ''}\n${(a.radios || []).map(r => `${r.banda.replace('.', ',')} canal ${r.canal}: ${r.clientes} clientes`).join('\n')}`)}"><span class="n">${esc(a.nome)}<em>${esc(wdSiteNome(a.site))}${a.andar != null ? ' · ' + a.andar + 'º' : ''}</em></span><div class="b"><i style="width:${a.clientes / mx * 100}%;background:${cor}"></i><u style="left:${35 / mx * 100}%"></u><u style="left:${40 / mx * 100}%" class="r"></u></div><b style="color:${wfLotCor(a.clientes) || 'inherit'}">${a.clientes}</b></div>`; }).join('') : '<div class="wf-vz">Sem dados de clientes por AP.</div>'}</div></div>`;
+}
+const WIFI_LOT = 40;
+function wdRfHtml(L) {
+  return `<div class="card wf-c"><h3>${wfIco('canal')} <span class="wf-tm" data-dica="Rádios com canal mais ocupado, interferência ou ruído alto.\nReferência: utilização abaixo de 50% normal, acima de 70% congestionado · interferência abaixo de 20% · ruído (NF) -85 dBm ou menos.">RF das antenas</span><span class="sub">show ap radio-summary</span></h3>
+    <div class="wd-rf"><div class="h"><span>AP</span><span>Banda · canal</span><span>Utilização</span><span>Interf.</span><span>Ruído</span></div>${L.length ? L.map(r => `<div><span class="n">${esc(r.ap)}<em>${esc(wdSiteNome(r.site))}${r.andar != null ? ' · ' + r.andar + 'º' : ''}</em></span><span>${esc(r.banda.replace('.', ','))} · ${esc(r.canal)}</span>
+      <span class="u"><i style="width:${Math.min(100, r.util)}%;background:${WD_COR[wdCor(r.util, 50, 70)]}"></i><b>${r.util}%</b></span><span class="${wdCor(r.interf, 10, 20)}">${r.interf}%</span><span class="${wdCor(r.ruido, -85, -75)}">${r.ruido} dBm</span></div>`).join('') : '<div class="wf-vz">Nenhum rádio com utilização, interferência ou ruído acima do normal.</div>'}</div></div>`;
+}
+function wdListaHtml(t, ic, L, f, vazio, dica) {
+  return `<div class="card wf-c"><h3>${wfIco(ic)} <span class="wf-tm" data-dica="${esc(dica)}">${esc(t)}</span><span class="sub">${L.length}</span></h3><div class="wd-ls">${L.length ? L.map(a => `<div>${f(a)}</div>`).join('') : `<div class="wf-vz">${esc(vazio)}</div>`}</div></div>`;
+}
+function wdDistHtml(t, ic, L, tot) {
+  const mx = Math.max(1, ...L.map(x => x[1]));
+  return `<div class="card wf-c"><h3>${wfIco(ic)} ${esc(t)}<span class="sub">${L.length}</span></h3><div class="wd-ds">${L.length ? L.map(([n, v], i) => `<div data-dica="${esc(n)}: ${wfN(v)} clientes (${wfN(v / Math.max(1, tot) * 100, 1)}%)"><span>${esc(n)}</span><div class="b"><i style="width:${v / mx * 100}%;background:${WD_PAL[i % WD_PAL.length]}"></i></div><b>${wfN(v)}</b></div>`).join('') : '<div class="wf-vz">Sem dados.</div>'}</div></div>`;
+}
+function wdLogsHtml(ctr) {
+  const L = ctr.flatMap(c => ((c.log || {}).top || []).map(e => ({...e, md: c.nome}))).sort((a, b) => (b.nivel === 'ERRS') - (a.nivel === 'ERRS') || b.qtd - a.qtd).slice(0, 12);
+  if (!L.length) return '';
+  return `<div class="card wf-c" style="margin-top:14px"><h3>${wfIco('deauth')} <span class="wf-tm" data-dica="Erros e avisos mais repetidos nas últimas 200 linhas do log de sistema de cada controller.">Eventos recentes das controllers</span><span class="sub">show log system 200</span></h3>
+    <div class="wd-lg">${L.map(e => `<div class="${e.nivel === 'WARN' ? 'al' : 'fa'}"><b>${esc(e.nivel)}</b><span class="m">${esc(e.msg)}</span><em>${esc(e.md)} · ${esc(e.origem)} · ${e.qtd}x · ${esc(e.ultima)}</em></div>`).join('')}</div></div>`;
 }
 function wfKpiRuido(m) {
   return wfKpi('ruido', 'Channel Noise', wfN(m.ruido_dbm), 'dBm', `${m.ruido_fonte === 'ap' ? 'Noise Floor do rádio do AP · ' : ''}Channel Frame Error ${wfN(m.canal_erro_pct)}%`, wfNiv(m.ruido_dbm, -85, -75), null, 'Ruído de fundo do canal medido pelo AP (interferência de outras redes e equipamentos). Quanto mais negativo, melhor.\nReferência: -85 dBm ou menos normal · -85 a -75 atenção · acima de -75 problema.');
@@ -10830,7 +11068,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 144;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 147;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));
@@ -11916,10 +12154,14 @@ async function viewApiForm(id) {
     </div></div>`;
   const ler = () => { FA.nome = $('#fa_nome').value; FA.slug = $('#fa_slug').value; FA.descricao = $('#fa_desc').value; FA.fabricante = $('#fa_fab').value; FA.ativo = $('#fa_ativo').checked; FA.comandos = $('#fa_cmds').value; FA.hosts = $('#fa_hosts').value; FA.host_livre = $('#fa_livre').checked; };
   const ARU_CTX = /^(cd\s+[A-Za-z0-9_.:\/\-{}]{1,80}|mdc?|no\s+paging)$/i;
-  const ehAruba = () => FA.fabricante === 'aruba', noMD = () => ehAruba() && Object.keys(ARU.auto).some(a => FA.comandos.includes('{' + a + '}'));
+  const ehAruba = () => FA.fabricante === 'aruba', noMD = () => ehAruba() && Object.keys(ARU.auto).some(a => !['md', 'ap', 'gateway'].includes(a) && FA.comandos.includes('{' + a + '}'));
   const MODELOS_ARUBA = {
     status: {nome: 'Status do cliente Wi-Fi', slug: 'wifi-client-status', descricao: 'Localiza o MAC no Conductor, entra no MD do cliente e coleta usuário, associação, estatísticas, trail e rádio do AP.',
       comandos: 'cd {md}\nmd\nno paging\nshow user mac {mac}\nshow ap association client-mac {mac}\nshow ap debug client-stats client-mac {mac}\nshow ap client trail-info {mac}\nshow ap debug radio-stats ap-name {ap} radio 1\nshow auth-tracebuf mac {mac}\nping {ip_cliente}'},
+    dashc: {nome: 'Wi-Fi Dashboard - Conductor', slug: 'wifi-dash-conductor', descricao: 'Visão geral: controllers, APs e sincronismo da Conductor (coletor do Wi-Fi › Dashboard).',
+      comandos: 'no paging\nshow switches\nshow master-redundancy\nshow database synchronize\nshow ap database long'},
+    dashmd: {nome: 'Wi-Fi Dashboard - MD', slug: 'wifi-dash-md', descricao: 'Coletado em cada MD do show switches: saúde, cluster, VRRP, clientes, APs, RF, gateway e log ({md}, {gateway} e {ap} preenchidos pelo coletor; o client-table roda em cada AP com clientes).',
+      comandos: 'cd {md}\nmd\nno paging\nshow switchinfo\nshow cpuload\nshow memory\nshow storage\nshow inventory\nshow vrrp\nshow lc-cluster group-membership\nshow lc-cluster load distribution client\nshow user-table\nshow ap active\nshow ap radio-summary\nshow ip route\nping {gateway}\nshow log system 200\nshow ap debug client-table ap-name {ap}'},
     ap: {nome: 'Status do AP Wi-Fi', slug: 'wifi-ap-status', descricao: 'AP onde o cliente está: vizinhos, redes externas, clientes, rádios, histórico e mapa de canais, detalhes, portas e saúde.',
       comandos: 'cd {md}\nmd\nno paging\nshow user mac {mac}\nshow ap arm state ap-name {ap}\nshow ap monitor ap-list ap-name {ap}\nshow ap association ap-name {ap}\nshow ap active ap-name {ap}\nshow ap radio-summary ap-name {ap}\nshow ap arm history ap-name {ap}\nshow ap arm rf-summary ap-name {ap}\nshow ap details ap-name {ap}\nshow ap port status ap-name {ap}\nshow ap debug system-status ap-name {ap}'},
     sessoes: {nome: 'Sessões Wi-Fi do usuário', slug: 'wifi-user-sessions', descricao: 'Sessões ativas do usuário na global-user-table (IP, MAC, AP, SSID, controller).',
@@ -11977,7 +12219,7 @@ async function viewApiForm(id) {
       ${noMD() && !macs.length ? '<div class="falhou" style="font-size:13px">Para usar as variáveis da sessão, inclua também uma variável do tipo <b>Endereço MAC</b> (ex.: <span style="font-family:var(--mono)">show user mac {mac}</span>).</div>' : ''}
       ${noMD() && macs.length > 1 ? `<label class="f">Variável com o MAC do cliente<select class="in" id="fa_varmac">${macs.map(n => `<option ${FA.opcoes.var_mac === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
       <div class="sub">Com <span style="font-family:var(--mono)">show global-user-table</span> a resposta também traz <b>sessions</b> já interpretadas.</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="sub" style="align-self:center">Modelos:</span><button class="btn peq" type="button" data-mod="status">Status do cliente (MAC)</button><button class="btn peq" type="button" data-mod="sessoes">Sessões do usuário</button><button class="btn peq" type="button" data-mod="ap">Status do AP</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="sub" style="align-self:center">Modelos:</span><button class="btn peq" type="button" data-mod="status">Status do cliente (MAC)</button><button class="btn peq" type="button" data-mod="sessoes">Sessões do usuário</button><button class="btn peq" type="button" data-mod="ap">Status do AP</button><button class="btn peq" type="button" data-mod="dashc">Dashboard (Conductor)</button><button class="btn peq" type="button" data-mod="dashmd">Dashboard (MD)</button></div>
       <div class="sub">Conta SSH: <span style="font-family:var(--mono)">ARUBA_USERNAME</span>/<span style="font-family:var(--mono)">ARUBA_PASSWORD</span> no .env${ARU.credencial_ok ? ' ✓' : ' — <span style="color:var(--down)">não configurada</span>'}.</div></div>`;
     $('#fa_hosts').placeholder = ARU.conductor ? `vazio = Conductor do .env (${ARU.conductor})` : 'IP do Mobility Conductor';
     if ($('#fa_varmac')) $('#fa_varmac').onchange = () => { FA.opcoes.var_mac = $('#fa_varmac').value; };
