@@ -21,7 +21,7 @@ import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
 PHANTOM_VERSAO = "1.20.0"
-PHANTOM_BUILD = 142
+PHANTOM_BUILD = 143
 PHANTOM_BUILD_DATA = "2026-12-30"
 import hashlib
 import hmac

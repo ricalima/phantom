@@ -10824,13 +10824,13 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 142;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 143;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));
   const v = s.versao || {}, dt = v.data ? `${v.data.slice(8, 10)}/${v.data.slice(5, 7)}/${v.data.slice(0, 4)}` : '-';
   const marca = (document.querySelector('.logo svg.rot') || {}).outerHTML || '<b>Phantom</b>';
-  dialogo(`<div class="sobre"><div class="sobre-logo">${fantSvg(64)}</div><div class="sobre-marca">${marca}</div>
+  dialogo(`<div class="sobre"><div class="sobre-logo"><span class="fant">${fantSvg(64)}</span></div><div class="sobre-marca">${marca}</div>
     <div class="sobre-sub">Plataforma de automação e gerência de rede</div>
     <div class="sobre-kv"><span>Versão</span><b>${esc(v.versao || '-')}</b><span>Build</span><b>${esc(String(v.build ?? '-'))}</b><span>Data do build</span><b>${dt}</b></div>
     ${v.build != null && v.build !== PHANTOM_BUILD_UI ? `<div class="sobre-aviso">A interface está no build ${PHANTOM_BUILD_UI} e o servidor no build ${esc(String(v.build))}. Atualize o index.html e o app.py juntos.</div>` : ''}
