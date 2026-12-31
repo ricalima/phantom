@@ -9,3 +9,6 @@ pacotes/
 *.db-wal
 *.db-shm
 __pycache__/
+
+# exportação dos mapas da Equinix (IDs reais de cage e cabinet)
+phantom-mapas-equinix-*.json
