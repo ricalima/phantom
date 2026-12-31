@@ -1216,8 +1216,9 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .wd-st{font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}.wd-st b{color:var(--ink)}
 .wd-pulso{width:8px;height:8px;border-radius:50%;background:#58a6ff;animation:wdPulso 1.2s ease-in-out infinite}
 @keyframes wdPulso{50%{opacity:.25;transform:scale(.7)}}
-.wd-qq{display:inline-flex;align-items:center;gap:6px;padding:0 10px;height:34px;border-radius:12px;border:1px solid var(--line);background:var(--deep);color:var(--muted)}
-.wd-qq input{background:none;border:0;color:var(--ink);font:inherit;font-size:12.5px;color-scheme:dark;outline:none}
+.wd-qq{display:inline-flex;align-items:center}
+.wd-qq .ph-dt{margin-top:0;gap:0;height:34px}.wd-qq .ph-dt>.ph-dt-v{flex:none;width:150px;height:34px;padding:0 12px;font-size:12.5px;border-radius:12px 0 0 12px;border-right:0}.wd-qq .ph-dt>.btn{width:38px;height:34px;border-radius:0 12px 12px 0;padding:0;align-self:auto}.wd-qq .ph-dt>.btn svg{width:15px;height:15px}
+.wd-qq .sys-calp{left:auto;right:0;top:40px;width:300px}
 .wd-ctl .btn{border-radius:12px}
 .wd-vazio{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:40px 20px;color:var(--muted)}.wd-vazio b{color:var(--ink);font-size:15px}.wd-vazio span{max-width:620px;font-size:13px}
 .wd-g21{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(280px,1fr);gap:14px;margin-bottom:14px;align-items:stretch}.wd-g21 .wd-tl{margin-bottom:0}@media (max-width:1100px){.wd-g21{grid-template-columns:1fr}}
@@ -1378,7 +1379,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       </div>
       <div class="grp">
         <button type="button" id="btwifi" class="pai" aria-expanded="false" aria-controls="subwifi"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M2 9a15 15 0 0 1 20 0"/><path d="M12 19.5h.01"/></svg><span class="rot" style="flex:1;text-align:left">Wi-Fi</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-        <div class="subm rot" id="subwifi" hidden><a href="#/wifi/dashboard" data-r="wifi-dash">Dashboard</a><a href="#/wifi/client" data-r="wifi-client">Client Status</a></div>
+        <div class="subm rot" id="subwifi" hidden><a href="#/wifi/dashboard" data-r="wifi-dash">Dashboard</a><a href="#/wifi/client" data-r="wifi-client">Client Status</a><a href="#/wifi/config" data-r="wifi-config" id="wifi_cfg_lnk">Configuração</a></div>
       </div>
       <div class="grp">
         <button type="button" id="bteqx" class="pai" aria-expanded="false" aria-controls="subeqx"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span class="rot" style="flex:1;text-align:left">Equinix</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -7288,7 +7289,7 @@ async function rota() {
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
   $('#tb_pag').replaceChildren();  // tira o cabeçalho da página anterior da barra de cima: senão um id repetido (ex.: #sw_q de switch para switch) acha o elemento antigo
   const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/equinix') ? 'eqx' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/dominios') ? 'dom' : h.startsWith('/ferramentas') ? 'ferr' : h.startsWith('/admin') ? 'admin' : h.startsWith('/checklist') ? 'checklist' : h.startsWith('/wifi') ? 'wifi' : 'home';
-  const sub = sec === 'wifi' ? (h.startsWith('/wifi/dashboard') ? 'wifi-dash' : 'wifi-client') : sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/config') ? 'aci-config' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/switch') ? 'aci-sw' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/config') ? 'dns-config' : h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : h.startsWith('/f5/config') ? 'f5-config' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
+  const sub = sec === 'wifi' ? (h.startsWith('/wifi/dashboard') ? 'wifi-dash' : h.startsWith('/wifi/config') ? 'wifi-config' : 'wifi-client') : sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/config') ? 'aci-config' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/switch') ? 'aci-sw' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/config') ? 'dns-config' : h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : h.startsWith('/f5/config') ? 'f5-config' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
@@ -7310,7 +7311,7 @@ async function rota() {
   if (sec === 'lg') { abrirSub('#btlg', '#sublg', true); return ({'lg-dash': () => viewLgDash(), 'lg-hist': () => location.replace('#/lg'), 'lg-consulta': () => viewLgConsulta(), 'lg-config': viewLgConfig}[sub] || viewLgDash)(); }
   if (sec === 'ferr') return viewFerramentas();
   if (sec === 'checklist') return viewChecklist();
-  if (sec === 'wifi') { abrirSub('#btwifi', '#subwifi', true); return h.startsWith('/wifi/dashboard') ? viewWifiDash() : viewWifiCliente(); }
+  if (sec === 'wifi') { abrirSub('#btwifi', '#subwifi', true); return h.startsWith('/wifi/dashboard') ? viewWifiDash() : h.startsWith('/wifi/config') ? viewWifiConfig() : viewWifiCliente(); }
   if (sec === 'eqx') { abrirSub('#bteqx', '#subeqx', true); const r = h.startsWith('/equinix/config') ? 'eqx-config' : h.startsWith('/equinix/temperatura') ? 'eqx-temp' : h.startsWith('/equinix/energia') ? 'eqx-energia' : h.startsWith('/equinix/mapa') ? 'eqx-mapa' : 'eqx-dash'; document.querySelectorAll('#subeqx a').forEach(a => a.classList.toggle('ativo', a.dataset.r === r)); return ({'eqx-config': viewEqxConfig, 'eqx-temp': viewEqxTemperatura, 'eqx-energia': viewEqxEnergia, 'eqx-mapa': viewEqxMapa, 'eqx-dash': viewEqx})[r](); }
   if (sec === 'dom') { abrirSub('#btdom', '#subdom', true); return (sub === 'dom-config' ? viewDomConfig : viewDominios)(); }
   if (sec === 'cloud') { abrirSub('#btcloud', '#subcloud', true); return ({'cloud-hist': () => viewCloudHist(), 'cloud-config': viewCloudConfig}[sub] || viewCloudDash)(); }
@@ -8792,9 +8793,29 @@ const wdCor = (v, a, b, inv) => v == null ? '' : (inv ? v <= b : v >= b) ? 'fa' 
 const WD_COR = {ok: '#3fb984', al: '#e3b341', fa: '#f47067'};
 const WD_PAL = ['#58a6ff', '#3fb984', '#bc8cff', '#f0883e', '#e3b341', '#39c5cf', '#f778ba', '#a5d6ff', '#7ee787', '#d2a8ff'];
 
+async function viewWifiConfig() {
+  if (EU.perfil !== 'admin') { location.replace('#/wifi/dashboard'); return; }
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1000px"><div class="topo"><div><div class="sub">Wi-Fi</div><h1 style="margin-top:4px">Configuração</h1><div class="sub" style="margin-top:2px">Coletor do Dashboard de Wi-Fi.</div></div></div><div id="wc"><div class="vazio">Carregando…</div></div></div>`;
+  const d = await api('/api/wifi/dashboard');
+  if (!$('#wc')) return;
+  if (!d.ok) { $('#wc').innerHTML = `<div class="falhou">${esc(d.erro || 'Falha ao carregar.')}</div>`; return; }
+  const c = d.coletor || {}, on = c.ativo !== false;
+  $('#wc').innerHTML = `<section class="card" style="display:flex;flex-direction:column;gap:16px">
+      <div class="lrow" style="gap:12px"><div><b>Coleta automática</b><div class="sub">Desligada, o dashboard só é atualizado pelo botão Coletar agora.</div></div><button type="button" class="sw ${on ? 'on' : ''}" id="wc_at" aria-pressed="${on}" aria-label="Coleta automática"><span></span></button></div>
+      <label class="f" style="max-width:260px">Intervalo de coleta (minutos)<input class="in m" id="wc_int" type="number" min="2" max="60" value="${esc(String(c.intervalo_min || 5))}" inputmode="numeric"></label></section>
+    <div class="card" style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn ok" id="wc_salvar">Salvar configuração</button></div>`;
+  $('#wc_at').onclick = e => { const b = e.currentTarget; b.classList.toggle('on'); b.setAttribute('aria-pressed', b.classList.contains('on')); };
+  $('#wc_salvar').onclick = async () => {
+    const n = parseInt($('#wc_int').value, 10);
+    if (!(n >= 2 && n <= 60)) { toast('Informe um intervalo entre 2 e 60 minutos.', true); $('#wc_int').focus(); return; }
+    const r = await api('/api/wifi/dashboard/config', {method: 'POST', body: JSON.stringify({ativo: $('#wc_at').classList.contains('on'), intervalo_min: n})});
+    if (!r.ok) { toast(r.erro || 'Falha ao salvar.', true); return; }
+    toast('Configuração salva.');
+  };
+}
 async function viewWifiDash() {
   $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo" style="flex-wrap:wrap;gap:12px"><div><div class="sub">Wi-Fi</div><h1 style="margin-top:4px">Dashboard</h1><div class="sub" style="margin-top:2px" id="wd_sub">Visão geral do ambiente via Aruba Mobility Conductor</div></div>
-    <div class="wd-ctl"><span class="wd-st" id="wd_st"></span><label class="wd-qq" data-dica="Mostra a coleta mais próxima antes deste horário">${wfIco('mov', 15)}<input type="datetime-local" id="wd_q" step="60"></label><button class="btn" id="wd_ag">Agora</button>${EU && EU.perfil !== 'leitura' ? '<button class="btn pri" id="wd_col">Coletar agora</button>' : ''}</div></div>
+    <div class="wd-ctl"><span class="wd-st" id="wd_st"></span><span class="wd-qq" data-dica="Mostra a coleta mais próxima antes deste horário"><input type="datetime-local" id="wd_q" step="60" aria-label="Ver dashboard em (data e hora)"></span><button class="btn" id="wd_ag">Agora</button>${EU && EU.perfil !== 'leitura' ? '<button class="btn pri" id="wd_col">Coletar agora</button>' : ''}</div></div>
     <div id="wd"><div class="vazio">Carregando…</div></div></div>`;
   $('#wd_q').onchange = () => { WD.q = $('#wd_q').value; wdCarregar(); };
   $('#wd_ag').onclick = () => { WD.q = ''; $('#wd_q').value = ''; wdCarregar(); };
@@ -11069,7 +11090,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 149;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 150;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));
@@ -13309,6 +13330,7 @@ async function iniciar() {
   $('#navadmin').hidden = EU.perfil !== 'admin';
   $('#sys_cfg_lnk').hidden = EU.perfil !== 'admin';
   $('#cloud_cfg_lnk').hidden = EU.perfil !== 'admin';
+  $('#wifi_cfg_lnk').hidden = EU.perfil !== 'admin';
   $('#lg_cfg_lnk').hidden = EU.perfil !== 'admin';
   $('#dom_cfg_lnk').hidden = EU.perfil !== 'admin';
   $('#eqx_cfg_lnk').hidden = EU.perfil !== 'admin';
