@@ -20,8 +20,8 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
-PHANTOM_VERSAO = "1.24.0"
-PHANTOM_BUILD = 162
+PHANTOM_VERSAO = "1.24.2"
+PHANTOM_BUILD = 164
 PHANTOM_BUILD_DATA = "2026-12-31"
 import hashlib
 import hmac
@@ -5959,12 +5959,28 @@ def _lg_iso_utc(local):
     return datetime.fromisoformat(local).replace(tzinfo=FUSO).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
 
 
-def _lg_estado_paths(pfx, quando_utc=None):
+def _lg_estado_paths(pfx, quando_utc=None, com_hora=False):
+    """Tabela BGP do RIS num momento (bgp-state). Sem horário, o RIS devolve o último momento que já processou,
+    que pode estar atrasado: por isso o "agora" da comparação vem do looking-glass (_lg_paths_agora)."""
     kw = {"resource": pfx}
     if quando_utc:
         kw["timestamp"] = quando_utc
     st = _lg_get("bgp-state", **kw)
-    return {x.get("source_id"): x.get("path") or [] for x in st.get("bgp_state") or []}
+    paths = {x.get("source_id"): x.get("path") or [] for x in st.get("bgp_state") or []}
+    return (paths, st.get("query_time") or "") if com_hora else paths
+
+
+def _lg_paths_agora(pfx):
+    """Caminhos atuais vistos pelos peers dos coletores RIS (looking-glass, quase em tempo real), na mesma chave do bgp-state (rrcNN-ip)."""
+    lg = _lg_get("looking-glass", resource=pfx)
+    out = {}
+    for rrc in lg.get("rrcs") or []:
+        r = re.sub(r"(?i)^rrc0*(\d+)$", lambda m: f"rrc{int(m.group(1)):02d}", (rrc.get("rrc") or "").strip())
+        for pe in rrc.get("peers") or []:
+            path = [x for x in (pe.get("as_path") or "").split() if x.isdigit()]
+            if path:
+                out[f"{r.lower()}-{pe.get('peer') or pe.get('ip') or len(out)}"] = path
+    return out
 
 
 def lg_comparar(asn, horas=None, quando=None):
@@ -5974,11 +5990,18 @@ def lg_comparar(asn, horas=None, quando=None):
     else:
         ts_local = (agora_sp() - timedelta(hours=horas)).strftime("%Y-%m-%d %H:%M:%S")
     ts = _lg_iso_utc(ts_local)
-    out = {"asn": asn, "antes": ts_local, "agora": agora_sp().strftime("%Y-%m-%d %H:%M:%S"), "grafos": {}, "mudancas": {}, "erros": []}
+    out = {"asn": asn, "antes": ts_local, "agora": agora_sp().strftime("%Y-%m-%d %H:%M:%S"), "grafos": {}, "mudancas": {}, "erros": [],
+           "fonte_agora": "looking-glass", "antes_ris": ""}
     por_fam = {"v4": ([], []), "v6": ([], [])}
     for p in [x for x in d.get("prefixos") or [] if not x.get("erro")][:20]:
         try:
-            agora_p, antes_p = _lg_estado_paths(p["prefixo"]), _lg_estado_paths(p["prefixo"], ts)
+            antes_p, qt = _lg_estado_paths(p["prefixo"], ts, com_hora=True)
+            try:
+                agora_p = _lg_paths_agora(p["prefixo"])
+            except Exception:  # noqa: BLE001  sem looking-glass: cai no bgp-state (pode estar atrasado)
+                agora_p, out["fonte_agora"] = _lg_estado_paths(p["prefixo"]), "bgp-state"
+            if qt and not out["antes_ris"]:
+                out["antes_ris"] = qt
         except Exception as ex:  # noqa: BLE001
             out["erros"].append(f"{p['prefixo']}: {str(ex)[:120]}")
             continue
@@ -5992,11 +6015,12 @@ def lg_comparar(asn, horas=None, quando=None):
         g = _lg_montar(asn, fam, ca, cb, total=len(pa))
         if g:
             g["caminhos_antes"] = len(pb)
+            g["lados"] = {"antes": _lg_montar(asn, fam, cb, total=len(pb)), "agora": _lg_montar(asn, fam, ca, total=len(pa))}  # fotos lado a lado
             out["grafos"][fam] = g
         mud = []
         for k in set(ca[2]) | set(cb[2]):
             n, a = ca[2].get(k, 0), cb[2].get(k, 0)
-            if n != a and (a >= 2 or n >= 2):
+            if n != a and (a >= 2 or n >= 2) and (not n or not a or abs(n - a) >= max(3, 0.2 * max(n, a))):
                 mud.append({"a": int(k[0]), "b": int(k[1]), "antes": a, "agora": n,
                             "tipo": "Adjacency Lost" if not n else "New Adjacency" if not a else "Changed"})
         mud.sort(key=lambda m: (m["tipo"] == "Changed", -abs(m["agora"] - m["antes"])))

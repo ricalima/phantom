@@ -542,8 +542,10 @@ a.dkpi:hover{border-color:var(--line2)}
 .lg-ge{fill:none;stroke-opacity:.55;transition:stroke-opacity .15s}.lg-gf.foco .lg-ge{stroke-opacity:.08}.lg-gf.foco .lg-ge.on{stroke-opacity:.95}
 .lg-gf.foco .lg-gn{opacity:.35}.lg-gf.foco .lg-gn.on{opacity:1}.lg-gn.on rect{stroke-opacity:1;fill:#1c2430}
 .lg-gbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.lg-gdt{width:auto;min-height:36px;color-scheme:dark}
-.lg-gleg{display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:12px;color:var(--ink2)}.lg-gleg .l{display:inline-block;width:22px;height:0;border-top:3px solid #8b949e;margin-right:6px;vertical-align:middle;border-radius:2px}.lg-gleg .l.rm{border-top:3px dashed #f47067}.lg-gleg .l.nv{border-top-color:#3fb950}
-.lg-ge.rm{stroke-dasharray:7 5;stroke-opacity:.9}.lg-ge.nv{stroke-opacity:.9}.lg-gn.rm rect{stroke-dasharray:5 4;opacity:.75}.lg-gn.rm text{opacity:.7}
+.lg-gleg{display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:12px;color:var(--ink2)}.lg-gleg .l{display:inline-block;width:22px;height:0;border-top:3px solid #8b949e;margin-right:6px;vertical-align:middle;border-radius:2px}.lg-gleg .l.rm{border-top:3px dashed #f47067}.lg-lls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:10px}@media (max-width:1100px){.lg-lls{grid-template-columns:1fr}}
+.lg-ll{border:1px solid var(--line);border-radius:14px;background:var(--deep);padding:10px 12px}.lg-llh{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}.lg-llh b{font-size:13.5px}
+.lg-gleg .l.nv{border-top-color:#3fb950}.lg-gleg .l.rd{border-top-color:#e3b341}
+.lg-ge.rm{stroke-dasharray:7 5;stroke-opacity:.9}.lg-ge.rd{stroke-opacity:.9}.lg-ge.nv{stroke-opacity:.9}.lg-gn.rm rect{stroke-dasharray:5 4;opacity:.75}.lg-gn.rm text{opacity:.7}
 .lg-hop.adj{border-color:#f0a35e;color:#f5b874;background:#3a2914}.lg-mbt{margin-left:8px;padding:2px 10px;font-size:12px;min-height:0}
 .lg-avulso{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .lg-sel1{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.lg-sel1 .sx{width:auto;flex:0 1 420px;min-height:40px}.lg-sl{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);min-width:96px}
@@ -1454,6 +1456,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       </div>
       <a href="#/ferramentas" data-r="ferr"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span class="rot">Tools</span></a>
       <div class="off" aria-disabled="true" title="Em breve"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h4a3 3 0 0 1 3 3V14"/><path d="M14 17.5h-4a3 3 0 0 1-3-3V10"/></svg><span class="rot" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">DHCP <span class="tag">EM BREVE</span></span></div>
+      <div class="off" aria-disabled="true" title="Em breve"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 9h18"/><path d="M9 21V9"/><circle cx="15" cy="15" r="1.3"/></svg><span class="rot" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Infoblox <span class="tag">EM BREVE</span></span></div>
       <div class="grp" id="navadmin" hidden>
         <button type="button" id="btadmin" class="pai" aria-expanded="false" aria-controls="subadmin"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span class="rot" style="flex:1;text-align:left">Administração</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="subm rot" id="subadmin" hidden><a href="#/admin/usuarios" data-r="admin-usuarios">Usuários</a><a href="#/admin/sessoes" data-r="admin-sessoes">Sessões e políticas</a><a href="#/admin/logs/comutacao" data-r="admin-logs-comutacao">Logs de comutação</a><a href="#/admin/logs/sistema" data-r="admin-logs-sistema">Logs do sistema</a><a href="#/admin/logs-api" data-r="admin-logs-api">Logs API</a><a href="#/admin/backup" data-r="admin-backup">Backup</a><a href="#/admin/syslog" data-r="admin-syslog">Syslog</a><a href="#/admin/webhooks" data-r="admin-webhooks">Envio de eventos</a><a href="#/admin/saude" data-r="admin-saude">Saúde do sistema</a><a href="#/admin/objetos" data-r="admin-objetos">Objetos</a><a href="#/admin/acesso" data-r="admin-acesso">Controle de acesso</a><a href="#/admin/certificado" data-r="admin-certificado">Certificado</a><a href="#/admin/danger-zone" data-r="admin-danger" style="color:var(--down)">Danger Zone (comandos)</a></div>
@@ -4351,8 +4354,9 @@ function lgLinhaPfx(p, cores, nomes, chave) {
     <td>${lgBarraUp(p.por_upstream, cores, nomes)}</td><td class="sub">${p.coletores || 0}</td></tr>`;
 }
 function lgNomeCurto(n) { n = (n || '').trim(); if (n.includes(' - ')) n = n.split(' - ').slice(1).join(' - '); return n.length > 23 ? n.slice(0, 22).trim() + '…' : n; }
-function lgGrafoSvg(g, coresUp) {
-  const NW = 172, NH = 46, GAP = 60, COLS = 4, W = 1000, xCol = l => 8 + l * ((W - 16 - NW) / (COLS - 1));
+function lgGrafoSvg(g, coresUp, op = {}) {  // op.cols/op.W: versão compacta (lado a lado); op.marca: {asn: 'rm'|'nv'} destaca nós
+  const NW = 172, NH = 46, GAP = 60, COLS = op.cols || 4, W = op.W || 1000, xCol = l => 8 + l * ((W - 16 - NW) / (COLS - 1));
+  if (op.cols) g = {...g, nos: g.nos.filter(n => n.nivel < op.cols), arestas: g.arestas.filter(e => { const m = {}; g.nos.forEach(n => m[n.asn] = n.nivel); return m[e[1]] < op.cols; })};
   const por = {}; g.nos.forEach(n => (por[n.nivel] = por[n.nivel] || []).push(n));
   const pais = {}; g.arestas.forEach(([a, b, w]) => (pais[b] = pais[b] || []).push([a, w]));
   const pos = {}, linhas = Math.max(...Object.values(por).map(v => v.length)), H = linhas * GAP + 24;
@@ -4366,21 +4370,22 @@ function lgGrafoSvg(g, coresUp) {
   const ars = g.arestas.map(([a, b, w, ant]) => {
     const A = pos[a], B = pos[b]; if (!A || !B) return '';
     const x1 = A.x + NW, y1 = A.y + NH / 2, x2 = B.x - 7, y2 = B.y + NH / 2, cx = (x2 - x1) * .5;
-    const st = !cmp ? '' : !w ? 'rm' : !ant ? 'nv' : '';
-    const cor = st === 'rm' ? '#f47067' : st === 'nv' ? '#3fb950' : String(a) === orig ? (coresUp[b] || '#adbac7') : '#8b949e';
+    const st = (op.marca || {})[b] || ((op.marca || {})[a] === 'rm' ? 'rm' : '') || (!cmp ? '' : !w ? 'rm' : !ant ? 'nv' : w <= ant * .5 ? 'rd' : '');
+    const cor = st === 'rm' ? '#f47067' : st === 'nv' ? '#3fb950' : st === 'rd' ? '#e3b341' : String(a) === orig ? (coresUp[b] || '#adbac7') : '#8b949e';
     const ww = st === 'rm' ? ant : w;
     return `<path class="lg-ge${st ? ' ' + st : ''}" data-a="${a}" data-b="${b}" d="M${x1},${y1} C${x1 + cx},${y1} ${x2 - cx},${y2} ${x2},${y2}" stroke="${cor}" stroke-width="${(1.1 + 5 * Math.sqrt(ww / mx)).toFixed(2)}" marker-end="url(#lgseta${st ? '-' + st : ''})" style="--c:${cor}"><title>AS${a} → AS${b}: ${cmp ? `antes ${ant}, agora ${w}` : w} caminho(s)</title></path>`;
   }).join('');
   const nos = Object.values(pos).map(({x, y, n}) => {
-    const sumiu = n.peso_antes !== undefined && !n.peso && n.peso_antes, novo = n.peso_antes === 0 && n.peso;
-    const c = sumiu ? '#f47067' : novo ? '#3fb950' : n.nivel === 0 ? '#7ee2a8' : n.nivel === 1 ? (coresUp[n.asn] || '#6cb6ff') : '#6cb6ff';
+    const mk = (op.marca || {})[n.asn];
+    const sumiu = mk === 'rm' || (n.peso_antes !== undefined && !n.peso && n.peso_antes), novo = mk === 'nv' || (n.peso_antes === 0 && n.peso), caiu = !mk && !sumiu && n.peso_antes && n.peso <= n.peso_antes * .5;
+    const c = sumiu ? '#f47067' : novo ? '#3fb950' : caiu ? '#e3b341' : n.nivel === 0 ? '#7ee2a8' : n.nivel === 1 ? (coresUp[n.asn] || '#6cb6ff') : '#6cb6ff';
     return `<g class="lg-gn${n.nivel === 0 ? ' o' : ''}${sumiu ? ' rm' : ''}" data-n="${n.asn}" data-dica-tit="AS${n.asn}" data-dica="${esc(n.nome || 'Nome não disponível')}\n${n.peso_antes !== undefined ? `antes ${n.peso_antes}, agora ${n.peso} caminho(s)` : n.peso + ' caminho(s) passam por este AS'}">
       <rect x="${x}" y="${y}" width="${NW}" height="${NH}" rx="14" style="--c:${c}"/>
       <text x="${x + NW / 2}" y="${y + 19}" class="lg-gn-a" text-anchor="middle" style="fill:${c}">AS${n.asn}</text>
       <text x="${x + NW / 2}" y="${y + 35}" class="lg-gn-n" text-anchor="middle">${esc(lgNomeCurto(n.nome) || '-')}</text></g>`;
   }).join('');
   return `<svg viewBox="0 0 ${W} ${H}" class="lg-svg lg-gf" role="img" aria-label="Propagação da rota a partir do AS de origem">
-    <defs>${[['', '#8b949e'], ['-rm', '#f47067'], ['-nv', '#3fb950']].map(([k, c]) => `<marker id="lgseta${k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${c}"/></marker>`).join('')}</defs>${ars}${nos}</svg>`;
+    <defs>${[['', '#8b949e'], ['-rm', '#f47067'], ['-nv', '#3fb950'], ['-rd', '#e3b341']].map(([k, c]) => `<marker id="lgseta${k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${c}"/></marker>`).join('')}</defs>${ars}${nos}</svg>`;
 }
 function lgPathChips(path, a, b, orig) {
   const p = (path || '').split(' ').filter(Boolean);
@@ -4406,6 +4411,13 @@ async function lgMomento(id, orig) {
       ${d.transicoes.map(t => `<tr><td class="m">${esc(t.quando.slice(11, 19))}<div class="sub" style="font-size:11px">${esc(t.quando.slice(8, 10) + '/' + t.quando.slice(5, 7))}</div></td><td><span class="sd-bgp-st ${t.tipo === 'Withdrawn' ? 'rd' : t.tipo === 'Path Change' ? 'al' : 'ok'}">${esc(t.tipo)}</span><div class="sub" style="font-size:11px;margin-top:3px" title="Peer do coletor RIS">${esc(t.peer)}</div></td><td class="m">${esc(t.prefixo)}</td>
         <td>${t.antes ? lgPathChips(t.antes, d.a, d.b, orig) : '<span class="sub">-</span>'}</td><td>${t.depois ? lgPathChips(t.depois, d.a, d.b, orig) : '<span class="sub">sem rota por esse peer</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="sub">Nenhuma transição encontrada nos updates da janela.</td></tr>'}</tbody></table></div></div>`;
 }
+function lgRisAtraso(r) {  // horário real da tabela do RIS usada como "antes", quando ficou longe do pedido
+  if (!r.antes_ris) return '';
+  const q = new Date(r.antes_ris.replace(' ', 'T') + 'Z'), p = new Date(r.antes.replace(' ', 'T') + '-03:00');
+  if (isNaN(q) || isNaN(p) || Math.abs(q - p) < 10 * 60000) return '';
+  const z = n => String(n).padStart(2, '0'), l = new Date(q.toLocaleString('en-US', {timeZone: 'America/Sao_Paulo'}));
+  return `${z(l.getDate())}/${z(l.getMonth() + 1)} ${z(l.getHours())}:${z(l.getMinutes())}`;
+}
 async function lgComparar(wrap, d, cores, horas, quando) {
   const alvo = wrap.querySelector('.lg-gcmp'); if (!alvo) return;
   alvo.innerHTML = '<div class="vazio">Buscando a tabela BGP do momento escolhido…</div>';
@@ -4415,12 +4427,20 @@ async function lgComparar(wrap, d, cores, horas, quando) {
   const fam = r.grafos.v4 ? 'v4' : Object.keys(r.grafos)[0];
   if (!fam) { alvo.innerHTML = '<div class="sub">Sem caminhos para comparar.</div>'; return; }
   const mud = r.mudancas[fam] || [], cor = {'Adjacency Lost': 'rd', 'New Adjacency': 'ok', Changed: 'al'};
-  alvo.innerHTML = `<div class="lg-gleg"><span><i class="l n"></i>sem mudança</span><span><i class="l rm"></i>ligação perdida</span><span><i class="l nv"></i>ligação nova</span><span class="sub">${esc(sdBgpDt(r.antes))} comparado com agora · ${r.grafos[fam].caminhos_antes} caminhos antes, ${r.grafos[fam].caminhos} agora</span></div>
-    ${lgGrafoSvg(r.grafos[fam], cores)}
+  const G = r.grafos[fam], L = G.lados || {}, mAntes = {}, mAgora = {};
+  G.nos.forEach(n => { if (n.peso_antes && !n.peso) mAntes[n.asn] = 'rm'; if (!n.peso_antes && n.peso) mAgora[n.asn] = 'nv'; });
+  const lado = (t, g, m, q) => `<div class="lg-ll"><div class="lg-llh"><b>${t}</b><span class="sub">${esc(q)} · ${g ? g.caminhos : 0} caminhos</span></div>${g ? lgGrafoSvg(g, cores, {cols: 3, W: 760, marca: m}) : '<div class="sub" style="padding:24px">Sem caminhos neste momento.</div>'}</div>`;
+  const visLado = `<div class="lg-lls">${lado('Antes', L.antes, mAntes, sdBgpDt(r.antes))}${lado('Agora', L.agora, mAgora, 'looking-glass')}</div>`;
+  LG_GCTX._cmpVis = LG_GCTX._cmpVis || 'lado';
+  alvo.innerHTML = `<div class="lg-gvis wd-rg" style="margin-bottom:10px"><button class="${LG_GCTX._cmpVis === 'lado' ? 'on' : ''}" data-gvis="lado">Lado a lado</button><button class="${LG_GCTX._cmpVis === 'dif' ? 'on' : ''}" data-gvis="dif">Diferenças</button></div>
+    <div class="lg-gleg"><span><i class="l n"></i>sem mudança</span><span><i class="l rm"></i>ligação perdida</span><span><i class="l rd"></i>ligação reduzida</span><span><i class="l nv"></i>ligação nova</span><span class="sub" data-dica="${esc(`Antes: tabela BGP dos coletores RIS (bgp-state) no momento escolhido.\nAgora: looking-glass do RIS, quase em tempo real.${lgRisAtraso(r) ? '\nO RIS ainda não processou o momento pedido; a comparação usa o último momento disponível.' : ''}`)}">${esc(sdBgpDt(r.antes))}${lgRisAtraso(r) ? ` (RIS disponível até ${esc(lgRisAtraso(r))})` : ''} comparado com agora · ${r.grafos[fam].caminhos_antes} caminhos antes, ${r.grafos[fam].caminhos} agora</span></div>
+    <div data-gv="lado"${LG_GCTX._cmpVis === 'lado' ? '' : ' hidden'}>${visLado}</div><div data-gv="dif"${LG_GCTX._cmpVis === 'dif' ? '' : ' hidden'}>
+    ${lgGrafoSvg(r.grafos[fam], cores)}</div>
     <div class="lg-ht" style="margin-top:6px">Mudanças nas ligações <span class="sub">quantidade de caminhos por ligação AS › AS</span></div>
     ${mud.length ? `<div style="overflow-x:auto"><table class="sd-t lg-t"><thead><tr><th style="width:170px">Mudança</th><th>Ligação</th><th style="width:90px">Antes</th><th style="width:90px">Agora</th></tr></thead><tbody>
       ${mud.map(m => `<tr><td><span class="sd-bgp-st ${cor[m.tipo]}">${esc(m.tipo)}</span></td><td>AS${m.a} ${esc(lgNomeCurto(m.nome_a))} <span class="lg-seta">›</span> AS${m.b} ${esc(lgNomeCurto(m.nome_b))}</td><td>${nfmt(m.antes)}</td><td style="color:${m.agora < m.antes ? '#f47067' : 'var(--up)'}">${nfmt(m.agora)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="sd-ok">Nenhuma mudança nas ligações entre os dois momentos.</div>'}
     ${r.erros.length ? `<div class="sub">${esc(r.erros.join(' · '))}</div>` : ''}`;
+  alvo.querySelectorAll('[data-gvis]').forEach(b => b.onclick = () => { LG_GCTX._cmpVis = b.dataset.gvis; alvo.querySelectorAll('[data-gvis]').forEach(x => x.classList.toggle('on', x === b)); alvo.querySelectorAll('[data-gv]').forEach(x => x.hidden = x.dataset.gv !== b.dataset.gvis); });
   lgGrafoLigar();
 }
 function lgGrafoSec(d, cores) {
@@ -11468,7 +11488,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 162;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 164;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));
