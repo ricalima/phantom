@@ -8981,7 +8981,7 @@ function wdCtrlHtml(ctr) {
         <td>${vr.length ? vr.map(v => `<span class="wd-vr ${v.estado === 'MASTER' ? 'm' : ''}" data-dica="VRRP ${v.id}${v.desc ? ' · ' + esc(v.desc) : ''}\n${esc(v.ip || '')} · vlan ${v.vlan ?? '-'} · prioridade ${v.prioridade ?? '-'}">${v.id} ${esc(v.estado || '')}</span>`).join('') : '<span class="sub">-</span>'}</td>
         <td>${wfN(c.usuarios)}</td>${cel(c.cpu != null ? wfN(c.cpu, 1) + '%' : '-', wdCor(c.cpu, 60, 80))}${cel(c.mem_pct != null ? wfN(c.mem_pct, 1) + '%' : '-', wdCor(c.mem_pct, 70, 85))}
         ${cel(c.disco_pct != null ? c.disco_pct + '%' : '-', wdCor(c.disco_pct, 75, 90))}${cel(c.temp_cpu != null ? wfN(c.temp_cpu, 1) + ' °C' : '-', wdCor(c.temp_cpu, 60, 75))}
-        ${cel(ps.length ? ps.map(p => `<span class="wd-ps ${p.presente === false ? 'ds' : p.ok === false ? 'fa' : 'ok'}" data-dica="Fonte ${p.n}: ${p.presente === false ? 'não instalada' : p.ok === false ? 'com falha' : p.ok ? 'OK' : 'presente'}"></span>`).join('') : '-', '')}
+        ${cel(ps.length ? ps.map(p => `<span class="wd-ps ${p.presente === false ? 'ds' : p.ok === false ? 'fa' : 'ok'}" data-dica="Fonte ${p.n}: ${p.presente === false ? 'não instalada' : p.ok === false ? 'com falha' : p.ok ? 'OK' : 'presente'}"></span>`).join('') : c.temp_cpu != null ? `<span class="wd-ps ok" data-dica="${esc('Fonte única: em funcionamento (a controller está respondendo).\nO show inventory deste modelo não informa o status da fonte.' + (c.fans && c.fans.total ? `\nFans: ${c.fans.total - c.fans.paradas} de ${c.fans.total} girando.` : ''))}"></span>` : '-', '')}
         <td>${esc(c.uptime_dias != null ? c.uptime_dias + ' dias' : '-')}</td><td>${esc(c.gateway || '-')}</td>
         ${cel(c.ping ? `${wfN(c.ping.media, 1)} ms${c.ping.sucesso_pct < 100 ? `<span class="sub fa">${c.ping.sucesso_pct}% de resposta</span>` : ''}` : '-', c.ping ? (c.ping.sucesso_pct < 100 ? 'fa' : wdCor(c.ping.media, 50, 100)) : '')}
         ${cel(c.log ? `<span class="${c.log.erros ? 'fa' : ''}">${c.log.erros} erros</span><span class="sub">${c.log.avisos} avisos</span>` : '-', '')}</tr>`; }).join('')}</tbody></table></div>`;
@@ -11152,7 +11152,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 153;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 155;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));

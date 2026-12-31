@@ -20,8 +20,8 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
-PHANTOM_VERSAO = "1.22.1"
-PHANTOM_BUILD = 153
+PHANTOM_VERSAO = "1.22.3"
+PHANTOM_BUILD = 155
 PHANTOM_BUILD_DATA = "2026-12-31"
 import hashlib
 import hmac
@@ -12210,6 +12210,8 @@ def wifi_md_saude(por):
         o["disco_pct"], o["disco_ponto"] = max(usos)
     inv = por.get("inventory", [])
     temps = {m.group(1): float(m.group(2)) for l in inv if (m := re.search(r":\s*([A-Z0-9_]+)\s+([\d.]+)\s*C\s*$", l))}
+    if not temps:  # 7205/7010: ": U85  - LM75 Exhaust Temp      32 C (near exhaust)"
+        temps = {f"{m.group(1)} {m.group(2).strip()}": float(m.group(3)) for l in inv if (m := re.search(r"(?i):\s*(U\d+)\s*-\s*(.+?Temp)\s+([\d.]+)\s*C\b", l))}
     if temps:
         o["temp_cpu"] = temps.get("CPU") or max(temps.values())
     o["fontes"] = wifi_fontes(inv)
