@@ -1019,6 +1019,12 @@ body.eqz-arr .ph-dica{display:none}
 .fant.sumiu .fe2{animation:fantOlhar 4.2s ease-in-out 1.3s infinite}
 .fant.sumiu .fe2 path{animation:fantPiscar 3.4s ease-in-out 1.8s infinite}
 @keyframes fantResp{50%{transform:translateY(-1.5px)}}
+.fant.foi svg{animation:none!important}.fant.foi .fb,.fant.foi .fo{opacity:0!important;animation:none!important;transition:opacity .5s ease}
+.fant.foi .fe{opacity:1;transform-box:fill-box;transform-origin:center;animation:fantFuga 5.2s ease-in-out .4s forwards}.fant.foi .fe2{animation:none!important}
+@keyframes fantFuga{0%{transform:translate(0,0)}14%{transform:translate(-30px,2px)}28%{transform:translate(30px,-2px)}40%{transform:translate(-8px,0)}
+50%{transform:translate(0,-16px)}57%{transform:translate(16px,0)}64%{transform:translate(0,16px)}71%{transform:translate(-16px,0)}78%{transform:translate(0,-16px);opacity:1}
+100%{transform:translate(110px,-120px) scale(.2);opacity:0}}
+@media (prefers-reduced-motion:reduce){.fant.foi .fe{animation:none;opacity:0}}
 @keyframes fantTraco{to{stroke-dashoffset:-90}}
 @keyframes fantOlhar{0%,18%{transform:translateX(0)}28%,44%{transform:translateX(-4px)}56%,72%{transform:translateX(4px)}84%,100%{transform:translateX(0)}}
 @keyframes fantPiscar{0%,90%,100%{transform:scaleY(1)}94%{transform:scaleY(.12)}}
@@ -10824,7 +10830,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 143;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 144;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));
@@ -13121,6 +13127,7 @@ iniciar();
   document.addEventListener('pointerup', soltar); document.addEventListener('pointercancel', soltar);
   document.addEventListener('click', e => { if (longo && toque && e.target.closest?.('.fant')) { e.preventDefault(); e.stopPropagation(); longo = false; } }, true);  // segurar o dedo não conta como clique
   document.addEventListener('contextmenu', e => { if (e.target.closest?.('.fant')) e.preventDefault(); });
+  document.addEventListener('click', e => { const f = e.target.closest?.('.sobre-logo .fant.sumiu'); if (f) f.classList.add('foi'); });  // About: clicou no fantasminha, ele vai embora
   window.addEventListener('hashchange', fim);
 })();
 
