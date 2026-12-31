@@ -1284,6 +1284,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .wd-lg b{font-size:11px}.wd-lg .m{color:var(--ink2)}.wd-lg em{grid-column:2;font-style:normal;color:var(--muted);font-size:11px}
 .wd-site .nb span.ok,.wd-site .nb span.al,.wd-site .nb span.fa{font-size:11px;margin-top:3px}
 .dg-c{border-radius:18px;padding:18px;margin-bottom:14px}
+.cp-ac{display:flex;align-items:center;gap:10px}.cp-bt{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:12px}
 .dg-tm{position:relative;margin:8px 4px 0;padding-top:6px}
 .dg-bar{height:14px;border-radius:999px;background:linear-gradient(90deg,#1f6feb,#58a6ff 30%,#8b7cf6 50%,#f0b429 70%,#e3891d)}.dg-bar.nz{background:linear-gradient(90deg,#1f5f46,#3fb984 50%,#1f5f46)}
 .dg-pt{position:absolute;top:0;width:26px;height:26px;margin-left:-13px;border-radius:50%;background:#0d1117;border:3px solid #e6edf3;box-shadow:0 0 0 5px rgba(230,237,243,.12),0 8px 18px rgba(0,0,0,.55);transition:left 1s cubic-bezier(.2,.8,.2,1)}
@@ -8641,6 +8642,7 @@ const CHK_ST = {ok: ['OK', '#3fb984'], warn: ['WARN', '#e3b341'], crit: ['CRIT',
 // ---------------------------------------------------------------- Wi-Fi › Client Status
 const WF = {d: null, q: '', ev: 'todos', mf: ''};
 const WF_IC = {
+  copia: '<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/>',
   wifi: '<path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M2 9a15 15 0 0 1 20 0"/><path d="M12 19.5h.01"/>',
   busca: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   sinal: '<path d="M4 20v-3"/><path d="M9 20v-7"/><path d="M14 20v-11"/><path d="M19 20V4"/>',
@@ -8658,7 +8660,7 @@ const WF_COR = {ok: '#3fb984', al: '#e3b341', fa: '#f47067', info: '#58a6ff'};
 
 function viewWifiCliente() {
   const q = decodeURIComponent((location.hash.split('?q=')[1] || '').split('&')[0]);
-  $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">Wi-Fi</div><h1 style="margin-top:4px">Client Status</h1><div class="sub" style="margin-top:2px" id="wf_sub">Diagnóstico em tempo real do cliente via Aruba Mobility Conductor</div></div><div id="wf_badge"></div></div>
+  $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">Wi-Fi</div><h1 style="margin-top:4px">Client Status</h1><div class="sub" style="margin-top:2px" id="wf_sub">Diagnóstico em tempo real do cliente via Aruba Mobility Conductor</div></div><div class="cp-ac"><span id="wf_cp"></span><div id="wf_badge"></div></div></div>
     <form class="wf-busca" id="wf_f" autocomplete="off">${wfIco('busca', 20)}<input id="wf_q" placeholder="MAC address ou usuário" spellcheck="false" maxlength="80" value="${esc(q)}" aria-label="MAC address ou usuário"><span class="wf-tipo" id="wf_tp">-</span><button class="btn pri" id="wf_bt">Consultar</button></form>
     <div id="wf" style="margin-top:16px"></div></div>`;
   const inp = $('#wf_q'), tp = () => { const v = inp.value.trim(), m = wfMac(v); $('#wf_tp').className = 'wf-tipo' + (v ? (m ? ' mac' : ' usr') : ''); $('#wf_tp').textContent = v ? (m ? 'MAC address' : 'Usuário') : '-'; };
@@ -8676,7 +8678,7 @@ async function wfConsultar(q, mac) {
   WF.q = q; WF.ap = {}; WF.saude = {}; const usr = !wfMac(q) && !mac;
   const passos = (usr ? [['ses', 'Localizando sessões do usuário (global-user-table)'], ['st', 'Consultando o Client Status de cada sessão no Conductor']] : [['st', 'Consultando Client Status no Conductor']]).concat([['int', 'Interpretando as métricas']]);
   wfDesenhar(true, `<div class="card wf-passos" id="wf_ps" style="margin:0 auto 14px">${passos.map((p, i) => `<div class="wf-passo${i ? '' : ' at'}" data-p="${p[0]}"><i></i>${esc(p[1])}</div>`).join('')}</div>`);
-  $('#wf_bt').disabled = true; $('#wf_badge').innerHTML = '';
+  $('#wf_bt').disabled = true; $('#wf_badge').innerHTML = ''; if ($('#wf_cp')) $('#wf_cp').innerHTML = '';
   let i = 0; const avanca = () => { const ps = [...document.querySelectorAll('#wf_ps .wf-passo')]; if (i < ps.length - 1) { ps[i].className = 'wf-passo ok'; ps[++i].className = 'wf-passo at'; } };
   const t = setInterval(avanca, usr ? 1400 : 1600);
   let r; try { r = await api('/api/wifi/cliente?q=' + encodeURIComponent(q) + (mac ? '&mac=' + encodeURIComponent(mac) : '')); } finally { clearInterval(t); if ($('#wf_bt')) $('#wf_bt').disabled = false; }
@@ -8705,6 +8707,7 @@ function wfAba(i) {
   if (!a.ok) wfDesenhar(true, abas + wfErroHtml(a.erro));
   else if (!a.cliente) wfDesenhar(true, abas + `<div class="wf-aviso">${wfIco('ap', 18)}<span><b>Sem associação ativa.</b> O MAC ${esc(a.mac)} não foi encontrado associado no Conductor.</span></div>`);
   else { WF.d = {...WF.resp, ...a}; wfDesenhar(false, abas); }
+  if ($('#wf_cp')) { $('#wf_cp').innerHTML = WF.d && a.ok && a.cliente ? cpBotao('wf_cpb') : ''; const b = $('#wf_cpb'); if (b) b.onclick = () => copiar(wfExportar(), 'Relatório copiado para análise'); }
   document.querySelectorAll('[data-wfaba]').forEach(b => b.onclick = () => { if (+b.dataset.wfaba !== WF.aba) { WF.ev = 'todos'; WF.mf = ''; wfAba(+b.dataset.wfaba); } });
 }
 function wfScore(m, tr) {
@@ -9252,19 +9255,21 @@ function wfDiagEvid() {  // evidências do cliente (servidor) + as da AP, quando
   }
   return ev;
 }
-function wfDiagHtml() {
-  const d = WF.d.diagnostico, ev = wfDiagEvid(); if (!d || !ev) return '';
+function wfDiagCalc(ev) {  // nível: até 1 ponto = saudável · 2 a 5 = atenção · 6 ou mais = problema. Lado: só quando um dos dois tem 70% ou mais do peso
   const soma = l => ev.filter(e => e.lado === l).reduce((s, e) => s + e.peso, 0), R = soma('rede'), D = soma('disp'), T = R + D;
-  // nível: até 1 ponto = saudável · 2 a 5 = atenção · 6 ou mais = problema. Lado: só quando um dos dois tem 70% ou mais do peso
   const niv = T <= 1 ? 'ok' : T >= 6 ? 'pr' : 'at', dom = T ? Math.max(R, D) / T : 0;
   const lado = niv === 'ok' ? '' : dom >= .7 ? (D > R ? 'disp' : 'rede') : 'ambos';
   const topo = l => { const c = {}; ev.filter(e => l === 'ambos' || e.lado === l).forEach(e => c[e.cat] = (c[e.cat] || 0) + e.peso); return Object.keys(c).sort((x, y) => c[y] - c[x])[0]; };
-  const cat = lado ? topo(lado) : null;
-  const pos = niv === 'ok' ? 50 : D / T * 100;
-  const pre = niv === 'pr' ? 'Problema' : 'Atenção';
+  const cat = lado ? topo(lado) : null, pre = niv === 'pr' ? 'Problema' : 'Atenção';
   const vd = niv === 'ok' ? 'Ambiente saudável' : lado === 'ambos' ? `${pre} na rede e no dispositivo` : lado === 'disp' ? `${pre} no dispositivo` : `${pre} na rede Wi-Fi${cat ? ' · ' + DG_CAT[cat] : ''}`;
-  const corV = niv === 'ok' ? '#3fb984' : lado === 'disp' ? '#f0b429' : lado === 'ambos' ? '#e3891d' : '#58a6ff';
   const cf = niv === 'ok' ? ['Sem problemas', '#3fb984'] : dom >= .7 && T >= 5 ? ['Confiança alta', '#3fb984'] : T >= 3 ? ['Confiança média', '#e3b341'] : ['Confiança baixa', '#8b949e'];
+  return {R, D, T, niv, dom, lado, cat, vd, cf, topo};
+}
+function wfDiagHtml() {
+  const d = WF.d.diagnostico, ev = wfDiagEvid(); if (!d || !ev) return '';
+  const {R, D, T, niv, lado, cat, vd, cf, topo} = wfDiagCalc(ev);
+  const pos = niv === 'ok' ? 50 : D / T * 100;
+  const corV = niv === 'ok' ? '#3fb984' : lado === 'disp' ? '#f0b429' : lado === 'ambos' ? '#e3891d' : '#58a6ff';
   const pip = p => `<span class="p">${[1, 2, 3].map(i => `<u class="${i <= p ? 'on' : ''}"></u>`).join('')}</span>`;
   const evs = ev.slice().sort((x, y) => y.peso - x.peso).map(e => `<div class="dg-e" style="--c:${DG_COR[e.lado]}"><i></i><span>${esc(e.texto)}<em>${e.lado === 'disp' ? 'Aponta para o dispositivo' : 'Aponta para a rede'} · ${esc(DG_CAT[e.cat] || e.cat)}</em></span><span data-dica="Peso ${e.peso} de 3">${pip(e.peso)}</span></div>`).join('')
     + (d.ok || []).map(t => `<div class="dg-e" style="--c:#3fb984"><i></i><span>${esc(t)}<em>Ponto saudável</em></span><span></span></div>`).join('')
@@ -9285,12 +9290,88 @@ function wfDiagHtml() {
 }
 function wfDiagDesenhar() { const el = $('#wf_diag'); if (el && WF.d && !WF.vz) el.innerHTML = wfDiagHtml(); }
 
+// ---------------------------------------------------------------- Copiar para análise (texto + JSON para colar numa LLM)
+const cpBotao = id => `<button class="btn cp-bt" id="${id}" data-dica="Copia as métricas interpretadas desta consulta em JSON, com a explicação de como cada indicador é calculado e as referências de cada métrica. Pronto para colar no Jarvix ou em outra LLM e pedir ajuda no troubleshooting.">${wfIco('copia', 15)}Copiar para análise</button>`;
+const CP_METODO = `## De onde vêm os dados
+- Conductor: show global-user-table (sessão), show ap virtual-beacon-report client-mac (sinal com que cada AP ouve o cliente, capacidades 802.11v/HE, steering) e show ap arm client-match history client-mac (tentativas do ClientMatch de mover o cliente: BTM-ACC aceito, BTM-REJ recusado, BTM-TO sem resposta).
+- Managed Device (MD): show user mac, show ap association client-mac, show ap debug client-stats client-mac, show ap client trail-info (deauths, alertas e mobility trail), show ap debug radio-stats ap-name X radio 0/1, show auth-tracebuf mac, ping ao cliente.
+- AP: show ap arm state (vizinhos da XP), monitor ap-list (redes externas), association, active, radio-summary, arm history (trocas de canal), arm rf-summary (mapa de canais), details, port status, debug system-status (reboot, PoE, links, CPU), debug counters, remote debug mgmt-frames (quadros de gerência 802.11) e debug client-table (SNR de cada cliente).
+
+## Como os indicadores são calculados
+- Saúde da conexão (0 a 100): começa em 100 e desconta SNR abaixo de 15 dB (-35) ou abaixo de 25 dB (-15); Tx Retry de 20% ou mais (-20) ou de 10% ou mais (-10); Tx Missed ACK de 10% ou mais (-8); Channel Busy 64s de 70% ou mais (-20) ou de 50% ou mais (-10); Rx bad frames de 5% ou mais (-5); 3 ou mais deauths no mesmo dia (-8). Faixas: 85 ou mais excelente, 70 ou mais bom, 50 ou mais regular, abaixo de 50 ruim.
+- Tx Retry % do cliente = Tx Retries / Tx Frames; Tx Missed ACK % = Tx Missed ACKs / Tx Frames (client-stats). No rádio do AP: Tx Data Transmitted Retried / Tx Data Transmitted (acima de 100% significa mais de um reenvio por quadro, em média).
+- Termômetro (diagnóstico): cada evidência pesa de 1 a 3 para a rede (AP, RF, cobertura, autenticação) ou para o dispositivo. Peso total até 1: ambiente saudável; de 2 a 5: atenção; 6 ou mais: problema. O lado só é apontado quando concentra 70% do peso; senão o veredito é rede e dispositivo. Pontos saudáveis não pesam.
+- Sinal por AP (beacon report): AP melhor por 10 dB ou mais = dispositivo preso (sticky); por 6 a 9 dB = evidência leve; duas APs fortes (-70 dBm ou melhor) com até 3 dB de diferença = cobertura sobreposta (ping-pong).
+- Retry alto com SNR bom: canal ocupado (50% ou mais) aponta para RF; canal livre aponta para o adaptador do dispositivo (economia de energia ou driver), principalmente quando os ACKs perdidos estão no mesmo nível do retry, ou para o próprio rádio da AP.
+- Resets do rádio avaliados por dia de uptime da AP.
+
+## Referências
+- SNR: acima de 25 dB bom · 15 a 25 dB regular · abaixo de 15 dB ruim.
+- Sinal (dBm) com que a AP ouve o cliente: -60 ou melhor ótimo · -67 bom · -72 limite · abaixo disso cobertura fraca.
+- Tx Retry e Missed ACK do cliente: abaixo de 10% normal · 10 a 20% atenção · acima de 20% problema. No rádio: abaixo de 15% normal · 15 a 30% atenção.
+- Utilização do canal e Channel Busy: abaixo de 50% normal · 50 a 70% atenção · acima de 70% congestionado.
+- Interferência: abaixo de 20% normal · 20 a 30% atenção · acima de 30% problema.
+- Noise floor: -90 dBm ou menor ótimo · -80 a -90 dBm atenção · acima de -75 dBm problema.
+- Clientes por AP: até 34 normal · 35 a 39 atenção · 40 ou mais problemático.
+- Rx CRC: abaixo de 2% normal · 2 a 5% atenção · acima de 5% problema.
+- Radio resets: até 5 por dia comum · 24 ou mais por dia indica rádio instável.
+- Ping ao cliente: 100% de resposta e média abaixo de 50 ms.
+- Deauths: até 2 por dia comum · 3 ou mais no mesmo dia merece atenção.
+
+## Observações
+- radio 0 = 5 GHz, radio 1 = 2,4 GHz, radio 2 = 6 GHz.
+- Contadores de retry, ACK, CRC e resets são acumulados desde a associação do cliente ou desde o boot da AP; não representam só o momento da consulta.
+- Comandos executados são somente leitura (show e ping).`;
+const cpCorta = (L, n) => Array.isArray(L) ? L.slice(0, n) : L;
+function waResumo(a) {  // dados interpretados da AP, sem as saídas brutas
+  if (!a || !a.ok) return null;
+  const o = {};
+  ['ap', 'md', 'detalhes', 'ativo', 'radios', 'radio_stats', 'contadores', 'portas', 'canal_ap'].forEach(k => { if (a[k] != null) o[k] = a[k]; });
+  if (a.base) o.ultima_coleta_dashboard = a.base;
+  if (a.clientes) o.clientes = {total: a.clientes.total, por_banda: a.clientes.por_banda, lista: cpCorta(a.clientes.lista, 60)};
+  if (a.vizinhanca) o.vizinhanca = a.vizinhanca.map(r => ({...r, vizinhos: cpCorta(r.vizinhos, 15)}));
+  if (a.redes) o.redes_externas = {total_externas: a.redes.externas.length, corporativas: a.redes.corporativas, principais: a.redes.externas.slice().sort((x, y) => (y.mesmo_canal - x.mesmo_canal) || (y.snr - x.snr)).slice(0, 15)};
+  if (a.canais) o.mapa_canais = a.canais;
+  if (a.historico) o.historico_canal = cpCorta(a.historico, 15);
+  if (a.gerencia) { const {recentes, ...g} = a.gerencia; o.quadros_gerencia = g; }
+  if (a.sinal_clientes) o.sinal_clientes = a.sinal_clientes;
+  const sd = a.saude && a.saude.ok ? a.saude : null;
+  if (sd) { const {cpu_mem, brutos, ...x} = sd; o.saude = {...x, cpu_mem_ultimo: (cpu_mem || []).slice(-1)[0] || null}; }
+  if (a.analises) o.analises = a.analises.map(x => ({nivel: x.nivel, titulo: x.titulo, texto: x.texto, referencia: x.faixa || undefined}));
+  return o;
+}
+function cpTexto(tit, pedido, dados) {
+  return `# ${tit}\n\n${pedido}\n\n${CP_METODO}\n\n## Dados (JSON)\n\`\`\`json\n${JSON.stringify(dados, null, 2)}\n\`\`\`\n`;
+}
+function wfExportar() {
+  const d = WF.d, mac = d.cliente.mac, a = WF.ap[mac], ev = wfDiagEvid() || [], dc = wfDiagCalc(ev), [sc, [scN]] = wfScore(d.metricas, d.trilha), g = d.diagnostico || {};
+  const {busy_serie, rx_time_serie, ...met} = d.metricas;
+  const dados = {
+    tipo: 'Phantom Wi-Fi Client Status', gerado_em: d.quando, ambiente: 'Aruba Mobility Conductor (AOS 8)',
+    cliente: {...d.cliente, flags: (d.cliente.flags || []).map(f => `${f.f} ${f.nome}`)},
+    saude_conexao: {score: sc, nivel: scN},
+    diagnostico: {veredito: dc.vd, nivel: {ok: 'saudável', at: 'atenção', pr: 'problema'}[dc.niv], peso_rede: dc.R, peso_dispositivo: dc.D, confianca: dc.cf[0],
+      evidencias: ev, pontos_saudaveis: g.ok || [], insights: g.insights || [], sinal_por_ap: g.sinais || [], clientmatch: g.clientmatch || null},
+    metricas: met, distribuicoes: d.dist,
+    trilha: {deauth: cpCorta(d.trilha.deauth, 15), alertas: cpCorta(d.trilha.alertas, 15), mobilidade: cpCorta(d.trilha.mobilidade, 20), autenticacao: cpCorta(d.trilha.auth, 15)},
+    analises: (d.analises || []).map(x => ({nivel: x.nivel, titulo: x.titulo, texto: x.texto, referencia: x.faixa || undefined})),
+    ap_atual: waResumo(a),
+  };
+  return cpTexto(`Relatório Wi-Fi do cliente ${d.cliente.usuario || mac} (Phantom)`,
+    'Você vai receber um relatório de troubleshooting Wi-Fi de uma rede corporativa Aruba. Analise os dados e diga se o problema está na rede (AP, RF, cobertura ou autenticação), no dispositivo do cliente ou se o ambiente está saudável. Explique as evidências que sustentam a conclusão, aponte contradições entre os indicadores e sugira os próximos passos de verificação para a equipe de rede e para o Service Desk.', dados);
+}
+function waExportar() {
+  const r = WA.r;
+  return cpTexto(`Relatório Wi-Fi do Access Point ${r.ap} (Phantom)`,
+    'Você vai receber um relatório de troubleshooting de um Access Point de uma rede corporativa Aruba. Analise os dados e diga se o AP está saudável ou se há problema de rádio, RF, cobertura, capacidade ou cabeamento. Explique as evidências, aponte contradições entre os indicadores e sugira os próximos passos de verificação.',
+    {tipo: 'Phantom Wi-Fi Access Point', gerado_em: r.quando, ambiente: 'Aruba Mobility Conductor (AOS 8)', ...waResumo(r)});
+}
 // ---------------------------------------------------------------- Wi-Fi › Access Points (visão geral + relatório por AP)
 const WA = {lista: null, quando: null, f: 'todos', site: '', txt: '', ord: ['status', 1], r: {}};
 const WA_ST = {problema: ['Problema', '#f47067', 0], fora: ['Fora do ar', '#8b949e', 1], atencao: ['Atenção', '#e3b341', 2], ok: ['Saudável', '#3fb984', 3]};
 async function viewWifiAps() {
   const ap = decodeURIComponent((location.hash.split('?ap=')[1] || '').split('&')[0]);
-  $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">Wi-Fi</div><h1 style="margin-top:4px">Access Points</h1><div class="sub" style="margin-top:2px" id="wa_sub">Visão de todos os APs a partir da última coleta do Wi-Fi Dashboard</div></div></div>
+  $('#view').innerHTML = `<div class="wrap" style="max-width:none"><div class="topo"><div><div class="sub">Wi-Fi</div><h1 style="margin-top:4px">Access Points</h1><div class="sub" style="margin-top:2px" id="wa_sub">Visão de todos os APs a partir da última coleta do Wi-Fi Dashboard</div></div><div class="cp-ac"><span id="wa_cp"></span></div></div>
     <form class="wf-busca" id="wa_f" autocomplete="off">${wfIco('ap', 20)}<input id="wa_q" placeholder="Nome do AP (ex.: AP-MIA-13-05)" spellcheck="false" maxlength="64" value="${esc(ap)}" aria-label="Nome do AP" list="wa_dl"><datalist id="wa_dl"></datalist><button class="btn pri" id="wa_bt">Consultar</button></form>
     <div id="wa" style="margin-top:16px"></div></div>`;
   $('#wa_f').onsubmit = e => { e.preventDefault(); const v = $('#wa_q').value.trim(); location.hash = v ? '#/wifi/aps?ap=' + encodeURIComponent(v) : '#/wifi/aps'; };
@@ -9340,14 +9421,48 @@ function waTabela() {
 async function waRelatorio(ap) {
   const passos = [['c', 'Consultando o AP no MD (vizinhança, rádios, canais, portas)'], ['d', 'Coletando o debug do AP (radio-stats, counters, quadros de gerência, clientes)'], ['i', 'Interpretando as saídas']];
   $('#wa').innerHTML = `<div class="card wf-passos" id="wa_ps">${passos.map((p, i) => `<div class="wf-passo${i ? '' : ' at'}"><i></i>${esc(p[1])}</div>`).join('')}</div>`;
-  $('#wa_bt').disabled = true;
+  $('#wa_bt').disabled = true; if ($('#wa_cp')) $('#wa_cp').innerHTML = '';
   let i = 0; const t = setInterval(() => { const ps = [...document.querySelectorAll('#wa_ps .wf-passo')]; if (i < ps.length - 1) { ps[i].className = 'wf-passo ok'; ps[++i].className = 'wf-passo at'; } }, 1800);
   let r; try { r = await api('/api/wifi/apinfo?ap=' + encodeURIComponent(ap)); } finally { clearInterval(t); if ($('#wa_bt')) $('#wa_bt').disabled = false; }
   if (!location.hash.startsWith('#/wifi/aps') || !$('#wa')) return;
   if (!r.ok) { $('#wa').innerHTML = wfErroHtml(r.erro); return; }
   WA.r = r; WF.radar = WF.radar || '5GHz';
   waDesenhar();
+  if ($('#wa_cp')) { $('#wa_cp').innerHTML = cpBotao('wa_cpb'); $('#wa_cpb').onclick = () => copiar(waExportar(), 'Relatório copiado para análise'); }
 }
+const WA_DICA_RAD = {
+  'Canal · EIRP': 'Canal de rádio usado pelo AP e potência efetiva irradiada (EIRP) em dBm. O canal e a potência são escolhidos automaticamente pelo AirMatch/ARM.\nReferência: em 5 GHz, EIRP entre 12 e 18 dBm é usual em escritório · em 2,4 GHz, entre 6 e 12 dBm.',
+  'Utilização do canal': 'Percentual do tempo em que o canal esteve ocupado, somando a rede da XP e as redes vizinhas.\nReferência: abaixo de 50% normal · 50 a 70% atenção · acima de 70% congestionado.',
+  'Interferência': 'Parte da ocupação do canal causada por fontes que não são da XP: redes externas, micro-ondas, Bluetooth e outros equipamentos.\nReferência: abaixo de 20% normal · 20 a 30% atenção · acima de 30% problema.',
+  'Noise floor': 'Ruído de fundo do ambiente no canal, em dBm. Quanto mais negativo, mais limpo o ambiente.\nReferência: -90 dBm ou menor ótimo · -80 a -90 dBm atenção · acima de -75 dBm problema.',
+  'Tx Retry': 'Quadros de dados que o AP precisou reenviar sobre o total transmitido pelo rádio, com todos os clientes somados. Acima de 100% significa que cada quadro foi enviado mais de uma vez, em média.\nReferência: abaixo de 15% normal · 15 a 30% atenção · acima de 30% problema.',
+  'Tx Missed ACKs': 'Quadros enviados pelo AP que ficaram sem a confirmação de recebimento (ACK) do cliente. Indica que o cliente não ouviu o AP naquele momento.\nReferência: abaixo de 15% normal · 15 a 30% atenção · acima de 30% problema.',
+  'Total Radio Resets': 'Quantas vezes o próprio AP reiniciou o rádio desde o boot. Cada reset faz os clientes da banda perderem quadros por instantes. Avalie pela média por dia de uptime.\nReferência: até 5 por dia é comum · 24 ou mais por dia (1 por hora) indica rádio instável.',
+  'Tx Failed Beacons': 'Beacons não transmitidos. O beacon é o anúncio periódico da rede (cerca de 10 por segundo); quando falha, é porque faltou tempo livre no canal.\nReferência: próximo de zero no dia a dia · valores altos indicam canal saturado ou interferência contínua.',
+  'Rx CRC Errors': 'Percentual dos quadros recebidos pelo AP que chegaram corrompidos, por interferência, colisão ou clientes no limite da cobertura.\nReferência: abaixo de 2% normal · 2 a 5% atenção · acima de 5% problema.',
+  'Channel Busy 64s': 'Ocupação do canal medida pelo próprio rádio na média dos últimos 64 segundos (foto do momento da consulta).\nReferência: abaixo de 50% normal · 50 a 70% atenção · acima de 70% congestionado.',
+  'Rx Last SNR': 'SNR do último quadro recebido pelo rádio: diferença entre o sinal do cliente e o ruído do ambiente.\nReferência: acima de 25 dB bom · 15 a 25 dB regular · abaixo de 15 dB ruim.',
+  'Auth Throttle Rejects': 'Tentativas de autenticação recusadas porque o dispositivo tentou conectar vezes demais em pouco tempo (senha errada, suplicante em loop ou equipamento de outra rede).\nReferência: baixo no dia a dia · centenas indicam algum dispositivo insistindo.',
+};
+const WA_DICA_MG = {
+  auth: 'Authentication: primeiro passo da conexão Wi-Fi (autenticação 802.11, antes do 802.1X). Um pedido do cliente e uma resposta do AP. Aparece em toda conexão e em todo roaming.',
+  deauth: 'Deauthentication: encerramento da conexão, enviado pelo AP ou pelo cliente, com o motivo. Saídas por roaming são normais; muitas por outros motivos merecem atenção.',
+  disassoc: 'Disassociation: o cliente ou o AP desfaz a associação, por exemplo quando o cliente desliga o Wi-Fi ou vai para outra AP.',
+  'assoc-req': 'Association Request: pedido do cliente para se conectar ao AP, informando o que ele suporta (banda, Wi-Fi 6, 802.11k/v/r).',
+  'assoc-resp': 'Association Response: resposta do AP ao pedido de associação. Success indica aceito; outros códigos indicam recusa.',
+  'reassoc-req': 'Reassociation Request: pedido de conexão de um cliente que veio de outra AP da mesma rede (roaming).',
+  'reassoc-resp': 'Reassociation Response: resposta do AP ao pedido de reassociação (roaming). Success indica aceito.',
+  'probe-req': 'Probe Request: o cliente procurando redes disponíveis.',
+  'probe-resp': 'Probe Response: o AP respondendo à procura do cliente.',
+};
+const waDicaMotivo = m => /roamed/i.test(m) ? 'O cliente foi para outra AP (roaming). É normal; muitas saídas dos mesmos clientes indicam cobertura sobreposta.'
+  : /ageout/i.test(m) ? 'O AP deixou de ouvir o cliente por um tempo e o removeu: saiu da área, entrou em economia de energia ou perdeu o sinal.'
+  : /out of range/i.test(m) ? 'O driver do cliente informou que perdeu o sinal da AP. Indica cobertura fraca no ponto ou cliente se afastando.'
+  : /unspecified/i.test(m) ? 'Motivo genérico, sem detalhe. Costuma aparecer em trocas de AP ou falhas de reconexão; veja o que vem antes e depois na linha do tempo do cliente.'
+  : /has left/i.test(m) ? 'O próprio cliente saiu: desligou o Wi-Fi, suspendeu o equipamento ou trocou de rede. É normal.'
+  : /apae|disconnect user/i.test(m) ? 'Desconexão iniciada pela controladora ou por um administrador (fim de sessão, mudança de role ou política).'
+  : /ptk|challenge|4-way|gtk/i.test(m) ? 'Falha na troca de chaves de criptografia (4-way handshake). Costuma ser driver, suplicante, senha ou certificado do dispositivo.'
+  : /inactiv|idle/i.test(m) ? 'Cliente removido por inatividade.' : '';
 function waDesenhar() {
   const r = WA.r, b = r.base || {}, st = WA_ST[b.status] || WA_ST.ok, dt = r.detalhes || {}, at = r.ativo || {}, cl = r.clientes || {};
   $('#wa_sub').textContent = `Consulta às ${(r.quando || '').slice(11, 19)} em ${wfN(r.duracao_ms / 1000, 1)} s · ${r.md}`;
@@ -9373,12 +9488,12 @@ function waDesenhar() {
     ['Channel Busy 64s', x => cel(x.r.busy_64s, '%', 50, 70)], ['Rx Last SNR', x => x.r.rx_last_snr == null ? '<div class="v">-</div>' : `<div class="v">${x.r.rx_last_snr} dB</div>`], ['Auth Throttle Rejects', x => cel(x.r.throttle, '', 200, 1000)]];
   const cols = [{s: s5, r: r5}, {s: s24, r: r24}];
   const radC = `<div class="card wf-c" style="margin-bottom:14px"><h3>${wfIco('sinal')} <span class="wf-tm" data-dica="Comparação dos dois rádios do AP: dados do radio-summary (canal, utilização, ruído) e do radio-stats (retransmissão, ACKs perdidos, resets, beacons, CRC). Valores em amarelo ou vermelho estão fora da referência.">Rádios</span><span class="sub">show ap radio-summary · show ap debug radio-stats</span></h3>
-    <div class="wa-rt"><div class="h">Indicador</div><div class="h" style="text-align:right">5 GHz (radio 0)</div><div class="h" style="text-align:right">2,4 GHz (radio 1)</div>${linhas.map(([k, f]) => `<div class="k">${k}</div>${cols.map(f).join('')}`).join('')}</div></div>`;
+    <div class="wa-rt"><div class="h">Indicador</div><div class="h" style="text-align:right">5 GHz (radio 0)</div><div class="h" style="text-align:right">2,4 GHz (radio 1)</div>${linhas.map(([k, f]) => `<div class="k">${WA_DICA_RAD[k] ? `<span class="wf-tm" data-dica="${esc(WA_DICA_RAD[k])}">${k}</span>` : k}</div>${cols.map(f).join('')}`).join('')}</div></div>`;
   const g = r.gerencia, mx = g ? Math.max(1, ...g.motivos.map(x => x[1])) : 1;
   const mg = `<div class="card wf-c"><h3>${wfIco('deauth')} <span class="wf-tm" data-dica="Quadros de gerência 802.11 recentes do AP: autenticação, associação, reassociação, deauth e disassoc, com o motivo de cada saída. Mostra por que os clientes estão saindo do AP.">Quadros de gerência</span><span class="sub">show ap remote debug mgmt-frames</span></h3>
-    ${g ? `<div class="wf-chips" style="margin:0 0 12px">${g.tipos.map(([k, v]) => `<span class="wf-chip"><b>${esc(k)}</b>${v}</span>`).join('')}<span class="wf-chip"><b>Clientes</b>${g.clientes}</span></div>
-    <div class="dg-t">Motivos de saída</div><div class="wa-mg">${g.motivos.map(([k, v]) => `<div class="r"><span>${esc(k)}</span><span class="b"><i style="width:${v / mx * 100}%"></i></span><b>${v}</b></div>`).join('') || '<div class="wf-vz">Nenhum deauth ou disassoc no período.</div>'}</div>
-    ${g.reconexoes.length ? `<div class="dg-t" style="margin-top:14px">Clientes reconectando</div><div class="wd-ls">${g.reconexoes.map(([m, n]) => `<div><a class="n" href="#/wifi/client?q=${encodeURIComponent(m)}" style="color:inherit">${esc(m)}</a><b class="al">${n} associações</b></div>`).join('')}</div>` : ''}
+    ${g ? `<div class="wf-chips" style="margin:0 0 12px">${g.tipos.map(([k, v]) => `<span class="wf-chip"${WA_DICA_MG[k] ? ` data-dica="${esc(WA_DICA_MG[k])}"` : ''}><b>${esc(k)}</b>${v}</span>`).join('')}<span class="wf-chip" data-dica="Dispositivos distintos que aparecem nos quadros de gerência do período."><b>Clientes</b>${g.clientes}</span></div>
+    <div class="dg-t"><span class="wf-tm" data-dica="Motivo informado em cada deauth ou disassoc do período.">Motivos de saída</span></div><div class="wa-mg">${g.motivos.map(([k, v]) => `<div class="r"><span${waDicaMotivo(k) ? ` class="wf-tm" data-dica="${esc(waDicaMotivo(k))}"` : ''}>${esc(k)}</span><span class="b"><i style="width:${v / mx * 100}%"></i></span><b>${v}</b></div>`).join('') || '<div class="wf-vz">Nenhum deauth ou disassoc no período.</div>'}</div>
+    ${g.reconexoes.length ? `<div class="dg-t" style="margin-top:14px"><span class="wf-tm" data-dica="Dispositivos com 3 ou mais associações no período: roaming de ida e volta ou desconexões repetidas. Clique no MAC para abrir o Client Status.">Clientes reconectando</span></div><div class="wd-ls">${g.reconexoes.map(([m, n]) => `<div><a class="n" href="#/wifi/client?q=${encodeURIComponent(m)}" style="color:inherit">${esc(m)}</a><b class="al">${n} associações</b></div>`).join('')}</div>` : ''}
     <div class="sub" style="margin-top:10px;font-size:11.5px">Período: ${esc(g.periodo[0])} a ${esc(g.periodo[1])}</div>` : '<div class="wf-vz">Sem quadros de gerência na saída.</div>'}</div>`;
   const sc = (r.sinal_clientes || []).slice().sort((x, y) => (x.snr ?? 99) - (y.snr ?? 99)), cor = v => v == null ? '#8b949e' : v >= 25 ? '#3fb984' : v >= 15 ? '#e3b341' : '#f47067';
   const scC = `<div class="card wf-c"><h3>${wfIco('user')} <span class="wf-tm" data-dica="SNR e Client health de cada dispositivo associado, do pior para o melhor. Clique no MAC para abrir o Client Status do dispositivo.\nReferência: SNR 25 dB ou mais bom · 15 a 24 atenção · abaixo de 15 ruim.">Sinal dos clientes</span><span class="sub">show ap debug client-table</span></h3>
@@ -11353,7 +11468,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 160;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 162;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));

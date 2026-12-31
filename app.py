@@ -20,8 +20,8 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
-PHANTOM_VERSAO = "1.23.2"
-PHANTOM_BUILD = 160
+PHANTOM_VERSAO = "1.24.0"
+PHANTOM_BUILD = 162
 PHANTOM_BUILD_DATA = "2026-12-31"
 import hashlib
 import hmac
