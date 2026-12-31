@@ -20,8 +20,8 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
-PHANTOM_VERSAO = "1.22.0"
-PHANTOM_BUILD = 152
+PHANTOM_VERSAO = "1.22.1"
+PHANTOM_BUILD = 153
 PHANTOM_BUILD_DATA = "2026-12-31"
 import hashlib
 import hmac
@@ -12129,6 +12129,63 @@ def wifi_degradado(c):
     return (c.get("snr") is not None and c["snr"] < WIFI_SNR_ATENCAO) or (bool(s) and min(s) < WIFI_SAUDE_RUIM)
 
 
+
+_PSU_CAB = re.compile(r"(?i)^\s*(?:Power\s*Supply|PSU|PS)\s*(?:Module|Unit)?\s*#?\s*(\d+)\b([^:]*):\s*(.*)$")
+_PSU_UNICA = re.compile(r"(?i)^\s*(?:Power\s*Supply|PSU)\s*(?:Status)?\s*:\s*(\S.*)$")
+
+
+def _psu_estado(txt):
+    """Interpreta 'Present (350W), OK' / 'Not Present' / 'Failed' etc. → (presente, ok)."""
+    t = (txt or "").lower()
+    if re.search(r"not\s*present|absent|not\s*installed|missing|empty", t):
+        return False, None
+    pres = True if re.search(r"present|installed|inserted", t) else None
+    if re.search(r"fail|fault|bad|error|alarm|not\s*ok|\boff\b|no\s*power|unpowered|down", t):
+        return pres if pres is not None else True, False
+    if re.search(r"\bok\b|good|normal|\bon\b|powered|active|\bup\b", t):
+        return pres if pres is not None else True, True
+    return pres, None
+
+
+def wifi_fontes(inv):
+    """Fontes (PSU) do show inventory em qualquer dos formatos do AOS:
+    'Power Supply 0 :' + ': Status Present' + ': 12V or AC OK' (7200/9000), 'PS 0 : Present (350W), OK', 'PSU 1 Status : Failed',
+    'Power Supply : Present' (modelo com uma fonte só). Controller virtual (MC-VA) não tem fonte: lista vazia."""
+    psu, cur = {}, None
+    for l in inv:
+        if (m := _PSU_CAB.match(l)):
+            n = int(m.group(1))
+            cur = psu.setdefault(n, {"n": n, "presente": None, "ok": None})
+            pres, ok = _psu_estado(m.group(2) + " " + m.group(3))
+            if pres is not None:
+                cur["presente"] = pres
+            if ok is not None:
+                cur["ok"] = ok
+            continue
+        if cur and re.match(r"^\s*:", l):  # linha de detalhe da fonte atual (": Status Present", ": 12V or AC OK")
+            m = re.match(r"^\s*:\s*(.*?)\s{2,}(\S.*)$", l) or re.match(r"^\s*:\s*(\S+)\s+(.*)$", l)
+            if m:
+                chave, val = m.group(1).lower(), m.group(2)
+                if re.search(r"status|state|presen", chave) or re.search(r"12v|ac|dc|input|output|power|health", chave):
+                    pres, ok = _psu_estado(val)
+                    if pres is not None and "status" in chave or (pres is False):
+                        cur["presente"] = pres
+                    if ok is not None:
+                        cur["ok"] = ok
+            continue
+        cur = None
+    if not psu:  # modelo com uma fonte só
+        for l in inv:
+            if (m := _PSU_UNICA.match(l)):
+                pres, ok = _psu_estado(m.group(1))
+                if pres is not None or ok is not None:
+                    psu[0] = {"n": 0, "presente": True if pres is None else pres, "ok": ok}
+                    break
+    for p in psu.values():
+        if p["presente"] is False:
+            p["ok"] = None
+    return [psu[k] for k in sorted(psu)]
+
 def wifi_md_saude(por):
     """Saúde de um MD a partir das saídas (dict comando-chave → linhas)."""
     j = lambda k: "\n".join(por.get(k, []))  # noqa: E731
@@ -12155,16 +12212,8 @@ def wifi_md_saude(por):
     temps = {m.group(1): float(m.group(2)) for l in inv if (m := re.search(r":\s*([A-Z0-9_]+)\s+([\d.]+)\s*C\s*$", l))}
     if temps:
         o["temp_cpu"] = temps.get("CPU") or max(temps.values())
-    psu, cur = [], None
-    for l in inv:
-        if (m := re.match(r"\s*Power Supply (\d+)", l)):
-            cur = {"n": int(m.group(1)), "presente": None, "ok": None}; psu.append(cur)
-        elif cur and (m := re.search(r":\s*Status\s+(\S+)", l)):
-            cur["presente"] = m.group(1).lower() == "present"
-        elif cur and (m := re.search(r":\s*12V or AC\s+(\S+)", l)):
-            cur["ok"] = m.group(1).upper() == "OK"
-    o["fontes"] = psu
-    fans = [int(m.group(2)) for l in inv if (m := re.search(r":\s*FAN\s*(\d+)\s+(\d+)\s*rpm", l))]
+    o["fontes"] = wifi_fontes(inv)
+    fans = [int(m.group(2)) for l in inv if (m := re.search(r"(?i)\bFAN\s*#?\s*(\d+)\s*:?\s+(\d+)\s*rpm", l))]
     o["fans"] = {"total": len(fans), "paradas": sum(1 for f in fans if f == 0)}
     vr, cur = [], None
     for l in por.get("vrrp", []):
