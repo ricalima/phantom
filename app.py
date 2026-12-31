@@ -8754,6 +8754,9 @@ def aruba_linha_usuario(line):
             break
     macs = [x for x in t if _ARU_MAC.match(x)]
     os_ = t[-2] if t[-1].upper() in ("WIRELESS", "WIRED") and len(t) >= 2 else t[-1]
+    ib = next((i for i, x in enumerate(t) if i > 1 and _ARU_MAC.match(x)), None)  # BSSID, depois phy e perfil AAA; o SO pode ter espaço ("Win 11")
+    if ib is not None and t[-1].upper() in ("WIRELESS", "WIRED") and len(t) - 1 > ib + 3:
+        os_ = " ".join(t[ib + 3:-1])
     return {"client_ip": t[0], "mac": t[1].lower(), "user": t[2], "controller_ip": t[ic],
             "role": dep[0] if len(dep) > 0 else None, "auth_method": dep[1] if len(dep) > 1 else None,
             "ap_name": dep[2] if len(dep) > 2 else None, "connection_type": tipo, "ssid": ssid,
@@ -8818,7 +8821,30 @@ def _aruba_prompt_atual(conn):
     return ult if ult.endswith(("#", ">")) else ARUBA_MD_PROMPT
 
 
+_ARUBA_LIM = {}  # host -> semáforo: limita logins SSH simultâneos na mesma Conductor
+_ARUBA_LIM_LOCK = threading.Lock()
+ARUBA_MAX_SSH = max(1, int(os.environ.get("PHANTOM_ARUBA_MAX_SSH", "2") or 2))
+
+
+def _aruba_conectar(ConnectHandler, params):
+    """Login SSH com uma nova tentativa: a Conductor às vezes recusa logins seguidos (consultas em sequência)."""
+    try:
+        return ConnectHandler(**params)
+    except Exception as ex:
+        if "Authentication" in type(ex).__name__:
+            raise
+        time.sleep(2)
+        return ConnectHandler(**params)
+
+
 def aruba_rodar(host, porta, cmds, mac):
+    with _ARUBA_LIM_LOCK:
+        lim = _ARUBA_LIM.setdefault(host, threading.BoundedSemaphore(ARUBA_MAX_SSH))
+    with lim:
+        return _aruba_rodar(host, porta, cmds, mac)
+
+
+def _aruba_rodar(host, porta, cmds, mac):
     """Executa uma API Aruba na ordem escrita. Se algum comando usa {md}/{ap}/… o cliente é localizado antes pelo MAC
     (global-user-table → show switches). cd/md/no paging mudam o contexto; depois deles a leitura vai até o prompt novo.
     Retorna (resultados, erro_conexao, prompt, extra)."""
@@ -8831,7 +8857,7 @@ def aruba_rodar(host, porta, cmds, mac):
     precisa = any(a in API_VAR_RE.findall(c) for c in cmds for a in ARUBA_AUTO)
     res, extra = [], ({"mac": mac} if precisa else {})
     try:
-        with ConnectHandler(**params) as conn:
+        with _aruba_conectar(ConnectHandler, params) as conn:
             prompt = conn.base_prompt or ""
             auto = {}
             if precisa:
@@ -11995,18 +12021,20 @@ async def wifi_cliente_api(req):
                 return erro("Nenhuma API Aruba com \"show global-user-table\" ativa no HUB de APIs.", 404)
             # A Conductor às vezes grava o usuário com a inicial maiúscula e às vezes minúscula (u123456 / U123456),
             # e a busca dela diferencia. Consulta as duas formas em paralelo e junta as sessões.
-            formas = [q] + ([q[0].swapcase() + q[1:]] if q[0].isalpha() and q[0].swapcase() != q[0] else [])
+            # Na mesma sessão SSH roda o comando também com a inicial na outra caixa (dois logins ao mesmo tempo
+            # na Conductor podem falhar).
             vu = _wifi_var(ses_r, "usuario", "user")
-
-            async def _sessoes(valor):
-                st_, d = await api_rodar(dict(ses_r), {vu: valor}, req, quem, "phantom")
-                if d.get("equipamentos"):  # rota com vários Conductors: junta as sessões de todos
-                    d = {"ok": any(x.get("ok") for x in d["equipamentos"]), "erro": d.get("erro"), "sessions": [s_ for x in d["equipamentos"] for s_ in (x.get("sessions") or [])]}
-                return d
-            rs = await asyncio.gather(*(_sessoes(f) for f in formas))
-            if not any(d.get("ok") or d.get("sessions") for d in rs):
-                return j({"ok": False, "erro": rs[0].get("erro") or "Falha ao consultar as sessões.", "rotas": rotas}, 502)
-            sessoes = [s_ for d in rs for s_ in (d.get("sessions") or [])]
+            alt = q[0].swapcase() + q[1:]
+            rota = dict(ses_r)
+            if alt != q and re.fullmatch(API_TIPOS_VAR["usuario"][1], alt):
+                tag = "{" + vu + "}"
+                rota["comandos"] = list(ses_r["comandos"]) + [c.replace(tag, alt) for c in ses_r["comandos"] if tag in c]
+            st_, d = await api_rodar(rota, {vu: q}, req, quem, "phantom")
+            eqs = d.get("equipamentos") or [d]  # rota com vários Conductors: junta as sessões de todos
+            sessoes = [s_ for x in eqs for s_ in (x.get("sessions") or [])]
+            falhas = [r_.get("error") for x in eqs for r_ in (x.get("results") or []) if r_.get("error")]
+            if not sessoes and (falhas or not any(x.get("ok") for x in eqs)):
+                return j({"ok": False, "erro": d.get("erro") or (falhas[0] if falhas else None) or "Falha ao consultar as sessões.", "rotas": rotas}, 502)
         vistos, uniq = set(), []
         for s_ in sessoes:  # o mesmo MAC pode aparecer em mais de uma linha
             if s_["mac"] not in vistos:
