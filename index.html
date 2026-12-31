@@ -1293,6 +1293,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .dg-pl{font-size:12px;color:var(--muted)}.dg-pl b{font-family:var(--mono);color:var(--ink2)}
 .dg-g{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;margin-top:16px}@media (max-width:1000px){.dg-g{grid-template-columns:1fr}}
 .dg-t{font-size:12px;font-weight:600;color:var(--muted);text-transform:none;margin:0 0 8px;display:flex;align-items:center;gap:6px}
+.dg-esp{visibility:hidden}@media (max-width:1000px){.dg-esp{display:none}}
 .dg-ev{display:flex;flex-direction:column;gap:6px}
 .dg-e{display:grid;grid-template-columns:10px 1fr auto;gap:10px;align-items:start;padding:9px 12px;border-radius:12px;background:var(--deep);border:1px solid var(--line);font-size:12.5px;line-height:1.45}
 .dg-e>i{width:9px;height:9px;border-radius:50%;margin-top:5px;background:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 18%,transparent)}
@@ -9260,7 +9261,7 @@ function wfDiagHtml() {
   const cf = !T ? ['Sem evidências', '#3fb984'] : T >= 5 && dom >= .7 ? ['Confiança alta', '#3fb984'] : T >= 3 && dom >= .6 ? ['Confiança média', '#e3b341'] : ['Confiança baixa', '#8b949e'];
   const pip = p => `<span class="p">${[1, 2, 3].map(i => `<u class="${i <= p ? 'on' : ''}"></u>`).join('')}</span>`;
   const evs = ev.slice().sort((x, y) => y.peso - x.peso).map(e => `<div class="dg-e" style="--c:${DG_COR[e.lado]}"><i></i><span>${esc(e.texto)}<em>${e.lado === 'disp' ? 'Aponta para o dispositivo' : 'Aponta para a rede'} · ${esc(DG_CAT[e.cat] || e.cat)}</em></span><span data-dica="Peso ${e.peso} de 3">${pip(e.peso)}</span></div>`).join('') || '<div class="wf-vz">Nenhuma evidência de problema nas saídas coletadas.</div>';
-  const recK = lado === 'disp' ? (cat === 'autenticacao' ? 'autenticacao' : 'dispositivo') : cat;
+  const recK = lado === 'disp' ? 'dispositivo' : cat;
   const rec = T && recK && d.rec[recK] ? `<div class="dg-rec"><b>Recomendação</b>${esc(d.rec[recK])}</div>` : '';
   const ins = (d.insights || []).map(x => `<div class="dg-in">${esc(x)}</div>`).join('');
   const sg = (d.sinais || []), cor = v => v >= -60 ? '#3fb984' : v >= -67 ? '#8fce5a' : v >= -72 ? '#e3b341' : '#f47067';
@@ -9272,7 +9273,7 @@ function wfDiagHtml() {
     <div class="dg-tm"><div class="dg-bar${T ? '' : ' nz'}"></div><span class="dg-pt" style="left:${pos}%" data-dica="Rede ${R} · Dispositivo ${D}"></span></div>
     <div class="dg-esc"><span><b>Wi-Fi / AP</b><br>peso ${R}</span><span><b>Dispositivo</b><br>peso ${D}</span></div>
     <div class="dg-vd"><b style="color:${!T ? '#3fb984' : lado === 'disp' ? '#f0b429' : '#58a6ff'}">${esc(vd)}</b><span class="dg-cf" style="--c:${cf[1]}">${cf[0]}</span></div>
-    <div class="dg-g"><div><div class="dg-t">Evidências</div><div class="dg-ev">${evs}</div></div><div>${ins}${rec}${sgH}${cmH}</div></div></div>`;
+    <div class="dg-g"><div><div class="dg-t">Evidências</div><div class="dg-ev">${evs}</div></div><div><div class="dg-t dg-esp" aria-hidden="true">&nbsp;</div>${ins}${rec}${sgH}${cmH}</div></div></div>`;
 }
 function wfDiagDesenhar() { const el = $('#wf_diag'); if (el && WF.d && !WF.vz) el.innerHTML = wfDiagHtml(); }
 
@@ -11344,7 +11345,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 158;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 159;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));
