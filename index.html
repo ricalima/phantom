@@ -8635,7 +8635,13 @@ function wfRoamHtml(r, vz) {  // trajeto de APs do dia (Mobility Trail), do prim
 WF.ap = {}; WF.saude = {}; WF.radar = '5GHz';
 const wfBase = c => String(c || '').replace(/[+\-ES]$/, '');
 const wfInsLista = L => L.length ? L.map(a => eqxInsHtml([a]).replace(/<\/div><\/div>$/, a.faixa ? `<div class="wf-fx"><b>Referência</b><span>${esc(a.faixa)}</span></div></div></div>` : '</div></div>')).join('') : '<div class="wf-vz">As análises do cliente aparecem aqui após a consulta.</div>';
-const wfRawLista = B => B.length ? B.map(b => `<details class="wf-raw"><summary>${esc(b.command)}<span class="sub">${b.error ? 'erro' : `${b.lines.length} linhas`}${b.duracao_ms != null ? ` · ${wfN(b.duracao_ms)} ms` : ''}</span></summary><pre>${esc(b.lines.join('\n') || b.error || '')}</pre></details>`).join('') : '<div class="wf-vz">A saída de cada comando executado no Conductor aparece aqui.</div>';
+// A saída de cada comando só vira texto na página quando o bloco é aberto (as saídas reais têm milhares de linhas)
+const wfRawLista = B => { WF.rawB = B; return B.length ? B.map((b, i) => `<details class="wf-raw" data-wfraw="${i}"><summary>${esc(b.command)}<span class="sub">${b.error ? 'erro' : `${b.lines.length} linhas`}${b.duracao_ms != null ? ` · ${wfN(b.duracao_ms)} ms` : ''}</span></summary><pre></pre></details>`).join('') : '<div class="wf-vz">A saída de cada comando executado no Conductor aparece aqui.</div>'; };
+document.addEventListener('toggle', e => {
+  const d = e.target; if (!d.matches || !d.matches('details[data-wfraw]')) return;
+  const pre = d.querySelector('pre'), b = (WF.rawB || [])[+d.dataset.wfraw];
+  if (d.open && b) pre.textContent = b.lines.join('\n') || b.error || ''; else pre.textContent = '';
+}, true);
 function wfAtualizarExtras() {  // análises e saídas do cliente + do AP + da saúde, no mesmo lugar
   if (WF.vz || !WF.d || !$('#wf_ins')) return;
   const mac = WF.d.cliente.mac, a = WF.ap[mac], s = WF.saude[mac];
