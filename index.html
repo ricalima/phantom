@@ -1220,6 +1220,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .wd-qq input{background:none;border:0;color:var(--ink);font:inherit;font-size:12.5px;color-scheme:dark;outline:none}
 .wd-ctl .btn{border-radius:12px}
 .wd-vazio{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:40px 20px;color:var(--muted)}.wd-vazio b{color:var(--ink);font-size:15px}.wd-vazio span{max-width:620px;font-size:13px}
+.wd-g21{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(280px,1fr);gap:14px;margin-bottom:14px;align-items:stretch}.wd-g21 .wd-tl{margin-bottom:0}@media (max-width:1100px){.wd-g21{grid-template-columns:1fr}}
 .wd-tl{margin-bottom:14px}
 .wd-rg{display:flex;gap:4px}.wd-rg button{background:var(--deep);border:1px solid var(--line);color:var(--muted);border-radius:10px;padding:4px 10px;font-size:12px;cursor:pointer}.wd-rg button.on{background:#1f6feb22;border-color:#1f6feb88;color:#79b8ff}
 .wd-leg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
@@ -8836,14 +8837,14 @@ function wdDesenhar() {
     ${wfKpi('vel', 'Gateway Latency', wfN(k.ping_medio, 1), 'ms', pior ? `pior: ${esc(pior.nome)} ${wfN(pior.ping.media, 1)} ms` : '', WD_COR[wdCor(k.ping_pior, 50, 100)] || '#58a6ff', null, 'Ping de cada controller até o próprio gateway (lido do show ip route).\nReferência: abaixo de 50 ms normal · 50 a 100 ms atenção · acima de 100 ms problema.')}
     ${wfKpi('user', 'Saturated APs', wfN(k.aps_cheios), '', k.aps_lotados ? `${k.aps_lotados} com 40 ou mais` : 'nenhum com 40 ou mais', k.aps_lotados ? '#f47067' : k.aps_cheios ? '#e3b341' : '#3fb984', null, 'APs com 35 clientes ou mais.\nReferência: até 34 normal · 35 a 39 atenção · 40 ou mais problemático.')}
     ${wfKpi('canal', 'RF Issues', wfN(k.radios_ocupados + k.radios_interf), '', `${wfN(k.radios_ocupados)} ocupados · ${wfN(k.radios_interf)} com interferência · ${wfN(k.radios)} rádios`, k.radios_ocupados + k.radios_interf ? '#e3b341' : '#3fb984', null, 'Rádios com utilização do canal de 70% ou mais, ou interferência de 20% ou mais (show ap radio-summary).')}</div>`;
-  $('#wd').innerHTML = ks + `<div class="card wf-c wd-tl"><h3>${wfIco('banda')} <span class="wf-tm" data-dica="Clique num ponto do gráfico para ver o dashboard daquele horário.">Clientes conectados</span><span class="sub wd-rg">${[[6, '6 h'], [24, '24 h'], [168, '7 dias'], [720, '30 dias']].map(([h, t]) => `<button class="${WD.horas === h ? 'on' : ''}" data-wdh="${h}">${t}</button>`).join('')}</span></h3><div id="wd_gc"></div></div>
+  $('#wd').innerHTML = ks + `<div class="wd-g21"><div class="card wf-c wd-tl"><h3>${wfIco('banda')} <span class="wf-tm" data-dica="Clique num ponto do gráfico para ver o dashboard daquele horário.">Clientes conectados</span><span class="sub wd-rg">${[[6, '6 h'], [24, '24 h'], [168, '7 dias'], [720, '30 dias']].map(([h, t]) => `<button class="${WD.horas === h ? 'on' : ''}" data-wdh="${h}">${t}</button>`).join('')}</span></h3><div id="wd_gc"></div></div>${wdDistHtml('SSID', 'wifi', f.clientes.ssid, k.clientes)}</div>
     <div class="wd-sites">${f.sites.map(s => wdSiteHtml(s, ctr)).join('')}</div>
     <div class="card wf-c" style="margin-bottom:14px"><h3>${wfIco('lap')} Controllers<span class="sub">${esc(f.conductor.nome || '')}${f.conductor.versao ? ' · ' + esc(f.conductor.versao) : ''}</span></h3>${wdCtrlHtml(ctr)}${wdCondHtml(f.conductor)}</div>
     <div class="wf-g2">${wdTopHtml(f.top_aps.slice(0, 12))}${wdRfHtml(f.radios_ruins)}</div>
     ${f.sinal && k.medidos ? wdSinalHtml(f.sinal, k) : ''}
     <div class="wf-g2">${wdListaHtml('Access Points fora do ar', 'down', f.aps_down, a => `<span class="n">${esc(a.nome)}</span><em>${esc(wdSiteNome(a.site))}${a.andar != null ? ' · andar ' + a.andar : ''}</em><b class="fa">Down</b>`, 'Todos os APs cadastrados estão no ar.', 'APs com status Down no show ap database da Conductor.')}
       ${wdListaHtml('Reboots nas últimas 24 h', 'retry', f.reboots, a => `<span class="n">${esc(a.nome)}</span><em>${esc(wdSiteNome(a.site))}${a.andar != null ? ' · andar ' + a.andar : ''}</em><b class="al">ligado há ${wdUp(a.uptime_s)}</b>`, 'Nenhum AP reiniciou nas últimas 24 horas.', 'APs com uptime menor que 24 horas no show ap database.')}</div>
-    <div class="wf-g3">${wdDistHtml('SSID', 'wifi', f.clientes.ssid, k.clientes)}${wdDistHtml('Banda', 'banda', f.clientes.banda, k.clientes)}${wdDistHtml('Sistema operacional', 'lap', f.clientes.so, k.clientes)}</div>
+    <div class="wf-g2">${wdDistHtml('Banda', 'banda', f.clientes.banda, k.clientes)}${wdDistHtml('Sistema operacional', 'lap', f.clientes.so, k.clientes)}</div>
     ${wdLogsHtml(ctr)}`;
   document.querySelectorAll('[data-wdh]').forEach(b => b.onclick = async () => { WD.horas = +b.dataset.wdh; WD.serie = null; const s = await api('/api/wifi/dashboard/serie?horas=' + WD.horas); if (s.ok) { WD.serie = s; WD.serieH = WD.horas; } document.querySelectorAll('[data-wdh]').forEach(x => x.classList.toggle('on', +x.dataset.wdh === WD.horas)); wdGrafico(); });
   document.querySelectorAll('[data-wdsite]').forEach(b => b.onclick = () => { const el = b.closest('.wd-site'); el.classList.toggle('ab'); });
@@ -11068,7 +11069,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 147;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 149;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));
