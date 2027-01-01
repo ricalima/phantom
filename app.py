@@ -20,8 +20,8 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
-PHANTOM_VERSAO = "1.26.9"
-PHANTOM_BUILD = 179
+PHANTOM_VERSAO = "1.26.10"
+PHANTOM_BUILD = 180
 PHANTOM_BUILD_DATA = "2027-01-01"
 import hashlib
 import hmac
@@ -20773,20 +20773,25 @@ def fp_comparar(conf, ant, novo):
             sd = fp_saida(conf, novo, d["id"])
             dn["saida"] = sd
             s0 = da.get("saida")
-            op0, op1 = (s0 or {}).get("operadora"), (sd or {}).get("operadora")
+            chave = lambda x: (x.get("roteador"), x.get("peer")) if x else None  # a saída é o peer, não o nome da operadora
+            lbl = lambda x: (fp_operadora(conf, x["roteador"], x["peer"], x.get("as_path", [None])[0] if x.get("as_path") else None) if x.get("ebgp")
+                             else fp_operadora(conf, None, None, x["as_path"][0]) if x.get("as_path") else x.get("operadora")) if x else None
+            op0, op1 = lbl(s0), lbl(sd)
             path0, path1 = (s0 or {}).get("as_path"), (sd or {}).get("as_path")
-            if tem_ant and s0 is not None and (op0 != op1 or path0 != path1):
+            ja_tinha = tem_ant and "saida" in da  # sem rota (None) também é um estado conhecido
+            if ja_tinha and chave(s0) != chave(sd):
                 de_t, para_t = op0 or "sem rota", op1 or "sem rota"
                 dn["ultima"] = {"quando": agora(), "de": de_t, "para": para_t}
-                sev = "critico" if sd is None else "aviso"
-                if op0 != op1:
-                    _fp_ev(c, "Path Change", sev, d["id"], f"{d['nome']} ({d['alvo']}): {de_t} › {para_t}", webhook=d.get("alerta", True))
-                else:
-                    _fp_ev(c, "Path Change", "info", d["id"], f"{d['nome']} ({d['alvo']}): AS path {' '.join(map(str, path0 or []))} › {' '.join(map(str, path1 or []))}",
-                           webhook=False)
+                _fp_ev(c, "Path Change", "critico" if sd is None else "info" if s0 is None else "aviso", d["id"],
+                       f"{d['nome']} ({d['alvo']}): {de_t} › {para_t}", webhook=d.get("alerta", True))
                 pref = d.get("preferida")
-                if pref and op1 and op1 != pref and op0 == pref:
+                if pref and op1 and op1 != pref and (op0 == pref or s0 is None):
                     _fp_ev(c, "Exit Not Preferred", "aviso", d["id"], f"{d['nome']} saindo pela {op1} (preferida: {pref})", webhook=d.get("alerta", True))
+            elif ja_tinha and s0 and sd and path0 != path1:
+                _fp_ev(c, "AS Path Change", "info", d["id"], f"{d['nome']} ({d['alvo']}) via {op1}: {' '.join(map(str, path0 or []))} › {' '.join(map(str, path1 or []))}",
+                       webhook=False)
+                if da.get("ultima"):
+                    dn["ultima"] = da["ultima"]
             elif da.get("ultima"):
                 dn["ultima"] = da["ultima"]
             la, ln = da.get("lat") or {}, dn.get("lat") or {}
