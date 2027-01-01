@@ -1494,7 +1494,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       </div>
       <div class="grp">
         <button type="button" id="btlg" class="pai" aria-expanded="false" aria-controls="sublg"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">Looking Glass</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="sublg" hidden><a href="#/lg" data-r="lg-dash">Dashboard</a><a href="#/lg/consulta" data-r="lg-consulta">Consulta</a><a href="#/lg/feed" data-r="lg-feed">Feed Privado</a><a href="#/lg/config" data-r="lg-config" id="lg_cfg_lnk">Configuração</a></div>
+        <div class="subm rot" id="sublg" hidden><a href="#/lg" data-r="lg-dash">Dashboard</a><a href="#/lg/feed" data-r="lg-feed">Feed Privado</a><a href="#/lg/consulta" data-r="lg-consulta">Consulta</a><a href="#/lg/config" data-r="lg-config" id="lg_cfg_lnk">Configuração</a></div>
       </div>
       <div class="grp">
         <button type="button" id="btdom" class="pai" aria-expanded="false" aria-controls="subdom"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">Domínios</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -11862,7 +11862,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 182;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 183;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));
