@@ -20,8 +20,8 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
-PHANTOM_VERSAO = "1.26.10"
-PHANTOM_BUILD = 180
+PHANTOM_VERSAO = "1.27.0"
+PHANTOM_BUILD = 182
 PHANTOM_BUILD_DATA = "2027-01-01"
 import hashlib
 import hmac
@@ -20620,6 +20620,15 @@ def fp_operadora(conf, roteador, peer, asn=None):
     return peer
 
 
+def fp_rotulo_saida(conf, x):
+    """Nome da operadora de uma saída, sempre com os nomes da configuração atual (renomear não depende de nova coleta)."""
+    if not x:
+        return None
+    if x.get("ebgp"):
+        return fp_operadora(conf, x["roteador"], x["peer"], x["as_path"][0] if x.get("as_path") else None)
+    return fp_operadora(conf, None, None, x["as_path"][0]) if x.get("as_path") else x.get("operadora")
+
+
 def fp_saida(conf, est, did):
     """Por onde o destino sai: roteador onde a rota ativa foi aprendida por eBGP."""
     asn_l = conf.get("asn_local")
@@ -20774,8 +20783,7 @@ def fp_comparar(conf, ant, novo):
             dn["saida"] = sd
             s0 = da.get("saida")
             chave = lambda x: (x.get("roteador"), x.get("peer")) if x else None  # a saída é o peer, não o nome da operadora
-            lbl = lambda x: (fp_operadora(conf, x["roteador"], x["peer"], x.get("as_path", [None])[0] if x.get("as_path") else None) if x.get("ebgp")
-                             else fp_operadora(conf, None, None, x["as_path"][0]) if x.get("as_path") else x.get("operadora")) if x else None
+            lbl = lambda x: fp_rotulo_saida(conf, x)
             op0, op1 = lbl(s0), lbl(sd)
             path0, path1 = (s0 or {}).get("as_path"), (sd or {}).get("as_path")
             ja_tinha = tem_ant and "saida" in da  # sem rota (None) também é um estado conhecido
@@ -20926,6 +20934,8 @@ def fp_dash():
     for d in conf["destinos"]:
         dd = (est.get("destinos") or {}).get(d["id"]) or {}
         sd = dd.get("saida")
+        if sd:
+            sd = {**sd, "operadora": fp_rotulo_saida(conf, sd)}
         destinos.append({"id": d["id"], "nome": d["nome"], "alvo": d["alvo"], "preferida": d.get("preferida") or "", "saida": sd, "lat": dd.get("lat"),
                          "lat_antes": lat_rows.get(d["id"]), "ultima": dd.get("ultima"),
                          "nao_pref": bool(d.get("preferida") and sd and sd.get("operadora") and sd["operadora"] != d["preferida"])})
@@ -20953,12 +20963,36 @@ async def fp_dash_api(req):
 
 
 async def fp_serie_api(req):
+    """Série de latência e operadora de saída de um destino. horas = tamanho da janela; ate = fim da janela (vazio = agora).
+    Janelas longas são agrupadas em até ~360 pontos (média da latência, maior perda, última operadora do grupo)."""
     did = req.query_params.get("dest") or ""
-    horas = max(1, min(168, _fp_int(req.query_params.get("horas")) or 24))
-    ini = (agora_sp() - timedelta(hours=horas)).strftime("%Y-%m-%d %H:%M")
+    horas = max(1, min(24 * 90, _fp_int(req.query_params.get("horas")) or 24))
+    try:
+        fim = datetime.strptime(req.query_params.get("ate") or "", "%Y-%m-%d %H:%M")
+    except ValueError:
+        fim = agora_sp().replace(second=0, microsecond=0)
+    ini = fim - timedelta(hours=horas)
     with closing(conectar()) as c:
-        pts = [dict(r) for r in c.execute("SELECT minuto, avg, perda, operadora FROM fp_lat WHERE dest=? AND minuto >= ? ORDER BY minuto", (did, ini))]
-    return j({"ok": True, "pontos": pts, "horas": horas})
+        lin = [dict(r) for r in c.execute("SELECT minuto, avg, perda, operadora FROM fp_lat WHERE dest=? AND minuto >= ? AND minuto <= ? ORDER BY minuto",
+                                          (did, ini.strftime("%Y-%m-%d %H:%M"), fim.strftime("%Y-%m-%d %H:%M")))]
+        mais_antigo = (c.execute("SELECT MIN(minuto) FROM fp_lat WHERE dest=?", (did,)).fetchone() or [None])[0]
+    passo = max(1, (horas * 60) // 360)
+    if passo > 1:
+        grupos = {}
+        for p in lin:
+            t = datetime.strptime(p["minuto"], "%Y-%m-%d %H:%M")
+            k = ini + timedelta(minutes=((t - ini).total_seconds() // 60) // passo * passo)
+            grupos.setdefault(k, []).append(p)
+        pts = []
+        for k in sorted(grupos):
+            g = grupos[k]
+            av = [x["avg"] for x in g if x["avg"] is not None]
+            pts.append({"minuto": k.strftime("%Y-%m-%d %H:%M"), "avg": round(sum(av) / len(av), 2) if av else None,
+                        "perda": max((x["perda"] or 0) for x in g), "operadora": g[-1]["operadora"]})
+    else:
+        pts = lin
+    return j({"ok": True, "pontos": pts, "horas": horas, "de": ini.strftime("%Y-%m-%d %H:%M"), "ate": fim.strftime("%Y-%m-%d %H:%M"),
+              "agora": req.query_params.get("ate") in (None, ""), "passo_min": passo, "mais_antigo": mais_antigo})
 
 
 async def fp_coletar_api(req):

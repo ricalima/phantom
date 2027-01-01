@@ -1148,8 +1148,15 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .fp-t th{text-align:left;font-weight:600;color:var(--muted);font-size:11.5px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--deep);white-space:nowrap}
 .fp-t td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}.fp-t tbody tr:last-child td{border-bottom:0}
 .fp-top td{vertical-align:top;line-height:1.45}
-.fp-t tr[data-fpd]{cursor:pointer;transition:background .15s}.fp-t tr[data-fpd]:hover{background:#ffffff08}.fp-t tr[data-fpd].sel{background:#1f6feb1c}
-.fp-t tr[data-fpd]:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.fp-t tr.fp-ab>td{background:#1f6feb12;border-bottom-color:transparent}
+.fp-xb{width:34px;height:34px;border-radius:10px;border:1px solid var(--line2);background:var(--deep);color:var(--ink2);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.fp-xb svg{transition:transform .2s}.fp-xb:hover{border-color:#3d444d;color:var(--ink)}.fp-xb.on{background:#1f6feb26;border-color:#1f6feb66;color:#9ecbff}.fp-xb.on svg{transform:rotate(180deg)}
+.fp-t tr.fp-exp>td{padding:0 12px 14px;background:#1f6feb12}.fp-expc{background:var(--deep);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.fp-gbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.fp-per{display:flex;gap:4px;padding:3px;border-radius:11px;background:var(--card);border:1px solid var(--line)}
+.fp-per button{border:0;background:none;color:var(--muted);font:600 12.5px inherit;font-family:inherit;padding:6px 12px;border-radius:8px;cursor:pointer;transition:background .15s,color .15s}.fp-per button:hover{color:var(--ink)}.fp-per button.on{background:var(--blue);color:#fff}
+.fp-nav{display:flex;align-items:center;gap:8px}.fp-rng{font-size:12.5px;color:var(--ink2);min-width:150px;text-align:center}
+.fp-nb{min-width:32px;height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--line2);background:var(--card);color:var(--ink2);font:600 14px inherit;font-family:inherit;cursor:pointer;transition:border-color .15s,color .15s}.fp-nb:hover:not(:disabled){border-color:#3d444d;color:var(--ink)}.fp-nb:disabled{opacity:.35;cursor:default}.fp-ag{font-size:12.5px}
 .fp-t .in{min-height:36px;height:36px;border-radius:10px;width:100%}
 .fp-m{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}.fp-s{color:var(--muted);font-size:11.5px;margin-top:2px}
 .fp-chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);border:1px solid color-mix(in srgb,var(--c) 35%,transparent);white-space:nowrap}
@@ -4985,7 +4992,7 @@ async function viewLgConfig() {
   };
 }
 // ---- Looking Glass › Feed Privado
-const FP = {sel: null, timer: null, d: null, serie: null};
+const FP = {timer: null, d: null, abertos: new Set(), per: {}, gcache: {}};
 const FP_CORES = ['#f0a44b', '#56d4dd', '#58a6ff', '#c297ff', '#f778ba', '#d29922', '#a5d6ff', '#b392f0'];
 function fpCor(op) { if (!op) return '#8b949e'; let h = 0; for (const c of op) h = (h * 31 + c.charCodeAt(0)) >>> 0; return FP_CORES[h % FP_CORES.length]; }
 const fpChip = op => op ? `<span class="fp-chip" style="--c:${fpCor(op)}">${esc(op)}</span>` : '<span class="fp-chip" style="--c:#f47067">Sem rota</span>';
@@ -5035,30 +5042,37 @@ async function fpDash(silencioso) {
     wfKpi('vel', 'Average Latency', K.lat_media == null ? '-' : wfN(K.lat_media, K.lat_media < 10 ? 1 : 0), K.lat_media == null ? '' : 'ms', K.perda_media == null ? 'Sem medição' : `Ping a partir da borda · ${wfN(K.perda_media, 1)}% perda`, K.perda_media >= 5 ? '#f47067' : '#3fb984', null, 'Média do ping a partir do roteador de saída de cada destino.'),
     wfKpi('ap', 'Routers', `${K.rot_ok}`, ` de ${K.rot_total}`, K.rot_ok === K.rot_total ? `Coleta OK · ${wfN(K.dur_media, 1)} s por ciclo` : 'Coleta com falha', K.rot_ok === K.rot_total ? '#3fb984' : '#f47067', null, 'Roteadores de borda respondendo à coleta.')];
   const rErr = d.roteadores.filter(r => r.ok === false);
-  if (!FP.sel || !d.destinos.some(x => x.id === FP.sel)) FP.sel = (d.destinos.find(x => x.nao_pref) || d.destinos[0] || {}).id;
   $('#fp').innerHTML = `${rErr.map(r => `<div class="falhou" style="margin-bottom:12px"><b>${esc(r.nome)}:</b> ${esc(r.erro || 'falha na coleta')}</div>`).join('')}
     <div class="wf-ks">${kp.join('')}</div>
-    <section class="card fp-c"><div class="fp-ct"><h2>Saída para destinos críticos</h2></div>${fpTabDest(d)}</section>
+    <section class="card fp-c"><div class="fp-ct"><h2>Saída para destinos críticos</h2></div><div id="fp_dst">${fpTabDest(d)}</div></section>
     <div class="fp-g2"><section class="card fp-c"><div class="fp-ct"><h2>BGP Neighbors</h2></div>${fpTabViz(d)}</section>
       <section class="card fp-c"><div class="fp-ct"><h2>Anúncio da XP por operadora</h2>${d.asn_local ? `<span class="sub">AS${d.asn_local}</span>` : ''}</div>${fpTabAn(d)}</section></div>
-    <div class="fp-g2"><section class="card fp-c" id="fp_gr"></section>
-      <section class="card fp-c"><div class="fp-ct"><h2>Linha do tempo de roteamento</h2><span class="sub">24 h</span></div>${fpTimeline(d)}</section></div>`;
-  document.querySelectorAll('[data-fpd]').forEach(tr => { const ir = () => { FP.sel = tr.dataset.fpd; document.querySelectorAll('[data-fpd]').forEach(x => x.classList.toggle('sel', x === tr)); fpGrafico(); }; tr.onclick = ir; tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ir(); } }; });
-  fpGrafico();
+    <section class="card fp-c"><div class="fp-ct"><h2>Linha do tempo de roteamento</h2><span class="sub">24 h</span></div>${fpTimeline(d)}</section>`;
+  fpDestLigar();
+}
+function fpDestLigar() {  // expandir/recolher o gráfico de cada destino; vários podem ficar abertos
+  document.querySelectorAll('[data-fpx]').forEach(b => b.onclick = () => {
+    const id = b.dataset.fpx;
+    FP.abertos.has(id) ? FP.abertos.delete(id) : FP.abertos.add(id);
+    $('#fp_dst').innerHTML = fpTabDest(FP.d); fpDestLigar();
+  });
+  FP.abertos.forEach(id => { if ($('#fpg_' + id)) fpGrafico(id); });
 }
 
 function fpTabDest(d) {
   if (!d.destinos.length) return '<div class="vazio">Nenhum destino crítico configurado.</div>';
-  return `<div class="fp-tw"><table class="fp-t" style="min-width:980px"><thead><tr><th style="width:17%">Destino</th><th style="width:12%">Rota casada</th><th style="width:13%">Saída atual</th><th style="width:10%">Roteador</th><th style="width:16%">AS Path</th><th style="width:9%">Ativa há</th><th style="width:10%">Latência</th><th style="width:13%">Última mudança</th></tr></thead><tbody>
-    ${d.destinos.map(x => { const s = x.saida || {}, l = x.lat || {};
+  return `<div class="fp-tw"><table class="fp-t" style="min-width:1040px"><thead><tr><th style="width:16%">Destino</th><th style="width:11%">Rota casada</th><th style="width:13%">Saída atual</th><th style="width:9%">Roteador</th><th style="width:15%">AS Path</th><th style="width:8%">Ativa há</th><th style="width:10%">Latência</th><th style="width:12%">Última mudança</th><th style="width:6%">Expandir</th></tr></thead><tbody>
+    ${d.destinos.map(x => { const s = x.saida || {}, l = x.lat || {}, ab = FP.abertos.has(x.id);
       const lc = l.perda >= 20 ? '#f47067' : l.avg != null && x.lat_antes && l.avg > x.lat_antes * 1.5 ? '#e3b341' : '#3fb984';
-      return `<tr data-fpd="${esc(x.id)}" class="${FP.sel === x.id ? 'sel' : ''}" tabindex="0" role="button" aria-label="Ver histórico de ${esc(x.nome)}">
+      return `<tr class="${ab ? 'fp-ab' : ''}">
         <td><b>${esc(x.nome)}</b><div class="fp-m fp-s">${esc(x.alvo)}</div></td><td class="fp-m">${esc(s.pfx || '-')}</td>
         <td>${fpChip(s.operadora)}${x.nao_pref ? `<div class="fp-pref">preferida: ${esc(x.preferida)}</div>` : ''}</td>
         <td class="fp-m">${esc(s.roteador || '-')}</td><td class="fp-m">${s.as_path && s.as_path.length ? s.as_path.join(' › ') : '-'}</td>
         <td>${fpDur(s.age_s)}</td>
         <td>${l.avg != null ? `<b style="color:${lc}">${fpMs(l.avg)}</b>` : '-'}${l.perda ? `<div class="fp-s" style="color:#f47067">${wfN(l.perda)}% perda</div>` : ''}${x.ultima && x.lat_antes ? `<div class="fp-s">antes ${fpMs(x.lat_antes)}</div>` : ''}</td>
-        <td>${x.ultima ? `<span style="color:#e3b341">${fpDia(x.ultima.quando)}</span><div class="fp-s">${esc(x.ultima.de)} › ${esc(x.ultima.para)}</div>` : '<span class="fp-s">-</span>'}</td></tr>`; }).join('')}
+        <td>${x.ultima ? `<span style="color:#e3b341">${fpDia(x.ultima.quando)}</span><div class="fp-s">${esc(x.ultima.de)} › ${esc(x.ultima.para)}</div>` : '<span class="fp-s">-</span>'}</td>
+        <td><button type="button" class="fp-xb${ab ? ' on' : ''}" data-fpx="${esc(x.id)}" aria-expanded="${ab}" aria-label="${ab ? 'Recolher' : 'Expandir'} o gráfico de ${esc(x.nome)}" data-dica="${ab ? 'Recolher' : 'Expandir'}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></td></tr>
+        ${ab ? `<tr class="fp-exp"><td colspan="9"><div class="fp-expc" id="fpg_${esc(x.id)}">${FP.gcache[x.id] || '<div class="fp-vz">Carregando…</div>'}</div></td></tr>` : ''}`; }).join('')}
     </tbody></table></div>`;
 }
 
@@ -5085,35 +5099,58 @@ function fpTimeline(d) {
   return `<ol class="fp-tl">${d.eventos.slice(0, 14).map(e => `<li><span class="fp-m fp-s">${fpDia(e.quando)}</span><div><b style="color:${cor(e.sev)}">${esc(e.tipo)}</b><div class="fp-tx">${esc(e.texto)} <span class="fp-s">· ${esc(e.fonte)}</span></div></div></li>`).join('')}</ol>`;
 }
 
-async function fpGrafico() {
-  const el = $('#fp_gr'), x = (FP.d && FP.d.destinos || []).find(v => v.id === FP.sel);
-  if (!el) return;
-  if (!x) { el.innerHTML = '<div class="fp-ct"><h2>Latência e operadora de saída</h2></div><div class="fp-vz">Selecione um destino.</div>'; return; }
-  const r = await api('/api/fp/serie?horas=24&dest=' + encodeURIComponent(x.id));
-  if (!$('#fp_gr')) return;
+const FP_PER = [[1, '1 h'], [6, '6 h'], [24, '24 h'], [168, '7 dias']];
+const fpDt = q => q ? new Date(q.replace(' ', 'T')) : null;
+const fpFmt = d => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${d.toTimeString().slice(0, 5)}`;
+const fpIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${d.toTimeString().slice(0, 5)}`;
+async function fpGrafico(id) {
+  const x = (FP.d && FP.d.destinos || []).find(v => v.id === id);
+  if (!x || !$('#fpg_' + id)) return;
+  const per = FP.per[id] || (FP.per[id] = {horas: 24, ate: null});
+  const r = await api(`/api/fp/serie?dest=${encodeURIComponent(id)}&horas=${per.horas}${per.ate ? '&ate=' + encodeURIComponent(per.ate) : ''}`);
+  const el = $('#fpg_' + id);
+  if (!el || !r.ok) return;
   const P = (r.pontos || []).filter(p => p.avg != null || p.operadora);
-  const cab = `<div class="fp-ct"><h2>${esc(x.nome)} · ${esc(x.alvo)} · últimas 24 h</h2><span class="sub">latência e operadora de saída</span></div>`;
-  if (P.length < 2) { el.innerHTML = cab + '<div class="fp-vz">O histórico aparece depois de algumas coletas.</div>'; return; }
-  const W = 640, H = 200, L = 40, Rr = 8, T = 16, B = 34, ts = p => new Date(p.minuto.replace(' ', 'T')).getTime();
-  const t0 = ts(P[0]), t1 = Math.max(ts(P[P.length - 1]), t0 + 60000), mx = Math.max(5, ...P.map(p => p.avg || 0)) * 1.15;
-  const X = t => L + (t - t0) / (t1 - t0) * (W - L - Rr), Y = v => T + (1 - v / mx) * (H - T - B);
-  const segs = []; P.forEach(p => { const u = segs[segs.length - 1]; if (u && u.op === p.operadora) u.t1 = ts(p); else segs.push({op: p.operadora, t0: ts(p), t1: ts(p)}); });
-  for (let i = 0; i < segs.length - 1; i++) segs[i].t1 = segs[i + 1].t0;
-  const linha = [], partes = []; let ant = null;
-  P.forEach(p => { if (p.avg == null) { if (linha.length) { partes.push(linha.splice(0)); } return; } if (ant && ts(p) - ant > 5 * 60000 && linha.length) partes.push(linha.splice(0)); linha.push(`${X(ts(p)).toFixed(1)},${Y(p.avg).toFixed(1)}`); ant = ts(p); });
-  if (linha.length) partes.push(linha);
-  const grade = [0, .5, 1].map(f => { const v = mx / 1.15 * f; return `<line x1="${L}" x2="${W - Rr}" y1="${Y(v)}" y2="${Y(v)}" class="fp-gl"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" class="fp-gt">${wfN(v, v < 10 && v > 0 ? 1 : 0)}</text>`; }).join('');
-  const trocas = segs.slice(1).map(s => `<line x1="${X(s.t0)}" x2="${X(s.t0)}" y1="${T - 4}" y2="${H - B + 14}" stroke="#e3b341" stroke-dasharray="4 4"/>`).join('');
-  const hx = [t0, (t0 + t1) / 2, t1].map((t, i) => `<text x="${X(t)}" y="${H - 4}" text-anchor="${['start', 'middle', 'end'][i]}" class="fp-gt">${new Date(t).toTimeString().slice(0, 5)}</text>`).join('');
-  const n = 96, passo = (t1 - t0) / n, colunas = [];
-  for (let i = 0; i < n; i++) { const a = t0 + i * passo, b = a + passo, q = P.filter(p => ts(p) >= a && ts(p) < b && p.avg != null); if (!q.length) continue;
-    const m = q.reduce((s, p) => s + p.avg, 0) / q.length, pe = Math.max(...q.map(p => p.perda || 0));
-    colunas.push(`<rect x="${X(a)}" y="${T}" width="${Math.max(1, X(b) - X(a))}" height="${H - T - B + 14}" fill="transparent" data-dica-tit="${new Date(a).toTimeString().slice(0, 5)}" data-dica="${wfN(m, 1)} ms${pe ? ` · ${wfN(pe)}% perda` : ''}\nSaída: ${esc(q[q.length - 1].operadora || 'sem rota')}"/>`); }
-  const ops = [...new Set(segs.map(s => s.op))];
-  el.innerHTML = cab + `<svg viewBox="0 0 ${W} ${H}" class="fp-sv" role="img" aria-label="Latência até ${esc(x.alvo)} nas últimas 24 horas">
-    ${grade}${segs.map(s => `<rect x="${X(s.t0)}" y="${H - B + 6}" width="${Math.max(2, X(s.t1) - X(s.t0))}" height="8" rx="4" fill="${s.op ? fpCor(s.op) : '#f47067'}"/>`).join('')}
-    ${trocas}${partes.map(p => p.length > 1 ? `<polyline fill="none" stroke="#3fb984" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${p.join(' ')}"/>` : `<circle cx="${p[0].split(',')[0]}" cy="${p[0].split(',')[1]}" r="2.5" fill="#3fb984"/>`).join('')}${hx}${colunas.join('')}</svg>
-    <div class="fp-lg">${ops.map(o => `<span><i style="background:${o ? fpCor(o) : '#f47067'}"></i>Saída ${esc(o || 'sem rota')}</span>`).join('')}<span><i style="background:#3fb984"></i>Latência (ms)</span></div>`;
+  const antigo = r.mais_antigo && r.de && r.mais_antigo >= r.de;
+  const bar = `<div class="fp-gbar"><div class="fp-per">${FP_PER.map(([h, t]) => `<button type="button" class="${per.horas === h ? 'on' : ''}" data-gp="${h}">${t}</button>`).join('')}</div>
+    <div class="fp-nav"><button type="button" class="fp-nb" data-gn="-1" aria-label="Período anterior" data-dica="Período anterior"${antigo ? ' disabled' : ''}>‹</button>
+      <span class="fp-rng">${fpFmt(fpDt(r.de))} até ${r.agora ? 'agora' : fpFmt(fpDt(r.ate))}</span>
+      <button type="button" class="fp-nb" data-gn="1" aria-label="Próximo período" data-dica="Próximo período"${r.agora ? ' disabled' : ''}>›</button>
+      ${r.agora ? '' : '<button type="button" class="fp-nb fp-ag" data-gn="0">Agora</button>'}</div></div>`;
+  let svg;
+  if (P.length < 2) svg = '<div class="fp-vz">Sem medições neste período.</div>';
+  else {
+    const W = 1000, H = 190, L = 40, Rr = 8, T = 14, B = 34, ts = p => fpDt(p.minuto).getTime();
+    const t0 = fpDt(r.de).getTime(), t1 = fpDt(r.ate).getTime(), mx = Math.max(5, ...P.map(p => p.avg || 0)) * 1.15;
+    const X = t => L + (t - t0) / (t1 - t0) * (W - L - Rr), Y = v => T + (1 - v / mx) * (H - T - B);
+    const lacuna = Math.max(5, (r.passo_min || 1) * 3) * 60000;
+    const segs = []; P.forEach(p => { const u = segs[segs.length - 1]; if (u && u.op === p.operadora && ts(p) - u.t1 <= lacuna) u.t1 = ts(p); else segs.push({op: p.operadora, t0: ts(p), t1: ts(p)}); });
+    segs.forEach((s_, i) => { if (segs[i + 1] && segs[i + 1].t0 - s_.t1 <= lacuna) s_.t1 = segs[i + 1].t0; else s_.t1 = Math.max(s_.t1, s_.t0 + (r.passo_min || 1) * 60000); });
+    const partes = [], linha = []; let ant = null;
+    P.forEach(p => { if (p.avg == null) { if (linha.length) partes.push(linha.splice(0)); return; } if (ant && ts(p) - ant > lacuna && linha.length) partes.push(linha.splice(0)); linha.push(`${X(ts(p)).toFixed(1)},${Y(p.avg).toFixed(1)}`); ant = ts(p); });
+    if (linha.length) partes.push(linha);
+    const grade = [0, .5, 1].map(f => { const v = mx / 1.15 * f; return `<line x1="${L}" x2="${W - Rr}" y1="${Y(v)}" y2="${Y(v)}" class="fp-gl"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" class="fp-gt">${wfN(v, v < 10 && v > 0 ? 1 : 0)}</text>`; }).join('');
+    const trocas = segs.slice(1).filter((s_, i) => s_.op !== segs[i].op).map(s_ => `<line x1="${X(s_.t0)}" x2="${X(s_.t0)}" y1="${T - 4}" y2="${H - B + 14}" stroke="#e3b341" stroke-dasharray="4 4"/>`).join('');
+    const rot = t => per.horas > 24 ? fpFmt(new Date(t)) : new Date(t).toTimeString().slice(0, 5);
+    const hx = [t0, (t0 + t1) / 2, t1].map((t, i) => `<text x="${X(t)}" y="${H - 4}" text-anchor="${['start', 'middle', 'end'][i]}" class="fp-gt">${rot(t)}</text>`).join('');
+    const n = 120, passo = (t1 - t0) / n, cols = [];
+    for (let i = 0; i < n; i++) { const a = t0 + i * passo, b = a + passo, q = P.filter(p => ts(p) >= a && ts(p) < b && p.avg != null); if (!q.length) continue;
+      const m = q.reduce((s_, p) => s_ + p.avg, 0) / q.length, pe = Math.max(...q.map(p => p.perda || 0));
+      cols.push(`<rect x="${X(a)}" y="${T}" width="${Math.max(1, X(b) - X(a))}" height="${H - T - B + 14}" fill="transparent" data-dica-tit="${esc(rot(a))}" data-dica="${wfN(m, 1)} ms${pe ? ` · ${wfN(pe)}% perda` : ''}\nSaída: ${esc(q[q.length - 1].operadora || 'sem rota')}"/>`); }
+    const ops = [...new Set(segs.map(s_ => s_.op))];
+    svg = `<svg viewBox="0 0 ${W} ${H}" class="fp-sv" role="img" aria-label="Latência até ${esc(x.alvo)} no período">
+      ${grade}${segs.map(s_ => `<rect x="${X(s_.t0)}" y="${H - B + 6}" width="${Math.max(2, X(s_.t1) - X(s_.t0))}" height="8" rx="4" fill="${s_.op ? fpCor(s_.op) : '#f47067'}"/>`).join('')}
+      ${trocas}${partes.map(p => p.length > 1 ? `<polyline fill="none" stroke="#3fb984" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${p.join(' ')}"/>` : `<circle cx="${p[0].split(',')[0]}" cy="${p[0].split(',')[1]}" r="2.5" fill="#3fb984"/>`).join('')}${hx}${cols.join('')}</svg>
+      <div class="fp-lg">${ops.map(o => `<span><i style="background:${o ? fpCor(o) : '#f47067'}"></i>Saída ${esc(o || 'sem rota')}</span>`).join('')}<span><i style="background:#3fb984"></i>Latência (ms)</span></div>`;
+  }
+  el.innerHTML = FP.gcache[id] = bar + svg;
+  el.querySelectorAll('[data-gp]').forEach(b => b.onclick = () => { per.horas = +b.dataset.gp; per.ate = null; fpGrafico(id); });
+  el.querySelectorAll('[data-gn]').forEach(b => b.onclick = () => {
+    const dir = +b.dataset.gn;
+    if (dir === 0) per.ate = null;
+    else { const fim = fpDt(r.ate).getTime() + dir * per.horas * 3600000; per.ate = fim >= Date.now() - 60000 ? null : fpIso(new Date(fim)); }
+    fpGrafico(id);
+  });
 }
 
 // ---- Configuração
@@ -11825,7 +11862,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 180;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 182;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));
