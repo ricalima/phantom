@@ -507,6 +507,7 @@ a.dkpi:hover{border-color:var(--line2)}
 .cl-row{display:grid;grid-template-columns:118px minmax(0,1fr) 190px;gap:14px;align-items:center;padding:11px 8px;border-top:1px solid var(--line);cursor:pointer;border-radius:10px}.cl-row:hover,.cl-row:focus-visible{background:var(--deep);outline:none}.cl-akl{opacity:.7}
 .cl-tit{display:flex;align-items:center;gap:8px;min-width:0}.cl-tit b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cl-prov{flex:none;font-size:11px;font-weight:700;letter-spacing:.03em;border-radius:7px;padding:2px 7px}.cl-aws{background:#3a2a10;color:#ffb547}.cl-azure{background:#10263f;color:#6cb6ff}.cl-akamai{background:#0d2f36;color:#4fd1e0}.cl-cloudflare{background:#3b1a0e;color:#ff7a3d}
+.cl-ackq{display:inline-block;align-self:flex-start;margin-top:5px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;color:#9ecbff;background:#1f6feb1f;border:1px solid #1f6feb40;white-space:nowrap}
 .cl-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.cl-chip{font-size:11.5px;color:var(--ink2);background:var(--deep);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
 .cl-mon{display:inline-block;margin-top:5px;font-size:11.5px;color:#f5b874;background:#3a2914;border-radius:999px;padding:2px 9px}
 .cl-desc{font-size:13px;line-height:1.6;color:var(--ink2);background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:12px 14px;white-space:pre-wrap}
@@ -523,7 +524,7 @@ a.dkpi:hover{border-color:var(--line2)}
 .dcl-ok .drt-s{color:var(--up)}.dcl-al .drt-s{color:#f0a35e}.dcl-fa .drt-s{color:#f47067}.dcl-ds .drt-s{color:var(--muted)}.dcl-al{border-color:rgba(240,163,94,.4)}
 .drt-mais{justify-content:center}.drt-mais b{font-size:20px;color:var(--ink2)}.dsaude:not(.com-cloud){display:block}
 @media (max-width:1100px){.dsaude.com-cloud{grid-template-columns:1fr}}
-.dcl-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.dcl-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.dcl-g4{grid-template-columns:repeat(4,minmax(0,1fr))}@media (max-width:520px){.dcl-g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .dcl-t{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 8px 10px;border-radius:14px;background:var(--deep);border:1px solid var(--line);color:var(--ink);text-decoration:none;transition:border-color .15s,transform .15s}
 .dcl-t:hover{transform:translateY(-1px);border-color:#3b4656}.dcl-t .cn{position:static;width:54px;height:54px}.dcl-t b{font-size:13px}.dcl-t .sub{font-size:11.5px}
 .dcl-fa{border-color:rgba(244,112,103,.45);background:linear-gradient(180deg,rgba(244,112,103,.10),var(--deep))}.dcl-fa b{color:#f47067}.dcl-ok b{color:var(--up)}.dcl-al b{color:#f0a35e}.dcl-ds b{color:var(--muted)}
@@ -5271,7 +5272,7 @@ function clLinha(x, hist) {
       <span class="cl-meta">${clChips(x.regioes)}${clChips(x.servicos, 3)}</span>
       ${x.monitorado.length ? `<span class="cl-mon">Monitorado: ${esc(x.monitorado.slice(0, 4).join(', '))}</span>` : ''}</span>
     <span class="sd-bgp-t">${hist ? `<b>${shDur(x.dur_seg)}</b><span class="sub">${esc(sdBgpDt(x.inicio))} até ${esc(sdBgpDt(x.resolvido || x.atualizado))}</span>`
-      : `<b>Ativo há ${shDur(x.dur_seg)}</b><span class="sub">atualizado ${esc(sdBgpDt(x.atualizado))}</span>`}</span>
+      : `<b>Ativo há ${shDur(x.dur_seg)}</b><span class="sub">atualizado ${esc(sdBgpDt(x.atualizado))}</span>${x.ack ? `<span class="cl-ackq">ACK por ${esc(x.ack.usuario || '-')} em ${esc(sdBgpDt(x.ack.quando))}</span>` : ''}`}</span>
   </div>`;
 }
 async function clDetalhe(id, depois) {
@@ -10232,7 +10233,7 @@ function dashCloud(c) {
     return `<a href="#/cloud" class="dcl-t dcl-${p.estado}" ${clDica(p, c.monitorado)}>${clNuvem(p.estado)}<span class="dcl-n">${clProv(p.p)}</span><b>${esc(p.rotulo)}</b>${p.total ? `<span class="sub">${p.total} incidente(s)</span>` : ''}</a>`;
   };
   return `<section class="card dcl" style="display:flex;flex-direction:column;gap:10px"><div class="topo"><h2>Status das clouds</h2><a href="#/cloud" class="sub">abrir Cloud →</a></div>
-    <div class="dcl-g"${c.provedores.length === 4 ? ' style="grid-template-columns:repeat(2,minmax(0,1fr))"' : ''}>${c.provedores.map(tile).join('')}</div></section>`;
+    <div class="dcl-g${c.provedores.length === 4 ? ' dcl-g4' : ''}">${c.provedores.map(tile).join('')}</div></section>`;
 }
 // ---------------------------------------------------------------- Home: card do ACI (só aparece com fabric cadastrado)
 const DASH_ACI = {html: '', d: null};
@@ -11800,7 +11801,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 171;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 174;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));

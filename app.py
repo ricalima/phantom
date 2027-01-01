@@ -20,8 +20,8 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
-PHANTOM_VERSAO = "1.26.1"
-PHANTOM_BUILD = 171
+PHANTOM_VERSAO = "1.26.4"
+PHANTOM_BUILD = 174
 PHANTOM_BUILD_DATA = "2027-01-01"
 import hashlib
 import hmac
@@ -1759,7 +1759,7 @@ def cloud_statuspage(base, prov):
         pass
     grupos_nome = {c["id"]: c["name"] for c in resumo.get("components", []) if c.get("group")}
     degradados = [((grupos_nome.get(c.get("group_id")) + " - ") if c.get("group_id") in grupos_nome else "") + c["name"]
-                  for c in resumo.get("components", []) if not c.get("group") and c.get("status") not in ("operational", None)]
+                  for c in resumo.get("components", []) if not c.get("group") and c.get("status") not in ("operational", "under_maintenance", None)]
     out = {}
     for x in inc.get("incidents", []):
         ups = sorted(x.get("incident_updates") or [], key=lambda u: u.get("display_at") or u.get("created_at") or "")
@@ -1975,11 +1975,20 @@ def _cloud_inc(r, conf):
             "monitorado": hr + hs, "ack": {"quando": r["ack_quando"], "usuario": r["ack_usuario"] or ""} if r["ack_quando"] and r["ack_quando"] >= (r["atualizado"] or "") else None}
 
 
-def cloud_degradados_pend(degradados, incs_ack):
-    """Componentes degradados que ainda não foram vistos: o que pertence a um incidente ativo com ACK conta como visto.
-    Sem incidente ativo nenhum para casar, o componente degradado continua pendente."""
+def cloud_degradados_pend(degradados, incs_ack, sem_ack, conf):
+    """Componentes degradados que pedem atenção. Um componente em região ou serviço monitorado sempre conta.
+    Fora disso, só conta enquanto houver incidente com impacto sem ACK no provedor (a Cloudflare, por exemplo, vive com
+    dezenas de data centers redirecionados): com tudo visto e com ACK, o provedor fica Operacional.
+    Componente de um incidente com ACK conta como visto. Manutenção programada não entra (fica fora já na leitura)."""
     vistos = [s.lower() for i in incs_ack for s in i["servicos"] if s]
-    return [d for d in degradados or [] if not any(d.lower() == v or d.lower().endswith(" - " + v) for v in vistos)]
+    out = []
+    for d in degradados or []:
+        if any(d.lower() == v or d.lower().endswith(" - " + v) for v in vistos):
+            continue
+        hr, hs = cloud_monitorado([d], [d], conf)
+        if hr or hs or sem_ack:
+            out.append(d)
+    return out
 
 
 def cloud_resumo():
@@ -2007,19 +2016,20 @@ def cloud_resumo():
             incs.append({"id": i["id"], "titulo": i["titulo"], "sev": i["sev"], "inicio": i["inicio"], "atualizado": i["atualizado"],
                          "monitorado": i["monitorado"], "nota": nota[:260] + ("…" if len(nota) > 260 else "")})
         incs.sort(key=lambda x: (ordem.get(x["sev"], 3), x["inicio"] or ""))
+        n_sem_ack = sum(1 for r in linhas if r["provedor"] == p and r["sev"] != "info" and not _cloud_inc(r, conf)["ack"])
         if not ligado:
             est, rot = "ds", "Desligado"
         elif f["ok"] is False:
             est, rot = "al", "Sem resposta"
         elif incs:
             est, rot = "fa", "Incidente"
-        elif (pend := cloud_degradados_pend(f.get("degradados"), acks)):
+        elif (pend := cloud_degradados_pend(f.get("degradados"), acks, n_sem_ack, conf)):
             est, rot = "al", "Degradado"
         elif f["ok"] is None:
             est, rot = "ds", "Aguardando consulta"
         else:
             est, rot = "ok", "Operacional"
-        pend = cloud_degradados_pend(f.get("degradados"), acks)
+        pend = cloud_degradados_pend(f.get("degradados"), acks, n_sem_ack, conf)
         out.append({"p": p, "nome": nome, "estado": est, "rotulo": rot, "total": len(incs), "incidentes": incs[:3], "degradados": pend[:3], "acks": len(acks)})
     return {"provedores": out, "monitorado": tem_mon}
 
@@ -2049,7 +2059,7 @@ async def cloud_api(req):
     for p, nome in CLOUD_PROVEDORES.items():
         a = [x for x in ativos if x["provedor"] == p and not x["ack"]]
         ak = [x for x in ativos if x["provedor"] == p and x["ack"]]
-        prov[p] = {"degradados_pend": cloud_degradados_pend(_cloud_estado[p].get("degradados"), ak), "acks": len(ak), "nome": nome, "ligado": conf.get(f"cloud_{p}", "1") == "1", "ativos": len(a), "monitorados": sum(1 for x in a if x["monitorado"]),
+        prov[p] = {"degradados_pend": cloud_degradados_pend(_cloud_estado[p].get("degradados"), ak, sum(1 for x in a if x["sev"] != "info"), conf), "acks": len(ak), "nome": nome, "ligado": conf.get(f"cloud_{p}", "1") == "1", "ativos": len(a), "monitorados": sum(1 for x in a if x["monitorado"]),
                    "relevantes": sum(1 for x in a if x["sev"] != "info"),
                    "fonte": _cloud_estado[p], "regioes_afetadas": _cloud_unicos([r for x in a if x["monitorado"] for r in x["regioes"]])[:6]}
     durs = [x["dur_seg"] for x in hist if x["dur_seg"]]
