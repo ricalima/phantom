@@ -20,8 +20,8 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
-PHANTOM_VERSAO = "1.26.4"
-PHANTOM_BUILD = 174
+PHANTOM_VERSAO = "1.26.5"
+PHANTOM_BUILD = 175
 PHANTOM_BUILD_DATA = "2027-01-01"
 import hashlib
 import hmac
@@ -6295,6 +6295,7 @@ async def lg_mapa_api(req):
 
 # ---- Home: card "Status das rotas" (itens monitorados do Looking Glass)
 LG_HOME_HORAS = 6
+LG_ALERTA_MIN = 15  # evento de roteamento deixa o item vermelho/amarelo na Home só por esse tempo (condição que vale agora continua)
 LG_EV_GRAVE = {"Adjacency Lost", "Upstream Lost", "Origin Change", "More-Specific Announced", "Prefix Withdrawn", "Visibility Drop"}
 LG_EV_ATENCAO = {"Upstream Shift", "New Upstream", "New Adjacency", "New Prefix", "RPKI Change"}
 
@@ -6326,6 +6327,7 @@ def lg_resumo_home():
     if not objs:
         return None
     desde = (agora_sp() - timedelta(hours=LG_HOME_HORAS)).strftime("%Y-%m-%d %H:%M:%S")
+    janela = (agora_sp() - timedelta(minutes=LG_ALERTA_MIN)).strftime("%Y-%m-%d %H:%M:%S")
     with closing(conectar()) as c:
         est = {r["chave"]: json.loads(r["dados"]) for r in c.execute("SELECT chave, dados FROM lg_estado")}
         evs = [dict(r) for r in c.execute("SELECT quando, asn, prefixo, tipo, detalhe, sev, chave FROM lg_eventos WHERE quando>=? ORDER BY quando DESC", (desde,))]
@@ -6346,6 +6348,9 @@ def lg_resumo_home():
                 meus.append(e)
         meus = meus[:5]
         abertos, normalizado = lg_graves_abertos([e for e in evs if (e.get("chave") or f"AS{e['asn']}") == o["chave"]])
+        abertos = [e for e in abertos if e["quando"] >= janela]  # o alerta fica LG_ALERTA_MIN minutos e some
+        recentes = [e for e in meus if e["quando"] >= janela]
+        normalizado = normalizado if normalizado >= janela else ""
         atuais = []  # condições que valem agora, mesmo sem evento recente
         for p in pfx:
             if len(p.get("origens") or []) > 1:
@@ -6356,10 +6361,14 @@ def lg_resumo_home():
             if str(p.get("rpki")).startswith("invalid"):
                 atuais.append(("RPKI Invalid", f"{p['prefixo']} contradiz a ROA"))
         grave = atuais or abertos or (vmin is not None and vmin < 80)
-        atencao = meus or (vmin is not None and vmin < LG_VIS_LIMITE)
+        atencao = recentes or (vmin is not None and vmin < LG_VIS_LIMITE)
         estado = "fa" if grave else "al" if atencao else "ok"
         status = (atuais[0][0] if atuais else abertos[0]["tipo"] if abertos else f"Normalizado às {normalizado[11:16]}" if normalizado
-                  else meus[0]["tipo"] if meus else (f"Visibility {vmin}%" if vmin is not None else "Sem prefixos"))
+                  else recentes[0]["tipo"] if recentes else (f"Visibility {vmin}%" if vmin is not None else "Sem prefixos"))
+        expira = ""  # quando o alerta que vem só de evento some (condição atual ou visibilidade baixa não expira)
+        if not atuais and not (vmin is not None and vmin < LG_VIS_LIMITE) and (abertos or recentes):
+            t = max(e["quando"] for e in (abertos or recentes))
+            expira = (datetime.strptime(t, "%Y-%m-%d %H:%M:%S") + timedelta(minutes=LG_ALERTA_MIN)).strftime("%Y-%m-%d %H:%M:%S")
         tot = {}
         for p in pfx:
             for a, n in (p.get("por_upstream") or {}).items():
@@ -6370,10 +6379,10 @@ def lg_resumo_home():
                     "prefixo": pfx[0]["prefixo"] if o["tipo"] == "prefixo" and pfx else "", "n_prefixos": len(pfx),
                     "rpki": sorted({p.get("rpki") or "" for p in pfx}), "quando": d.get("quando", ""),
                     "upstreams": [{"asn": int(a), "nome": nomes.get(str(a), ""), "pct": round(n / st * 100)} for a, n in sorted(tot.items(), key=lambda x: -x[1])[:3]],
-                    "atuais": [{"tipo": t, "detalhe": x} for t, x in atuais[:3]],
+                    "atuais": [{"tipo": t, "detalhe": x} for t, x in atuais[:3]], "expira": expira,
                     "eventos": [{"quando": e["quando"], "tipo": e["tipo"], "detalhe": e["detalhe"], "sev": e["sev"]} for e in meus[:3]]})
     ordem = {"fa": 0, "al": 1, "ds": 2, "ok": 3}
-    return {"itens": sorted(out, key=lambda x: ordem[x["estado"]]), "horas": LG_HOME_HORAS}
+    return {"itens": sorted(out, key=lambda x: ordem[x["estado"]]), "horas": LG_HOME_HORAS, "alerta_min": LG_ALERTA_MIN, "agora": agora_sp().strftime("%Y-%m-%d %H:%M:%S")}
 
 
 # Teste de circuito sem duplicar: com várias pessoas (e o monitor) pedindo o mesmo circuito ao mesmo tempo,

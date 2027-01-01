@@ -522,6 +522,7 @@ a.dkpi:hover{border-color:var(--line2)}
 @media (prefers-reduced-motion:reduce){.gl *{animation:none!important}.gl-sat{display:none}}
 .drt-t{min-width:0}.drt-n{font-size:12.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.drt-r{font-size:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.drt-s{font-size:11.5px;font-weight:600}
 .dcl-ok .drt-s{color:var(--up)}.dcl-al .drt-s{color:#f0a35e}.dcl-fa .drt-s{color:#f47067}.dcl-ds .drt-s{color:var(--muted)}.dcl-al{border-color:rgba(240,163,94,.4)}
+.drt-exp{position:absolute;top:7px;right:7px;display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;line-height:1.4}.drt-exp.fa{color:#ffb3ae;background:#f4706724;border:1px solid #f4706750}.drt-exp.al{color:#ffd08a;background:#e3b34124;border:1px solid #e3b34150}
 .drt-mais{justify-content:center}.drt-mais b{font-size:20px;color:var(--ink2)}.dsaude:not(.com-cloud){display:block}
 @media (max-width:1100px){.dsaude.com-cloud{grid-template-columns:1fr}}
 .dcl-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.dcl-g4{grid-template-columns:repeat(4,minmax(0,1fr))}@media (max-width:520px){.dcl-g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -10220,9 +10221,11 @@ function dashRotas(r) {
     if (x.upstreams && x.upstreams.length) txt += 'Upstreams: ' + x.upstreams.map(u => `${lgNomeCurto(u.nome) || 'AS' + u.asn} ${u.pct}%`).join(' · ') + '\n';
     (x.atuais || []).forEach(a => { txt += `\n● ${a.tipo} (agora)\n${a.detalhe}\n`; });
     (x.eventos || []).forEach(e => { txt += `\n● ${e.tipo} · ${sdHa(e.quando)}\n${e.detalhe}\n`; });
-    if (x.estado === 'ok') txt += `\nNenhum evento de roteamento nas últimas ${r.horas} horas.`;
+    if (x.estado === 'ok' && !(x.eventos || []).length) txt += `\nNenhum evento de roteamento nas últimas ${r.horas} horas.`;
+    const faltam = x.expira && r.agora ? Math.max(1, Math.ceil((new Date(x.expira.replace(' ', 'T')) - new Date(r.agora.replace(' ', 'T'))) / 60000)) : 0;
+    if (faltam) txt += `\nO alerta some em ${faltam} min se nada novo acontecer.`;
     if (x.estado === 'ds') txt = 'Aguardando a primeira consulta do Looking Glass.';
-    return `<a href="#/lg?q=${encodeURIComponent(x.q)}" class="dcl-t dcl-${x.estado} drt-t" data-dica-tit="${esc(x.titulo)}${x.rotulo ? ' · ' + esc(x.rotulo) : ''}" data-dica="${esc(txt.trim())}">${lgGlobo(x.estado)}
+    return `<a href="#/lg?q=${encodeURIComponent(x.q)}" class="dcl-t dcl-${x.estado} drt-t" data-dica-tit="${esc(x.titulo)}${x.rotulo ? ' · ' + esc(x.rotulo) : ''}" data-dica="${esc(txt.trim())}">${faltam ? `<span class="drt-exp ${x.estado}"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${faltam} min</span>` : ''}${lgGlobo(x.estado)}
       <b class="drt-n">${esc(x.titulo)}</b><span class="sub drt-r">${esc(x.rotulo || '')}</span><span class="drt-s">${esc(x.estado === 'ok' && x.vis != null ? x.vis + '%' : x.status)}</span></a>`;
   };
   return `<section class="card dcl" style="display:flex;flex-direction:column;gap:10px"><div class="topo"><h2>Status das rotas</h2><a href="#/lg" class="sub">abrir Looking Glass →</a></div>
@@ -11801,7 +11804,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 174;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 175;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));
