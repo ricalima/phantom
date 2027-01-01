@@ -1154,7 +1154,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .fp-m{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}.fp-s{color:var(--muted);font-size:11.5px;margin-top:2px}
 .fp-chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);border:1px solid color-mix(in srgb,var(--c) 35%,transparent);white-space:nowrap}
 .fp-pref{font-size:11px;color:#e3b341;margin-top:4px}
-.fp-ok{color:#3fb984;font-weight:600}.fp-fa{color:#f47067;font-weight:600}
+.fp-ok{color:#3fb984;font-weight:600}.fp-nova{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font-family:Inter,system-ui,sans-serif;font-size:10.5px;font-weight:700;color:#9ecbff;background:#1f6feb22;border:1px solid #1f6feb55;vertical-align:1px}.fp-fa{color:#f47067;font-weight:600}
 .fp-tl{list-style:none;margin:0;padding:0 4px 0 0;display:flex;flex-direction:column;gap:8px;max-height:380px;overflow-y:auto}
 .fp .wf-ks{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
 .fp-tl li{display:grid;grid-template-columns:92px 1fr;gap:12px;align-items:baseline;background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
@@ -5144,7 +5144,7 @@ async function fpConfig() {
   $('#fpc_at').onclick = () => { const b = $('#fpc_at'), on = !b.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
   $('#fpc_pf').onsubmit = e => { e.preventDefault(); const v = $('#fpc_pi').value.trim(); if (!v) return; if (!/^[0-9a-f:.]+\/\d{1,3}$/i.test(v)) return toast('Informe um prefixo no formato 170.82.68.0/23.', true); if (!FP.cfg.pfx.includes(v)) FP.cfg.pfx.push(v); $('#fpc_pi').value = ''; fpcPfx(); };
   $('#fpc_sv').onclick = () => fpcSalvar();
-  $('#fpc_col').onclick = async () => { const b = $('#fpc_col'); b.disabled = true; b.textContent = 'Coletando…'; const r = await api('/api/fp/coletar', {method: 'POST'}); b.disabled = false; b.textContent = 'Testar coleta agora'; if (!r.ok) return toast(r.erro, true); toast('Coleta concluída.'); fpConfig(); };
+  $('#fpc_col').onclick = async () => { const b = $('#fpc_col'); b.disabled = true; b.textContent = 'Salvando…'; if (!await fpcSalvar(true)) { b.disabled = false; b.textContent = 'Testar coleta agora'; return; } b.textContent = 'Coletando…'; const r = await api('/api/fp/coletar', {method: 'POST'}); b.disabled = false; b.textContent = 'Testar coleta agora'; if (!r.ok) return toast(r.erro, true); toast('Coleta concluída.'); fpConfig(); };
 }
 
 function fpcRot() {
@@ -5179,12 +5179,12 @@ function fpcSess() {
   Object.entries(F.sess).forEach(([k, v]) => { if (!chaves.has(k)) { const [ro, pe] = k.split('|'); chaves.set(k, {roteador: ro, peer: pe, asn: v.asn, estado: null, descricao: ''}); } });
   const L = [...chaves.entries()];
   $('#fpc_s').innerHTML = !L.length ? '<div class="vazio">Teste um roteador para descobrir as sessões BGP.</div>' : `<div class="fp-tw"><table class="fp-t" style="min-width:900px"><thead><tr><th style="width:14%">Roteador</th><th style="width:16%">Peer</th><th style="width:11%">ASN</th><th style="width:12%">Estado</th><th style="width:21%">Operadora</th><th style="width:15%">Tipo</th><th style="width:11%">Monitorar</th></tr></thead><tbody>
-    ${L.map(([k, s]) => { const v = F.sess[k] || {}, ib = s.asn === asnL;
-      return `<tr data-sk="${esc(k)}" data-asn="${s.asn ?? ''}"><td class="fp-m">${esc(s.roteador)}</td><td class="fp-m">${esc(s.peer)}</td><td class="fp-m">${s.asn ?? '-'}</td>
+    ${L.map(([k, s]) => { const v = F.sess[k] || {}, ib = s.asn === asnL, nova = !(k in F.C.sessoes);
+      return `<tr data-sk="${esc(k)}" data-asn="${s.asn ?? ''}"><td class="fp-m">${esc(s.roteador)}</td><td class="fp-m">${esc(s.peer)}${nova ? '<span class="fp-nova">Nova</span>' : ''}</td><td class="fp-m">${s.asn ?? '-'}</td>
       <td>${s.estado ? `<span class="${s.estado === 'Established' ? 'fp-ok' : 'fp-fa'}">${esc(s.estado)}</span>` : '<span class="fp-s">Não vista</span>'}</td>
       <td><input class="in" data-k="operadora" value="${esc(v.operadora || '')}" placeholder="${esc(s.descricao || (ib ? 'iBGP' : 'Operadora'))}" aria-label="Operadora de ${esc(s.peer)}"></td>
       <td><select class="in" data-k="tipo" aria-label="Tipo">${F.tipos.map(t => `<option${(v.tipo || (ib ? 'iBGP' : 'Trânsito IP')) === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
-      <td><input type="checkbox" class="fp-cb" data-k="monitorar"${v.monitorar === false ? '' : ' checked'} aria-label="Monitorar sessão ${esc(s.peer)}"></td></tr>`; }).join('')}</tbody></table></div>`;
+      <td><input type="checkbox" class="fp-cb" data-k="monitorar"${F.sess[k] && v.monitorar !== false ? ' checked' : ''} aria-label="Monitorar sessão ${esc(s.peer)}"></td></tr>`; }).join('')}</tbody></table></div>`;
   document.querySelectorAll('#fpc_s [data-k="operadora"]').forEach(i => i.onchange = () => { fpcLer(); fpcDest(); });
 }
 
@@ -5221,7 +5221,7 @@ function fpcLer() {  // campos da tela -> estado
   document.querySelectorAll('#fpc_s tr[data-sk]').forEach(tr => { F.sess[tr.dataset.sk] = {operadora: v(tr, 'operadora'), tipo: v(tr, 'tipo'), monitorar: v(tr, 'monitorar'), asn: tr.dataset.asn ? +tr.dataset.asn : null}; });
 }
 
-async function fpcSalvar() {
+async function fpcSalvar(silencioso) {
   fpcLer();
   const F = FP.cfg, iv = {};
   document.querySelectorAll('[data-iv]').forEach(i => iv[i.dataset.iv] = i.value);
@@ -5229,8 +5229,9 @@ async function fpcSalvar() {
   const sess = Object.fromEntries(Object.entries(F.sess).filter(([k]) => nomes.has(k.split('|')[0])));
   const r = await api('/api/fp/config', {method: 'POST', body: JSON.stringify({ativo: $('#fpc_at').classList.contains('on'), asn_local: $('#fpc_asn').value.trim(),
     roteadores: F.rot, sessoes: sess, prefixos: F.pfx, destinos: F.dest, intervalos: iv})});
-  if (!r.ok) return toast(r.erro, true);
-  toast('Configuração salva. A coleta começa em instantes.');
+  if (!r.ok) { toast(r.erro, true); return false; }
+  if (!silencioso) toast('Configuração salva. A coleta começa em instantes.');
+  return true;
 }
 
 // ---- Coleta
@@ -11804,7 +11805,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 176;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 177;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));

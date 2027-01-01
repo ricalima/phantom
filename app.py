@@ -20,8 +20,8 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
-PHANTOM_VERSAO = "1.26.6"
-PHANTOM_BUILD = 176
+PHANTOM_VERSAO = "1.26.7"
+PHANTOM_BUILD = 177
 PHANTOM_BUILD_DATA = "2027-01-01"
 import hashlib
 import hmac
@@ -20352,6 +20352,18 @@ def fp_conf(conf=None):
     return d
 
 
+def fp_monit(conf, roteador, peer):
+    """Sessão monitorada: já salva na configuração e com Monitorar ligado. Peer novo fica de fora até alguém escolher."""
+    s = conf["sessoes"].get(f"{roteador}|{peer}")
+    return bool(s) and s.get("monitorar") is not False
+
+
+def fp_anuncia(conf, roteador, s):
+    """Sessões em que vale conferir o anúncio da XP: monitoradas, eBGP e do tipo Trânsito IP ou Peering."""
+    cs = conf["sessoes"].get(f"{roteador}|{s['peer']}") or {}
+    return fp_monit(conf, roteador, s["peer"]) and s.get("asn") != conf.get("asn_local") and cs.get("tipo", "Trânsito IP") in ("Trânsito IP", "Peering")
+
+
 def fp_credenciais():
     u, p = os.environ.get("FP_SSH_USUARIO", "").strip(), os.environ.get("FP_SSH_SENHA", "")
     if u and p:
@@ -20554,7 +20566,7 @@ def fp_rodar_roteador(r, tarefas, conf, destinos_ping, sessoes_ant=()):
             cmds.append(C["ping"].format(d=_fp_alvo_cmd(d["alvo"]), n=conf["intervalos"]["pacotes"])); mapa.append(("ping", d["id"]))
     peers_an = []
     if "anuncio" in tarefas:  # peers da coleta anterior: tudo na mesma sessão SSH
-        peers_an = [x["peer"] for x in sessoes_ant if x.get("asn") != conf.get("asn_local")]
+        peers_an = [x["peer"] for x in sessoes_ant if fp_anuncia(conf, r["nome"], x)]
     cmds_an = [C["anuncio"].format(p=x) for x in peers_an]
     t0 = time.time()
     res, err, prompt = api_ssh(plat if plat in API_FAB else "juniper", r["host"], int(r.get("porta") or 22), cmds + cmds_an, cred=(u, p) if u and p else None)
@@ -20577,11 +20589,12 @@ def fp_rodar_roteador(r, tarefas, conf, destinos_ping, sessoes_ant=()):
             lst = fp_ler_anuncio(plat, "\n".join(x.get("lines") or []))
             if lst is not None:
                 out["anuncio"][p_] = lst
-        asn_l = conf.get("asn_local")
         for s_ in out["sessoes"]:
-            if s_["asn"] != asn_l and s_["estado"] != "Established":
+            if not fp_anuncia(conf, r["nome"], s_):
+                continue
+            if s_["estado"] != "Established":
                 out["anuncio"][s_["peer"]] = []
-            elif s_["asn"] != asn_l and s_["peer"] not in out["anuncio"]:
+            elif s_["peer"] not in out["anuncio"]:
                 out["anuncio_pendente"] = True
     return out
 
@@ -20725,8 +20738,10 @@ def fp_comparar(conf, ant, novo):
             sa = {s["peer"]: s for s in a.get("sessoes") or []}
             for s in n.get("sessoes") or []:
                 s0 = sa.get(s["peer"])
-                cfg_s = conf["sessoes"].get(f"{r['nome']}|{s['peer']}") or {}
-                if cfg_s.get("monitorar") is False:
+                if s0 is None and a.get("sessoes") is not None and f"{r['nome']}|{s['peer']}" not in conf["sessoes"]:
+                    _fp_ev(c, "New BGP Session", "info", f"{r['nome']} {s['peer']}",
+                           f"{r['nome']} · peer {s['peer']} (AS{s['asn']}) descoberto, aguardando seleção em Configuração", webhook=False)
+                if not fp_monit(conf, r["nome"], s["peer"]):
                     continue
                 op = fp_operadora(conf, r["nome"], s["peer"], s["asn"])
                 if s0 and s0["estado"] != s["estado"] and "Established" in (s0["estado"], s["estado"]):
@@ -20743,7 +20758,7 @@ def fp_comparar(conf, ant, novo):
                     if peer not in a["anuncio"]:
                         continue
                     sess = next((s for s in n.get("sessoes") or [] if s["peer"] == peer), {})
-                    if (conf["sessoes"].get(f"{r['nome']}|{peer}") or {}).get("monitorar") is False or sess.get("asn") == asn_l:
+                    if not sess or not fp_anuncia(conf, r["nome"], sess):
                         continue
                     op = fp_operadora(conf, r["nome"], peer, sess.get("asn"))
                     antes, agora_ = set(a["anuncio"][peer]), set(lst)
@@ -20851,7 +20866,7 @@ def fp_dash():
                      "ok": rr.get("ok"), "erro": rr.get("erro"), "quando": rr.get("quando"), "dur_ms": rr.get("dur_ms")})
         for s in rr.get("sessoes") or []:
             cs = conf["sessoes"].get(f"{r['nome']}|{s['peer']}") or {}
-            if cs.get("monitorar") is False:
+            if not fp_monit(conf, r["nome"], s["peer"]):
                 continue
             peers.add(s["peer"])
             viz.append({"roteador": r["nome"], "peer": s["peer"], "asn": s["asn"], "estado": s["estado"], "uptime_s": s.get("uptime_s"),
@@ -20893,8 +20908,7 @@ def fp_dash():
         rr = R.get(r["nome"]) or {}
         an = rr.get("anuncio") or {}
         for s in rr.get("sessoes") or []:
-            cs = conf["sessoes"].get(f"{r['nome']}|{s['peer']}") or {}
-            if s["asn"] == asn_l or cs.get("monitorar") is False or s["peer"] not in an:
+            if not fp_anuncia(conf, r["nome"], s) or s["peer"] not in an:
                 continue
             univ |= set(an[s["peer"]])
             cols.append({"roteador": r["nome"], "peer": s["peer"], "operadora": fp_operadora(conf, r["nome"], s["peer"], s["asn"]),
@@ -21021,7 +21035,8 @@ async def fp_config_api(req):
         for r in conf["roteadores"]:
             rr = (est.get("roteadores") or {}).get(r["nome"]) or {}
             for s in rr.get("sessoes") or []:
-                desc.append({"roteador": r["nome"], "peer": s["peer"], "asn": s["asn"], "estado": s["estado"], "descricao": s.get("descricao", "")})
+                desc.append({"roteador": r["nome"], "peer": s["peer"], "asn": s["asn"], "estado": s["estado"], "descricao": s.get("descricao", ""),
+                             "nova": f"{r['nome']}|{s['peer']}" not in conf["sessoes"]})
         anunciados = sorted({p for r in (est.get("roteadores") or {}).values() for lst in (r.get("anuncio") or {}).values() for p in lst})
         status = {r["nome"]: {"ok": ((est.get("roteadores") or {}).get(r["nome"]) or {}).get("ok"),
                               "erro": ((est.get("roteadores") or {}).get(r["nome"]) or {}).get("erro")} for r in conf["roteadores"]}
