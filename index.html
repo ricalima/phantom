@@ -506,7 +506,7 @@ a.dkpi:hover{border-color:var(--line2)}
 .sil-t{table-layout:fixed;width:100%}.sd-t.sil-t th,.sd-t.sil-t td{padding-left:5px;padding-right:5px;overflow-wrap:anywhere}.sil-t th:nth-child(1){width:38%}.sil-t th:nth-child(2){width:28%}.sil-t th:nth-child(3){width:auto}.sil-t th:nth-child(4){width:48px}.sil-t td:last-child{padding:0}.sd-t.sil-t th{font-size:12px;overflow-wrap:normal;white-space:normal;vertical-align:bottom;line-height:1.3}.sil-t .sil-ack{white-space:nowrap;padding:4px 8px}
 .cl-row{display:grid;grid-template-columns:118px minmax(0,1fr) 190px;gap:14px;align-items:center;padding:11px 8px;border-top:1px solid var(--line);cursor:pointer;border-radius:10px}.cl-row:hover,.cl-row:focus-visible{background:var(--deep);outline:none}.cl-akl{opacity:.7}
 .cl-tit{display:flex;align-items:center;gap:8px;min-width:0}.cl-tit b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cl-prov{flex:none;font-size:11px;font-weight:700;letter-spacing:.03em;border-radius:7px;padding:2px 7px}.cl-aws{background:#3a2a10;color:#ffb547}.cl-azure{background:#10263f;color:#6cb6ff}.cl-akamai{background:#0d2f36;color:#4fd1e0}
+.cl-prov{flex:none;font-size:11px;font-weight:700;letter-spacing:.03em;border-radius:7px;padding:2px 7px}.cl-aws{background:#3a2a10;color:#ffb547}.cl-azure{background:#10263f;color:#6cb6ff}.cl-akamai{background:#0d2f36;color:#4fd1e0}.cl-cloudflare{background:#3b1a0e;color:#ff7a3d}
 .cl-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.cl-chip{font-size:11.5px;color:var(--ink2);background:var(--deep);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
 .cl-mon{display:inline-block;margin-top:5px;font-size:11.5px;color:#f5b874;background:#3a2914;border-radius:999px;padding:2px 9px}
 .cl-desc{font-size:13px;line-height:1.6;color:var(--ink2);background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:12px 14px;white-space:pre-wrap}
@@ -1135,6 +1135,42 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
 @media (max-width:1100px){.wf-g3{grid-template-columns:1fr 1fr}}
 @media (max-width:800px){.wf-g2,.wf-g3{grid-template-columns:1fr}.wf-hero{grid-template-columns:1fr;text-align:left}}
 .wf-c{border-radius:18px;padding:18px}
+.fp .topo{flex-wrap:wrap;gap:14px}.fp-acoes{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-left:auto}
+.fp-tabs{display:flex;flex-direction:row;gap:4px;padding:4px;border-radius:13px;background:var(--deep);border:1px solid var(--line)}
+.fp-tabs a{padding:8px 14px;border-radius:10px;color:var(--muted);text-decoration:none;font-size:13px;font-weight:600;transition:background .15s,color .15s}
+.fp-tabs a:hover{color:var(--ink)}.fp-tabs a.on{background:var(--blue);color:#fff}
+.fp-c{border-radius:18px;padding:18px;margin-bottom:16px;min-width:0}.fp-ct{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}.fp-ct h2{margin:0;font-size:16px}
+.fp-g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px}.fp-g2>.fp-c{margin-bottom:16px}
+.fp-tw{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+.fp-t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px}
+.fp-t th{text-align:left;font-weight:600;color:var(--muted);font-size:11.5px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--deep);white-space:nowrap}
+.fp-t td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}.fp-t tbody tr:last-child td{border-bottom:0}
+.fp-top td{vertical-align:top;line-height:1.45}
+.fp-t tr[data-fpd]{cursor:pointer;transition:background .15s}.fp-t tr[data-fpd]:hover{background:#ffffff08}.fp-t tr[data-fpd].sel{background:#1f6feb1c}
+.fp-t tr[data-fpd]:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.fp-t .in{min-height:36px;height:36px;border-radius:10px;width:100%}
+.fp-m{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}.fp-s{color:var(--muted);font-size:11.5px;margin-top:2px}
+.fp-chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);border:1px solid color-mix(in srgb,var(--c) 35%,transparent);white-space:nowrap}
+.fp-pref{font-size:11px;color:#e3b341;margin-top:4px}
+.fp-ok{color:#3fb984;font-weight:600}.fp-fa{color:#f47067;font-weight:600}
+.fp-tl{list-style:none;margin:0;padding:0 4px 0 0;display:flex;flex-direction:column;gap:8px;max-height:380px;overflow-y:auto}
+.fp .wf-ks{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.fp-tl li{display:grid;grid-template-columns:92px 1fr;gap:12px;align-items:baseline;background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.fp-tl b{font-size:13px}.fp-tx{font-size:12.5px;margin-top:2px}
+.fp-vz{color:var(--muted);font-size:13px;padding:22px 4px;text-align:center}
+.fp-sv{width:100%;height:auto;display:block}.fp-gl{stroke:var(--line)}.fp-gt{fill:var(--muted);font-size:11px;font-family:inherit}
+.fp-lg{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}.fp-lg span{display:inline-flex;align-items:center;gap:6px}.fp-lg i{width:12px;height:4px;border-radius:2px;display:inline-block}
+.fp-bts{display:flex;gap:6px}.fp-cb{width:20px;height:20px;accent-color:var(--blue)}
+.fp-chs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 12px}
+.fp-pc{display:inline-flex;align-items:center;gap:6px;padding:6px 8px 6px 12px;border-radius:999px;background:var(--deep);border:1px solid var(--line2);font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.fp-pc.auto{padding-right:12px;color:var(--muted);border-style:dashed}
+.fp-pc button{border:0;background:none;color:var(--muted);cursor:pointer;padding:2px 4px;border-radius:6px}.fp-pc button:hover{color:#f47067}
+.fp-padd{display:flex;gap:8px;flex-wrap:wrap}.fp-padd .in{flex:1 1 220px}
+.fp-iv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.fp-rod{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+.fp-cmd{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:#a5d6ff}
+.fp-al{display:flex;flex-wrap:wrap;gap:8px}.fp-al span{padding:6px 12px;border-radius:999px;background:var(--deep);border:1px solid var(--line2);font-size:12.5px}
+@media (max-width:640px){.fp-iv{grid-template-columns:1fr}.fp-tl li{grid-template-columns:1fr;gap:4px}}
 .wf-c h3{margin:0 0 14px;font-size:15px;display:flex;align-items:center;gap:8px}
 .wf-c h3 .sub{font-weight:400;margin-left:auto;font-size:12px}
 .wf-kv{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;font-size:13.5px}
@@ -1448,7 +1484,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
       </div>
       <div class="grp">
         <button type="button" id="btlg" class="pai" aria-expanded="false" aria-controls="sublg"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">Looking Glass</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-        <div class="subm rot" id="sublg" hidden><a href="#/lg" data-r="lg-dash">Dashboard</a><a href="#/lg/consulta" data-r="lg-consulta">Consulta</a><a href="#/lg/config" data-r="lg-config" id="lg_cfg_lnk">Configuração</a></div>
+        <div class="subm rot" id="sublg" hidden><a href="#/lg" data-r="lg-dash">Dashboard</a><a href="#/lg/consulta" data-r="lg-consulta">Consulta</a><a href="#/lg/feed" data-r="lg-feed">Feed Privado</a><a href="#/lg/config" data-r="lg-config" id="lg_cfg_lnk">Configuração</a></div>
       </div>
       <div class="grp">
         <button type="button" id="btdom" class="pai" aria-expanded="false" aria-controls="subdom"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">Domínios</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -4319,7 +4355,7 @@ async function viewSysDash() {
 // ---------------------------------------------------------------- Administração › Saúde do sistema
 function shDur(s) { if (s == null) return '-'; s = Math.round(s); return s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s' : s < 86400 ? Math.floor(s / 3600) + ' h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ' min' : Math.floor(s / 86400) + ' d ' + Math.floor(s % 86400 / 3600) + ' h'; }
 const CL_SEV = {critico: ['Crítico', 'rd'], degradacao: ['Degradação', 'al'], info: ['Informativo', 'ds']};
-const CL_PROV = {aws: 'AWS', azure: 'Azure', akamai: 'Akamai'};
+const CL_PROV = {aws: 'AWS', azure: 'Azure', akamai: 'Akamai', cloudflare: 'Cloudflare'};
 const LG_CORES = ['#6cb6ff', '#f0a35e', '#7ee2a8', '#c297ff', '#ff8a80', '#4fd1e0', '#f7c948', '#adbac7'];
 let LG_OBJ = {};
 const LG_RPKI = {valid: ['Valid', 'ok'], invalid: ['Invalid', 'rd'], invalid_asn: ['Invalid ASN', 'rd'], invalid_length: ['Invalid Length', 'rd'], unknown: ['Not Found', 'ds'], '?': ['Indisponível', 'ds'], '': ['-', 'ds']};
@@ -4945,6 +4981,273 @@ async function viewLgConfig() {
     toast('Configuração salva. A próxima consulta começa em instantes.');
   };
 }
+// ---- Looking Glass › Feed Privado
+const FP = {sel: null, timer: null, d: null, serie: null};
+const FP_CORES = ['#f0a44b', '#56d4dd', '#58a6ff', '#c297ff', '#f778ba', '#d29922', '#a5d6ff', '#b392f0'];
+function fpCor(op) { if (!op) return '#8b949e'; let h = 0; for (const c of op) h = (h * 31 + c.charCodeAt(0)) >>> 0; return FP_CORES[h % FP_CORES.length]; }
+const fpChip = op => op ? `<span class="fp-chip" style="--c:${fpCor(op)}">${esc(op)}</span>` : '<span class="fp-chip" style="--c:#f47067">Sem rota</span>';
+const fpDur = s => s == null ? '-' : s >= 86400 ? `${Math.floor(s / 86400)}d ${Math.floor(s % 86400 / 3600)}h` : s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m` : s >= 60 ? `${Math.floor(s / 60)}m` : `${s}s`;
+const fpHora = q => q ? q.slice(11, 19) : '-';
+const fpDia = q => !q ? '-' : q.slice(0, 10) === new Date().toLocaleDateString('sv-SE') ? q.slice(11, 19) : `${q.slice(8, 10)}/${q.slice(5, 7)} ${q.slice(11, 16)}`;
+const fpMs = v => v == null ? '-' : `${wfN(v, v < 10 ? 1 : 0)} ms`;
+const fpAba = () => location.hash.startsWith('#/lg/feed/config') ? 'config' : location.hash.startsWith('#/lg/feed/coleta') ? 'coleta' : 'dash';
+
+function viewFp() {
+  clearInterval(FP.timer);
+  const aba = fpAba(), adm = (EU || {}).perfil === 'admin';
+  if (aba === 'config' && !adm) { location.replace('#/lg/feed'); return; }
+  const tab = (k, r, h) => `<a href="${h}" class="${aba === k ? 'on' : ''}"${aba === k ? ' aria-current="page"' : ''}>${r}</a>`;
+  $('#view').innerHTML = `<div class="wrap fp"><div class="topo"><div><div class="sub">Looking Glass</div><h1 style="margin-top:4px">Feed Privado</h1></div>
+    <div class="fp-acoes"><div class="fp-tabs" role="navigation" aria-label="Feed Privado">${tab('dash', 'Dashboard', '#/lg/feed')}${adm ? tab('config', 'Configuração', '#/lg/feed/config') : ''}${tab('coleta', 'Coleta', '#/lg/feed/coleta')}</div>
+    ${aba === 'dash' && podeOperar() ? '<button class="btn pri" id="fp_at">Atualizar agora</button>' : ''}</div></div><div id="fp"><div class="vazio">Carregando…</div></div></div>`;
+  if (aba === 'config') return fpConfig();
+  if (aba === 'coleta') return fpColeta();
+  if ($('#fp_at')) $('#fp_at').onclick = async () => {
+    const b = $('#fp_at'); b.disabled = true; b.textContent = 'Coletando…';
+    const r = await api('/api/fp/coletar', {method: 'POST'});
+    b.disabled = false; b.textContent = 'Atualizar agora';
+    if (!r.ok) return toast(r.erro, true);
+    fpDash();
+  };
+  fpDash();
+  FP.timer = setInterval(() => { if (fpAba() !== 'dash' || !$('#fp')) { clearInterval(FP.timer); return; } fpDash(true); }, 15000);
+}
+
+async function fpDash(silencioso) {
+  const d = await api('/api/fp/dash');
+  if (!$('#fp') || fpAba() !== 'dash') return;
+  if (!d.ok) { $('#fp').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
+  FP.d = d;
+  if (!d.configurado) {
+    $('#fp').innerHTML = `<div class="card wd-vazio"><b>Nenhum roteador de borda configurado</b><span>Cadastre os roteadores de borda, as sessões e os destinos críticos para montar o dashboard.</span>${EU.perfil === 'admin' ? '<a class="btn pri" href="#/lg/feed/config" style="align-self:flex-start;margin-top:6px">Configurar</a>' : ''}</div>`;
+    return;
+  }
+  const K = d.kpis;
+  const corV = K.viz_total && K.viz_up < K.viz_total ? '#e3b341' : '#3fb984';
+  const kp = [
+    wfKpi('canal', 'BGP Neighbors', `${K.viz_up}`, ` de ${K.viz_total}`, K.viz_down.length ? `Fora: ${esc(K.viz_down.join(', '))}` : 'Todas Established', K.viz_up === 0 && K.viz_total ? '#f47067' : corV, null, 'Sessões BGP monitoradas nos roteadores de borda (show bgp summary).'),
+    wfKpi('up', 'Prefix Advertisement', `${K.anuncio_ok}`, ` de ${K.anuncio_total}`, K.anuncio_falta.length ? `Faltando em: ${esc(K.anuncio_falta.join(', '))}` : K.anuncio_total ? 'Todos os prefixos anunciados' : 'Aguardando a coleta', K.anuncio_falta.length ? '#f47067' : '#3fb984', null, 'Operadoras que recebem todos os prefixos da XP (advertised-routes).'),
+    wfKpi('sinal', 'Critical Destinations', `${K.destinos}`, '', K.nao_pref ? `${K.nao_pref} fora da operadora preferida` : 'Todos na operadora preferida', K.nao_pref ? '#e3b341' : '#58a6ff', null, 'Destinos críticos e a operadora por onde saem agora.'),
+    wfKpi('roam', 'Path Changes 24h', `${K.mudancas}`, '', K.ult_mudanca ? `Última às ${fpDia(K.ult_mudanca)}` : 'Nenhuma troca de operadora', K.mudancas ? '#e3b341' : '#3fb984', null, 'Trocas de operadora de saída dos destinos críticos nas últimas 24 horas.'),
+    wfKpi('vel', 'Average Latency', K.lat_media == null ? '-' : wfN(K.lat_media, K.lat_media < 10 ? 1 : 0), K.lat_media == null ? '' : 'ms', K.perda_media == null ? 'Sem medição' : `Ping a partir da borda · ${wfN(K.perda_media, 1)}% perda`, K.perda_media >= 5 ? '#f47067' : '#3fb984', null, 'Média do ping a partir do roteador de saída de cada destino.'),
+    wfKpi('ap', 'Routers', `${K.rot_ok}`, ` de ${K.rot_total}`, K.rot_ok === K.rot_total ? `Coleta OK · ${wfN(K.dur_media, 1)} s por ciclo` : 'Coleta com falha', K.rot_ok === K.rot_total ? '#3fb984' : '#f47067', null, 'Roteadores de borda respondendo à coleta.')];
+  const rErr = d.roteadores.filter(r => r.ok === false);
+  if (!FP.sel || !d.destinos.some(x => x.id === FP.sel)) FP.sel = (d.destinos.find(x => x.nao_pref) || d.destinos[0] || {}).id;
+  $('#fp').innerHTML = `${rErr.map(r => `<div class="falhou" style="margin-bottom:12px"><b>${esc(r.nome)}:</b> ${esc(r.erro || 'falha na coleta')}</div>`).join('')}
+    <div class="wf-ks">${kp.join('')}</div>
+    <section class="card fp-c"><div class="fp-ct"><h2>Saída para destinos críticos</h2></div>${fpTabDest(d)}</section>
+    <div class="fp-g2"><section class="card fp-c"><div class="fp-ct"><h2>BGP Neighbors</h2></div>${fpTabViz(d)}</section>
+      <section class="card fp-c"><div class="fp-ct"><h2>Anúncio da XP por operadora</h2>${d.asn_local ? `<span class="sub">AS${d.asn_local}</span>` : ''}</div>${fpTabAn(d)}</section></div>
+    <div class="fp-g2"><section class="card fp-c" id="fp_gr"></section>
+      <section class="card fp-c"><div class="fp-ct"><h2>Linha do tempo de roteamento</h2><span class="sub">24 h</span></div>${fpTimeline(d)}</section></div>`;
+  document.querySelectorAll('[data-fpd]').forEach(tr => { const ir = () => { FP.sel = tr.dataset.fpd; document.querySelectorAll('[data-fpd]').forEach(x => x.classList.toggle('sel', x === tr)); fpGrafico(); }; tr.onclick = ir; tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ir(); } }; });
+  fpGrafico();
+}
+
+function fpTabDest(d) {
+  if (!d.destinos.length) return '<div class="vazio">Nenhum destino crítico configurado.</div>';
+  return `<div class="fp-tw"><table class="fp-t" style="min-width:980px"><thead><tr><th style="width:17%">Destino</th><th style="width:12%">Rota casada</th><th style="width:13%">Saída atual</th><th style="width:10%">Roteador</th><th style="width:16%">AS Path</th><th style="width:9%">Ativa há</th><th style="width:10%">Latência</th><th style="width:13%">Última mudança</th></tr></thead><tbody>
+    ${d.destinos.map(x => { const s = x.saida || {}, l = x.lat || {};
+      const lc = l.perda >= 20 ? '#f47067' : l.avg != null && x.lat_antes && l.avg > x.lat_antes * 1.5 ? '#e3b341' : '#3fb984';
+      return `<tr data-fpd="${esc(x.id)}" class="${FP.sel === x.id ? 'sel' : ''}" tabindex="0" role="button" aria-label="Ver histórico de ${esc(x.nome)}">
+        <td><b>${esc(x.nome)}</b><div class="fp-m fp-s">${esc(x.alvo)}</div></td><td class="fp-m">${esc(s.pfx || '-')}</td>
+        <td>${fpChip(s.operadora)}${x.nao_pref ? `<div class="fp-pref">preferida: ${esc(x.preferida)}</div>` : ''}</td>
+        <td class="fp-m">${esc(s.roteador || '-')}</td><td class="fp-m">${s.as_path && s.as_path.length ? s.as_path.join(' › ') : '-'}</td>
+        <td>${fpDur(s.age_s)}</td>
+        <td>${l.avg != null ? `<b style="color:${lc}">${fpMs(l.avg)}</b>` : '-'}${l.perda ? `<div class="fp-s" style="color:#f47067">${wfN(l.perda)}% perda</div>` : ''}${x.ultima && x.lat_antes ? `<div class="fp-s">antes ${fpMs(x.lat_antes)}</div>` : ''}</td>
+        <td>${x.ultima ? `<span style="color:#e3b341">${fpDia(x.ultima.quando)}</span><div class="fp-s">${esc(x.ultima.de)} › ${esc(x.ultima.para)}</div>` : '<span class="fp-s">-</span>'}</td></tr>`; }).join('')}
+    </tbody></table></div>`;
+}
+
+function fpTabViz(d) {
+  if (!d.vizinhos.length) return '<div class="vazio">Nenhuma sessão coletada ainda.</div>';
+  const cor = e => e === 'Established' ? '#3fb984' : '#f47067';
+  return `<div class="fp-tw"><table class="fp-t" style="min-width:540px"><thead><tr><th style="width:26%">Operadora</th><th style="width:15%">Roteador</th><th style="width:17%">Estado</th><th style="width:15%">Uptime</th><th style="width:15%">Recebidos</th><th style="width:12%">Flaps 24h</th></tr></thead><tbody>
+    ${d.vizinhos.map(v => `<tr><td><b>${esc(v.operadora)}</b><div class="fp-m fp-s">AS${v.asn ?? '-'} · ${esc(v.peer)}</div></td><td class="fp-m">${esc(v.roteador)}</td>
+      <td><b style="color:${cor(v.estado)}">${esc(v.estado)}</b></td><td${v.estado !== 'Established' ? ' style="color:#f47067"' : ''}>${v.estado === 'Established' ? fpDur(v.uptime_s) : fpDur(v.uptime_s) + ' down'}</td>
+      <td class="fp-m">${wfN(v.recebidos)}</td><td${v.flaps ? ' style="color:#e3b341"' : ''}>${v.flaps}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function fpTabAn(d) {
+  const A = d.anuncio;
+  if (!A.colunas.length) return '<div class="vazio">Aguardando a coleta do anúncio.</div>';
+  const w = Math.floor(66 / A.colunas.length);
+  return `<div class="fp-tw"><table class="fp-t" style="min-width:${220 + A.colunas.length * 130}px"><thead><tr><th style="width:34%">Prefixo</th>${A.colunas.map(c => `<th style="width:${w}%" data-dica="${esc(c.roteador)} · ${esc(c.peer)}">${esc(c.operadora)}</th>`).join('')}</tr></thead><tbody>
+    ${A.linhas.map(l => `<tr><td class="fp-m">${esc(l.prefixo)}</td>${l.cel.map(v => `<td><b style="color:${v ? '#3fb984' : '#f47067'}">${v ? 'Anunciado' : 'Não anunciado'}</b></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
+function fpTimeline(d) {
+  if (!d.eventos.length) return '<div class="fp-vz">Nenhuma mudança nas últimas 24 horas.</div>';
+  const cor = s => s === 'critico' ? '#f47067' : s === 'aviso' ? '#e3b341' : '#79b8ff';
+  return `<ol class="fp-tl">${d.eventos.slice(0, 14).map(e => `<li><span class="fp-m fp-s">${fpDia(e.quando)}</span><div><b style="color:${cor(e.sev)}">${esc(e.tipo)}</b><div class="fp-tx">${esc(e.texto)} <span class="fp-s">· ${esc(e.fonte)}</span></div></div></li>`).join('')}</ol>`;
+}
+
+async function fpGrafico() {
+  const el = $('#fp_gr'), x = (FP.d && FP.d.destinos || []).find(v => v.id === FP.sel);
+  if (!el) return;
+  if (!x) { el.innerHTML = '<div class="fp-ct"><h2>Latência e operadora de saída</h2></div><div class="fp-vz">Selecione um destino.</div>'; return; }
+  const r = await api('/api/fp/serie?horas=24&dest=' + encodeURIComponent(x.id));
+  if (!$('#fp_gr')) return;
+  const P = (r.pontos || []).filter(p => p.avg != null || p.operadora);
+  const cab = `<div class="fp-ct"><h2>${esc(x.nome)} · ${esc(x.alvo)} · últimas 24 h</h2><span class="sub">latência e operadora de saída</span></div>`;
+  if (P.length < 2) { el.innerHTML = cab + '<div class="fp-vz">O histórico aparece depois de algumas coletas.</div>'; return; }
+  const W = 640, H = 200, L = 40, Rr = 8, T = 16, B = 34, ts = p => new Date(p.minuto.replace(' ', 'T')).getTime();
+  const t0 = ts(P[0]), t1 = Math.max(ts(P[P.length - 1]), t0 + 60000), mx = Math.max(5, ...P.map(p => p.avg || 0)) * 1.15;
+  const X = t => L + (t - t0) / (t1 - t0) * (W - L - Rr), Y = v => T + (1 - v / mx) * (H - T - B);
+  const segs = []; P.forEach(p => { const u = segs[segs.length - 1]; if (u && u.op === p.operadora) u.t1 = ts(p); else segs.push({op: p.operadora, t0: ts(p), t1: ts(p)}); });
+  for (let i = 0; i < segs.length - 1; i++) segs[i].t1 = segs[i + 1].t0;
+  const linha = [], partes = []; let ant = null;
+  P.forEach(p => { if (p.avg == null) { if (linha.length) { partes.push(linha.splice(0)); } return; } if (ant && ts(p) - ant > 5 * 60000 && linha.length) partes.push(linha.splice(0)); linha.push(`${X(ts(p)).toFixed(1)},${Y(p.avg).toFixed(1)}`); ant = ts(p); });
+  if (linha.length) partes.push(linha);
+  const grade = [0, .5, 1].map(f => { const v = mx / 1.15 * f; return `<line x1="${L}" x2="${W - Rr}" y1="${Y(v)}" y2="${Y(v)}" class="fp-gl"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end" class="fp-gt">${wfN(v, v < 10 && v > 0 ? 1 : 0)}</text>`; }).join('');
+  const trocas = segs.slice(1).map(s => `<line x1="${X(s.t0)}" x2="${X(s.t0)}" y1="${T - 4}" y2="${H - B + 14}" stroke="#e3b341" stroke-dasharray="4 4"/>`).join('');
+  const hx = [t0, (t0 + t1) / 2, t1].map((t, i) => `<text x="${X(t)}" y="${H - 4}" text-anchor="${['start', 'middle', 'end'][i]}" class="fp-gt">${new Date(t).toTimeString().slice(0, 5)}</text>`).join('');
+  const n = 96, passo = (t1 - t0) / n, colunas = [];
+  for (let i = 0; i < n; i++) { const a = t0 + i * passo, b = a + passo, q = P.filter(p => ts(p) >= a && ts(p) < b && p.avg != null); if (!q.length) continue;
+    const m = q.reduce((s, p) => s + p.avg, 0) / q.length, pe = Math.max(...q.map(p => p.perda || 0));
+    colunas.push(`<rect x="${X(a)}" y="${T}" width="${Math.max(1, X(b) - X(a))}" height="${H - T - B + 14}" fill="transparent" data-dica-tit="${new Date(a).toTimeString().slice(0, 5)}" data-dica="${wfN(m, 1)} ms${pe ? ` · ${wfN(pe)}% perda` : ''}\nSaída: ${esc(q[q.length - 1].operadora || 'sem rota')}"/>`); }
+  const ops = [...new Set(segs.map(s => s.op))];
+  el.innerHTML = cab + `<svg viewBox="0 0 ${W} ${H}" class="fp-sv" role="img" aria-label="Latência até ${esc(x.alvo)} nas últimas 24 horas">
+    ${grade}${segs.map(s => `<rect x="${X(s.t0)}" y="${H - B + 6}" width="${Math.max(2, X(s.t1) - X(s.t0))}" height="8" rx="4" fill="${s.op ? fpCor(s.op) : '#f47067'}"/>`).join('')}
+    ${trocas}${partes.map(p => p.length > 1 ? `<polyline fill="none" stroke="#3fb984" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${p.join(' ')}"/>` : `<circle cx="${p[0].split(',')[0]}" cy="${p[0].split(',')[1]}" r="2.5" fill="#3fb984"/>`).join('')}${hx}${colunas.join('')}</svg>
+    <div class="fp-lg">${ops.map(o => `<span><i style="background:${o ? fpCor(o) : '#f47067'}"></i>Saída ${esc(o || 'sem rota')}</span>`).join('')}<span><i style="background:#3fb984"></i>Latência (ms)</span></div>`;
+}
+
+// ---- Configuração
+async function fpConfig() {
+  const d = await api('/api/fp/config');
+  if (!$('#fp')) return;
+  if (!d.ok) { $('#fp').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
+  const C = d.config;
+  FP.cfg = {C, desc: d.descobertas, anunciados: d.anunciados, status: d.status, plat: d.plataformas, tipos: d.tipos, testes: {}};
+  const I = C.intervalos;
+  $('#fp').innerHTML = `${d.credencial_ok ? '' : '<div class="falhou" style="margin-bottom:12px">Conta SSH não configurada: defina FP_SSH_USUARIO e FP_SSH_SENHA no .env.</div>'}
+    <section class="card fp-c"><div class="fp-ct"><h2>1 · Roteadores de borda</h2><button class="btn pri" id="fpc_radd">Adicionar roteador</button></div><div id="fpc_r"></div></section>
+    <section class="card fp-c"><div class="fp-ct"><h2>2 · Sessões BGP descobertas</h2></div><div id="fpc_s"></div></section>
+    <div class="fp-g2"><section class="card fp-c"><div class="fp-ct"><h2>3 · Prefixos da XP</h2></div>
+        <label class="f" style="max-width:220px">ASN de origem<input class="in m" id="fpc_asn" value="${C.asn_local ? 'AS' + C.asn_local : ''}" placeholder="AS266480" spellcheck="false"></label>
+        <div class="fp-chs" id="fpc_p"></div>
+        <form class="fp-padd" id="fpc_pf"><input class="in m" id="fpc_pi" placeholder="Adicionar prefixo, ex.: 170.82.68.0/23" spellcheck="false" aria-label="Adicionar prefixo"><button class="btn">Adicionar</button></form></section>
+      <section class="card fp-c"><div class="fp-ct"><h2>5 · Intervalos e retenção</h2><button type="button" class="sw ${C.ativo ? 'on' : ''}" id="fpc_at" aria-pressed="${C.ativo}" aria-label="Coleta ativa" data-dica="Coleta ativa"><span></span></button></div>
+        <div class="fp-iv">${[['rota', 'Rota dos destinos (s)'], ['sessoes', 'Sessões BGP (s)'], ['ping', 'Ping (s)'], ['anuncio', 'Anúncio (s)'], ['retencao', 'Retenção (dias)'], ['pacotes', 'Ping: pacotes por ciclo']].map(([k, r]) => `<label class="f">${r}<input class="in m" type="number" inputmode="numeric" data-iv="${k}" min="${d.limites[k][0]}" max="${d.limites[k][1]}" value="${I[k]}"></label>`).join('')}</div></section></div>
+    <section class="card fp-c"><div class="fp-ct"><h2>4 · Destinos críticos</h2><button class="btn pri" id="fpc_dadd">Adicionar destino</button></div><div id="fpc_d"></div></section>
+    <div class="fp-rod"><button class="btn" id="fpc_col">Testar coleta agora</button><button class="btn ok" id="fpc_sv">Salvar configuração</button></div>`;
+  FP.cfg.rot = C.roteadores.map(r => ({...r}));
+  FP.cfg.dest = C.destinos.map(x => ({...x}));
+  FP.cfg.pfx = [...C.prefixos];
+  FP.cfg.sess = JSON.parse(JSON.stringify(C.sessoes));
+  fpcRot(); fpcSess(); fpcPfx(); fpcDest();
+  $('#fpc_radd').onclick = () => { fpcLer(); FP.cfg.rot.push({nome: '', plataforma: 'juniper', host: '', porta: 22, site: ''}); fpcRot(); const i = document.querySelectorAll('#fpc_r [data-k="nome"]'); i[i.length - 1].focus(); };
+  $('#fpc_dadd').onclick = () => { fpcLer(); FP.cfg.dest.push({nome: '', alvo: '', preferida: '', ping: true, alerta: true}); fpcDest(); const i = document.querySelectorAll('#fpc_d [data-k="nome"]'); i[i.length - 1].focus(); };
+  $('#fpc_at').onclick = () => { const b = $('#fpc_at'), on = !b.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
+  $('#fpc_pf').onsubmit = e => { e.preventDefault(); const v = $('#fpc_pi').value.trim(); if (!v) return; if (!/^[0-9a-f:.]+\/\d{1,3}$/i.test(v)) return toast('Informe um prefixo no formato 170.82.68.0/23.', true); if (!FP.cfg.pfx.includes(v)) FP.cfg.pfx.push(v); $('#fpc_pi').value = ''; fpcPfx(); };
+  $('#fpc_sv').onclick = () => fpcSalvar();
+  $('#fpc_col').onclick = async () => { const b = $('#fpc_col'); b.disabled = true; b.textContent = 'Coletando…'; const r = await api('/api/fp/coletar', {method: 'POST'}); b.disabled = false; b.textContent = 'Testar coleta agora'; if (!r.ok) return toast(r.erro, true); toast('Coleta concluída.'); fpConfig(); };
+}
+
+function fpcRot() {
+  const F = FP.cfg, st = n => { const t = F.testes[n], s = F.status[n];
+    if (t) return t.ok ? `<span class="fp-ok" data-dica="${esc(t.prompt || '')}">Conectado</span><div class="fp-s">${t.n} sessões</div>` : `<span class="fp-fa" data-dica="${esc(t.erro || '')}">Falhou</span>`;
+    if (s && s.ok) return '<span class="fp-ok">Conectado</span>';
+    if (s && s.ok === false) return `<span class="fp-fa" data-dica="${esc(s.erro || '')}">Falhou</span>`;
+    return '<span class="fp-s">Não testado</span>'; };
+  $('#fpc_r').innerHTML = !F.rot.length ? '<div class="vazio">Nenhum roteador cadastrado.</div>' : `<div class="fp-tw"><table class="fp-t" style="min-width:900px"><thead><tr><th style="width:17%">Nome</th><th style="width:16%">Plataforma</th><th style="width:20%">Host</th><th style="width:9%">Porta</th><th style="width:11%">Site</th><th style="width:13%">Status</th><th style="width:14%">Ações</th></tr></thead><tbody>
+    ${F.rot.map((r, i) => `<tr data-i="${i}"><td><input class="in" data-k="nome" value="${esc(r.nome)}" placeholder="BORDA-01" aria-label="Nome"></td>
+      <td><select class="in" data-k="plataforma" aria-label="Plataforma">${Object.entries(F.plat).map(([k, v]) => `<option value="${k}"${r.plataforma === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></td>
+      <td><input class="in m" data-k="host" value="${esc(r.host)}" placeholder="IP ou nome" spellcheck="false" aria-label="Host"></td>
+      <td><input class="in m" data-k="porta" value="${esc(r.porta || 22)}" inputmode="numeric" aria-label="Porta"></td>
+      <td><input class="in" data-k="site" value="${esc(r.site || '')}" placeholder="SP4" aria-label="Site"></td>
+      <td>${st(r.nome)}</td><td><div class="fp-bts"><button class="btn peq" data-t="${i}">Testar</button><button class="btn peq" data-x="${i}" data-dica="Remover" aria-label="Remover">✕</button></div></td></tr>`).join('')}</tbody></table></div>`;
+  document.querySelectorAll('#fpc_r [data-x]').forEach(b => b.onclick = () => { fpcLer(); F.rot.splice(+b.dataset.x, 1); fpcRot(); });
+  document.querySelectorAll('#fpc_r [data-t]').forEach(b => b.onclick = async () => {
+    fpcLer(); const r = F.rot[+b.dataset.t]; b.disabled = true; b.textContent = 'Testando…';
+    const x = await api('/api/fp/testar', {method: 'POST', body: JSON.stringify(r)});
+    b.disabled = false; b.textContent = 'Testar';
+    if (!x.ok) return toast(x.erro, true);
+    F.testes[r.nome] = {ok: x.conectou && !!x.sessoes, prompt: x.prompt, erro: x.erro, n: (x.sessoes || []).length};
+    if (x.sessoes) { F.desc = F.desc.filter(s => s.roteador !== r.nome).concat(x.sessoes.map(s => ({roteador: r.nome, peer: s.peer, asn: s.asn, estado: s.estado, descricao: s.descricao}))); fpcSess(); fpcDest(); }
+    fpcRot();
+  });
+}
+
+function fpcSess() {
+  const F = FP.cfg, asnL = +String($('#fpc_asn') ? $('#fpc_asn').value : F.C.asn_local).replace(/\D/g, '') || F.C.asn_local;
+  const chaves = new Map();
+  F.desc.forEach(s => chaves.set(`${s.roteador}|${s.peer}`, s));
+  Object.entries(F.sess).forEach(([k, v]) => { if (!chaves.has(k)) { const [ro, pe] = k.split('|'); chaves.set(k, {roteador: ro, peer: pe, asn: v.asn, estado: null, descricao: ''}); } });
+  const L = [...chaves.entries()];
+  $('#fpc_s').innerHTML = !L.length ? '<div class="vazio">Teste um roteador para descobrir as sessões BGP.</div>' : `<div class="fp-tw"><table class="fp-t" style="min-width:900px"><thead><tr><th style="width:14%">Roteador</th><th style="width:16%">Peer</th><th style="width:11%">ASN</th><th style="width:12%">Estado</th><th style="width:21%">Operadora</th><th style="width:15%">Tipo</th><th style="width:11%">Monitorar</th></tr></thead><tbody>
+    ${L.map(([k, s]) => { const v = F.sess[k] || {}, ib = s.asn === asnL;
+      return `<tr data-sk="${esc(k)}" data-asn="${s.asn ?? ''}"><td class="fp-m">${esc(s.roteador)}</td><td class="fp-m">${esc(s.peer)}</td><td class="fp-m">${s.asn ?? '-'}</td>
+      <td>${s.estado ? `<span class="${s.estado === 'Established' ? 'fp-ok' : 'fp-fa'}">${esc(s.estado)}</span>` : '<span class="fp-s">Não vista</span>'}</td>
+      <td><input class="in" data-k="operadora" value="${esc(v.operadora || '')}" placeholder="${esc(s.descricao || (ib ? 'iBGP' : 'Operadora'))}" aria-label="Operadora de ${esc(s.peer)}"></td>
+      <td><select class="in" data-k="tipo" aria-label="Tipo">${F.tipos.map(t => `<option${(v.tipo || (ib ? 'iBGP' : 'Trânsito IP')) === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
+      <td><input type="checkbox" class="fp-cb" data-k="monitorar"${v.monitorar === false ? '' : ' checked'} aria-label="Monitorar sessão ${esc(s.peer)}"></td></tr>`; }).join('')}</tbody></table></div>`;
+  document.querySelectorAll('#fpc_s [data-k="operadora"]').forEach(i => i.onchange = () => { fpcLer(); fpcDest(); });
+}
+
+function fpcPfx() {
+  const F = FP.cfg, auto = F.anunciados.filter(p => !F.pfx.includes(p));
+  $('#fpc_p').innerHTML = [...F.pfx.map((p, i) => `<span class="fp-pc">${esc(p)}<button type="button" data-px="${i}" aria-label="Remover ${esc(p)}">✕</button></span>`),
+    ...auto.map(p => `<span class="fp-pc auto" data-dica="Visto no anúncio às operadoras">${esc(p)}</span>`)].join('') || '<span class="fp-s">Os prefixos anunciados aparecem aqui depois da primeira coleta.</span>';
+  document.querySelectorAll('#fpc_p [data-px]').forEach(b => b.onclick = () => { F.pfx.splice(+b.dataset.px, 1); fpcPfx(); });
+}
+
+function fpcOps() {
+  const ops = new Set();
+  document.querySelectorAll('#fpc_s tr[data-sk]').forEach(tr => { const op = tr.querySelector('[data-k="operadora"]').value.trim(), tp = tr.querySelector('[data-k="tipo"]').value; if (op && tp !== 'iBGP') ops.add(op); });
+  Object.values(FP.cfg.sess).forEach(v => { if (v.operadora && v.tipo !== 'iBGP') ops.add(v.operadora); });
+  return [...ops].sort();
+}
+
+function fpcDest() {
+  const F = FP.cfg, ops = fpcOps();
+  $('#fpc_d').innerHTML = !F.dest.length ? '<div class="vazio">Nenhum destino cadastrado.</div>' : `<div class="fp-tw"><table class="fp-t" style="min-width:880px"><thead><tr><th style="width:24%">Nome</th><th style="width:20%">IP ou prefixo</th><th style="width:20%">Operadora preferida</th><th style="width:10%">Ping</th><th style="width:14%">Alerta de mudança</th><th style="width:12%">Ações</th></tr></thead><tbody>
+    ${F.dest.map((x, i) => `<tr data-i="${i}"><td><input class="in" data-k="nome" value="${esc(x.nome)}" placeholder="Google DNS" aria-label="Nome do destino"></td>
+      <td><input class="in m" data-k="alvo" value="${esc(x.alvo)}" placeholder="8.8.8.8" spellcheck="false" aria-label="IP ou prefixo"></td>
+      <td><select class="in" data-k="preferida" aria-label="Operadora preferida"><option value="">Qualquer</option>${[...new Set([...ops, ...(x.preferida ? [x.preferida] : [])])].map(o => `<option${x.preferida === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></td>
+      <td><input type="checkbox" class="fp-cb" data-k="ping"${x.ping === false ? '' : ' checked'} aria-label="Ping"></td>
+      <td><input type="checkbox" class="fp-cb" data-k="alerta"${x.alerta === false ? '' : ' checked'} aria-label="Alerta de mudança"></td>
+      <td><button class="btn peq" data-x="${i}" data-dica="Remover" aria-label="Remover">✕</button></td></tr>`).join('')}</tbody></table></div>`;
+  document.querySelectorAll('#fpc_d [data-x]').forEach(b => b.onclick = () => { fpcLer(); F.dest.splice(+b.dataset.x, 1); fpcDest(); });
+}
+
+function fpcLer() {  // campos da tela -> estado
+  const F = FP.cfg, v = (tr, k) => { const e = tr.querySelector(`[data-k="${k}"]`); return e ? (e.type === 'checkbox' ? e.checked : e.value.trim()) : undefined; };
+  document.querySelectorAll('#fpc_r tr[data-i]').forEach(tr => { const r = F.rot[+tr.dataset.i]; ['nome', 'plataforma', 'host', 'porta', 'site'].forEach(k => r[k] = v(tr, k)); });
+  document.querySelectorAll('#fpc_d tr[data-i]').forEach(tr => { const r = F.dest[+tr.dataset.i]; ['nome', 'alvo', 'preferida', 'ping', 'alerta'].forEach(k => r[k] = v(tr, k)); });
+  document.querySelectorAll('#fpc_s tr[data-sk]').forEach(tr => { F.sess[tr.dataset.sk] = {operadora: v(tr, 'operadora'), tipo: v(tr, 'tipo'), monitorar: v(tr, 'monitorar'), asn: tr.dataset.asn ? +tr.dataset.asn : null}; });
+}
+
+async function fpcSalvar() {
+  fpcLer();
+  const F = FP.cfg, iv = {};
+  document.querySelectorAll('[data-iv]').forEach(i => iv[i.dataset.iv] = i.value);
+  const nomes = new Set(F.rot.map(r => r.nome));
+  const sess = Object.fromEntries(Object.entries(F.sess).filter(([k]) => nomes.has(k.split('|')[0])));
+  const r = await api('/api/fp/config', {method: 'POST', body: JSON.stringify({ativo: $('#fpc_at').classList.contains('on'), asn_local: $('#fpc_asn').value.trim(),
+    roteadores: F.rot, sessoes: sess, prefixos: F.pfx, destinos: F.dest, intervalos: iv})});
+  if (!r.ok) return toast(r.erro, true);
+  toast('Configuração salva. A coleta começa em instantes.');
+}
+
+// ---- Coleta
+async function fpColeta() {
+  const d = await api('/api/fp/config');
+  if (!$('#fp')) return;
+  if (!d.ok) { $('#fp').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
+  const C = d.comandos, I = d.config.intervalos, s = v => v >= 60 && v % 60 === 0 ? `${v / 60} min` : `${v} s`;
+  const lin = [['BGP Neighbors', 'sessoes', s(I.sessoes), 'Peer, ASN, estado, uptime, prefixos recebidos e aceitos'],
+    ['Rota até destino', 'rota', s(I.rota), 'Prefixo casado, melhor caminho, AS path, next-hop, local-pref e idade da rota'],
+    ['Anúncio da XP', 'anuncio', s(I.anuncio), 'Quais prefixos da XP saem para cada operadora'],
+    ['Latência', 'ping', s(I.ping), 'RTT médio, mínimo e máximo e perda, pela borda que está usando a rota']];
+  const cmd = (p, k) => `<span class="fp-cmd">${esc(C[p][k].replace('{d}', '<destino>').replace('{p}', '<peer>').replace('{n}', I.pacotes))}</span>`;
+  $('#fp').innerHTML = `<section class="card fp-c"><div class="fp-ct"><h2>Comandos e parâmetros por plataforma</h2></div><div class="fp-tw"><table class="fp-t fp-top" style="min-width:1180px"><thead><tr><th style="width:13%">Bloco</th><th style="width:21%">Cisco IOS-XE</th><th style="width:19%">Cisco NX-OS</th><th style="width:21%">Junos</th><th style="width:8%">Intervalo</th><th style="width:18%">Parâmetros extraídos</th></tr></thead><tbody>
+    ${lin.map(([n, k, i, p]) => `<tr><td><b>${n}</b></td><td>${cmd('cisco_ios', k)}</td><td>${cmd('cisco_nxos', k)}</td><td>${cmd('juniper', k)}</td><td>${i}</td><td>${p}</td></tr>`).join('')}
+    <tr><td><b>Eventos rápidos</b></td><td>Syslog</td><td>Syslog</td><td>Syslog</td><td>Tempo real</td><td>BGP Neighbor Down e Up entre as coletas</td></tr>
+    <tr><td><b>Visão de fora</b></td><td>Looking Glass (RIPEstat)</td><td>Looking Glass (RIPEstat)</td><td>Looking Glass (RIPEstat)</td><td>Conforme o Looking Glass</td><td>Por quais operadoras o mundo vê a XP</td></tr></tbody></table></div></section>
+    <section class="card fp-c" style="max-width:520px"><div class="fp-ct"><h2>Alertas derivados</h2></div><div class="fp-al">${['Path Change', 'Exit Not Preferred', 'Prefix Not Advertised', 'Route Count Drop', 'Latency Change', 'Packet Loss', 'Session State Change', 'BGP Neighbor Down'].map(a => `<span>${a}</span>`).join('')}</div></section>`;
+}
 function clNuvem(estado) {
   const nuvem = 'M19 47h27a10.5 10.5 0 0 0 1.2-20.9A14 14 0 0 0 21.6 25 11 11 0 0 0 19 47z';
   const cor = {ok: ['#7ee2a8', '#2f9e63'], fa: ['#ff8a80', '#d64541'], al: ['#ffd08a', '#e08a2c'], ds: ['#8b949e', '#4d5560']}[estado] || ['#8b949e', '#4d5560'];
@@ -4999,14 +5302,14 @@ function clLigarLinhas(depois) {
   document.querySelectorAll('[data-cli]').forEach(r => { r.onclick = () => clDetalhe(+r.dataset.cli, depois); r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); clDetalhe(+r.dataset.cli, depois); } }; });
 }
 async function viewCloudDash() {
-  $('#view').innerHTML = `<div class="wrap" style="max-width:1300px"><div class="topo"><div><div class="sub">Cloud</div><h1 style="margin-top:4px">Status das nuvens</h1><div class="sub" id="cl_sub" style="margin-top:2px">Status público da AWS, do Azure e da Akamai.</div></div>
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1300px"><div class="topo"><div><div class="sub">Cloud</div><h1 style="margin-top:4px">Status das nuvens</h1><div class="sub" id="cl_sub" style="margin-top:2px">Status público da AWS, do Azure, da Akamai e da Cloudflare.</div></div>
     <span style="display:flex;gap:8px;align-items:center">${podeOperar() ? '<button class="btn" id="cl_at">↻ Atualizar agora</button>' : ''}</span></div><div id="cl"><div class="vazio">Carregando…</div></div></div>`;
   if ($('#cl_at')) $('#cl_at').onclick = () => phAtualizar('cloud');
   const d = await api('/api/cloud?dias=7');
   if (!$('#cl')) return;
   if (!d.ok) { $('#cl').innerHTML = `<div class="falhou">${esc(d.erro || 'Erro ao carregar.')}</div>`; return; }
   const P = d.provedores, ult = Object.values(P).map(p => p.fonte.quando).filter(Boolean).sort().pop();
-  $('#cl_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult).slice(6) : 'Ainda não consultado'} · consulta a cada ${d.intervalo_min} min · status público da AWS, do Azure e da Akamai`;
+  $('#cl_sub').textContent = `${ult ? 'Atualizado ' + sdBgpDt(ult).slice(6) : 'Ainda não consultado'} · consulta a cada ${d.intervalo_min} min · status público da AWS, do Azure, da Akamai e da Cloudflare`;
   phVigiar('cloud', d);
   const L = d.ativos.filter(x => !x.ack), AK = d.ativos.filter(x => x.ack), mon = L.filter(x => x.monitorado.length);
   const cartao = (k, p) => {
@@ -5015,13 +5318,13 @@ async function viewCloudDash() {
     if (!p.ligado) { st = 'Desligado'; cor = 'var(--muted)'; sub = 'Ligue em Cloud › Configuração'; }
     else if (p.fonte.ok === false) { st = 'Sem resposta'; cor = '#f0a35e'; ic = 'al'; sub = 'O feed não respondeu na última consulta'; }
     else if (d.monitorados_cfg ? p.monitorados : p.relevantes) { st = 'Incidente'; cor = '#f47067'; ic = 'fa'; sub = d.monitorados_cfg ? `${p.monitorados} em região ou serviço monitorado${p.regioes_afetadas.length ? ' · ' + p.regioes_afetadas.slice(0, 2).join(', ') : ''}` : `${p.relevantes} incidente(s) com impacto`; }
-    else if ((p.fonte.degradados || []).length) { st = 'Degradado'; cor = '#f0a35e'; ic = 'al'; sub = p.fonte.degradados.slice(0, 2).join(', '); }
-    else { st = 'Operacional'; cor = 'var(--up)'; ic = 'ok'; sub = p.ativos ? (d.monitorados_cfg ? `${p.ativos} incidente(s) fora do monitorado` : `${p.ativos} aviso(s) sem impacto`) : 'Nenhum incidente ativo'; }
+    else if ((p.degradados_pend || []).length) { st = 'Degradado'; cor = '#f0a35e'; ic = 'al'; sub = p.degradados_pend.slice(0, 2).join(', '); }
+    else { st = 'Operacional'; cor = 'var(--up)'; ic = 'ok'; sub = p.ativos ? (d.monitorados_cfg ? `${p.ativos} incidente(s) fora do monitorado` : `${p.ativos} aviso(s) sem impacto`) : p.acks ? `${p.acks} com ACK, sem impacto` : 'Nenhum incidente ativo'; }
     const rs = (d.resumo || {})[k];
     return `<div class="card sd-kpi cl-card" ${rs ? clDica(rs, d.monitorados_cfg) : ''}>${clNuvem(ic)}<div class="sub sd-kl">${clProv(k)}</div><div class="sd-kv" style="color:${cor}">${st}</div><div class="sub sd-ks">${esc(sub)}</div></div>`;
   };
   $('#cl').innerHTML = `${!d.ativo ? '<div class="card aci-proto"><span style="font-size:18px">○</span><div><b>Consulta de status das nuvens desligada</b><div class="sub">Ligue em Cloud › Configuração.</div></div></div>' : ''}
-    <div class="sd-kpis" style="grid-template-columns:repeat(5,minmax(0,1fr))">${cartao('aws', P.aws)}${cartao('azure', P.azure)}${cartao('akamai', P.akamai)}
+    <div class="sd-kpis cl-kpis">${cartao('aws', P.aws)}${cartao('azure', P.azure)}${cartao('akamai', P.akamai)}${P.cloudflare ? cartao('cloudflare', P.cloudflare) : ''}
       ${sdKpi('Incidentes ativos', nfmt(L.length), 'var(--ink)', '', mon.length ? `${mon.length} em região ou serviço monitorado` : (d.monitorados_cfg ? 'nenhum em região monitorada' : 'regiões monitoradas não configuradas'), '')}
       ${sdKpi('Resolvidos em 7 dias', nfmt(d.resolvidos), 'var(--ink)', '', d.dur_media ? 'duração média ' + shDur(d.dur_media) : '', '')}</div>
     <section class="card sd-card" style="margin-top:14px"><div class="lrow"><div><h2 style="margin:0">Incidentes ativos</h2><div class="sub">Os que afetam regiões ou serviços monitorados aparecem primeiro</div></div>
@@ -5034,9 +5337,9 @@ async function viewCloudDash() {
 }
 async function viewCloudHist(st) {
   st = st || {q: 'dias=7', busca: '', prov: ''};
-  $('#view').innerHTML = `<div class="wrap" style="max-width:1300px"><div class="topo"><div><div class="sub">Cloud</div><h1 style="margin-top:4px">Histórico de incidentes</h1><div class="sub" id="ch_sub" style="margin-top:2px">Incidentes resolvidos da AWS, do Azure e da Akamai.</div></div></div>
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1300px"><div class="topo"><div><div class="sub">Cloud</div><h1 style="margin-top:4px">Histórico de incidentes</h1><div class="sub" id="ch_sub" style="margin-top:2px">Incidentes resolvidos da AWS, do Azure, da Akamai e da Cloudflare.</div></div></div>
     <div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="bt-per" id="ch_per">${[['dias=1', 'Hoje'], ['dias=7', '7 dias'], ['dias=30', '30 dias'], ['tudo=1', 'Tudo']].map(([q, t]) => `<button class="${st.q === q ? 'on' : ''}" data-chq="${q}">${t}</button>`).join('')}</div>
-      <div class="bt-per" id="ch_prov">${[['', 'Todas'], ['aws', 'AWS'], ['azure', 'Azure'], ['akamai', 'Akamai']].map(([k, t]) => `<button class="${st.prov === k ? 'on' : ''}" data-chp="${k}">${t}</button>`).join('')}</div>
+      <div class="bt-per" id="ch_prov">${[['', 'Todas'], ['aws', 'AWS'], ['azure', 'Azure'], ['akamai', 'Akamai'], ['cloudflare', 'Cloudflare']].map(([k, t]) => `<button class="${st.prov === k ? 'on' : ''}" data-chp="${k}">${t}</button>`).join('')}</div>
       <input class="in" id="ch_b" placeholder="Buscar título, região ou serviço" style="flex:1;min-width:240px;min-height:38px" value="${esc(st.busca)}"><span class="sub" id="ch_n"></span></div>
     <section class="card sd-card" style="margin-top:14px"><div id="ch"><div class="vazio">Carregando…</div></div></section></div>`;
   const d = await api('/api/cloud?' + st.q);
@@ -5075,11 +5378,12 @@ async function viewCloudConfig() {
       ${sw('cc_aws', C.cloud_aws, 'AWS', fonte('aws'))}<label class="f"><span>Feeds RSS da AWS <span class="sub">(um por linha)</span></span><textarea class="in m" id="cc_awsu" rows="2" spellcheck="false">${esc(C.cloud_aws_urls)}</textarea></label>
       ${sw('cc_az', C.cloud_azure, 'Azure', fonte('azure'))}<label class="f"><span>Feeds RSS do Azure <span class="sub">(um por linha)</span></span><textarea class="in m" id="cc_azu" rows="2" spellcheck="false">${esc(C.cloud_azure_urls)}</textarea></label>
       ${sw('cc_ak', C.cloud_akamai, 'Akamai', fonte('akamai'))}<label class="f"><span>Endereço da página de status da Akamai <span class="sub">(Statuspage, API /api/v2)</span></span><input class="in m" id="cc_aku" value="${esc(C.cloud_akamai_urls)}" spellcheck="false"></label>
-      ${['aws', 'azure', 'akamai'].map(p => F[p] && F[p].ok === false ? `<div class="falhou">${CL_PROV[p]}: ${esc(F[p].erro)}</div>` : '').join('')}</section>
+      ${sw('cc_cf', C.cloud_cloudflare, 'Cloudflare', fonte('cloudflare'))}<label class="f"><span>Endereço da página de status da Cloudflare <span class="sub">(Statuspage, API /api/v2)</span></span><input class="in m" id="cc_cfu" value="${esc(C.cloud_cloudflare_urls)}" spellcheck="false"></label>
+      ${['aws', 'azure', 'akamai', 'cloudflare'].map(p => F[p] && F[p].ok === false ? `<div class="falhou">${CL_PROV[p]}: ${esc(F[p].erro)}</div>` : '').join('')}</section>
     <div class="card" style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn ok" id="cc_salvar">Salvar configuração</button></div>`;
   document.querySelectorAll('#cc .sw').forEach(b => b.onclick = () => { const on = !b.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   $('#cc_salvar').onclick = async () => {
-    const r = await api('/api/cloud/config', {method: 'POST', body: JSON.stringify({cloud_ativo: $('#cc_at').classList.contains('on'), cloud_aws: $('#cc_aws').classList.contains('on'), cloud_azure: $('#cc_az').classList.contains('on'), cloud_akamai: $('#cc_ak').classList.contains('on'), cloud_akamai_urls: $('#cc_aku').value,
+    const r = await api('/api/cloud/config', {method: 'POST', body: JSON.stringify({cloud_ativo: $('#cc_at').classList.contains('on'), cloud_aws: $('#cc_aws').classList.contains('on'), cloud_azure: $('#cc_az').classList.contains('on'), cloud_akamai: $('#cc_ak').classList.contains('on'), cloud_akamai_urls: $('#cc_aku').value, cloud_cloudflare: $('#cc_cf').classList.contains('on'), cloud_cloudflare_urls: $('#cc_cfu').value,
       cloud_intervalo_min: $('#cc_int').value, cloud_regioes: $('#cc_reg').value, cloud_servicos: $('#cc_svc').value, cloud_aws_urls: $('#cc_awsu').value, cloud_azure_urls: $('#cc_azu').value})});
     if (!r.ok) return toast(r.erro, true);
     toast('Configuração salva. A próxima consulta começa em instantes.'); setTimeout(() => { if (location.hash.startsWith('#/cloud/config')) viewCloudConfig(); }, 4000);
@@ -7364,7 +7668,7 @@ async function rota() {
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
   $('#tb_pag').replaceChildren();  // tira o cabeçalho da página anterior da barra de cima: senão um id repetido (ex.: #sw_q de switch para switch) acha o elemento antigo
   const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/equinix') ? 'eqx' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/dominios') ? 'dom' : h.startsWith('/ferramentas') ? 'ferr' : h.startsWith('/admin') ? 'admin' : h.startsWith('/checklist') ? 'checklist' : h.startsWith('/wifi') ? 'wifi' : 'home';
-  const sub = sec === 'wifi' ? (h.startsWith('/wifi/dashboard') ? 'wifi-dash' : h.startsWith('/wifi/config') ? 'wifi-config' : h.startsWith('/wifi/aps') ? 'wifi-aps' : 'wifi-client') : sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/config') ? 'aci-config' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/switch') ? 'aci-sw' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/config') ? 'dns-config' : h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : h.startsWith('/f5/config') ? 'f5-config' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
+  const sub = sec === 'wifi' ? (h.startsWith('/wifi/dashboard') ? 'wifi-dash' : h.startsWith('/wifi/config') ? 'wifi-config' : h.startsWith('/wifi/aps') ? 'wifi-aps' : 'wifi-client') : sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/feed') ? 'lg-feed' : h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/config') ? 'aci-config' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/switch') ? 'aci-sw' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/config') ? 'dns-config' : h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : h.startsWith('/f5/config') ? 'f5-config' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
@@ -7383,7 +7687,7 @@ async function rota() {
   if (sec === 'links') abrirSub('#btlinks', '#sublinks', true);
   if (sec === 'apis') abrirSub('#btapis', '#subapis', true);
   if (sec === 'dns') abrirSub('#btdns', '#subdns', true);
-  if (sec === 'lg') { abrirSub('#btlg', '#sublg', true); return ({'lg-dash': () => viewLgDash(), 'lg-hist': () => location.replace('#/lg'), 'lg-consulta': () => viewLgConsulta(), 'lg-config': viewLgConfig}[sub] || viewLgDash)(); }
+  if (sec === 'lg') { abrirSub('#btlg', '#sublg', true); return ({'lg-dash': () => viewLgDash(), 'lg-hist': () => location.replace('#/lg'), 'lg-consulta': () => viewLgConsulta(), 'lg-feed': viewFp, 'lg-config': viewLgConfig}[sub] || viewLgDash)(); }
   if (sec === 'ferr') return viewFerramentas();
   if (sec === 'checklist') return viewChecklist();
   if (sec === 'wifi') { abrirSub('#btwifi', '#subwifi', true); return h.startsWith('/wifi/dashboard') ? viewWifiDash() : h.startsWith('/wifi/config') ? viewWifiConfig() : h.startsWith('/wifi/aps') ? viewWifiAps() : viewWifiCliente(); }
@@ -9928,7 +10232,7 @@ function dashCloud(c) {
     return `<a href="#/cloud" class="dcl-t dcl-${p.estado}" ${clDica(p, c.monitorado)}>${clNuvem(p.estado)}<span class="dcl-n">${clProv(p.p)}</span><b>${esc(p.rotulo)}</b>${p.total ? `<span class="sub">${p.total} incidente(s)</span>` : ''}</a>`;
   };
   return `<section class="card dcl" style="display:flex;flex-direction:column;gap:10px"><div class="topo"><h2>Status das clouds</h2><a href="#/cloud" class="sub">abrir Cloud →</a></div>
-    <div class="dcl-g">${c.provedores.map(tile).join('')}</div></section>`;
+    <div class="dcl-g"${c.provedores.length === 4 ? ' style="grid-template-columns:repeat(2,minmax(0,1fr))"' : ''}>${c.provedores.map(tile).join('')}</div></section>`;
 }
 // ---------------------------------------------------------------- Home: card do ACI (só aparece com fabric cadastrado)
 const DASH_ACI = {html: '', d: null};
@@ -11496,7 +11800,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 167;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 171;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));

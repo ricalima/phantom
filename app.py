@@ -20,9 +20,9 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
-PHANTOM_VERSAO = "1.24.5"
-PHANTOM_BUILD = 167
-PHANTOM_BUILD_DATA = "2026-12-31"
+PHANTOM_VERSAO = "1.26.1"
+PHANTOM_BUILD = 171
+PHANTOM_BUILD_DATA = "2027-01-01"
 import hashlib
 import hmac
 import secrets
@@ -371,9 +371,10 @@ CFG_PADRAO = {
     "dom_namecheap_url": "https://api.namecheap.com/xml.response",
     "ferr_rdap_url": "https://rdap.org",
     "lg_ativo": "1", "lg_intervalo_min": "15", "lg_asns": "", "lg_url": "https://stat.ripe.net",
+    "fp_conf": "",  # Looking Glass › Feed Privado: JSON com roteadores de borda, sessões, prefixos, destinos e intervalos
     "wifi_dash_ativo": "1", "wifi_dash_intervalo_min": "5", "wifi_dash_intervalo_seg": "",  # Wi-Fi › Dashboard: coletor da visão geral
-    "cloud_ativo": "1", "cloud_intervalo_min": "5", "cloud_aws": "1", "cloud_azure": "1", "cloud_akamai": "1",
-    "cloud_akamai_urls": "https://www.akamaistatus.com",
+    "cloud_ativo": "1", "cloud_intervalo_min": "5", "cloud_aws": "1", "cloud_azure": "1", "cloud_akamai": "1", "cloud_cloudflare": "1",
+    "cloud_akamai_urls": "https://www.akamaistatus.com", "cloud_cloudflare_urls": "https://www.cloudflarestatus.com",
     "cloud_aws_urls": "https://status.aws.amazon.com/rss/all.rss", "cloud_azure_urls": "https://azure.status.microsoft/en-us/status/feed/",
     "cloud_regioes": "", "cloud_servicos": "",
     "syslog_rx_ativo": "0", "syslog_rx_dias_bruto": "7", "syslog_rx_dias_eventos": "90", "syslog_rx_livre_gb": "10",
@@ -1004,8 +1005,9 @@ SAUDE_TRAB = {  # trabalhador -> (nome exibido, segundos sem batimento até cons
     "links-monitor": ("Monitoramento de links", 600), "webhook": ("Envio de eventos (despacho)", 120),
     "syslog-supervisor": ("Supervisor do coletor de syslog", 120), "syslog": ("Envio de logs por syslog", 180),
     "backup-diario": ("Backup diário e certificado", 1800), "dns-stats": ("Estatísticas de DNS", None),
-    "cloud": ("Status das nuvens (AWS, Azure e Akamai)", 2400),
+    "cloud": ("Status das nuvens (AWS, Azure, Akamai e Cloudflare)", 2400),
     "looking-glass": ("Looking Glass (RIPEstat)", 18000),
+    "feed-privado": ("Feed Privado (roteadores de borda)", 600),
     "dominios": ("Domínios (Registro.br, GoDaddy e Namecheap)", 8 * 86400),
     "aci-inventario": ("ACI: coleta do inventário, mudanças e contadores das interfaces", 1800),
     "equinix": ("Equinix: relatórios de energia e temperatura", 8 * 3600),
@@ -1587,7 +1589,7 @@ import xml.etree.ElementTree as _ET
 from email.utils import parsedate_to_datetime as _rss_data
 from html.parser import HTMLParser as _HTMLParser
 
-CLOUD_PROVEDORES = {"aws": "AWS", "azure": "Azure", "akamai": "Akamai"}
+CLOUD_PROVEDORES = {"aws": "AWS", "azure": "Azure", "akamai": "Akamai", "cloudflare": "Cloudflare"}
 _cloud_estado = {p: {"ok": None, "quando": "", "erro": "", "itens": 0} for p in CLOUD_PROVEDORES}
 _cloud_coleta = {"rodando": False, "feitos": 0, "total": 0, "quem": "", "inicio": ""}  # rodada em andamento, vista por todos
 _cloud_coleta_lock = threading.Lock()
@@ -1888,7 +1890,7 @@ def _cloud_coletar():
         itens, erros, grupos, extra = [], [], {}, {}
         for url in _cloud_lista(conf.get(f"cloud_{prov}_urls")):
             try:
-                if prov == "akamai":
+                if prov in ("akamai", "cloudflare"):  # Statuspage /api/v2 (a Cloudflare mantém a API compatível)
                     g, extra = cloud_statuspage(url, prov)
                     grupos.update(g)
                 else:
@@ -1973,6 +1975,13 @@ def _cloud_inc(r, conf):
             "monitorado": hr + hs, "ack": {"quando": r["ack_quando"], "usuario": r["ack_usuario"] or ""} if r["ack_quando"] and r["ack_quando"] >= (r["atualizado"] or "") else None}
 
 
+def cloud_degradados_pend(degradados, incs_ack):
+    """Componentes degradados que ainda não foram vistos: o que pertence a um incidente ativo com ACK conta como visto.
+    Sem incidente ativo nenhum para casar, o componente degradado continua pendente."""
+    vistos = [s.lower() for i in incs_ack for s in i["servicos"] if s]
+    return [d for d in degradados or [] if not any(d.lower() == v or d.lower().endswith(" - " + v) for v in vistos)]
+
+
 def cloud_resumo():
     """Resumo por provedor para a Home: estado do ícone e os incidentes que contam, com um trecho da última nota."""
     conf = cfg()
@@ -1985,9 +1994,11 @@ def cloud_resumo():
     out = []
     for p, nome in CLOUD_PROVEDORES.items():
         ligado, f = conf.get(f"cloud_{p}", "1") == "1", _cloud_estado[p]
-        incs = []
+        incs, acks = [], []
         for r in (x for x in linhas if x["provedor"] == p):
             i = _cloud_inc(r, conf)
+            if i["ack"]:
+                acks.append(i)
             if i["ack"] or not (i["monitorado"] if tem_mon else i["sev"] != "info"):
                 continue
             ups = json.loads(r["atualizacoes"] or "[]")
@@ -2002,13 +2013,14 @@ def cloud_resumo():
             est, rot = "al", "Sem resposta"
         elif incs:
             est, rot = "fa", "Incidente"
-        elif f.get("degradados"):
+        elif (pend := cloud_degradados_pend(f.get("degradados"), acks)):
             est, rot = "al", "Degradado"
         elif f["ok"] is None:
             est, rot = "ds", "Aguardando consulta"
         else:
             est, rot = "ok", "Operacional"
-        out.append({"p": p, "nome": nome, "estado": est, "rotulo": rot, "total": len(incs), "incidentes": incs[:3], "degradados": f.get("degradados", [])[:3]})
+        pend = cloud_degradados_pend(f.get("degradados"), acks)
+        out.append({"p": p, "nome": nome, "estado": est, "rotulo": rot, "total": len(incs), "incidentes": incs[:3], "degradados": pend[:3], "acks": len(acks)})
     return {"provedores": out, "monitorado": tem_mon}
 
 
@@ -2036,7 +2048,8 @@ async def cloud_api(req):
     prov = {}
     for p, nome in CLOUD_PROVEDORES.items():
         a = [x for x in ativos if x["provedor"] == p and not x["ack"]]
-        prov[p] = {"nome": nome, "ligado": conf.get(f"cloud_{p}", "1") == "1", "ativos": len(a), "monitorados": sum(1 for x in a if x["monitorado"]),
+        ak = [x for x in ativos if x["provedor"] == p and x["ack"]]
+        prov[p] = {"degradados_pend": cloud_degradados_pend(_cloud_estado[p].get("degradados"), ak), "acks": len(ak), "nome": nome, "ligado": conf.get(f"cloud_{p}", "1") == "1", "ativos": len(a), "monitorados": sum(1 for x in a if x["monitorado"]),
                    "relevantes": sum(1 for x in a if x["sev"] != "info"),
                    "fonte": _cloud_estado[p], "regioes_afetadas": _cloud_unicos([r for x in a if x["monitorado"] for r in x["regioes"]])[:6]}
     durs = [x["dur_seg"] for x in hist if x["dur_seg"]]
@@ -2083,7 +2096,7 @@ async def cloud_ack_api(req):
 
 
 async def cloud_config_api(req):
-    chaves = ("cloud_ativo", "cloud_intervalo_min", "cloud_aws", "cloud_azure", "cloud_akamai", "cloud_aws_urls", "cloud_azure_urls", "cloud_akamai_urls", "cloud_regioes", "cloud_servicos")
+    chaves = ("cloud_ativo", "cloud_intervalo_min", "cloud_aws", "cloud_azure", "cloud_akamai", "cloud_cloudflare", "cloud_aws_urls", "cloud_azure_urls", "cloud_akamai_urls", "cloud_cloudflare_urls", "cloud_regioes", "cloud_servicos")
     if req.method == "GET":
         conf = cfg()
         return j({"ok": True, "config": {k: conf.get(k, CFG_PADRAO[k]) for k in chaves}, "fontes": _cloud_estado})
@@ -2091,7 +2104,7 @@ async def cloud_config_api(req):
         return erro(m, 403)
     d = await corpo(req)
     novos = {}
-    for k in ("cloud_ativo", "cloud_aws", "cloud_azure", "cloud_akamai"):
+    for k in ("cloud_ativo", "cloud_aws", "cloud_azure", "cloud_akamai", "cloud_cloudflare"):
         if k in d:
             novos[k] = "1" if d[k] in (True, "1", 1) else "0"
     if "cloud_intervalo_min" in d:
@@ -2102,7 +2115,7 @@ async def cloud_config_api(req):
         if not 1 <= n <= 60:
             return erro("O intervalo deve ficar entre 1 e 60 minutos.")
         novos["cloud_intervalo_min"] = str(n)
-    for k in ("cloud_aws_urls", "cloud_azure_urls", "cloud_akamai_urls"):
+    for k in ("cloud_aws_urls", "cloud_azure_urls", "cloud_akamai_urls", "cloud_cloudflare_urls"):
         if k in d:
             urls = _cloud_lista(str(d[k]))
             if not urls or any(not re.match(r"^https?://[^\s]+$", u) for u in urls) or len(urls) > 10:
@@ -18810,7 +18823,8 @@ WEBHOOK_EVENTOS = {"comutacao": "Comutação de circuitos", "syslog_alerta": "Al
                    "login": "Segurança: logins com falha e bloqueios", "danger_zone": "Segurança: comandos barrados pela Danger Zone",
                    "backup": "Backup com falha", "coletor": "Coletor de syslog parado ou disco cheio",
                    "link": "Links: mudança de status (Link Status DOWN / UP)",
-                   "cloud": "Cloud: incidentes AWS/Azure/Akamai em regiões ou serviços monitorados"}
+                   "cloud": "Cloud: incidentes AWS/Azure/Akamai/Cloudflare em regiões ou serviços monitorados",
+                   "feed_privado": "Feed Privado: mudança de saída, sessões BGP e anúncios da XP"}
 _ctx_usuario = contextvars.ContextVar("phantom_usuario", default="")
 _webhook_recentes = {}  # (evento, titulo, texto) -> horário, para não repetir a mesma mensagem em 60 s
 _fila_webhook = queue.Queue(maxsize=500)
@@ -20271,6 +20285,763 @@ async def webhooks_testar(req):
 
 
 
+# ---- Looking Glass › Feed Privado: como a XP sai para a internet, visto pelos próprios roteadores de borda
+# Coleta por SSH (só show e ping) nos roteadores de borda cadastrados: sessões BGP, rota ativa até cada destino crítico,
+# prefixos anunciados a cada operadora e latência a partir da borda. Junos com | display json; IOS-XE e NX-OS por texto.
+# Conta SSH: FP_SSH_USUARIO/FP_SSH_SENHA no .env; sem elas, a mesma conta de serviço da HUB de APIs.
+FP_PLAT = {"juniper": "Junos", "cisco_ios": "Cisco IOS-XE", "cisco_nxos": "Cisco NX-OS"}
+FP_CMDS = {
+    "juniper": {"sessoes": "show bgp summary | display json", "rota": "show route {d} active-path detail | display json",
+                "anuncio": "show route advertising-protocol bgp {p} | display json", "ping": "ping {d} count {n} rapid"},
+    "cisco_ios": {"sessoes": "show bgp ipv4 unicast summary", "rota": "show bgp ipv4 unicast {d}",
+                  "anuncio": "show bgp ipv4 unicast neighbors {p} advertised-routes", "ping": "ping {d} repeat {n}"},
+    "cisco_nxos": {"sessoes": "show bgp ipv4 unicast summary", "rota": "show bgp ipv4 unicast {d}",
+                   "anuncio": "show bgp ipv4 unicast neighbors {p} advertised-routes", "ping": "ping {d} count {n}"},
+}
+FP_TIPOS = ("Trânsito IP", "Peering", "iBGP", "Outro")
+FP_INT_PADRAO = {"rota": 30, "sessoes": 60, "ping": 60, "anuncio": 300, "retencao": 7, "pacotes": 5}
+FP_INT_LIM = {"rota": (10, 3600), "sessoes": (10, 3600), "ping": (10, 3600), "anuncio": (60, 86400), "retencao": (1, 90), "pacotes": (1, 20)}
+_fp_agora = threading.Event()
+_fp = {"rodando": False, "ultimo": {}, "erro": ""}   # ultimo: roteador -> {tarefa: epoch}
+_fp_lock = threading.Lock()
+
+
+def fp_tabelas():
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("CREATE TABLE IF NOT EXISTS fp_estado(id INTEGER PRIMARY KEY CHECK(id=1), quando TEXT NOT NULL, dados TEXT NOT NULL)")
+        c.execute("CREATE TABLE IF NOT EXISTS fp_eventos(id INTEGER PRIMARY KEY, quando TEXT NOT NULL, tipo TEXT NOT NULL, sev TEXT, alvo TEXT, texto TEXT, dados TEXT)")
+        c.execute("CREATE INDEX IF NOT EXISTS fp_ev_quando ON fp_eventos(quando)")
+        c.execute("CREATE TABLE IF NOT EXISTS fp_lat(minuto TEXT NOT NULL, dest TEXT NOT NULL, avg REAL, perda REAL, operadora TEXT, PRIMARY KEY(minuto, dest))")
+
+
+def fp_conf(conf=None):
+    try:
+        d = json.loads((conf or cfg()).get("fp_conf") or "{}")
+    except ValueError:
+        d = {}
+    d.setdefault("ativo", True)
+    d.setdefault("roteadores", [])
+    d.setdefault("sessoes", {})
+    d.setdefault("prefixos", [])
+    d.setdefault("destinos", [])
+    iv = dict(FP_INT_PADRAO)
+    iv.update({k: v for k, v in (d.get("intervalos") or {}).items() if k in FP_INT_PADRAO})
+    d["intervalos"] = iv
+    if not d.get("asn_local"):
+        asns = lg_lista_asns(conf)
+        d["asn_local"] = asns[0][0] if asns else None
+    return d
+
+
+def fp_credenciais():
+    u, p = os.environ.get("FP_SSH_USUARIO", "").strip(), os.environ.get("FP_SSH_SENHA", "")
+    if u and p:
+        return u, p
+    u, p, _e = api_credenciais("juniper")
+    return u, p
+
+
+# ---------- leitura das saídas
+def _jv(o, k, padrao=None):
+    """Valor de um campo do JSON do Junos ({"campo": [{"data": "x"}]})."""
+    if not isinstance(o, dict):
+        return padrao
+    v = o.get(k)
+    if isinstance(v, list) and v:
+        v = v[0]
+    if isinstance(v, dict):
+        return v.get("data", padrao)
+    return padrao if v is None else v
+
+
+def _jl(o, k):
+    v = o.get(k) if isinstance(o, dict) else None
+    return v if isinstance(v, list) else ([v] if isinstance(v, dict) else [])
+
+
+def _json_saida(txt):
+    i = (txt or "").find("{")
+    if i < 0:
+        return None
+    try:
+        return json.loads(txt[i:txt.rfind("}") + 1])
+    except ValueError:
+        return None
+
+
+def _fp_int(v):
+    try:
+        return int(str(v).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _fp_dur_cisco(s):
+    """1w2d, 3d04h, 00:12:34, 5y2w -> segundos."""
+    s = (s or "").strip()
+    if re.fullmatch(r"\d+:\d+:\d+", s):
+        h, m, x = map(int, s.split(":"))
+        return h * 3600 + m * 60 + x
+    tot, achou = 0, False
+    for n, u in re.findall(r"(\d+)([ywdhm])", s):
+        tot += int(n) * {"y": 31536000, "w": 604800, "d": 86400, "h": 3600, "m": 60}[u]
+        achou = True
+    return tot if achou else None
+
+
+def fp_ler_sessoes(plat, txt):
+    """Lista de sessões BGP: peer, asn, estado, uptime_s, recebidos, aceitos, descricao."""
+    out = []
+    if plat == "juniper":
+        js = _json_saida(txt)
+        if not js:
+            return None
+        for bi in _jl(js, "bgp-information"):
+            for p in _jl(bi, "bgp-peer"):
+                peer = str(_jv(p, "peer-address", "")).split("+")[0]
+                et = (_jl(p, "elapsed-time") or [{}])[0]
+                up = _fp_int((et.get("attributes") or {}).get("junos:seconds")) if isinstance(et, dict) else None
+                rec = ace = None
+                for rib in _jl(p, "bgp-rib"):
+                    if str(_jv(rib, "name", "inet.0")) in ("inet.0", ""):
+                        rec, ace = _fp_int(_jv(rib, "received-prefix-count")), _fp_int(_jv(rib, "accepted-prefix-count"))
+                est = str(_jv(p, "peer-state", ""))
+                out.append({"peer": peer, "asn": _fp_int(_jv(p, "peer-as")), "estado": est, "uptime_s": up,
+                            "recebidos": rec if est == "Established" else 0, "aceitos": ace if est == "Established" else 0,
+                            "descricao": str(_jv(p, "description", "") or "")})
+        return out
+    vistos = False
+    for ln in (txt or "").splitlines():
+        if re.match(r"\s*Neighbor\s+V\s+AS", ln):
+            vistos = True
+            continue
+        m = re.match(r"^\s*(\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F:]+:[0-9a-fA-F:]*)\s+4\s+(\d+(?:\.\d+)?)\s+\d+\s+\d+\s+\d+\s+\d+\s+\d+\s+(\S+)\s+(\S+)", ln)
+        if vistos and m:
+            est_ou_pfx = m.group(4)
+            n = _fp_int(est_ou_pfx)
+            out.append({"peer": m.group(1), "asn": _fp_int(m.group(2).split(".")[0]) if "." not in m.group(2) else None,
+                        "estado": "Established" if n is not None else est_ou_pfx.split("(")[0], "uptime_s": _fp_dur_cisco(m.group(3)) if n is not None else None,
+                        "recebidos": n or 0, "aceitos": n or 0, "descricao": ""})
+    return out if vistos else None
+
+
+def fp_ler_rota(plat, txt):
+    """Rota ativa: {pfx, as_path: [int], proto, learned_from, nh, via, lp, age_s, interno}; None = sem rota."""
+    if plat == "juniper":
+        js = _json_saida(txt)
+        if not js:
+            return None
+        for ri in _jl(js, "route-information"):
+            for rt_tab in _jl(ri, "route-table"):
+                for rt in _jl(rt_tab, "rt"):
+                    dst, pl = str(_jv(rt, "rt-destination", "")), _jv(rt, "rt-prefix-length")
+                    pfx = dst if "/" in dst or pl is None else f"{dst}/{pl}"
+                    ents = _jl(rt, "rt-entry")
+                    ent = next((e for e in ents if _jv(e, "active-tag") == "*"), ents[0] if ents else None)
+                    if not ent:
+                        continue
+                    asp = str(_jv(ent, "as-path", "") or "")
+                    asp = re.sub(r"^\s*AS path:\s*", "", asp).strip()
+                    caminho = [int(x) for x in re.findall(r"\b(\d+)\b", asp.split("I")[0].split("?")[0].split("E")[0])]
+                    age = (_jl(ent, "age") or [{}])[0]
+                    nh = (_jl(ent, "nh") or [{}])[0]
+                    return {"pfx": pfx, "as_path": caminho, "proto": str(_jv(ent, "protocol-name", "")),
+                            "learned_from": str(_jv(ent, "learned-from", "") or _jv(ent, "peer-id", "") or ""),
+                            "nh": str(_jv(nh, "to", "") or ""), "via": str(_jv(nh, "via", "") or ""),
+                            "lp": _fp_int(_jv(ent, "local-preference")),
+                            "age_s": _fp_int((age.get("attributes") or {}).get("junos:seconds")) if isinstance(age, dict) else None}
+        return None
+    m = re.search(r"routing table entry for (\S+)", txt or "")
+    if not m:
+        return None
+    pfx = m.group(1).rstrip(",")
+    L = [x.strip() for x in txt.splitlines()]
+    blocos = []
+    for i, s in enumerate(L):
+        mp = re.match(r"AS-Path:\s*(.*?)\s*(?:,|$)", s)  # NX-OS
+        if mp:
+            blocos.append({"as_path": [int(x) for x in re.findall(r"\d+", mp.group(1))], "ini": i})
+        elif re.fullmatch(r"(Local|\d+(?: \d+)*)(?:,.*)?", s) and i + 1 < len(L) and " from " in L[i + 1]:
+            blocos.append({"as_path": [] if s.startswith("Local") else [int(x) for x in s.split(",")[0].split()], "ini": i})
+    for k, b in enumerate(blocos):
+        fim = blocos[k + 1]["ini"] if k + 1 < len(blocos) else len(L)
+        ini = b["ini"] - 1 if "AS-Path" in L[b["ini"]] and b["ini"] > 0 and "Path type" in L[b["ini"] - 1] else b["ini"]
+        b["corpo"] = " ".join(L[ini:fim])
+    best = next((b for b in blocos if re.search(r"\bbest\b|is best path", b["corpo"])), None)
+    if not best:
+        return None
+    corpo = best["corpo"]
+    mf = re.search(r"(\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F:]+:[0-9a-fA-F:]*)\s+(?:\(metric \d+\)\s+)?from\s+(\S+)", corpo)
+    ml = re.search(r"localpref (\d+)", corpo)
+    return {"pfx": pfx, "as_path": best["as_path"], "proto": "BGP", "learned_from": mf.group(2) if mf else "",
+            "nh": mf.group(1) if mf else "", "via": "", "lp": int(ml.group(1)) if ml else None, "age_s": None,
+            "interno": bool(re.search(r"\binternal\b", corpo))}
+
+
+def fp_ler_anuncio(plat, txt):
+    out = []
+    if plat == "juniper":
+        js = _json_saida(txt)
+        if js is None:
+            return None
+        for ri in _jl(js, "route-information"):
+            for rt_tab in _jl(ri, "route-table"):
+                for rt in _jl(rt_tab, "rt"):
+                    dst, pl = str(_jv(rt, "rt-destination", "")), _jv(rt, "rt-prefix-length")
+                    if dst:
+                        out.append(dst if "/" in dst or pl is None else f"{dst}/{pl}")
+        return sorted(set(out))
+    for ln in (txt or "").splitlines():
+        m = re.match(r"^\s*[*>sdhirSm=]*[ >]*\s*(\d{1,3}(?:\.\d{1,3}){3}(?:/\d{1,2})?)\s+\d", ln)
+        if m and "Total" not in ln:
+            out.append(m.group(1))
+    return sorted(set(out))
+
+
+def fp_ler_ping(txt):
+    t = txt or ""
+    m = re.search(r"(\d+) packets transmitted, (\d+) (?:packets )?received", t)
+    env = rec = None
+    if m:
+        env, rec = int(m.group(1)), int(m.group(2))
+    m2 = re.search(r"Success rate is (\d+) percent \((\d+)/(\d+)\)", t)
+    if m2:
+        rec, env = int(m2.group(2)), int(m2.group(3))
+    if not env:
+        return None
+    mr = re.search(r"min/avg/max(?:/(?:std-?dev|mdev))?\s*=\s*([\d.]+)/([\d.]+)/([\d.]+)", t)
+    return {"avg": float(mr.group(2)) if mr else None, "min": float(mr.group(1)) if mr else None, "max": float(mr.group(3)) if mr else None,
+            "perda": round((env - rec) * 100.0 / env, 1), "env": env, "rec": rec}
+
+
+# ---------- coleta
+def _fp_alvo_cmd(alvo):
+    return alvo.split("/")[0] if "/" in alvo else alvo
+
+
+def fp_rodar_roteador(r, tarefas, conf, destinos_ping, sessoes_ant=()):
+    """Uma sessão SSH com os comandos devidos deste roteador. Retorna o pedaço do estado."""
+    plat = r.get("plataforma") or "juniper"
+    C = FP_CMDS.get(plat, FP_CMDS["juniper"])
+    u, p = fp_credenciais()
+    cmds, mapa = [], []
+    if "sessoes" in tarefas or "anuncio" in tarefas:
+        cmds.append(C["sessoes"]); mapa.append(("sessoes", None))
+    if "rota" in tarefas:
+        for d in conf["destinos"]:
+            cmds.append(C["rota"].format(d=_fp_alvo_cmd(d["alvo"]))); mapa.append(("rota", d["id"]))
+    if "ping" in tarefas:
+        for d in destinos_ping:
+            cmds.append(C["ping"].format(d=_fp_alvo_cmd(d["alvo"]), n=conf["intervalos"]["pacotes"])); mapa.append(("ping", d["id"]))
+    peers_an = []
+    if "anuncio" in tarefas:  # peers da coleta anterior: tudo na mesma sessão SSH
+        peers_an = [x["peer"] for x in sessoes_ant if x.get("asn") != conf.get("asn_local")]
+    cmds_an = [C["anuncio"].format(p=x) for x in peers_an]
+    t0 = time.time()
+    res, err, prompt = api_ssh(plat if plat in API_FAB else "juniper", r["host"], int(r.get("porta") or 22), cmds + cmds_an, cred=(u, p) if u and p else None)
+    out = {"ok": err is None, "erro": err, "dur_ms": int((time.time() - t0) * 1000), "quando": agora(), "prompt": prompt, "rotas": {}, "ping": {}}
+    if err:
+        return out
+    for (tipo, k), x in zip(mapa, res):
+        saida = "\n".join(x.get("lines") or [])
+        if tipo == "sessoes":
+            out["sessoes"] = fp_ler_sessoes(plat, saida)
+            if out["sessoes"] is None:
+                out["erro_sessoes"] = x.get("error") or "Saída do resumo BGP não reconhecida."
+        elif tipo == "rota":
+            out["rotas"][k] = fp_ler_rota(plat, saida)
+        elif tipo == "ping":
+            out["ping"][k] = fp_ler_ping(saida)
+    if "anuncio" in tarefas and out.get("sessoes"):
+        out["anuncio"] = {}
+        for p_, x in zip(peers_an, res[len(mapa):]):
+            lst = fp_ler_anuncio(plat, "\n".join(x.get("lines") or []))
+            if lst is not None:
+                out["anuncio"][p_] = lst
+        asn_l = conf.get("asn_local")
+        for s_ in out["sessoes"]:
+            if s_["asn"] != asn_l and s_["estado"] != "Established":
+                out["anuncio"][s_["peer"]] = []
+            elif s_["asn"] != asn_l and s_["peer"] not in out["anuncio"]:
+                out["anuncio_pendente"] = True
+    return out
+
+
+def fp_estado_ler():
+    with closing(conectar()) as c:
+        r = c.execute("SELECT dados FROM fp_estado WHERE id=1").fetchone()
+    try:
+        return json.loads(r["dados"]) if r else {}
+    except ValueError:
+        return {}
+
+
+def fp_operadora(conf, roteador, peer, asn=None):
+    s = conf["sessoes"].get(f"{roteador}|{peer}") or {}
+    if s.get("operadora"):
+        return s["operadora"]
+    if asn is not None:
+        for k, v in conf["sessoes"].items():
+            if v.get("asn") == asn and v.get("operadora"):
+                return v["operadora"]
+        return f"AS{asn}"
+    return peer
+
+
+def fp_saida(conf, est, did):
+    """Por onde o destino sai: roteador onde a rota ativa foi aprendida por eBGP."""
+    asn_l = conf.get("asn_local")
+    cand = None
+    for r in conf["roteadores"]:
+        rr = (est.get("roteadores") or {}).get(r["nome"]) or {}
+        rota = (rr.get("rotas") or {}).get(did)
+        if not rota:
+            continue
+        sess = {s["peer"]: s for s in rr.get("sessoes") or []}
+        s = sess.get(rota.get("learned_from")) or sess.get(rota.get("nh"))
+        ebgp = bool(s and s.get("asn") != asn_l) and not rota.get("interno")
+        item = {"roteador": r["nome"], "pfx": rota.get("pfx"), "as_path": rota.get("as_path") or [], "nh": rota.get("nh"), "via": rota.get("via"),
+                "lp": rota.get("lp"), "age_s": rota.get("age_s"), "ebgp": ebgp, "peer": s["peer"] if s else rota.get("learned_from"),
+                "operadora": fp_operadora(conf, r["nome"], s["peer"], s.get("asn")) if ebgp else None}
+        if ebgp:
+            return item
+        cand = cand or item
+    if cand and cand["as_path"]:
+        cand["operadora"] = fp_operadora(conf, None, None, cand["as_path"][0])
+    return cand
+
+
+def _fp_ev(c, tipo, sev, alvo, texto, dados=None, webhook=True):
+    c.execute("INSERT INTO fp_eventos(quando, tipo, sev, alvo, texto, dados) VALUES(?,?,?,?,?,?)",
+              (agora(), tipo, sev, alvo, texto, json.dumps(dados or {}, ensure_ascii=False)))
+    if webhook:
+        webhook_enfileirar("feed_privado", f"Feed Privado: {tipo}", texto, {"critico": "erro", "aviso": "aviso"}.get(sev, "info"), {"Tipo": tipo, "Alvo": alvo})
+
+
+def fp_coletar(forcar=False):
+    conf = fp_conf()
+    if not conf["roteadores"]:
+        batida("feed-privado", "nenhum roteador de borda configurado")
+        return
+    with _fp_lock:
+        if _fp["rodando"]:
+            return
+        _fp["rodando"] = True
+    try:
+        ant = fp_estado_ler()
+        novo = json.loads(json.dumps(ant)) if ant else {}
+        novo.setdefault("roteadores", {})
+        novo.setdefault("destinos", {})
+        iv, t = conf["intervalos"], time.time()
+        tarefas_de = {}
+        for r in conf["roteadores"]:
+            ult = _fp["ultimo"].setdefault(r["nome"], {})
+            due = {k for k in ("sessoes", "rota", "ping", "anuncio") if forcar or t - ult.get(k, 0) >= iv[k] - 1}
+            if due:
+                tarefas_de[r["nome"]] = due
+        if not tarefas_de:
+            return
+        # ping sai do roteador que hoje leva o destino para fora (sem saída conhecida: do primeiro)
+        ping_de = {}
+        for d in conf["destinos"]:
+            if not d.get("ping", True):
+                continue
+            sd = (ant.get("destinos") or {}).get(d["id"], {}).get("saida") or {}
+            ping_de.setdefault(sd.get("roteador") or conf["roteadores"][0]["nome"], []).append(d)
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=min(8, len(tarefas_de))) as ex:
+            futs = {nome: ex.submit(fp_rodar_roteador, next(r for r in conf["roteadores"] if r["nome"] == nome), due, conf,
+                                    ping_de.get(nome, []) if "ping" in due else [],
+                                    ((ant.get("roteadores") or {}).get(nome) or {}).get("sessoes") or [])
+                    for nome, due in tarefas_de.items()}
+        for nome, f in futs.items():
+            try:
+                res = f.result()
+            except Exception as ex2:  # noqa: BLE001
+                res = {"ok": False, "erro": f"{type(ex2).__name__}: {str(ex2)[:200]}", "quando": agora(), "rotas": {}, "ping": {}}
+            rr = novo["roteadores"].setdefault(nome, {})
+            rr.update({"ok": res["ok"], "erro": res.get("erro") or res.get("erro_sessoes"), "quando": res["quando"], "dur_ms": res.get("dur_ms")})
+            if not res["ok"]:
+                continue
+            for k in tarefas_de[nome]:
+                if not (k == "anuncio" and res.get("anuncio_pendente")):
+                    _fp["ultimo"][nome][k] = t
+            if res.get("sessoes") is not None:
+                est_ant = {x["peer"]: x["estado"] for x in ((ant.get("roteadores") or {}).get(nome) or {}).get("sessoes") or []}
+                if any(est_ant.get(x["peer"], x["estado"]) != x["estado"] for x in res["sessoes"]):
+                    _fp["ultimo"][nome]["anuncio"] = 0  # sessão mudou de estado: confere o anúncio já na próxima volta
+                rr["sessoes"] = res["sessoes"]
+            if res.get("anuncio") is not None:
+                rr["anuncio"], rr["anuncio_quando"] = res["anuncio"], res["quando"]
+            if "rota" in tarefas_de[nome]:
+                rr["rotas"] = res["rotas"]
+            for did, pg in res["ping"].items():
+                if pg:
+                    novo["destinos"].setdefault(did, {})["lat"] = {**pg, "quando": res["quando"], "roteador": nome}
+        fp_comparar(conf, ant, novo)
+        with _db_lock, closing(conectar()) as c, c:
+            c.execute("INSERT INTO fp_estado(id, quando, dados) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET quando=excluded.quando, dados=excluded.dados",
+                      (agora(), json.dumps(novo, ensure_ascii=False)))
+        ok = sum(1 for n in tarefas_de if novo["roteadores"].get(n, {}).get("ok"))
+        _fp["erro"] = ""
+        batida("feed-privado", f"{ok} de {len(tarefas_de)} roteador(es) coletado(s)")
+    except Exception as ex:  # noqa: BLE001
+        _fp["erro"] = f"{type(ex).__name__}: {str(ex)[:200]}"
+        batida("feed-privado", f"erro: {_fp['erro']}")
+    finally:
+        _fp["rodando"] = False
+
+
+def fp_comparar(conf, ant, novo):
+    """Calcula a saída de cada destino, grava a latência do minuto e registra as mudanças como eventos."""
+    minuto = agora()[:16]
+    tem_ant = bool(ant.get("roteadores"))
+    with _db_lock, closing(conectar()) as c, c:
+        asn_l = conf.get("asn_local")
+        for r in conf["roteadores"]:
+            a = (ant.get("roteadores") or {}).get(r["nome"]) or {}
+            n = novo["roteadores"].get(r["nome"]) or {}
+            if not n.get("ok") or not tem_ant:
+                continue
+            sa = {s["peer"]: s for s in a.get("sessoes") or []}
+            for s in n.get("sessoes") or []:
+                s0 = sa.get(s["peer"])
+                cfg_s = conf["sessoes"].get(f"{r['nome']}|{s['peer']}") or {}
+                if cfg_s.get("monitorar") is False:
+                    continue
+                op = fp_operadora(conf, r["nome"], s["peer"], s["asn"])
+                if s0 and s0["estado"] != s["estado"] and "Established" in (s0["estado"], s["estado"]):
+                    caiu = s0["estado"] == "Established"
+                    _fp_ev(c, "Session State Change", "critico" if caiu else "info", f"{r['nome']} {s['peer']}",
+                           f"{r['nome']} · {op} (AS{s['asn']}): {s0['estado']} › {s['estado']}")
+                rec0, rec1 = (s0 or {}).get("recebidos") or 0, s.get("recebidos") or 0
+                if s0 and s0["estado"] == s["estado"] == "Established" and rec0 >= 100 and rec1 < rec0 * 0.8:
+                    _fp_ev(c, "Route Count Drop", "aviso", f"{r['nome']} {s['peer']}",
+                           f"{r['nome']} · {op}: rotas recebidas de {rec0:,} para {rec1:,}".replace(",", "."))
+            if n.get("anuncio") is not None and a.get("anuncio") is not None and n.get("anuncio_quando") != a.get("anuncio_quando"):
+                univ = set(conf["prefixos"]) | {p for lst in n["anuncio"].values() for p in lst} | {p for lst in a["anuncio"].values() for p in lst}
+                for peer, lst in n["anuncio"].items():
+                    if peer not in a["anuncio"]:
+                        continue
+                    sess = next((s for s in n.get("sessoes") or [] if s["peer"] == peer), {})
+                    if (conf["sessoes"].get(f"{r['nome']}|{peer}") or {}).get("monitorar") is False or sess.get("asn") == asn_l:
+                        continue
+                    op = fp_operadora(conf, r["nome"], peer, sess.get("asn"))
+                    antes, agora_ = set(a["anuncio"][peer]), set(lst)
+                    sumiu, voltou = sorted((antes - agora_) & univ), sorted((agora_ - antes) & univ)
+                    if sumiu:
+                        _fp_ev(c, "Prefix Not Advertised", "critico", f"{r['nome']} {peer}", f"{', '.join(sumiu[:6])}{' e outros' if len(sumiu) > 6 else ''} fora da {op}")
+                    if voltou:
+                        _fp_ev(c, "Prefix Advertised", "info", f"{r['nome']} {peer}", f"{', '.join(voltou[:6])}{' e outros' if len(voltou) > 6 else ''} de volta na {op}")
+        for d in conf["destinos"]:
+            dn = novo["destinos"].setdefault(d["id"], {})
+            da = (ant.get("destinos") or {}).get(d["id"]) or {}
+            sd = fp_saida(conf, novo, d["id"])
+            dn["saida"] = sd
+            s0 = da.get("saida")
+            op0, op1 = (s0 or {}).get("operadora"), (sd or {}).get("operadora")
+            path0, path1 = (s0 or {}).get("as_path"), (sd or {}).get("as_path")
+            if tem_ant and s0 is not None and (op0 != op1 or path0 != path1):
+                de_t, para_t = op0 or "sem rota", op1 or "sem rota"
+                dn["ultima"] = {"quando": agora(), "de": de_t, "para": para_t}
+                sev = "critico" if sd is None else "aviso"
+                if op0 != op1:
+                    _fp_ev(c, "Path Change", sev, d["id"], f"{d['nome']} ({d['alvo']}): {de_t} › {para_t}", webhook=d.get("alerta", True))
+                else:
+                    _fp_ev(c, "Path Change", "info", d["id"], f"{d['nome']} ({d['alvo']}): AS path {' '.join(map(str, path0 or []))} › {' '.join(map(str, path1 or []))}",
+                           webhook=False)
+                pref = d.get("preferida")
+                if pref and op1 and op1 != pref and op0 == pref:
+                    _fp_ev(c, "Exit Not Preferred", "aviso", d["id"], f"{d['nome']} saindo pela {op1} (preferida: {pref})", webhook=d.get("alerta", True))
+            elif da.get("ultima"):
+                dn["ultima"] = da["ultima"]
+            la, ln = da.get("lat") or {}, dn.get("lat") or {}
+            if ln and ln.get("quando") != la.get("quando"):
+                if tem_ant and la.get("avg") and ln.get("avg") and ln["avg"] > max(la["avg"] * 1.5, la["avg"] + 5):
+                    _fp_ev(c, "Latency Change", "aviso", d["id"], f"{d['nome']} ({d['alvo']}): de {la['avg']:.0f} ms para {ln['avg']:.0f} ms",
+                           webhook=d.get("alerta", True))
+                if tem_ant and (ln.get("perda") or 0) >= 20 and (la.get("perda") or 0) < 20:
+                    _fp_ev(c, "Packet Loss", "aviso", d["id"], f"{d['nome']} ({d['alvo']}): {ln['perda']:.0f}% de perda", webhook=d.get("alerta", True))
+                c.execute("INSERT INTO fp_lat(minuto, dest, avg, perda, operadora) VALUES(?,?,?,?,?) ON CONFLICT(minuto, dest) DO UPDATE SET avg=excluded.avg, perda=excluded.perda, operadora=excluded.operadora",
+                          (minuto, d["id"], ln.get("avg"), ln.get("perda"), op1))
+
+
+def fp_limpar(conf):
+    dias = conf["intervalos"]["retencao"]
+    corte = (agora_sp() - timedelta(days=dias)).strftime("%Y-%m-%d %H:%M:%S")
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("DELETE FROM fp_eventos WHERE quando < ?", (corte,))
+        c.execute("DELETE FROM fp_lat WHERE minuto < ?", (corte[:16],))
+
+
+def trabalhador_fp():
+    time.sleep(20)
+    ult_limpeza = 0
+    while True:
+        espera = 10
+        try:
+            conf = fp_conf()
+            if conf["ativo"] and conf["roteadores"]:
+                forcar = _fp_agora.is_set()
+                _fp_agora.clear()
+                fp_coletar(forcar)
+                espera = max(5, min(conf["intervalos"]["rota"], conf["intervalos"]["sessoes"], conf["intervalos"]["ping"]) // 3)
+                if time.time() - ult_limpeza > 3600:
+                    fp_limpar(conf)
+                    ult_limpeza = time.time()
+            else:
+                batida("feed-privado", "desligado" if not conf["ativo"] else "nenhum roteador de borda configurado")
+        except Exception as ex:  # noqa: BLE001
+            batida("feed-privado", f"erro: {str(ex)[:150]}")
+        _fp_agora.wait(espera)
+
+
+# ---------- API
+def _fp_syslog_bgp(peers, horas=24):
+    """Quedas e retornos de sessão BGP que o syslog registrou para os peers do Feed Privado."""
+    c = syslog_db()
+    if not c or not peers:
+        return []
+    ini = (agora_sp() - timedelta(hours=horas)).strftime("%Y-%m-%d %H:%M:%S")
+    out = []
+    try:
+        with closing(c):
+            for r in c.execute("SELECT quando, equipamento, regra, campos FROM eventos WHERE quando >= ? AND regra IN ('BGP Neighbor Down','BGP Neighbor Up') ORDER BY quando DESC LIMIT 2000", (ini,)):
+                try:
+                    cp = json.loads(r["campos"] or "{}")
+                except ValueError:
+                    cp = {}
+                viz = cp.get("vizinho")
+                viz = viz[0] if isinstance(viz, list) and viz else viz
+                if viz in peers:
+                    out.append({"quando": r["quando"], "regra": r["regra"], "peer": viz, "equipamento": r["equipamento"] or ""})
+    except sqlite3.Error:
+        return []
+    return out
+
+
+def fp_dash():
+    conf = fp_conf()
+    est = fp_estado_ler()
+    asn_l = conf.get("asn_local")
+    R = est.get("roteadores") or {}
+    rots, viz, peers = [], [], set()
+    for r in conf["roteadores"]:
+        rr = R.get(r["nome"]) or {}
+        rots.append({"nome": r["nome"], "plataforma": FP_PLAT.get(r.get("plataforma"), r.get("plataforma")), "site": r.get("site", ""),
+                     "ok": rr.get("ok"), "erro": rr.get("erro"), "quando": rr.get("quando"), "dur_ms": rr.get("dur_ms")})
+        for s in rr.get("sessoes") or []:
+            cs = conf["sessoes"].get(f"{r['nome']}|{s['peer']}") or {}
+            if cs.get("monitorar") is False:
+                continue
+            peers.add(s["peer"])
+            viz.append({"roteador": r["nome"], "peer": s["peer"], "asn": s["asn"], "estado": s["estado"], "uptime_s": s.get("uptime_s"),
+                        "recebidos": s.get("recebidos"), "operadora": fp_operadora(conf, r["nome"], s["peer"], s["asn"]),
+                        "tipo": cs.get("tipo") or ("iBGP" if s["asn"] == asn_l else "Trânsito IP")})
+    sl = _fp_syslog_bgp(peers)
+    flaps = {}
+    for e in sl:
+        if e["regra"] == "BGP Neighbor Down":
+            flaps[e["peer"]] = flaps.get(e["peer"], 0) + 1
+    ini = (agora_sp() - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+    with closing(conectar()) as c:
+        evs = [dict(x) for x in c.execute("SELECT quando, tipo, sev, alvo, texto FROM fp_eventos WHERE quando >= ? ORDER BY quando DESC LIMIT 300", (ini,))]
+        lat_rows = {}
+        for d in conf["destinos"]:
+            u = (est.get("destinos") or {}).get(d["id"], {}).get("ultima")
+            if u:
+                t0 = datetime.strptime(u["quando"], "%Y-%m-%d %H:%M:%S")
+                x = c.execute("SELECT AVG(avg) FROM fp_lat WHERE dest=? AND minuto >= ? AND minuto < ?",
+                              (d["id"], (t0 - timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M"), t0.strftime("%Y-%m-%d %H:%M"))).fetchone()[0]
+                lat_rows[d["id"]] = x
+    quedas_poll = {}
+    for e in evs:
+        if e["tipo"] == "Session State Change" and e["sev"] == "critico":
+            p = (e["alvo"] or "").split(" ")[-1]
+            quedas_poll[p] = quedas_poll.get(p, 0) + 1
+    for v in viz:
+        v["flaps"] = flaps.get(v["peer"], quedas_poll.get(v["peer"], 0)) if sl or quedas_poll else 0
+    eventos = [{"quando": e["quando"], "tipo": e["tipo"], "sev": e["sev"], "texto": e["texto"], "fonte": "Feed Privado"} for e in evs]
+    for e in sl:
+        v = next((v for v in viz if v["peer"] == e["peer"]), {})
+        op, asn = v.get("operadora", e["peer"]), v.get("asn")
+        eventos.append({"quando": e["quando"], "tipo": e["regra"], "sev": "critico" if e["regra"].endswith("Down") else "info",
+                        "texto": f"{v.get('roteador') or e['equipamento'] or '-'} · {op}{f' (AS{asn})' if asn else ''}", "fonte": "Syslog"})
+    eventos.sort(key=lambda x: x["quando"], reverse=True)
+    # anúncio: prefixos × sessões eBGP
+    cols, univ = [], set(conf["prefixos"])
+    for r in conf["roteadores"]:
+        rr = R.get(r["nome"]) or {}
+        an = rr.get("anuncio") or {}
+        for s in rr.get("sessoes") or []:
+            cs = conf["sessoes"].get(f"{r['nome']}|{s['peer']}") or {}
+            if s["asn"] == asn_l or cs.get("monitorar") is False or s["peer"] not in an:
+                continue
+            univ |= set(an[s["peer"]])
+            cols.append({"roteador": r["nome"], "peer": s["peer"], "operadora": fp_operadora(conf, r["nome"], s["peer"], s["asn"]),
+                         "estado": s["estado"], "lista": set(an[s["peer"]])})
+    linhas = [{"prefixo": p, "cel": [p in col["lista"] for col in cols]} for p in sorted(univ, key=lambda x: [int(y) if y.isdigit() else 0 for y in re.split(r"[./]", x)])]
+    ops_ok = {}
+    for col in cols:
+        ops_ok.setdefault(col["operadora"], []).append(all(p in col["lista"] for p in univ) if univ else bool(col["lista"]))
+    destinos = []
+    for d in conf["destinos"]:
+        dd = (est.get("destinos") or {}).get(d["id"]) or {}
+        sd = dd.get("saida")
+        destinos.append({"id": d["id"], "nome": d["nome"], "alvo": d["alvo"], "preferida": d.get("preferida") or "", "saida": sd, "lat": dd.get("lat"),
+                         "lat_antes": lat_rows.get(d["id"]), "ultima": dd.get("ultima"),
+                         "nao_pref": bool(d.get("preferida") and sd and sd.get("operadora") and sd["operadora"] != d["preferida"])})
+    lats = [x["lat"]["avg"] for x in destinos if x["lat"] and x["lat"].get("avg") is not None]
+    perdas = [x["lat"]["perda"] for x in destinos if x["lat"] and x["lat"].get("perda") is not None]
+    ebgp = [v for v in viz if v["tipo"] != "iBGP"]
+    kpis = {"viz_up": sum(1 for v in viz if v["estado"] == "Established"), "viz_total": len(viz),
+            "viz_down": [f"{v['operadora']}" for v in viz if v["estado"] != "Established"],
+            "anuncio_ok": sum(1 for v in ops_ok.values() if all(v)), "anuncio_total": len(ops_ok),
+            "anuncio_falta": [k for k, v in ops_ok.items() if not all(v)],
+            "destinos": len(destinos), "nao_pref": sum(1 for x in destinos if x["nao_pref"]), "sem_rota": sum(1 for x in destinos if (x["saida"] is None and est)),
+            "mudancas": sum(1 for e in evs if e["tipo"] == "Path Change"), "ult_mudanca": next((e["quando"] for e in evs if e["tipo"] == "Path Change"), None),
+            "lat_media": round(sum(lats) / len(lats), 1) if lats else None, "perda_media": round(sum(perdas) / len(perdas), 1) if perdas else None,
+            "rot_ok": sum(1 for r in rots if r["ok"]), "rot_total": len(rots),
+            "dur_media": round(sum(r["dur_ms"] or 0 for r in rots if r["ok"]) / max(1, sum(1 for r in rots if r["ok"])) / 1000, 1) if rots else None,
+            "ebgp": len(ebgp)}
+    return {"ok": True, "configurado": bool(conf["roteadores"]), "ativo": conf["ativo"], "rodando": _fp["rodando"], "erro": _fp["erro"],
+            "kpis": kpis, "roteadores": rots, "vizinhos": viz, "destinos": destinos, "eventos": eventos[:60],
+            "anuncio": {"colunas": [{k: v for k, v in col.items() if k != "lista"} for col in cols], "linhas": linhas},
+            "asn_local": asn_l, "intervalos": conf["intervalos"]}
+
+
+async def fp_dash_api(req):
+    return j(await run_in_threadpool(fp_dash))
+
+
+async def fp_serie_api(req):
+    did = req.query_params.get("dest") or ""
+    horas = max(1, min(168, _fp_int(req.query_params.get("horas")) or 24))
+    ini = (agora_sp() - timedelta(hours=horas)).strftime("%Y-%m-%d %H:%M")
+    with closing(conectar()) as c:
+        pts = [dict(r) for r in c.execute("SELECT minuto, avg, perda, operadora FROM fp_lat WHERE dest=? AND minuto >= ? ORDER BY minuto", (did, ini))]
+    return j({"ok": True, "pontos": pts, "horas": horas})
+
+
+async def fp_coletar_api(req):
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    if not fp_conf()["roteadores"]:
+        return erro("Cadastre pelo menos um roteador de borda.")
+    if _fp["rodando"]:
+        return j({"ok": True, "rodando": True})
+    await run_in_threadpool(fp_coletar, True)
+    return j({"ok": True})
+
+
+def fp_validar(d):
+    out = {"ativo": bool(d.get("ativo", True)), "roteadores": [], "sessoes": {}, "prefixos": [], "destinos": [], "intervalos": {}}
+    nomes = set()
+    for r in (d.get("roteadores") or [])[:20]:
+        nome = str(r.get("nome") or "").strip()[:40]
+        host = str(r.get("host") or "").strip()[:120]
+        if not nome and not host:
+            continue
+        if not nome or not host:
+            return "Informe nome e host de cada roteador de borda.", None
+        if not re.fullmatch(r"[A-Za-z0-9._:\-\[\]]+", host):
+            return f"Host inválido: {host[:40]}.", None
+        if nome.lower() in nomes:
+            return f"Roteador repetido: {nome}.", None
+        nomes.add(nome.lower())
+        plat = r.get("plataforma") if r.get("plataforma") in FP_PLAT else "juniper"
+        porta = _fp_int(r.get("porta")) or 22
+        if not 1 <= porta <= 65535:
+            return f"Porta inválida em {nome}.", None
+        out["roteadores"].append({"nome": nome, "plataforma": plat, "host": host, "porta": porta, "site": str(r.get("site") or "").strip()[:30]})
+    for k, v in (d.get("sessoes") or {}).items():
+        if not isinstance(v, dict) or "|" not in str(k):
+            continue
+        out["sessoes"][str(k)[:160]] = {"operadora": str(v.get("operadora") or "").strip()[:40], "tipo": v.get("tipo") if v.get("tipo") in FP_TIPOS else "Trânsito IP",
+                                       "monitorar": v.get("monitorar") is not False, "asn": _fp_int(v.get("asn"))}
+    for p in (d.get("prefixos") or [])[:200]:
+        p = str(p).strip()
+        if not p:
+            continue
+        if not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}/\d{1,2}|[0-9a-fA-F:]+/\d{1,3}", p):
+            return f"Prefixo inválido: {p[:40]}.", None
+        if p not in out["prefixos"]:
+            out["prefixos"].append(p)
+    ids = set()
+    for x in (d.get("destinos") or [])[:60]:
+        nome, alvo = str(x.get("nome") or "").strip()[:50], str(x.get("alvo") or "").strip()[:60]
+        if not nome and not alvo:
+            continue
+        if not alvo or not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}(/\d{1,2})?|[0-9a-fA-F:]*:[0-9a-fA-F:]+(/\d{1,3})?", alvo):
+            return f"Destino inválido: {alvo[:40] or nome}. Informe um IP ou prefixo.", None
+        did = str(x.get("id") or "").strip()[:20] or hashlib.sha1(f"{alvo}{time.time()}".encode()).hexdigest()[:8]
+        while did in ids:
+            did += "x"
+        ids.add(did)
+        out["destinos"].append({"id": did, "nome": nome or alvo, "alvo": alvo, "preferida": str(x.get("preferida") or "").strip()[:40],
+                                "ping": x.get("ping") is not False, "alerta": x.get("alerta") is not False})
+    iv = d.get("intervalos") or {}
+    for k, (lo, hi) in FP_INT_LIM.items():
+        v = _fp_int(iv.get(k, FP_INT_PADRAO[k]))
+        if v is None or not lo <= v <= hi:
+            return f"Intervalo fora da faixa ({k}: {lo} a {hi}).", None
+        out["intervalos"][k] = v
+    if d.get("asn_local") not in (None, ""):
+        a = _fp_int(str(d["asn_local"]).upper().replace("AS", ""))
+        if not a:
+            return "ASN de origem inválido.", None
+        out["asn_local"] = a
+    return None, out
+
+
+async def fp_config_api(req):
+    if req.method == "GET":
+        conf = fp_conf()
+        est = fp_estado_ler()
+        desc = []
+        for r in conf["roteadores"]:
+            rr = (est.get("roteadores") or {}).get(r["nome"]) or {}
+            for s in rr.get("sessoes") or []:
+                desc.append({"roteador": r["nome"], "peer": s["peer"], "asn": s["asn"], "estado": s["estado"], "descricao": s.get("descricao", "")})
+        anunciados = sorted({p for r in (est.get("roteadores") or {}).values() for lst in (r.get("anuncio") or {}).values() for p in lst})
+        status = {r["nome"]: {"ok": ((est.get("roteadores") or {}).get(r["nome"]) or {}).get("ok"),
+                              "erro": ((est.get("roteadores") or {}).get(r["nome"]) or {}).get("erro")} for r in conf["roteadores"]}
+        return j({"ok": True, "config": conf, "descobertas": desc, "anunciados": anunciados, "status": status,
+                  "plataformas": FP_PLAT, "tipos": FP_TIPOS, "limites": FP_INT_LIM, "comandos": FP_CMDS,
+                  "credencial_ok": bool(all(fp_credenciais()))})
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    e, novo = fp_validar(await corpo(req))
+    if e:
+        return erro(e)
+    cfg_salvar({"fp_conf": json.dumps(novo, ensure_ascii=False)})
+    auditar(req, "looking-glass", "alterou a configuração do Feed Privado", "", {"roteadores": len(novo["roteadores"]), "destinos": len(novo["destinos"])})
+    _fp["ultimo"].clear()
+    _fp_agora.set()
+    return j({"ok": True})
+
+
+async def fp_testar_api(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    e, v = fp_validar({"roteadores": [d]})
+    if e or not v["roteadores"]:
+        return erro(e or "Informe nome e host.")
+    r = v["roteadores"][0]
+    u, p = fp_credenciais()
+    if not u or not p:
+        return erro("Conta SSH não configurada: defina FP_SSH_USUARIO e FP_SSH_SENHA no .env.")
+    res, err, prompt = await run_in_threadpool(api_ssh, r["plataforma"], r["host"], r["porta"], [FP_CMDS[r["plataforma"]]["sessoes"]], (u, p))
+    auditar(req, "looking-glass", "testou roteador do Feed Privado", r["nome"], {"host": r["host"]}, "ok" if not err else "falha")
+    if err:
+        return j({"ok": True, "conectou": False, "erro": err})
+    sess = fp_ler_sessoes(r["plataforma"], "\n".join(res[0].get("lines") or [])) if res else None
+    if sess is None:
+        return j({"ok": True, "conectou": True, "prompt": prompt, "erro": (res[0].get("error") if res else None) or "Conectou, mas a saída do resumo BGP não foi reconhecida."})
+    return j({"ok": True, "conectou": True, "prompt": prompt, "sessoes": sess})
+
+
 routes = [
     Route("/", index), Route("/health", health),
     Route("/manifest.webmanifest", manifest), Route("/apple-touch-icon.png", touch_icon),
@@ -20357,6 +21128,8 @@ routes = [
     Route("/api/lg", lg_api), Route("/api/lg/atualizar", lg_atualizar_api, methods=["POST"]), Route("/api/lg/coleta", lg_coleta_api), Route("/api/lg/consulta", lg_consulta_api), Route("/api/lg/historico", lg_historico_api), Route("/api/lg/asn", lg_asn_api), Route("/api/lg/mapa", lg_mapa_api), Route("/api/lg/instante", lg_instante_api),
     Route("/api/lg/comparar", lg_comparar_api), Route("/api/lg/momento", lg_momento_api),
     Route("/api/lg/config", lg_config_api, methods=["GET", "POST"]),
+    Route("/api/fp/dash", fp_dash_api), Route("/api/fp/serie", fp_serie_api), Route("/api/fp/coletar", fp_coletar_api, methods=["POST"]),
+    Route("/api/fp/config", fp_config_api, methods=["GET", "POST"]), Route("/api/fp/testar", fp_testar_api, methods=["POST"]),
     Route("/api/ferramentas/executar", ferr_executar_api, methods=["POST"]), Route("/api/ferramentas/job/{jid}", ferr_job_api), Route("/api/ferramentas/job/{jid}/parar", ferr_parar_api, methods=["POST"]), Route("/api/ferramentas/dns", ferr_dns_api, methods=["GET", "POST"]), Route("/api/ferramentas/mtr", ferr_mtr_api, methods=["POST"]), Route("/api/ferramentas/mtr/{jid}", ferr_mtr_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/multiping", ferr_mping_api, methods=["POST"]), Route("/api/ferramentas/multiping/{jid}", ferr_mping_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet", ferr_ipsheet_api, methods=["POST"]), Route("/api/ferramentas/ipsheet/{jid}", ferr_ipsheet_job_api, methods=["GET", "POST"]), Route("/api/ferramentas/ipsheet/{jid}/xlsx", ferr_ipsheet_xlsx_api), Route("/api/ferramentas/whois", ferr_whois_api, methods=["POST"]), Route("/api/ferramentas/util", ferr_util_api, methods=["POST"]), Route("/api/ferramentas/interfaces", ferr_interfaces_api), Route("/api/ferramentas/mcast", ferr_mc_api, methods=["POST"]), Route("/api/ferramentas/mcast/{jid}", ferr_mc_job_api, methods=["GET", "POST"]),
     Route("/api/aci/bgp", aci_bgp_api), Route("/api/aci/inventario", aci_inv_api), Route("/api/aci/portas", aci_portas_api), Route("/api/aci/exportar", aci_exportar_api, methods=["POST"]), Route("/api/aci/mudancas", aci_mudancas_api), Route("/api/busca", busca_api), Route("/api/equinix/dashboard", eqx_dashboard_api), Route("/api/equinix/coletar", eqx_coletar_api, methods=["POST"]), Route("/api/equinix/config", eqx_config_api, methods=["GET", "POST"]), Route("/api/equinix/energia", eqx_energia_api), Route("/api/equinix/mapas", eqx_mapas_api, methods=["GET", "POST"]), Route("/api/equinix/mapa/{mid:int}", eqx_mapa_api, methods=["GET", "DELETE"]), Route("/api/equinix/temperatura", eqx_temperatura_api), Route("/api/aci/resumo", aci_resumo_api), Route("/api/aci/interfaces24h", aci_if_24h_api), Route("/api/aci/transceivers", aci_trx_api), Route("/api/aci/interfaces", aci_if_api), Route("/api/aci/health", aci_saude_api), Route("/api/aci/dashboard", aci_dash_api), Route("/api/aci/switch", aci_switch_api), Route("/api/aci/switches", aci_switches_api), Route("/api/aci/fabrics", aci_fabrics_api, methods=["GET", "POST"]),
     Route("/api/dominios", dom_api), Route("/api/dominios/atualizar", dom_atualizar_api, methods=["POST"]), Route("/api/dominios/coleta", dom_coleta_api), Route("/api/dominios/salvar", dom_salvar_api, methods=["POST"]), Route("/api/dominios/remover", dom_remover_api, methods=["POST"]), Route("/api/dominios/importar", dom_importar_api, methods=["POST"]), Route("/api/dominios/exportar", dom_exportar_api), Route("/api/dominios/config", dom_config_api, methods=["GET", "POST"]),
@@ -20405,6 +21178,7 @@ links_tabelas()
 cloud_tabela()
 lg_tabelas()
 lg_hist_tabelas()
+fp_tabelas()
 dom_tabela()
 if not _SO_CLI:  # comando de linha (--resetar-mfa) não sobe os trabalhadores
     threading.Thread(target=agendador_backup, daemon=True, name="backup-diario").start()
@@ -20415,6 +21189,7 @@ if not _SO_CLI:  # comando de linha (--resetar-mfa) não sobe os trabalhadores
     threading.Thread(target=trabalhador_links, daemon=True, name="links-monitor").start()
     threading.Thread(target=trabalhador_cloud, daemon=True, name="cloud").start()
     threading.Thread(target=trabalhador_lg, daemon=True, name="looking-glass").start()
+    threading.Thread(target=trabalhador_fp, daemon=True, name="feed-privado").start()
     threading.Thread(target=trabalhador_dominios, daemon=True, name="dominios").start()
     threading.Thread(target=trabalhador_aci_inv, daemon=True, name="aci-inventario").start()
     threading.Thread(target=trabalhador_equinix, daemon=True, name="equinix").start()
