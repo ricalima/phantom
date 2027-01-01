@@ -1154,7 +1154,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .fp-m{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}.fp-s{color:var(--muted);font-size:11.5px;margin-top:2px}
 .fp-chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);border:1px solid color-mix(in srgb,var(--c) 35%,transparent);white-space:nowrap}
 .fp-pref{font-size:11px;color:#e3b341;margin-top:4px}
-.fp-ok{color:#3fb984;font-weight:600}.fp-nova{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font-family:Inter,system-ui,sans-serif;font-size:10.5px;font-weight:700;color:#9ecbff;background:#1f6feb22;border:1px solid #1f6feb55;vertical-align:1px}.fp-fa{color:#f47067;font-weight:600}
+.fp-ok{color:#3fb984;font-weight:600}.fp-nv{display:inline-flex;align-items:center;gap:8px}.fp-nvx{border:1px solid var(--line2);background:var(--deep);color:var(--muted);border-radius:8px;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:12px;transition:color .15s,border-color .15s}.fp-nvx:hover{color:#f47067;border-color:#f4706780}.fp-nova{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font-family:Inter,system-ui,sans-serif;font-size:10.5px;font-weight:700;color:#9ecbff;background:#1f6feb22;border:1px solid #1f6feb55;vertical-align:1px}.fp-fa{color:#f47067;font-weight:600}
 .fp-tl{list-style:none;margin:0;padding:0 4px 0 0;display:flex;flex-direction:column;gap:8px;max-height:380px;overflow-y:auto}
 .fp .wf-ks{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
 .fp-tl li{display:grid;grid-template-columns:92px 1fr;gap:12px;align-items:baseline;background:var(--deep);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
@@ -1170,6 +1170,7 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .fp-padd{display:flex;gap:8px;flex-wrap:wrap}.fp-padd .in{flex:1 1 220px}
 .fp-iv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .fp-rod{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+.fp-ivs{min-height:34px;height:34px;border-radius:10px;padding:0 28px 0 10px;width:auto;min-width:92px}
 .fp-cmd{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:#a5d6ff}
 .fp-al{display:flex;flex-wrap:wrap;gap:8px}.fp-al span{padding:6px 12px;border-radius:999px;background:var(--deep);border:1px solid var(--line2);font-size:12.5px}
 @media (max-width:640px){.fp-iv{grid-template-columns:1fr}.fp-tl li{grid-template-columns:1fr;gap:4px}}
@@ -5021,7 +5022,7 @@ async function fpDash(silencioso) {
   if (!d.ok) { $('#fp').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
   FP.d = d;
   if (!d.configurado) {
-    $('#fp').innerHTML = `<div class="card wd-vazio"><b>Nenhum roteador de borda configurado</b><span>Cadastre os roteadores de borda, as sessões e os destinos críticos para montar o dashboard.</span>${EU.perfil === 'admin' ? '<a class="btn pri" href="#/lg/feed/config" style="align-self:flex-start;margin-top:6px">Configurar</a>' : ''}</div>`;
+    $('#fp').innerHTML = `<div class="card wd-vazio"><b>Nenhum roteador de borda configurado</b><span>Cadastre os roteadores de borda, as sessões e os destinos críticos para montar o dashboard.</span>${(EU || {}).perfil === 'admin' ? '<a class="btn pri" href="#/lg/feed/config" style="align-self:flex-start;margin-top:6px">Configurar</a>' : ''}</div>`;
     return;
   }
   const K = d.kpis;
@@ -5181,11 +5182,19 @@ function fpcSess() {
   $('#fpc_s').innerHTML = !L.length ? '<div class="vazio">Teste um roteador para descobrir as sessões BGP.</div>' : `<div class="fp-tw"><table class="fp-t" style="min-width:900px"><thead><tr><th style="width:14%">Roteador</th><th style="width:16%">Peer</th><th style="width:11%">ASN</th><th style="width:12%">Estado</th><th style="width:21%">Operadora</th><th style="width:15%">Tipo</th><th style="width:11%">Monitorar</th></tr></thead><tbody>
     ${L.map(([k, s]) => { const v = F.sess[k] || {}, ib = s.asn === asnL, nova = !(k in F.C.sessoes);
       return `<tr data-sk="${esc(k)}" data-asn="${s.asn ?? ''}"><td class="fp-m">${esc(s.roteador)}</td><td class="fp-m">${esc(s.peer)}${nova ? '<span class="fp-nova">Nova</span>' : ''}</td><td class="fp-m">${s.asn ?? '-'}</td>
-      <td>${s.estado ? `<span class="${s.estado === 'Established' ? 'fp-ok' : 'fp-fa'}">${esc(s.estado)}</span>` : '<span class="fp-s">Não vista</span>'}</td>
-      <td><input class="in" data-k="operadora" value="${esc(v.operadora || '')}" placeholder="${esc(s.descricao || (ib ? 'iBGP' : 'Operadora'))}" aria-label="Operadora de ${esc(s.peer)}"></td>
+      <td>${s.estado ? `<span class="${s.estado === 'Established' ? 'fp-ok' : 'fp-fa'}">${esc(s.estado)}</span>` : `<span class="fp-nv"><span class="fp-s">Não vista</span><button type="button" class="fp-nvx" data-sx="${esc(k)}" data-dica="Remover sessão" aria-label="Remover sessão ${esc(s.peer)}">✕</button></span>`}</td>
+      <td><input class="in" data-k="operadora" data-ant="${esc(v.operadora || '')}" value="${esc(v.operadora || '')}" placeholder="${esc(s.descricao || (ib ? 'iBGP' : 'Operadora'))}" aria-label="Operadora de ${esc(s.peer)}"></td>
       <td><select class="in" data-k="tipo" aria-label="Tipo">${F.tipos.map(t => `<option${(v.tipo || (ib ? 'iBGP' : 'Trânsito IP')) === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
       <td><input type="checkbox" class="fp-cb" data-k="monitorar"${F.sess[k] && v.monitorar !== false ? ' checked' : ''} aria-label="Monitorar sessão ${esc(s.peer)}"></td></tr>`; }).join('')}</tbody></table></div>`;
-  document.querySelectorAll('#fpc_s [data-k="operadora"]').forEach(i => i.onchange = () => { fpcLer(); fpcDest(); });
+  document.querySelectorAll('#fpc_s [data-k="operadora"]').forEach(i => i.onchange = () => {  // renomear a operadora leva junto a preferida dos destinos
+    const ant = i.dataset.ant, novo = i.value.trim();
+    fpcLer();
+    if (ant && novo && ant !== novo && ![...document.querySelectorAll('#fpc_s [data-k="operadora"]')].some(o => o !== i && o.value.trim() === ant))
+      F.dest.forEach(d => { if (d.preferida === ant) d.preferida = novo; });
+    i.dataset.ant = novo;
+    fpcDest();
+  });
+  document.querySelectorAll('#fpc_s [data-sx]').forEach(b => b.onclick = () => { fpcLer(); delete F.sess[b.dataset.sx]; fpcSess(); fpcDest(); });
 }
 
 function fpcPfx() {
@@ -5239,17 +5248,28 @@ async function fpColeta() {
   const d = await api('/api/fp/config');
   if (!$('#fp')) return;
   if (!d.ok) { $('#fp').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
-  const C = d.comandos, I = d.config.intervalos, s = v => v >= 60 && v % 60 === 0 ? `${v / 60} min` : `${v} s`;
-  const lin = [['BGP Neighbors', 'sessoes', s(I.sessoes), 'Peer, ASN, estado, uptime, prefixos recebidos e aceitos'],
-    ['Rota até destino', 'rota', s(I.rota), 'Prefixo casado, melhor caminho, AS path, next-hop, local-pref e idade da rota'],
-    ['Anúncio da XP', 'anuncio', s(I.anuncio), 'Quais prefixos da XP saem para cada operadora'],
-    ['Latência', 'ping', s(I.ping), 'RTT médio, mínimo e máximo e perda, pela borda que está usando a rota']];
+  const C = d.comandos, I = d.config.intervalos, s = v => v >= 3600 && v % 3600 === 0 ? `${v / 3600} h` : v >= 60 && v % 60 === 0 ? `${v / 60} min` : `${v} s`;
+  const adm = (EU || {}).perfil === 'admin', LIM = d.limites;
+  const iv = k => { if (!adm) return s(I[k]);
+    const op = [10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600].filter(v => v >= LIM[k][0] && v <= LIM[k][1]);
+    if (!op.includes(I[k])) op.push(I[k]), op.sort((a, b) => a - b);
+    return `<select class="in fp-ivs" data-fiv="${k}" aria-label="Intervalo de ${k}">${op.map(v => `<option value="${v}"${v === I[k] ? ' selected' : ''}>${s(v)}</option>`).join('')}</select>`; };
+  const lin = [['BGP Neighbors', 'sessoes', iv('sessoes'), 'Peer, ASN, estado, uptime, prefixos recebidos e aceitos'],
+    ['Rota até destino', 'rota', iv('rota'), 'Prefixo casado, melhor caminho, AS path, next-hop, local-pref e idade da rota'],
+    ['Anúncio da XP', 'anuncio', iv('anuncio'), 'Quais prefixos da XP saem para cada operadora'],
+    ['Latência', 'ping', iv('ping'), 'RTT médio, mínimo e máximo e perda, pela borda que está usando a rota']];
   const cmd = (p, k) => `<span class="fp-cmd">${esc(C[p][k].replace('{d}', '<destino>').replace('{p}', '<peer>').replace('{n}', I.pacotes))}</span>`;
-  $('#fp').innerHTML = `<section class="card fp-c"><div class="fp-ct"><h2>Comandos e parâmetros por plataforma</h2></div><div class="fp-tw"><table class="fp-t fp-top" style="min-width:1180px"><thead><tr><th style="width:13%">Bloco</th><th style="width:21%">Cisco IOS-XE</th><th style="width:19%">Cisco NX-OS</th><th style="width:21%">Junos</th><th style="width:8%">Intervalo</th><th style="width:18%">Parâmetros extraídos</th></tr></thead><tbody>
+  $('#fp').innerHTML = `<section class="card fp-c"><div class="fp-ct"><h2>Comandos e parâmetros por plataforma</h2></div><div class="fp-tw"><table class="fp-t fp-top" style="min-width:1180px"><thead><tr><th style="width:13%">Bloco</th><th style="width:21%">Cisco IOS-XE</th><th style="width:19%">Cisco NX-OS</th><th style="width:21%">Junos</th><th style="width:9%">Intervalo</th><th style="width:18%">Parâmetros extraídos</th></tr></thead><tbody>
     ${lin.map(([n, k, i, p]) => `<tr><td><b>${n}</b></td><td>${cmd('cisco_ios', k)}</td><td>${cmd('cisco_nxos', k)}</td><td>${cmd('juniper', k)}</td><td>${i}</td><td>${p}</td></tr>`).join('')}
     <tr><td><b>Eventos rápidos</b></td><td>Syslog</td><td>Syslog</td><td>Syslog</td><td>Tempo real</td><td>BGP Neighbor Down e Up entre as coletas</td></tr>
     <tr><td><b>Visão de fora</b></td><td>Looking Glass (RIPEstat)</td><td>Looking Glass (RIPEstat)</td><td>Looking Glass (RIPEstat)</td><td>Conforme o Looking Glass</td><td>Por quais operadoras o mundo vê a XP</td></tr></tbody></table></div></section>
     <section class="card fp-c" style="max-width:520px"><div class="fp-ct"><h2>Alertas derivados</h2></div><div class="fp-al">${['Path Change', 'Exit Not Preferred', 'Prefix Not Advertised', 'Route Count Drop', 'Latency Change', 'Packet Loss', 'Session State Change', 'BGP Neighbor Down'].map(a => `<span>${a}</span>`).join('')}</div></section>`;
+  document.querySelectorAll('[data-fiv]').forEach(el => el.onchange = async () => {
+    const C2 = JSON.parse(JSON.stringify(d.config)); C2.intervalos[el.dataset.fiv] = +el.value;
+    const r = await api('/api/fp/config', {method: 'POST', body: JSON.stringify(C2)});
+    if (!r.ok) { toast(r.erro, true); el.value = d.config.intervalos[el.dataset.fiv]; return; }
+    d.config.intervalos[el.dataset.fiv] = +el.value; toast('Intervalo salvo.');
+  });
 }
 function clNuvem(estado) {
   const nuvem = 'M19 47h27a10.5 10.5 0 0 0 1.2-20.9A14 14 0 0 0 21.6 25 11 11 0 0 0 19 47z';
@@ -11805,7 +11825,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 177;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 179;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));
