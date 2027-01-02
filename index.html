@@ -326,6 +326,15 @@ h2{margin:0;font-size:16px;font-weight:600}
 .dn-t td{padding:8px 10px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:middle}.dn-t td.v{font-family:var(--mono);overflow-wrap:anywhere}
 .dn-ty{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:#21262d;color:var(--muted)}.dn-ty.A{background:#1f3a5f;color:#9cc3ff}.dn-ty.CNAME{background:#3b2a5c;color:#d2b8ff}.dn-ty.TXT{background:#1f3d2a;color:#9be3b0}
 .dn-ac{width:34px;height:34px;border-radius:8px;border:0;background:transparent;color:var(--muted);font-size:15px}.dn-ac:hover{background:#21262d;color:var(--ink)}.dn-ac.r{color:var(--down)}
+.dh-tag{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);border:1px solid color-mix(in srgb,var(--c) 35%,transparent);white-space:nowrap}
+.dh-esc{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,45%);gap:12px;align-items:center;width:100%;text-align:left;background:transparent;border:1px solid transparent;border-radius:10px;padding:7px 10px;color:var(--ink);cursor:pointer;transition:background .15s,border-color .15s}.dh-esc:hover,.dh-esc:focus-visible{background:var(--deep);border-color:var(--line)}
+.dh-escn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px}
+.dh-conts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.dh-conts>div{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--deep)}.dh-conts b{font-variant-numeric:tabular-nums}
+.dh-itens{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--deep);font-size:13.5px}.dh-itens .m{word-break:break-all}
+.dh-cks{display:flex;flex-direction:column;gap:6px}.dh-ck{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;padding:8px 10px;border-radius:10px;border:1px solid var(--line)}.dh-ck>span{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;color:#0d1117;font-weight:800;font-size:12px}
+.dh-ck.ck-aviso{border-color:color-mix(in srgb,var(--stby) 35%,var(--line))}.dh-ck.ck-bloqueio{border-color:color-mix(in srgb,var(--down) 45%,var(--line));background:color-mix(in srgb,var(--down) 8%,transparent)}
+.dh-tab tbody tr{cursor:pointer}.dh-tab tbody tr:hover{background:var(--deep)}
+@media (max-width:640px){.dh-conts{grid-template-columns:repeat(2,minmax(0,1fr))}.dh-esc{grid-template-columns:1fr}}
 .dn-prev{background:#010409;border:1px solid var(--line);border-radius:10px;padding:12px;font:13px/1.6 var(--mono);color:#7ee787;white-space:pre-wrap;word-break:break-all}.dn-prev .m{color:#ff9b93}
 .dn-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:9px 0;border-bottom:1px dashed var(--line);font-size:13px}.dn-h:last-child{border:0}
 .dn-op{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px}.dn-op.c{background:#1f3d2a;color:#9be3b0}.dn-op.a{background:#3d3519;color:#f2cc60}.dn-op.r{background:#4b1d1d;color:#ff9b93}.dn-op.f{background:#4b1d1d;color:#ff9b93}
@@ -1485,6 +1494,10 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
         <div class="subm rot" id="subdns" hidden><a href="#/dns" data-r="dns-painel">Visão geral</a><a href="#/dns/registros" data-r="dns-reg">Criar Registros</a><a href="#/dns/historico" data-r="dns-hist">Histórico</a><a href="#/dns/statistics" data-r="dns-stats">Statistics</a><a href="#/dns/config" data-r="dns-config" id="dns_cfg_lnk">Configuração</a></div>
       </div>
       <div class="grp">
+        <button type="button" id="btdhcp" class="pai" aria-expanded="false" aria-controls="subdhcp"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/></svg><span class="rot" style="flex:1;text-align:left">DHCP</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="subm rot" id="subdhcp" hidden><a href="#/dhcp" data-r="dhcp-painel">Visão geral</a><a href="#/dhcp/escopos" data-r="dhcp-esc">Escopos</a><a href="#/dhcp/historico" data-r="dhcp-hist">Histórico</a><a href="#/dhcp/config" data-r="dhcp-config" id="dhcp_cfg_lnk">Configuração</a></div>
+      </div>
+      <div class="grp">
         <button type="button" id="btsys" class="pai" aria-expanded="false" aria-controls="subsys"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 10h10M4 14h16M4 18h8"/><circle cx="19" cy="18" r="2"/></svg><span class="rot" style="flex:1;text-align:left;display:flex;align-items:center;gap:8px">Syslog</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
         <div class="subm rot" id="subsys" hidden><a href="#/syslog" data-r="sys-dash">Dashboard</a><a href="#/syslog/flapping" data-r="sys-flap">Interface Flap</a><a href="#/syslog/busca" data-r="sys-busca">Log Search</a><a href="#/syslog/regras" data-r="sys-regras">Regras</a><a href="#/syslog/api" data-r="sys-api" id="sys_api_lnk">API</a><a href="#/syslog/config" data-r="sys-config" id="sys_cfg_lnk">Configuração</a></div>
       </div>
@@ -1501,7 +1514,6 @@ nav button.pai[aria-expanded="true"] .chev{transform:rotate(180deg)}
         <div class="subm rot" id="subdom" hidden><a href="#/dominios" data-r="dom-dash">Dashboard</a><a href="#/dominios/config" data-r="dom-config" id="dom_cfg_lnk">Configuração</a></div>
       </div>
       <a href="#/ferramentas" data-r="ferr"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span class="rot">Tools</span></a>
-      <div class="off" aria-disabled="true" title="Em breve"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h4a3 3 0 0 1 3 3V14"/><path d="M14 17.5h-4a3 3 0 0 1-3-3V10"/></svg><span class="rot" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">DHCP <span class="tag">EM BREVE</span></span></div>
       <div class="off" aria-disabled="true" title="Em breve"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 9h18"/><path d="M9 21V9"/><circle cx="15" cy="15" r="1.3"/></svg><span class="rot" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Infoblox <span class="tag">EM BREVE</span></span></div>
       <div class="grp" id="navadmin" hidden>
         <button type="button" id="btadmin" class="pai" aria-expanded="false" aria-controls="subadmin"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span class="rot" style="flex:1;text-align:left">Administração</span><svg class="rot chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
@@ -1670,6 +1682,10 @@ $('#btaci').onclick = () => {
 $('#btdns').onclick = () => {
   if (menu.classList.contains('fechado')) { location.hash = '#/dns'; return; }
   abrirSub('#btdns', '#subdns', $('#subdns').hidden);
+};
+$('#btdhcp').onclick = () => {
+  if (menu.classList.contains('fechado')) { location.hash = '#/dhcp'; return; }
+  abrirSub('#btdhcp', '#subdhcp', $('#subdhcp').hidden);
 };
 $('#btf5').onclick = () => {
   if (menu.classList.contains('fechado')) { location.hash = '#/f5'; return; }
@@ -7727,14 +7743,15 @@ async function rota() {
   let h = location.hash.replace(/^#/, '') || '/';
   if (h.startsWith('/logs')) { location.replace('#/admin/logs/' + (h.startsWith('/logs/sistema') ? 'sistema' : 'comutacao')); return; }  // endereços antigos
   $('#tb_pag').replaceChildren();  // tira o cabeçalho da página anterior da barra de cima: senão um id repetido (ex.: #sw_q de switch para switch) acha o elemento antigo
-  const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/aci') ? 'aci' : h.startsWith('/equinix') ? 'eqx' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/dominios') ? 'dom' : h.startsWith('/ferramentas') ? 'ferr' : h.startsWith('/admin') ? 'admin' : h.startsWith('/checklist') ? 'checklist' : h.startsWith('/wifi') ? 'wifi' : 'home';
-  const sub = sec === 'wifi' ? (h.startsWith('/wifi/dashboard') ? 'wifi-dash' : h.startsWith('/wifi/config') ? 'wifi-config' : h.startsWith('/wifi/aps') ? 'wifi-aps' : 'wifi-client') : sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/feed') ? 'lg-feed' : h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/config') ? 'aci-config' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/switch') ? 'aci-sw' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/config') ? 'dns-config' : h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : h.startsWith('/f5/config') ? 'f5-config' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
+  const sec = h.startsWith('/links') ? 'links' : h.startsWith('/apis') ? 'apis' : h.startsWith('/f5') ? 'f5' : h.startsWith('/dns') ? 'dns' : h.startsWith('/dhcp') ? 'dhcp' : h.startsWith('/aci') ? 'aci' : h.startsWith('/equinix') ? 'eqx' : h.startsWith('/syslog') ? 'syslog' : h.startsWith('/cloud') ? 'cloud' : h.startsWith('/lg') ? 'lg' : h.startsWith('/dominios') ? 'dom' : h.startsWith('/ferramentas') ? 'ferr' : h.startsWith('/admin') ? 'admin' : h.startsWith('/checklist') ? 'checklist' : h.startsWith('/wifi') ? 'wifi' : 'home';
+  const sub = sec === 'wifi' ? (h.startsWith('/wifi/dashboard') ? 'wifi-dash' : h.startsWith('/wifi/config') ? 'wifi-config' : h.startsWith('/wifi/aps') ? 'wifi-aps' : 'wifi-client') : sec === 'dom' ? (h.startsWith('/dominios/config') ? 'dom-config' : 'dom-dash') : sec === 'lg' ? (h.startsWith('/lg/feed') ? 'lg-feed' : h.startsWith('/lg/historico') ? 'lg-hist' : h.startsWith('/lg/consulta') ? 'lg-consulta' : h.startsWith('/lg/config') ? 'lg-config' : 'lg-dash') : sec === 'cloud' ? (h.startsWith('/cloud/historico') ? 'cloud-hist' : h.startsWith('/cloud/config') ? 'cloud-config' : 'cloud-dash') : sec === 'syslog' ? (h.startsWith('/syslog/flapping') ? 'sys-flap' : h.startsWith('/syslog/busca') ? 'sys-busca' : h.startsWith('/syslog/regras') ? 'sys-regras' : h.startsWith('/syslog/config') ? 'sys-config' : h.startsWith('/syslog/api') ? 'sys-api' : 'sys-dash') : sec === 'aci' ? (h.startsWith('/aci/historico') ? 'aci-hist' : h.startsWith('/aci/config') ? 'aci-config' : h.startsWith('/aci/dashboard') ? 'aci-dash' : h.startsWith('/aci/switch') ? 'aci-sw' : h.startsWith('/aci/bgp') ? 'aci-bgp' : h.startsWith('/aci/inventario') ? 'aci-inv' : h.startsWith('/aci/interfaces') ? 'aci-int' : h.startsWith('/aci/transceivers') ? 'aci-trx' : h.startsWith('/aci/health') ? 'aci-saude' : 'aci-nova') : sec === 'links' ? (h.startsWith('/links/historico') ? 'links-hist' : h.startsWith('/links/dashboard') ? 'links-dash' : 'links-painel') : sec === 'dns' ? (h.startsWith('/dns/config') ? 'dns-config' : h.startsWith('/dns/registros') ? 'dns-reg' : h.startsWith('/dns/historico') ? 'dns-hist' : h.startsWith('/dns/statistics') ? 'dns-stats' : 'dns-painel') : sec === 'dhcp' ? (h.startsWith('/dhcp/config') ? 'dhcp-config' : h.startsWith('/dhcp/escopos') ? 'dhcp-esc' : h.startsWith('/dhcp/historico') ? 'dhcp-hist' : 'dhcp-painel') : sec === 'apis' ? (h.startsWith('/apis/chamadas') ? 'apis-cham' : 'apis-lista') : sec === 'f5' ? ((h.startsWith('/f5/nova') || h.startsWith('/f5/m/')) ? 'f5-nova' : h.startsWith('/f5/planilha') ? 'f5-planilha' : h.startsWith('/f5/historico') ? 'f5-hist' : h.startsWith('/f5/config') ? 'f5-config' : 'f5-equip') : sec !== 'admin' ? '' : h.startsWith('/admin/sessoes') ? 'admin-sessoes' : (h.startsWith('/admin/danger-zone') || h.startsWith('/admin/bloqueios')) ? 'admin-danger' : h.startsWith('/admin/acesso') ? 'admin-acesso' : h.startsWith('/admin/certificado') ? 'admin-certificado' : h.startsWith('/admin/backup') ? 'admin-backup' : h.startsWith('/admin/syslog') ? 'admin-syslog' : h.startsWith('/admin/objetos') ? 'admin-objetos' : h.startsWith('/admin/saude') ? 'admin-saude' : h.startsWith('/admin/webhooks') ? 'admin-webhooks'
     : h.startsWith('/admin/logs-api') ? 'admin-logs-api' : h.startsWith('/admin/logs/sistema') ? 'admin-logs-sistema' : h.startsWith('/admin/logs') ? 'admin-logs-comutacao' : 'admin-usuarios';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('ativo', a.dataset.r === sec || a.dataset.r === sub));
   $('#btadmin').classList.toggle('ativo', sec === 'admin');
   $('#btf5').classList.toggle('ativo', sec === 'f5');
   $('#btapis').classList.toggle('ativo', sec === 'apis');
   $('#btdns').classList.toggle('ativo', sec === 'dns');
+  $('#btdhcp').classList.toggle('ativo', sec === 'dhcp');
   $('#btaci').classList.toggle('ativo', sec === 'aci');
   $('#btwifi').classList.toggle('ativo', sec === 'wifi');
   $('#bteqx').classList.toggle('ativo', sec === 'eqx');
@@ -7768,6 +7785,7 @@ async function rota() {
     const mm = hp.match(/^\/f5\/m\/(\d+)$/); if (mm) return viewF5Mudanca(+mm[1]);
     return viewF5();
   }
+  if (sec === 'dhcp') { abrirSub('#btdhcp', '#subdhcp', true); return ({'dhcp-config': viewDhcpConfig, 'dhcp-esc': viewDhcpEscopos, 'dhcp-hist': viewDhcpHistorico}[sub] || viewDhcpPainel)(); }
   if (sec === 'dns') return h.startsWith('/dns/config') ? viewDnsConfig() : h.startsWith('/dns/registros') ? viewDns() : h.startsWith('/dns/historico') ? viewDnsHistorico() : h.startsWith('/dns/statistics') ? viewDnsStats() : viewDnsPainel();
   if (h.split('?')[0] === '/links/novo') return viewForm(null);
   const m = h.match(/^\/links\/editar\/(\d+)$/); if (m) return viewForm(+m[1]);
@@ -7786,6 +7804,468 @@ async function rota() {
   return viewHome();
 }
 window.addEventListener('hashchange', rota);
+// ---------------------------------------------------------------- DHCP (Windows Server DHCP por WinRM): visão geral, escopos, mudanças com prévia, histórico
+const DHCP = {info: null, srv: 0, dias: 7, busca: '', filtro: 'todos', esc: null, aba: 'leases', bl: '', edias: 7, hist: {pagina: 1, busca: '', acao: '', usuario: '', de: '', ate: ''}};
+const DHCP_COR = {ok: 'var(--up)', atencao: 'var(--stby)', critico: 'var(--down)', inativo: 'var(--muted)'};
+const DHCP_NIVEL = {ok: 'Normal', atencao: 'Atenção', critico: 'Crítico', inativo: 'Inativo'};
+async function dhcpInfo() {
+  DHCP.info = await api('/api/dhcp');
+  const S = (DHCP.info && DHCP.info.servidores) || [];
+  if (!S.some(x => x.id === DHCP.srv)) DHCP.srv = S[0]?.id || 0;
+  return DHCP.info;
+}
+function dhcpSrvSel(id) {
+  const S = DHCP.info.servidores || [];
+  return S.length > 1 ? `<select class="in" id="${id}" style="width:auto;min-height:38px" aria-label="Servidor DHCP">${S.map(x => `<option value="${x.id}" ${x.id === DHCP.srv ? 'selected' : ''}>${esc(x.nome)} · ${esc(x.host)}</option>`).join('')}</select>` : '';
+}
+function dhcpVazio() {
+  const adm = EU.perfil === 'admin';
+  return `<section class="card" style="text-align:center;padding:48px 20px"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#58a6ff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/></svg>
+    <h2 style="margin:14px 0 6px">Cadastre o servidor DHCP</h2><div class="sub" style="max-width:460px;margin:0 auto 18px">Informe o Windows Server com a função DHCP (nome e IP de gerência). Depois os escopos e as métricas aparecem aqui.</div>
+    ${adm ? '<a class="btn ok" href="#/dhcp/config">Configuração</a>' : '<div class="sub">Peça a um administrador para cadastrar.</div>'}</section>`;
+}
+function dhcpAvisoConta() {
+  if (DHCP.info.pronto) return '';
+  const adm = EU.perfil === 'admin';
+  return `<div class="card" style="border-color:#6b5317;background:#2a2311;display:flex;gap:12px;align-items:flex-start"><span style="font-size:20px">⚠</span><div><b>Falta a conta de serviço do DHCP</b><div class="sub" style="margin-top:2px">${adm ? 'O Phantom precisa de um usuário do Windows nos grupos DHCP Administrators e Remote Management Users. Preencha <span class="m">DHCP_USUARIO</span> e <span class="m">DHCP_SENHA</span> no arquivo de configuração e reinicie o Phantom.' : 'Peça a um administrador para configurar a conta do DHCP.'}</div></div></div>`;
+}
+const dhcpPct = v => (Math.round((v || 0) * 10) / 10).toLocaleString('pt-BR') + '%';
+function dhcpDur(s) { s = +s || 0; const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600); return [d ? d + (d === 1 ? ' dia' : ' dias') : '', h ? h + ' h' : ''].filter(Boolean).join(' ') || s + ' s'; }
+function dhcpBarra(e, larg = 140) {
+  const cor = DHCP_COR[e.nivel] || 'var(--up)', p = Math.min(100, e.pct || 0);
+  return `<div style="display:flex;align-items:center;gap:10px;min-width:${larg}px" data-dica="${nfmt(e.em_uso)} em uso de ${nfmt(e.total)} endereços distribuíveis · ${nfmt(e.livres)} livres"><div style="flex:1;height:8px;border-radius:5px;background:var(--deep);overflow:hidden"><div style="width:${Math.max(p ? 2 : 0, p)}%;height:8px;border-radius:5px;background:${cor}"></div></div><b style="font-size:13px;font-variant-numeric:tabular-nums;min-width:48px;text-align:right;color:${cor}">${dhcpPct(e.pct)}</b></div>`;
+}
+function dhcpEstado(e) {
+  const at = e.estado === 'Active';
+  return `<span class="dh-tag" style="--c:${at ? 'var(--up)' : 'var(--muted)'}">${at ? 'Active' : esc(e.estado || 'Inactive')}</span>`;
+}
+
+// ---------- Visão geral
+async function viewDhcpPainel(atualizar) {
+  if (!$('#dhp')) {
+    $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
+      <div class="topo"><div><div class="sub">DHCP</div><h1 style="margin-top:4px">Visão geral</h1><div class="sub" id="dhp_q" style="margin-top:2px">Lendo o servidor DHCP…</div></div>
+        <div class="pills bfil" style="align-items:center"><span id="dhp_srv"></span>${[[1, '24 horas'], [7, '7 dias'], [30, '30 dias']].map(([k, n]) => `<button class="pill" data-dhd="${k}">${n}</button>`).join('')}
+        <button class="btn peq" id="dhp_at" style="min-height:38px" data-dica="Ler o servidor DHCP de novo" aria-label="Ler o servidor DHCP de novo">↻</button></div></div>
+      <div id="dhp" style="display:flex;flex-direction:column;gap:14px"><div class="card vazio">Lendo os escopos…</div></div></div>`;
+  }
+  document.querySelectorAll('[data-dhd]').forEach(b => { const on = +b.dataset.dhd === DHCP.dias; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); b.onclick = () => { DHCP.dias = +b.dataset.dhd; viewDhcpPainel(); }; });
+  $('#dhp_at').onclick = () => { $('#dhp_q').textContent = 'Lendo o servidor DHCP…'; viewDhcpPainel(true); };
+  await dhcpInfo();
+  if (!$('#dhp')) return;
+  if (!DHCP.srv) { $('#dhp_q').textContent = 'Nenhum servidor DHCP cadastrado'; $('#dhp').innerHTML = dhcpAvisoConta() + dhcpVazio(); return; }
+  $('#dhp_srv').innerHTML = dhcpSrvSel('dhp_sel');
+  if ($('#dhp_sel')) $('#dhp_sel').onchange = () => { DHCP.srv = +$('#dhp_sel').value; viewDhcpPainel(); };
+  const d = await api(`/api/dhcp/painel?server=${DHCP.srv}&dias=${DHCP.dias}${atualizar ? '&atualizar=1' : ''}`);
+  if (!$('#dhp')) return;
+  if (!d.ok) { $('#dhp').innerHTML = `<div class="card falhou">${esc(d.erro)}</div>`; return; }
+  dhcpPainelDesenhar(d);
+}
+function dhcpPainelDesenhar(d) {
+  const T = d.totais, S = d.saude || {}, per = {1: 'nas últimas 24 horas', 7: 'nos últimos 7 dias', 30: 'nos últimos 30 dias'}[d.dias];
+  $('#dhp_q').innerHTML = d.erro_servidor ? `<span style="color:var(--down)">Não consegui ler ${esc(d.servidor.nome)}: ${esc(d.erro_servidor)}</span>${d.lido ? ' · mostrando a última coleta (' + dashQuando(d.lido) + ')' : ''}`
+    : `Servidor <b class="m" style="color:var(--ink)">${esc(d.servidor.nome)}</b> · ${esc(d.servidor.host)} · lido ${dashQuando(d.lido)}`;
+  const esc_ = d.escopos.slice(), ativos = esc_.filter(e => e.estado === 'Active');
+  const top = ativos.slice().sort((a, b) => b.pct - a.pct);
+  const C = d.serie.contadores, tot = k => (C[k] || []).reduce((a, b) => a + b, 0);
+  const larg = ($('#dhp').clientWidth || 1200) / (innerWidth > 1100 ? 2 : 1) - 60;
+  const semSerie = !d.serie.em_uso_max.some(v => v != null);
+  const alerta = T.critico + T.atencao;
+  const linhaEsc = e => `<button type="button" class="dh-esc" data-esc="${esc(e.id)}" data-dica="Abrir o escopo ${esc(e.id)}"><span class="dh-escn"><b class="m">${esc(e.id)}</b> <span class="sub">${esc(e.nome)}</span></span>${dhcpBarra(e, 160)}</button>`;
+  const leg = (c, r) => `<span><span class="dot" style="background:${c}"></span>${r}</span>`;
+  $('#dhp').innerHTML = dhcpAvisoConta() + `
+    <div class="dkpis">
+      ${dashKpi('Escopos', nfmt(T.escopos), 'var(--ink)', `${nfmt(T.ativos)} ativo(s)`, '#/dhcp/escopos')}
+      ${dashKpi('Ocupação geral', dhcpPct(T.pct), DHCP_COR[T.pct >= d.critico ? 'critico' : T.pct >= d.atencao ? 'atencao' : 'ok'], `${nfmt(T.em_uso)} de ${nfmt(T.enderecos)} endereços`)}
+      ${dashKpi('Endereços livres', nfmt(T.livres), 'var(--up)', 'nos escopos ativos')}
+      ${dashKpi('Reservas', nfmt(T.reservados), '#7cb7ff', 'IPs fixos por MAC')}
+      ${dashKpi('Escopos em alerta', nfmt(alerta), alerta ? (T.critico ? 'var(--down)' : 'var(--stby)') : 'var(--up)', `${nfmt(T.critico)} crítico(s) · ${nfmt(T.atencao)} em atenção`)}
+      ${dashKpi('Serviço DHCP', esc(S.servico || '?'), S.servico === 'Running' ? 'var(--up)' : 'var(--down)', S.inicio ? 'no ar desde ' + dashQuando(S.inicio.replace('T', ' ')) : '')}
+    </div>
+    <div class="dgrade" style="grid-template-columns:repeat(auto-fit,minmax(min(460px,100%),1fr))">
+      <section class="card dcard"><div class="lrow"><h2>Ocupação ao longo do tempo</h2><span class="sub" style="font-size:12px">pico de endereços em uso ${d.dias === 1 ? 'por hora' : 'por dia'}</span></div>
+        ${semSerie ? `<div class="sub" style="padding:24px 0;text-align:center">${d.coleta_min ? `A coleta começou agora: o gráfico aparece com as próximas leituras (a cada ${d.coleta_min} min).` : 'Coleta automática desligada (PHANTOM_DHCP_COLETA_MIN=0).'}</div>`
+          : dnsBarrasTempo([{v: d.serie.em_uso_max.map(v => v || 0), cor: '#58a6ff', nome: 'Em uso (pico)'}], d.serie.rotulos, d.dias, larg)}
+        <div class="sub" style="font-size:12px">${nfmt(T.enderecos)} endereços distribuíveis nos escopos ativos${d.serie.coletando_desde ? ' · coletando desde ' + dashQuando(d.serie.coletando_desde + ':00') : ''}</div></section>
+      <section class="card dcard"><div class="lrow"><h2>Escopos por ocupação</h2><span class="sub" style="font-size:12px;display:flex;gap:12px">${leg(DHCP_COR.ok, '&lt; ' + d.atencao + '%')}${leg(DHCP_COR.atencao, '≥ ' + d.atencao + '%')}${leg(DHCP_COR.critico, '≥ ' + d.critico + '%')}</span></div>
+        <div style="display:flex;flex-direction:column;gap:4px">${top.slice(0, 10).map(linhaEsc).join('') || '<div class="sub">Nenhum escopo ativo.</div>'}</div>
+        ${top.length > 10 ? `<a class="btn peq" href="#/dhcp/escopos" style="align-self:flex-start">Ver todos (${nfmt(top.length)})</a>` : ''}</section>
+    </div>
+    <div class="dgrade" style="grid-template-columns:repeat(auto-fit,minmax(min(460px,100%),1fr))">
+      <section class="card dcard"><div class="lrow"><h2>Tráfego DHCP</h2><span class="sub" style="font-size:12px;display:flex;gap:12px">${leg('#58a6ff', 'Discover')}${leg('#a371f7', 'Request')}${leg('#3fb984', 'Ack')}</span></div>
+        ${C.discovers.some(Boolean) || C.requests.some(Boolean) || C.acks.some(Boolean) ? dnsBarrasTempo([{v: C.discovers, cor: '#58a6ff', nome: 'Discover'}, {v: C.requests, cor: '#a371f7', nome: 'Request'}, {v: C.acks, cor: '#3fb984', nome: 'Ack'}], d.serie.rotulos, d.dias, larg)
+          : `<div class="sub" style="padding:24px 0;text-align:center">Sem tráfego registrado ${per}. Os contadores são somados a cada coleta.</div>`}
+        <div class="dh-conts">${[['discovers', 'Discover'], ['offers', 'Offer'], ['requests', 'Request'], ['acks', 'Ack'], ['naks', 'Nak'], ['declines', 'Decline'], ['releases', 'Release'], ['informs', 'Inform']].map(([k, n]) =>
+          `<div data-dica="${n} ${per}: ${nfmt(tot(k))} · desde que o serviço subiu: ${nfmt((d.contadores_total || {})[k] || 0)}"><span class="sub">${n}</span><b style="${(k === 'naks' || k === 'declines') && tot(k) ? 'color:var(--stby)' : ''}">${nfmt(tot(k))}</b></div>`).join('')}</div></section>
+      <section class="card dcard"><h2>Saúde do servidor</h2>
+        ${dashLinha('Serviço DHCP Server', esc(S.servico || 'desconhecido'), S.servico === 'Running' ? 'ok' : 'ruim')}
+        ${dashLinha('Autorizado no Active Directory', S.dominio ? (S.autorizado ? 'sim' : 'não') : 'fora do domínio', S.dominio ? (S.autorizado ? 'ok' : 'ruim') : 'neutro')}
+        ${dashLinha('Placas atendidas (binding)', (d.binding || []).filter(b => b.ativo).map(b => `${esc(b.iface)} ${esc(b.ip)}`).join(', ') || 'nenhuma', (d.binding || []).some(b => b.ativo) ? 'ok' : 'ruim')}
+        ${dashLinha('Detecção de conflito (tentativas de ping)', nfmt(S.conflitos || 0), S.conflitos ? 'ok' : 'neutro')}
+        ${dashLinha('Declines ' + per + ' (IP recusado pelo cliente)', nfmt(tot('declines')), tot('declines') ? 'aviso' : 'ok')}
+        ${dashLinha('Naks ' + per, nfmt(tot('naks')), tot('naks') > 50 ? 'aviso' : 'ok')}
+        ${dashLinha('Escopos em failover', nfmt(T.failover), 'neutro')}
+        ${dashLinha('Escopos inativos', nfmt(T.escopos - T.ativos), T.escopos - T.ativos ? 'aviso' : 'ok')}
+        ${dashLinha('Coleta automática', d.coleta_erro ? 'falhou: ' + esc(d.coleta_erro) : d.coleta_min ? 'a cada ' + d.coleta_min + ' min' : 'desligada', d.coleta_erro ? 'ruim' : d.coleta_min ? 'ok' : 'neutro')}</section>
+    </div>
+    <section class="card dcard"><div class="lrow"><h2>Últimas mudanças</h2><a href="#/dhcp/historico" class="sub" style="font-size:13px">histórico →</a></div>${dhcpUltimas(d.ultimas)}</section>`;
+  $('#dhp').querySelectorAll('[data-esc]').forEach(b => b.onclick = () => { location.hash = '#/dhcp/escopos/' + b.dataset.esc; });
+  dashDicas('#dhp');
+}
+function dhcpUltimas(l) {
+  if (!l || !l.length) return '<div class="sub">Nenhuma mudança feita pelo Phantom ainda.</div>';
+  return `<div class="tw"><table class="u" style="width:100%"><thead><tr><th>Quando</th><th>Usuário</th><th>Ação</th><th>Alvo</th><th>Ticket</th><th>Resultado</th></tr></thead><tbody>${l.map(r =>
+    `<tr><td class="m">${dashQuando(r.quando)}</td><td>${esc(r.usuario)}</td><td>${esc(dhcpAcaoRot(r.acao))}</td><td class="m">${esc(r.alvo)}</td><td class="m">${esc(r.ticket || '')}</td><td>${r.ok ? '<span style="color:var(--up)">aplicado</span>' : '<span style="color:var(--down)">falhou</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function dhcpAcaoRot(a) { return {'criou escopo DHCP': 'Criar escopo', 'reservou IP no DHCP': 'Reservar IP', 'excluiu reserva DHCP': 'Excluir reserva', 'alterou limites do DHCP': 'Alterar limites'}[a] || a; }
+
+// ---------- Escopos (lista)
+async function viewDhcpEscopos() {
+  const h = location.hash.replace(/^#/, '').split('?')[0], m = h.match(/^\/dhcp\/escopos\/([\d.]+)$/);
+  if (m) return viewDhcpEscopo(m[1]);
+  $('#view').innerHTML = '<div class="wrap"><div class="card vazio">Carregando escopos…</div></div>';
+  await dhcpInfo();
+  if (!location.hash.startsWith('#/dhcp/escopos')) return;
+  const op = DHCP.info.operador;
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
+    <div class="topo"><div><div class="sub"><a href="#/dhcp" style="text-decoration:none">DHCP</a></div><h1 style="margin-top:4px">Escopos</h1><div class="sub" id="dhe_q" style="margin-top:2px">${DHCP.srv ? 'Lendo o servidor DHCP…' : 'Nenhum servidor cadastrado'}</div></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">${dhcpSrvSel('dhe_sel')}${DHCP.srv ? '<button class="btn peq" id="dhe_at" style="min-height:38px" data-dica="Ler o servidor DHCP de novo" aria-label="Ler o servidor DHCP de novo">↻</button>' : ''}
+      ${DHCP.srv && op ? '<button class="btn" id="dhe_res">+ Reservar IP</button><button class="btn ok" id="dhe_novo">+ Criar escopo</button>' : ''}</div></div>
+    ${dhcpAvisoConta()}${DHCP.srv ? `<div class="busca">
+      <div class="bcampo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="dhe_b" type="search" placeholder="Buscar escopo: rede, nome, descrição…" aria-label="Buscar escopos" value="${esc(DHCP.busca)}" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div class="pills bfil" style="align-items:center">${[['todos', 'Todos'], ['ativos', 'Ativos'], ['atencao', 'Atenção'], ['critico', 'Crítico'], ['inativos', 'Inativos']].map(([k, n]) => `<button class="pill" data-dhf="${k}">${n}</button>`).join('')}<span class="sub" id="dhe_c"></span></div></div>
+    <section class="card" id="dhe_t"><div class="vazio">Lendo os escopos…</div></section>` : dhcpVazio()}</div>`;
+  if ($('#dhe_sel')) $('#dhe_sel').onchange = () => { DHCP.srv = +$('#dhe_sel').value; viewDhcpEscopos(); };
+  if (!DHCP.srv) return;
+  if ($('#dhe_novo')) $('#dhe_novo').onclick = () => dhcpCriarEscopo();
+  $('#dhe_at').onclick = () => dhcpEscoposLer(true);
+  $('#dhe_b').oninput = () => { DHCP.busca = $('#dhe_b').value; dhcpEscoposDesenhar(); };
+  document.querySelectorAll('[data-dhf]').forEach(b => b.onclick = () => { DHCP.filtro = b.dataset.dhf; dhcpEscoposDesenhar(); });
+  dhcpEscoposLer(false);
+}
+async function dhcpEscoposLer(forcar) {
+  $('#dhe_q').textContent = 'Lendo o servidor DHCP…';
+  const d = await api(`/api/dhcp/painel?server=${DHCP.srv}&dias=1${forcar ? '&atualizar=1' : ''}`);
+  if (!$('#dhe_t')) return;
+  if (!d.ok) { $('#dhe_t').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
+  DHCP.lista = d;
+  $('#dhe_q').innerHTML = d.erro_servidor ? `<span style="color:var(--down)">${esc(d.erro_servidor)}</span>${d.lido ? ' · mostrando a última coleta (' + dashQuando(d.lido) + ')' : ''}`
+    : `Servidor <b class="m" style="color:var(--ink)">${esc(d.servidor.nome)}</b> · ${nfmt(d.totais.escopos)} escopo(s) · lido ${dashQuando(d.lido)}`;
+  if ($('#dhe_res')) $('#dhe_res').onclick = () => dhcpReservar({});
+  dhcpEscoposDesenhar();
+}
+function dhcpEscoposDesenhar() {
+  const d = DHCP.lista; if (!d || !$('#dhe_t')) return;
+  document.querySelectorAll('[data-dhf]').forEach(b => { const on = b.dataset.dhf === DHCP.filtro; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); });
+  const termos = norm(DHCP.busca).split(/\s+/).filter(Boolean);
+  const f = DHCP.filtro, l = d.escopos.filter(e => (f === 'todos' || (f === 'ativos' ? e.estado === 'Active' : f === 'inativos' ? e.estado !== 'Active' : e.nivel === f))
+    && termos.every(t => norm([e.id, e.nome, e.desc, e.inicio, e.fim].join(' ')).includes(t)));
+  l.sort((a, b) => a.id.split('.').map(Number).reduce((s, v, i) => s || v - b.id.split('.').map(Number)[i], 0));
+  $('#dhe_c').textContent = `${nfmt(l.length)} de ${nfmt(d.escopos.length)}`;
+  const pre = e => { try { return e.mascara.split('.').map(Number).reduce((a, o) => a + o.toString(2).split('1').length - 1, 0); } catch (_) { return ''; } };
+  $('#dhe_t').innerHTML = l.length ? `<div class="tw"><table class="u dh-tab" style="width:100%"><thead><tr><th>Escopo</th><th>Nome</th><th>Faixa</th><th>Estado</th><th style="min-width:200px">Ocupação</th><th>Em uso</th><th>Reservas</th><th>Lease</th></tr></thead><tbody>${l.map(e =>
+    `<tr data-esc="${esc(e.id)}" tabindex="0" role="link" aria-label="Abrir o escopo ${esc(e.id)}"><td class="m"><b>${esc(e.id)}/${pre(e)}</b></td><td>${esc(e.nome)}${e.desc ? `<div class="sub" style="font-size:12px">${esc(e.desc)}</div>` : ''}</td><td class="m">${esc(e.inicio)} – ${esc(e.fim)}</td><td>${dhcpEstado(e)}${e.failover ? ` <span class="dh-tag" style="--c:#a371f7" data-dica="Failover ${esc(e.failover.nome)} com ${esc(e.failover.parceiro)} (${esc(e.failover.modo)}, ${esc(e.failover.estado)})">Failover</span>` : ''}</td>
+      <td>${e.estado === 'Active' ? dhcpBarra(e) : '<span class="sub">escopo inativo</span>'}</td><td class="m">${nfmt(e.em_uso)} / ${nfmt(e.total)}</td><td class="m">${nfmt(e.reservados)}</td><td>${dhcpDur(e.lease)}</td></tr>`).join('')}</tbody></table></div>`
+    : '<div class="vazio">Nenhum escopo encontrado.</div>';
+  $('#dhe_t').querySelectorAll('[data-esc]').forEach(tr => { const ir = () => { location.hash = '#/dhcp/escopos/' + tr.dataset.esc; }; tr.onclick = ir; tr.onkeydown = e => { if (e.key === 'Enter') ir(); }; });
+  dashDicas('#dhe_t');
+}
+
+// ---------- Escopo (detalhe)
+async function viewDhcpEscopo(id) {
+  if (!$('#dhd') || DHCP.escId !== id) {
+    DHCP.escId = id; DHCP.bl = '';
+    $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
+      <div class="topo"><div><div class="sub"><a href="#/dhcp" style="text-decoration:none">DHCP</a> › <a href="#/dhcp/escopos" style="text-decoration:none">Escopos</a></div><h1 style="margin-top:4px" id="dhd_t">${esc(id)}</h1><div class="sub" id="dhd_q" style="margin-top:2px">Lendo o escopo…</div></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn peq" id="dhd_at" style="min-height:38px" data-dica="Ler o escopo de novo" aria-label="Ler o escopo de novo">↻</button><span id="dhd_bt"></span></div></div>
+      <div id="dhd" style="display:flex;flex-direction:column;gap:14px"><div class="card vazio">Lendo o escopo…</div></div></div>`;
+    $('#dhd_at').onclick = () => viewDhcpEscopo(id);
+  }
+  if (!DHCP.info) await dhcpInfo();
+  const d = await api(`/api/dhcp/escopo?server=${DHCP.srv}&id=${encodeURIComponent(id)}&dias=${DHCP.edias}`);
+  if (!$('#dhd') || DHCP.escId !== id) return;
+  if (!d.ok) { $('#dhd_q').textContent = ''; $('#dhd').innerHTML = `<div class="card falhou">${esc(d.erro)}</div>`; return; }
+  DHCP.esc = d.escopo; DHCP.escSerie = d.serie;
+  dhcpEscopoDesenhar();
+}
+function dhcpEscopoDesenhar() {
+  const e = DHCP.esc, I = DHCP.info, op = I.operador;
+  const pre = e.mascara.split('.').map(Number).reduce((a, o) => a + o.toString(2).split('1').length - 1, 0);
+  e.nivel = e.estado !== 'Active' ? 'inativo' : e.pct >= I.critico ? 'critico' : e.pct >= I.atencao ? 'atencao' : 'ok';
+  $('#dhd_t').innerHTML = `<span class="m">${esc(e.id)}/${pre}</span> <span style="font-weight:500">${esc(e.nome)}</span>`;
+  $('#dhd_q').innerHTML = `${dhcpEstado(e)} · faixa <span class="m">${esc(e.inicio)} – ${esc(e.fim)}</span> · máscara <span class="m">${esc(e.mascara)}</span> · lease ${dhcpDur(e.lease)}${e.desc ? ' · ' + esc(e.desc) : ''}${e.failover ? ` · failover ${esc(e.failover.nome)} com ${esc(e.failover.parceiro)}` : ''}`;
+  $('#dhd_bt').innerHTML = op ? '<button class="btn ok" id="dhd_res">+ Reservar IP</button>' : '';
+  if ($('#dhd_res')) $('#dhd_res').onclick = () => dhcpReservar({escopo: e.id});
+  const S = DHCP.escSerie, larg = ($('#dhd').clientWidth || 1200) - 60;
+  const ativos = e.leases.filter(l => l.estado === 'Active').length, decl = e.leases.filter(l => /declin/i.test(l.estado)).length;
+  const abas = [['leases', `Leases (${nfmt(e.leases.length)})`], ['reservas', `Reservas (${nfmt(e.reservas.length)})`], ['exclusoes', `Exclusões (${nfmt(e.exclusoes.length)})`], ['opcoes', `Opções (${nfmt(e.opcoes.length)})`]];
+  $('#dhd').innerHTML = `
+    <div class="dkpis">
+      ${dashKpi('Ocupação', dhcpPct(e.pct), DHCP_COR[e.nivel], DHCP_NIVEL[e.nivel])}
+      ${dashKpi('Em uso', nfmt(e.em_uso), 'var(--ink)', `de ${nfmt(e.total)} distribuíveis`)}
+      ${dashKpi('Livres', nfmt(e.livres), 'var(--up)', e.pendentes ? `${nfmt(e.pendentes)} oferta(s) pendente(s)` : '')}
+      ${dashKpi('Leases ativos', nfmt(ativos), '#58a6ff', 'clientes dinâmicos')}
+      ${dashKpi('Reservas', nfmt(e.reservas.length), '#7cb7ff', 'IPs fixos por MAC')}
+      ${dashKpi('Declined', nfmt(decl), decl ? 'var(--stby)' : 'var(--up)', 'IP recusado por conflito')}
+    </div>
+    <section class="card dcard"><div class="lrow"><h2>Ocupação do escopo</h2><div class="pills">${[[1, '24 horas'], [7, '7 dias'], [30, '30 dias']].map(([k, n]) => `<button class="pill" data-ded="${k}" style="min-height:34px;font-size:13px">${n}</button>`).join('')}</div></div>
+      ${S.em_uso_max.some(v => v != null) ? dnsBarrasTempo([{v: S.em_uso_max.map(v => v || 0), cor: DHCP_COR[e.nivel] === 'var(--muted)' ? '#58a6ff' : DHCP_COR[e.nivel], nome: 'Em uso (pico)'}], S.rotulos, DHCP.edias, larg)
+        : '<div class="sub" style="padding:18px 0;text-align:center">Ainda não há coletas deste escopo no período.</div>'}</section>
+    <section class="card dcard"><div class="lrow" style="flex-wrap:wrap;gap:10px"><div class="pills" role="tablist">${abas.map(([k, n]) => `<button class="pill" role="tab" data-dab="${k}">${n}</button>`).join('')}</div>
+      <input class="in" id="dhd_b" type="search" placeholder="Buscar IP, MAC, nome…" aria-label="Buscar no escopo" value="${esc(DHCP.bl)}" style="max-width:280px" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div id="dhd_aba"></div></section>`;
+  document.querySelectorAll('[data-ded]').forEach(b => { const on = +b.dataset.ded === DHCP.edias; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); b.onclick = () => { DHCP.edias = +b.dataset.ded; viewDhcpEscopo(e.id); }; });
+  document.querySelectorAll('[data-dab]').forEach(b => b.onclick = () => { DHCP.aba = b.dataset.dab; dhcpAbaDesenhar(); });
+  $('#dhd_b').oninput = () => { DHCP.bl = $('#dhd_b').value; dhcpAbaDesenhar(); };
+  dhcpAbaDesenhar();
+  dashDicas('#dhd');
+}
+function dhcpAbaDesenhar() {
+  const e = DHCP.esc, op = DHCP.info.operador, a = DHCP.aba;
+  document.querySelectorAll('[data-dab]').forEach(b => { const on = b.dataset.dab === a; b.classList.toggle('sel', on); b.setAttribute('aria-selected', on); });
+  $('#dhd_b').hidden = a === 'exclusoes' || a === 'opcoes';
+  const termos = norm(DHCP.bl).split(/\s+/).filter(Boolean), bate = (...v) => termos.every(t => norm(v.join(' ')).includes(t));
+  const ipOrd = (x, y) => x.ip.split('.').map(Number).reduce((s, v, i) => s || v - y.ip.split('.').map(Number)[i], 0);
+  const reservados = new Set(e.reservas.map(r => r.ip));
+  let html = '';
+  if (a === 'leases') {
+    const l = e.leases.filter(x => !/reservation/i.test(x.estado) && bate(x.ip, x.mac, x.nome, x.estado)).sort(ipOrd);
+    const cor = s => /active/i.test(s) ? 'var(--up)' : /declin/i.test(s) ? 'var(--stby)' : /expir/i.test(s) ? 'var(--muted)' : '#7cb7ff';
+    html = l.length ? `<div class="tw"><table class="u" style="width:100%"><thead><tr><th>IP</th><th>MAC / Client ID</th><th>Hostname</th><th>Estado</th><th>Vence</th>${op ? '<th></th>' : ''}</tr></thead><tbody>${l.map(x =>
+      `<tr><td class="m"><b>${esc(x.ip)}</b></td><td class="m" style="word-break:break-all;max-width:320px">${esc(x.mac)}</td><td>${esc(x.nome) || '<span class="sub">sem nome</span>'}</td><td><span class="dh-tag" style="--c:${cor(x.estado)}">${esc(x.estado)}</span></td><td class="m">${x.vence ? dashQuando(x.vence) : '<span class="sub">–</span>'}</td>
+      ${op ? `<td style="text-align:right">${/active/i.test(x.estado) && !reservados.has(x.ip) ? `<button class="btn peq" data-lres="${esc(x.ip)}" data-dica="Fixar ${esc(x.ip)} para este cliente">Reservar</button>` : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>`
+      : `<div class="vazio">${termos.length ? 'Nenhum lease encontrado.' : 'Nenhum lease neste escopo.'}</div>`;
+  } else if (a === 'reservas') {
+    const l = e.reservas.filter(x => bate(x.ip, x.mac, x.nome, x.desc)).sort(ipOrd);
+    const ativo = new Set(e.leases.filter(x => /activereservation/i.test(x.estado)).map(x => x.ip));
+    html = (l.length ? `<div class="tw"><table class="u" style="width:100%"><thead><tr><th>IP</th><th>MAC / Client ID</th><th>Nome</th><th>Descrição</th><th>Em uso</th>${op ? '<th></th>' : ''}</tr></thead><tbody>${l.map(x =>
+      `<tr><td class="m"><b>${esc(x.ip)}</b></td><td class="m" style="word-break:break-all">${esc(x.mac)}</td><td>${esc(x.nome)}</td><td class="sub">${esc(x.desc)}</td><td>${ativo.has(x.ip) ? '<span class="dh-tag" style="--c:var(--up)">Active</span>' : '<span class="dh-tag" style="--c:var(--muted)">Inactive</span>'}</td>
+      ${op ? `<td style="text-align:right"><button class="btn peq" data-rexc="${esc(x.ip)}" data-dica="Excluir a reserva de ${esc(x.ip)}" style="color:var(--down)">Excluir</button></td>` : ''}</tr>`).join('')}</tbody></table></div>`
+      : `<div class="vazio">${termos.length ? 'Nenhuma reserva encontrada.' : 'Nenhuma reserva neste escopo.'}</div>`);
+  } else if (a === 'exclusoes') {
+    html = e.exclusoes.length ? `<div class="tw"><table class="u" style="width:100%"><thead><tr><th>Início</th><th>Fim</th><th>Endereços</th></tr></thead><tbody>${e.exclusoes.map(x => { const n = x.fim.split('.').reduce((s, v) => s * 256 + +v, 0) - x.inicio.split('.').reduce((s, v) => s * 256 + +v, 0) + 1;
+      return `<tr><td class="m">${esc(x.inicio)}</td><td class="m">${esc(x.fim)}</td><td class="m">${nfmt(n)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="vazio">Nenhuma exclusão neste escopo.</div>';
+  } else {
+    const ids = new Set(e.opcoes.map(o => o.id)), her = e.opcoes_servidor.filter(o => !ids.has(o.id));
+    const linha = (o, orig) => `<tr><td class="m">${o.id}</td><td>${esc(o.nome)}</td><td class="m">${o.id === 51 ? dhcpDur(o.valor[0]) + ` <span class="sub">(${esc(o.valor.join(', '))} s)</span>` : esc(o.valor.join(', '))}</td><td>${orig}</td></tr>`;
+    html = e.opcoes.length || her.length ? `<div class="tw"><table class="u" style="width:100%"><thead><tr><th>Código</th><th>Opção</th><th>Valor</th><th>Origem</th></tr></thead><tbody>${e.opcoes.map(o => linha(o, '<span class="dh-tag" style="--c:#58a6ff">Escopo</span>')).join('')}${her.map(o => linha(o, '<span class="dh-tag" style="--c:var(--muted)" data-dica="Herdada das opções do servidor">Servidor</span>')).join('')}</tbody></table></div>` : '<div class="vazio">Nenhuma opção configurada.</div>';
+  }
+  $('#dhd_aba').innerHTML = html;
+  $('#dhd_aba').querySelectorAll('[data-lres]').forEach(b => b.onclick = () => { const l = e.leases.find(x => x.ip === b.dataset.lres); dhcpReservar({escopo: e.id, ip: l.ip, mac: l.mac, nome: l.nome}); });
+  $('#dhd_aba').querySelectorAll('[data-rexc]').forEach(b => b.onclick = () => dhcpExcluirReserva(e.id, b.dataset.rexc));
+  dashDicas('#dhd_aba');
+}
+
+// ---------- Mudanças: formulário -> prévia -> confirmação
+function dhcpDlg(html, larg = '640px') {
+  const d = $('#dlg'); if (d.hidden) dialogo(html); else { d.querySelector('.box').innerHTML = html; d.querySelectorAll('[data-fechar]').forEach(b => b.onclick = fechar); }
+  $('#dlg .box').style.maxWidth = larg;
+}
+function dhcpCab(aviso, titulo) { return `<div><div class="aviso">${aviso}</div><h3 style="margin:4px 0 0">${titulo}</h3><div class="sub">Servidor <b class="m">${esc((DHCP.info.servidores.find(x => x.id === DHCP.srv) || {}).nome || '')}</b></div></div>`; }
+async function dhcpPrevia(corpo, voltar, depois) {
+  const btn = $('#dhx_pv'), e = $('#dhx_err');
+  if (btn) { btn.disabled = true; btn.textContent = 'Lendo o servidor…'; }
+  const p = await api('/api/dhcp/previa', {method: 'POST', body: JSON.stringify({server: DHCP.srv, ...corpo})});
+  if (btn) { btn.disabled = false; btn.textContent = 'Gerar prévia'; }
+  if (!p.ok) { if (e) { e.textContent = p.erro; e.hidden = false; } return; }
+  const ic = {ok: ['✓', 'var(--up)'], aviso: ['!', 'var(--stby)'], bloqueio: ['✕', 'var(--down)']};
+  dhcpDlg(`<div><div class="aviso">PRÉVIA DA MUDANÇA</div><h3 style="margin:4px 0 0">${esc(p.titulo)}</h3><div class="sub">Nada foi alterado ainda. Confira e confirme para aplicar em <b class="m">${esc(p.servidor.nome)}</b>.</div></div>
+    <div class="dh-itens">${p.itens.map(i => `<span class="sub">${esc(i.rot)}</span><span class="m">${esc(i.val)}</span>`).join('')}</div>
+    <div><div class="sub" style="margin-bottom:6px">O que o Phantom conferiu no servidor</div><div class="dh-cks">${p.checagens.map(c => `<div class="dh-ck ck-${c.nivel}"><span style="background:${ic[c.nivel][1]}">${ic[c.nivel][0]}</span><div>${esc(c.texto)}</div></div>`).join('')}</div></div>
+    <div><div class="sub" style="margin-bottom:6px">Comandos que serão executados</div><div class="dn-prev" style="color:#79c0ff;word-break:normal;overflow-wrap:break-word">${esc(p.comandos.join('\n'))}</div></div>
+    ${p.pode ? `<label class="f"><span>Número da mudança / ticket <span class="falhou">*</span></span><input class="in m" id="dhx_tk" placeholder="CHG0123456" autocomplete="off"></label>
+      ${p.senha ? `<label class="f"><span>Sua senha <span class="falhou">*</span></span><input class="in" id="dhx_sn" type="password" autocomplete="current-password"></label>` : ''}`
+      : '<div class="card" style="border-color:#6e2b28;background:#2b1413;margin:0">Há um impedimento na checagem acima. Corrija os dados e gere a prévia de novo.</div>'}
+    <div id="dhx_err" class="falhou" hidden></div>
+    <div style="display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap"><button class="btn" id="dhx_volta">← Voltar e editar</button>
+      <div style="display:flex;gap:10px"><button class="btn" data-fechar>Cancelar</button>${p.pode ? `<button class="btn ${p.acao === 'excluir_reserva' ? 'pri' : 'ok'}" id="dhx_ok">Confirmar e aplicar</button>` : ''}</div></div>`, '700px');
+  $('#dhx_volta').onclick = voltar;
+  if (!p.pode) return;
+  setTimeout(() => $('#dhx_tk')?.focus(), 40);
+  $('#dhx_ok').onclick = async () => {
+    const tk = $('#dhx_tk').value.trim(), er = $('#dhx_err');
+    if (!tk) { er.textContent = 'Preencha o número da mudança / ticket (ex.: CHG0123456).'; er.hidden = false; $('#dhx_tk').focus(); return; }
+    if (p.senha && !$('#dhx_sn').value) { er.textContent = 'Digite a sua senha para confirmar.'; er.hidden = false; $('#dhx_sn').focus(); return; }
+    $('#dhx_ok').disabled = true; $('#dhx_ok').textContent = 'Aplicando…';
+    const r = await api('/api/dhcp/aplicar', {method: 'POST', body: JSON.stringify({token: p.token, ticket: tk, senha: p.senha ? $('#dhx_sn').value : undefined})});
+    if (!r.ok) { $('#dhx_ok').disabled = false; $('#dhx_ok').textContent = 'Confirmar e aplicar'; er.textContent = r.erro; er.hidden = false; return; }
+    fechar(); toast(`${r.titulo}: ${r.alvo}${r.replicado ? ' (replicado no parceiro de failover)' : ''}`);
+    if (depois) depois(r);
+  };
+}
+function dhcpRecarregar(r) {
+  if (location.hash.startsWith('#/dhcp/escopos/') && r && DHCP.escId === r.escopo) return viewDhcpEscopo(r.escopo);
+  if (r && r.escopo && location.hash.startsWith('#/dhcp/escopos')) { location.hash = '#/dhcp/escopos/' + r.escopo; return; }
+  rota();
+}
+async function dhcpEscoposOpcoes() {
+  if (!DHCP.lista || DHCP.lista.servidor.id !== DHCP.srv) DHCP.lista = await api(`/api/dhcp/painel?server=${DHCP.srv}&dias=1`);
+  return (DHCP.lista.escopos || []).slice().sort((a, b) => a.id.split('.').map(Number).reduce((s, v, i) => s || v - b.id.split('.').map(Number)[i], 0));
+}
+async function dhcpReservar(ini) {
+  if (!DHCP.info.operador) return toast('Seu perfil é só de leitura.', true);
+  const st = {escopo: ini.escopo || '', ip: ini.ip || '', mac: ini.mac || '', nome: ini.nome || '', desc: ''};
+  const E = await dhcpEscoposOpcoes();
+  if (!st.escopo && E.length === 1) st.escopo = E[0].id;
+  const ler = () => { st.escopo = $('#dhx_e').value; st.ip = $('#dhx_ip').value.trim(); st.mac = $('#dhx_mac').value.trim(); st.nome = $('#dhx_n').value.trim(); st.desc = $('#dhx_d').value.trim(); };
+  const desenhar = () => {
+    dhcpDlg(`${dhcpCab('NOVA MUDANÇA DHCP', 'Reservar IP')}
+      <label class="f"><span>Escopo <span class="falhou">*</span></span><select class="in m" id="dhx_e"><option value="">Escolha o escopo</option>${E.map(e => `<option value="${esc(e.id)}" ${e.id === st.escopo ? 'selected' : ''}>${esc(e.id)} · ${esc(e.nome)} (${esc(e.inicio)} – ${esc(e.fim)})</option>`).join('')}</select></label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="f"><span>IP <span class="falhou">*</span></span><input class="in m" id="dhx_ip" value="${esc(st.ip)}" placeholder="10.10.10.50" inputmode="decimal" autocomplete="off"></label>
+        <label class="f"><span>MAC / Client ID <span class="falhou">*</span></span><input class="in m" id="dhx_mac" value="${esc(st.mac)}" placeholder="08-00-27-46-7D-48" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label></div>
+      <label class="f"><span>Nome da reserva <span class="falhou">*</span></span><input class="in" id="dhx_n" value="${esc(st.nome)}" placeholder="impressora-andar2" autocomplete="off"></label>
+      <label class="f"><span>Descrição</span><input class="in" id="dhx_d" value="${esc(st.desc)}" placeholder="opcional" autocomplete="off"></label>
+      <div id="dhx_err" class="falhou" hidden></div>
+      <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn ok" id="dhx_pv">Gerar prévia</button></div>`);
+    $('#dlg').querySelectorAll('input,select').forEach(i => i.addEventListener('input', () => { $('#dhx_err').hidden = true; }));
+    $('#dlg').querySelectorAll('input').forEach(i => i.addEventListener('keydown', ev => { if (ev.key === 'Enter') $('#dhx_pv').click(); }));
+    $('#dhx_pv').onclick = () => {
+      ler(); const er = $('#dhx_err');
+      const falta = !st.escopo ? ['Escolha o escopo.', 'dhx_e'] : !st.ip ? ['Informe o IP.', 'dhx_ip'] : !st.mac ? ['Informe o MAC / Client ID.', 'dhx_mac'] : !st.nome ? ['Informe o nome da reserva.', 'dhx_n'] : null;
+      if (falta) { er.textContent = falta[0]; er.hidden = false; $('#' + falta[1]).focus(); return; }
+      dhcpPrevia({acao: 'reservar', ...st}, desenhar, dhcpRecarregar);
+    };
+    setTimeout(() => $(st.escopo ? (st.ip ? '#dhx_n' : '#dhx_ip') : '#dhx_e')?.focus(), 40);
+  };
+  desenhar();
+}
+function dhcpExcluirReserva(escopo, ip) {
+  if (!DHCP.info.operador) return toast('Seu perfil é só de leitura.', true);
+  dhcpDlg(`${dhcpCab('NOVA MUDANÇA DHCP', 'Excluir reserva')}<div class="sub">Lendo a reserva de <span class="m">${esc(ip)}</span>…</div><div id="dhx_err" class="falhou" hidden></div>`);
+  dhcpPrevia({acao: 'excluir_reserva', escopo, ip}, fechar, dhcpRecarregar);
+}
+function dhcpCriarEscopo() {
+  if (!DHCP.info.operador) return toast('Seu perfil é só de leitura.', true);
+  const st = {nome: '', desc: '', inicio: '', fim: '', mascara: '255.255.255.0', gateway: '', dns: '', dominio: '', lease_horas: 192, exclusoes: [], ativar: true};
+  const ler = () => {
+    ['nome', 'desc', 'inicio', 'fim', 'mascara', 'gateway', 'dns', 'dominio'].forEach(k => { st[k] = $('#dhx_' + k).value.trim(); });
+    st.lease_horas = +$('#dhx_ld').value * 24 + +$('#dhx_lh').value; st.ativar = $('#dhx_at').checked;
+    st.exclusoes = [...document.querySelectorAll('.dhx-ex')].map(r => ({inicio: r.querySelector('[data-a]').value.trim(), fim: r.querySelector('[data-b]').value.trim()}));
+  };
+  const rede = () => { try { const ip = st.inicio.split('.').map(Number), m = (st.mascara.startsWith('/') || /^\d+$/.test(st.mascara)) ? (p => [0, 1, 2, 3].map(i => Math.max(0, Math.min(8, p - i * 8))).map(b => 256 - 2 ** (8 - b)))(+st.mascara.replace('/', '')) : st.mascara.split('.').map(Number);
+    if (ip.length !== 4 || m.length !== 4 || [...ip, ...m].some(v => isNaN(v) || v < 0 || v > 255)) return ''; return ip.map((v, i) => v & m[i]).join('.') + '/' + m.reduce((a, o) => a + o.toString(2).split('1').length - 1, 0); } catch (_) { return ''; } };
+  const desenhar = () => {
+    const ld = Math.floor(st.lease_horas / 24), lh = st.lease_horas % 24;
+    dhcpDlg(`${dhcpCab('NOVA MUDANÇA DHCP', 'Criar escopo')}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="f"><span>Nome do escopo <span class="falhou">*</span></span><input class="in" id="dhx_nome" value="${esc(st.nome)}" placeholder="VLAN30-USUARIOS" autocomplete="off"></label>
+        <label class="f"><span>Descrição</span><input class="in" id="dhx_desc" value="${esc(st.desc)}" placeholder="opcional" autocomplete="off"></label></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px"><label class="f"><span>IP inicial <span class="falhou">*</span></span><input class="in m" id="dhx_inicio" value="${esc(st.inicio)}" placeholder="10.10.30.100" inputmode="decimal" autocomplete="off"></label>
+        <label class="f"><span>IP final <span class="falhou">*</span></span><input class="in m" id="dhx_fim" value="${esc(st.fim)}" placeholder="10.10.30.200" inputmode="decimal" autocomplete="off"></label>
+        <label class="f"><span>Máscara <span class="falhou">*</span></span><input class="in m" id="dhx_mascara" value="${esc(st.mascara)}" placeholder="255.255.255.0 ou /24" autocomplete="off"></label></div>
+      <div class="sub" id="dhx_rede" style="margin-top:-4px"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px"><label class="f"><span>Gateway (opção 3)</span><input class="in m" id="dhx_gateway" value="${esc(st.gateway)}" placeholder="10.10.30.1" inputmode="decimal" autocomplete="off"></label>
+        <label class="f"><span>DNS (opção 6)</span><input class="in m" id="dhx_dns" value="${esc(st.dns)}" placeholder="10.10.10.1, 10.10.10.2" autocomplete="off"></label>
+        <label class="f"><span>Domínio (opção 15)</span><input class="in m" id="dhx_dominio" value="${esc(st.dominio)}" placeholder="lab.local" autocapitalize="off" autocomplete="off"></label></div>
+      <div style="display:grid;grid-template-columns:auto auto 1fr;gap:10px;align-items:end"><label class="f"><span>Lease: dias</span><input class="in m" id="dhx_ld" type="number" min="0" max="999" value="${ld}" style="width:100px"></label>
+        <label class="f"><span>horas</span><input class="in m" id="dhx_lh" type="number" min="0" max="23" value="${lh}" style="width:90px"></label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:14px;min-height:44px"><input type="checkbox" id="dhx_at" ${st.ativar ? 'checked' : ''}> Ativar o escopo após criar</label></div>
+      <div style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--ink2)"><span>Exclusões (faixas que o DHCP não entrega)</span>
+        ${st.exclusoes.map((x, i) => `<div class="dhx-ex" style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px"><input class="in m" data-a value="${esc(x.inicio)}" placeholder="início" aria-label="Início da exclusão"><input class="in m" data-b value="${esc(x.fim)}" placeholder="fim" aria-label="Fim da exclusão"><button class="btn" data-rex="${i}" aria-label="Tirar exclusão">✕</button></div>`).join('')}
+        <button class="btn peq" id="dhx_aex" style="align-self:flex-start">+ Adicionar exclusão</button></div>
+      <div id="dhx_err" class="falhou" hidden></div>
+      <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn ok" id="dhx_pv">Gerar prévia</button></div>`, '720px');
+    const mostraRede = () => { ler(); const r = rede(); $('#dhx_rede').innerHTML = r ? `Rede do escopo: <b class="m" style="color:var(--ink)">${esc(r)}</b>` : ''; };
+    $('#dlg').querySelectorAll('input').forEach(i => i.addEventListener('input', () => { $('#dhx_err').hidden = true; mostraRede(); }));
+    mostraRede();
+    $('#dhx_aex').onclick = () => { ler(); st.exclusoes.push({inicio: '', fim: ''}); desenhar(); document.querySelectorAll('.dhx-ex [data-a]')[st.exclusoes.length - 1].focus(); };
+    $('#dlg').querySelectorAll('[data-rex]').forEach(b => b.onclick = () => { ler(); st.exclusoes.splice(+b.dataset.rex, 1); desenhar(); });
+    $('#dhx_pv').onclick = () => {
+      ler(); const er = $('#dhx_err');
+      const falta = !st.nome ? ['Informe o nome do escopo.', 'dhx_nome'] : !st.inicio ? ['Informe o IP inicial.', 'dhx_inicio'] : !st.fim ? ['Informe o IP final.', 'dhx_fim'] : !st.mascara ? ['Informe a máscara.', 'dhx_mascara'] : !st.lease_horas ? ['O lease precisa ter pelo menos 1 hora.', 'dhx_lh'] : null;
+      if (falta) { er.textContent = falta[0]; er.hidden = false; $('#' + falta[1]).focus(); return; }
+      dhcpPrevia({acao: 'criar_escopo', ...st, dns: st.dns.split(/[\s,;]+/).filter(Boolean), exclusoes: st.exclusoes.filter(x => x.inicio)}, desenhar, r => { DHCP.lista = null; dhcpRecarregar(r); });
+    };
+    setTimeout(() => $('#dhx_nome')?.focus(), 40);
+  };
+  desenhar();
+}
+
+// ---------- Histórico
+async function viewDhcpHistorico() {
+  const H = DHCP.hist;
+  if (!$('#dhh')) {
+    $('#view').innerHTML = `<div class="wrap" style="max-width:1280px">
+      <div class="topo"><div><div class="sub"><a href="#/dhcp" style="text-decoration:none">DHCP</a></div><h1 style="margin-top:4px">Histórico</h1><div class="sub" id="dhh_q" style="margin-top:2px">Carregando…</div></div></div>
+      <div class="busca"><div class="bcampo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="dhh_b" type="search" placeholder="Buscar: IP, MAC, escopo, ticket, usuário…" aria-label="Buscar no histórico" value="${esc(H.busca)}" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+        <div class="pills bfil" style="align-items:center"><select class="in" id="dhh_a" style="width:auto;min-height:38px" aria-label="Ação"><option value="">Todas as ações</option></select><select class="in" id="dhh_u" style="width:auto;min-height:38px" aria-label="Usuário"><option value="">Todos os usuários</option></select>
+        <input class="in" id="dhh_de" type="date" value="${esc(H.de)}" style="width:auto;min-height:38px" aria-label="De"><input class="in" id="dhh_ate" type="date" value="${esc(H.ate)}" style="width:auto;min-height:38px" aria-label="Até"></div></div>
+      <section class="card" id="dhh"><div class="vazio">Carregando…</div></section><div id="dhh_pg" style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap"></div></div>`;
+    let t; $('#dhh_b').oninput = () => { clearTimeout(t); t = setTimeout(() => { H.busca = $('#dhh_b').value; H.pagina = 1; viewDhcpHistorico(); }, 300); };
+    [['dhh_a', 'acao'], ['dhh_u', 'usuario'], ['dhh_de', 'de'], ['dhh_ate', 'ate']].forEach(([id, k]) => $('#' + id).onchange = () => { H[k] = $('#' + id).value; H.pagina = 1; viewDhcpHistorico(); });
+  }
+  const qs = new URLSearchParams(Object.entries(H).filter(([, v]) => v !== '' && v != null));
+  const d = await api('/api/dhcp/historico?' + qs);
+  if (!$('#dhh')) return;
+  if (!d.ok) { $('#dhh').innerHTML = `<div class="falhou">${esc(d.erro)}</div>`; return; }
+  $('#dhh_a').innerHTML = '<option value="">Todas as ações</option>' + d.acoes.map(a => `<option value="${esc(a)}" ${a === H.acao ? 'selected' : ''}>${esc(dhcpAcaoRot(a))}</option>`).join('');
+  $('#dhh_u').innerHTML = '<option value="">Todos os usuários</option>' + d.usuarios.map(u => `<option value="${esc(u)}" ${u === H.usuario ? 'selected' : ''}>${esc(u)}</option>`).join('');
+  $('#dhh_q').textContent = `${nfmt(d.total)} mudança(s) feitas pelo Phantom`;
+  const det = r => { const x = r.det || {};
+    if (r.acao === 'reservou IP no DHCP' || r.acao === 'excluiu reserva DHCP') return `${esc(x.mac || '')}${x.nome ? ' · ' + esc(x.nome) : ''}`;
+    if (r.acao === 'criou escopo DHCP') return `${esc(x.nome || '')} · ${esc(x.inicio || '')} – ${esc(x.fim || '')}${x.gateway ? ' · gw ' + esc(x.gateway) : ''}`;
+    if (r.acao === 'alterou limites do DHCP') return `atenção ${esc(String((x.depois || {}).atencao))}% · crítico ${esc(String((x.depois || {}).critico))}%`;
+    return ''; };
+  $('#dhh').innerHTML = d.itens.length ? `<div class="tw"><table class="u" style="width:100%"><thead><tr><th>Quando</th><th>Usuário</th><th>Ação</th><th>Alvo</th><th>Detalhe</th><th>Servidor</th><th>Ticket</th><th>Resultado</th></tr></thead><tbody>${d.itens.map(r =>
+    `<tr><td class="m">${esc(r.quando.slice(8, 10) + '/' + r.quando.slice(5, 7) + '/' + r.quando.slice(0, 4) + ' ' + r.quando.slice(11, 16))}</td><td>${esc(r.usuario)}</td><td>${esc(dhcpAcaoRot(r.acao))}</td><td class="m">${r.det.escopo && r.acao !== 'criou escopo DHCP' ? `<a href="#/dhcp/escopos/${esc(r.det.escopo)}">${esc(r.alvo)}</a>` : esc(r.alvo)}</td><td class="sub m" style="font-size:12.5px">${det(r)}</td><td class="m">${esc(r.det.servidor || '')}</td><td class="m">${esc(r.det.ticket || '')}</td>
+    <td>${r.ok ? '<span style="color:var(--up)">aplicado</span>' : `<span style="color:var(--down)" data-dica="${esc(r.det.erro || '')}">falhou</span>`}</td></tr>`).join('')}</tbody></table></div>` : '<div class="vazio">Nenhuma mudança encontrada.</div>';
+  $('#dhh_pg').innerHTML = d.paginas > 1 ? Array.from({length: d.paginas}, (_, i) => i + 1).filter(p => p === 1 || p === d.paginas || Math.abs(p - d.pagina) <= 2).map(p => `<button class="pill ${p === d.pagina ? 'sel' : ''}" data-dhp="${p}" style="min-height:36px">${p}</button>`).join('') : '';
+  $('#dhh_pg').querySelectorAll('[data-dhp]').forEach(b => b.onclick = () => { H.pagina = +b.dataset.dhp; viewDhcpHistorico(); window.scrollTo(0, 0); });
+  dashDicas('#dhh');
+}
+
+// ---------- Configuração (só admin)
+async function viewDhcpConfig() {
+  if (EU.perfil !== 'admin') { location.replace('#/dhcp'); return; }
+  await dhcpInfo();
+  if (!location.hash.startsWith('#/dhcp/config')) return;
+  const I = DHCP.info, S = I.servidores || [];
+  $('#view').innerHTML = `<div class="wrap" style="max-width:1000px">
+    <div class="topo"><div><div class="sub">DHCP</div><h1 style="margin-top:4px">Configuração</h1><div class="sub">Servidores DHCP (Windows Server com a função DHCP) e limites de alerta de ocupação.</div></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn ok" id="dhc_add">+ Cadastrar servidor</button></div></div>
+    ${dhcpAvisoConta()}
+    <section class="card dcard"><h2>Servidores</h2>${S.length ? `<div class="tw"><table class="u" style="width:100%"><thead><tr><th>Nome</th><th>Host (gerência)</th><th>Conexão</th><th></th></tr></thead><tbody>${S.map(x => `<tr><td><b class="m">${esc(x.nome)}</b></td><td class="m">${esc(x.host)}</td><td id="dhc_t${x.id}" class="sub">não testada</td>
+      <td style="text-align:right;white-space:nowrap"><button class="btn peq" data-dht="${x.id}">Testar</button> <button class="btn peq" data-dhe="${x.id}">Editar</button> <button class="btn peq" data-dhr="${x.id}" style="color:var(--down)">Remover</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="vazio">Nenhum servidor DHCP cadastrado.</div>'}
+      <div class="sub" style="font-size:12.5px">Conexão por ${I.modo === 'winrm' ? 'WinRM (porta 5985)' : 'PowerShell local (Invoke-Command)'} com a conta <span class="m">DHCP_USUARIO</span> do arquivo de configuração${I.conta ? '' : ' (não preenchida)'}. Coleta de ocupação e contadores ${I.coleta_min ? 'a cada ' + I.coleta_min + ' min' : 'desligada'}.</div></section>
+    <section class="card dcard"><h2>Limites de alerta de ocupação</h2>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end"><label class="f"><span>Atenção a partir de (%)</span><input class="in m" id="dhc_at" type="number" min="1" max="99" value="${I.atencao}" style="width:140px"></label>
+        <label class="f"><span>Crítico a partir de (%)</span><input class="in m" id="dhc_cr" type="number" min="2" max="100" value="${I.critico}" style="width:140px"></label>
+        <button class="btn ok" id="dhc_sl" style="min-height:44px">Salvar</button></div><div id="dhc_err" class="falhou" hidden></div></section></div>`;
+  $('#dhc_add').onclick = () => dhcpSrvEditar(null);
+  document.querySelectorAll('[data-dhe]').forEach(b => b.onclick = () => dhcpSrvEditar(S.find(x => x.id === +b.dataset.dhe)));
+  document.querySelectorAll('[data-dhr]').forEach(b => b.onclick = async () => {
+    const s = S.find(x => x.id === +b.dataset.dhr);
+    dialogo(`<div><div class="aviso">REMOVER SERVIDOR</div><h3 style="margin:4px 0 0">Remover ${esc(s.nome)}?</h3><div class="sub">O servidor sai do Phantom. Nada é alterado no Windows Server e o histórico de mudanças continua.</div></div>
+      <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn pri" id="dhc_rm">Remover</button></div>`);
+    $('#dhc_rm').onclick = async () => { const r = await api('/api/dhcp/servidores/' + s.id, {method: 'DELETE'}); fechar(); if (!r.ok) return toast(r.erro, true); toast(`${s.nome} removido`); viewDhcpConfig(); };
+  });
+  document.querySelectorAll('[data-dht]').forEach(b => b.onclick = async () => {
+    const c = $('#dhc_t' + b.dataset.dht); c.className = 'sub'; c.textContent = 'testando…'; b.disabled = true;
+    const r = await api(`/api/dhcp/servidores/${b.dataset.dht}/testar`, {method: 'POST'}); b.disabled = false;
+    c.className = r.ok ? '' : 'falhou'; c.innerHTML = r.ok ? `<span style="color:var(--up)">ok</span> · ${nfmt(r.escopos)} escopo(s) · serviço ${esc(r.servico)} · ${nfmt(r.ms)} ms` : esc(r.erro);
+  });
+  $('#dhc_sl').onclick = async () => {
+    const r = await api('/api/dhcp/config', {method: 'POST', body: JSON.stringify({atencao: +$('#dhc_at').value, critico: +$('#dhc_cr').value})});
+    if (!r.ok) { $('#dhc_err').textContent = r.erro; $('#dhc_err').hidden = false; return; }
+    $('#dhc_err').hidden = true; toast('Limites salvos');
+  };
+}
+function dhcpSrvEditar(s) {
+  dialogo(`<div><div class="aviso">${s ? 'EDITAR SERVIDOR' : 'NOVO SERVIDOR'}</div><h3 style="margin:4px 0 0">${s ? 'Editar ' + esc(s.nome) : 'Cadastrar servidor DHCP'}</h3></div>
+    <label class="f"><span>Nome <span class="falhou">*</span></span><input class="in m" id="dhs_n" value="${esc(s ? s.nome : '')}" placeholder="SPLIMA01" autocomplete="off"></label>
+    <label class="f"><span>IP ou hostname de gerência <span class="falhou">*</span></span><input class="in m" id="dhs_h" value="${esc(s ? s.host : '')}" placeholder="192.168.68.65" autocomplete="off" autocapitalize="off"></label>
+    <div id="dhs_err" class="falhou" hidden></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn" data-fechar>Cancelar</button><button class="btn ok" id="dhs_ok">${s ? 'Salvar' : 'Cadastrar'}</button></div>`);
+  $('#dlg .box').style.maxWidth = '480px';
+  $('#dhs_h').onkeydown = e => { if (e.key === 'Enter') $('#dhs_ok').click(); };
+  $('#dhs_ok').onclick = async () => {
+    const r = await api('/api/dhcp/servidores', {method: 'POST', body: JSON.stringify({id: s ? s.id : undefined, nome: $('#dhs_n').value.trim(), host: $('#dhs_h').value.trim()})});
+    if (!r.ok) { $('#dhs_err').textContent = r.erro; $('#dhs_err').hidden = false; return; }
+    fechar(); toast(s ? 'Servidor atualizado' : 'Servidor cadastrado'); viewDhcpConfig();
+  };
+  setTimeout(() => $('#dhs_n').focus(), 40);
+}
 // ---------------------------------------------------------------- Equinix › Dashboard (energia e temperatura dos relatórios da Equinix)
 const EQX = {ibx: '', dias: 30, d: null, jan: null, pilha: []};
 const EQX_COR = ['#58a6ff', '#a371f7', '#2ee6d6', '#f0855e', '#d2a8ff', '#3fb984'];
@@ -11862,7 +12342,7 @@ $('#btsenha').onclick = () => {
     if (!d.ok) return e(d.erro); fechar(); toast('Senha trocada. Outras sessões abertas foram encerradas.');
   };
 };
-const PHANTOM_BUILD_UI = 183;  // build desta interface (o do servidor vem em /api/sessao)
+const PHANTOM_BUILD_UI = 184;  // build desta interface (o do servidor vem em /api/sessao)
 $('#btsobre').onclick = async () => {
   const m = $('#tb_menu'); if (m) m.hidden = true;
   const s = await api('/api/sessao').catch(() => ({}));
@@ -14106,7 +14586,7 @@ async function iniciar() {
   $('#lg_cfg_lnk').hidden = EU.perfil !== 'admin';
   $('#dom_cfg_lnk').hidden = EU.perfil !== 'admin';
   $('#eqx_cfg_lnk').hidden = EU.perfil !== 'admin';
-  ['#f5_cfg_lnk', '#aci_cfg_lnk', '#dns_cfg_lnk'].forEach(k => { $(k).hidden = EU.perfil !== 'admin'; });
+  ['#f5_cfg_lnk', '#aci_cfg_lnk', '#dns_cfg_lnk', '#dhcp_cfg_lnk'].forEach(k => { $(k).hidden = EU.perfil !== 'admin'; });
   $('#sys_api_lnk').hidden = EU.perfil !== 'admin';
   $('#eunome').textContent = EU.nome || EU.usuario; $('#euperfil').textContent = PERFIL[EU.perfil];
   $('#euav').textContent = (EU.nome || EU.usuario).trim().slice(0, 1).toUpperCase();

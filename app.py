@@ -20,9 +20,9 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
-PHANTOM_VERSAO = "1.27.1"
-PHANTOM_BUILD = 183
-PHANTOM_BUILD_DATA = "2027-01-01"
+PHANTOM_VERSAO = "1.28.0"
+PHANTOM_BUILD = 184
+PHANTOM_BUILD_DATA = "2027-01-02"
 import hashlib
 import hmac
 import secrets
@@ -371,6 +371,7 @@ CFG_PADRAO = {
     "dom_namecheap_url": "https://api.namecheap.com/xml.response",
     "ferr_rdap_url": "https://rdap.org",
     "lg_ativo": "1", "lg_intervalo_min": "15", "lg_asns": "", "lg_url": "https://stat.ripe.net",
+    "dhcp_conf": "",  # DHCP: JSON com servidores DHCP cadastrados e limites de alerta de ocupação
     "fp_conf": "",  # Looking Glass › Feed Privado: JSON com roteadores de borda, sessões, prefixos, destinos e intervalos
     "wifi_dash_ativo": "1", "wifi_dash_intervalo_min": "5", "wifi_dash_intervalo_seg": "",  # Wi-Fi › Dashboard: coletor da visão geral
     "cloud_ativo": "1", "cloud_intervalo_min": "5", "cloud_aws": "1", "cloud_azure": "1", "cloud_akamai": "1", "cloud_cloudflare": "1",
@@ -1005,6 +1006,7 @@ SAUDE_TRAB = {  # trabalhador -> (nome exibido, segundos sem batimento até cons
     "links-monitor": ("Monitoramento de links", 600), "webhook": ("Envio de eventos (despacho)", 120),
     "syslog-supervisor": ("Supervisor do coletor de syslog", 120), "syslog": ("Envio de logs por syslog", 180),
     "backup-diario": ("Backup diário e certificado", 1800), "dns-stats": ("Estatísticas de DNS", None),
+    "dhcp-coleta": ("DHCP: ocupação dos escopos e contadores", None),
     "cloud": ("Status das nuvens (AWS, Azure, Akamai e Cloudflare)", 2400),
     "looking-glass": ("Looking Glass (RIPEstat)", 18000),
     "feed-privado": ("Feed Privado (roteadores de borda)", 600),
@@ -1021,6 +1023,8 @@ def saude_trabalhadores():
         b = _batidas.get(k, {"t": 0, "det": ""})
         if k == "dns-stats":
             lim = max(600, DNS_STATS_MIN * 60 * 3 + 300) if DNS_STATS_MIN > 0 else None
+        if k == "dhcp-coleta":
+            lim = max(600, DHCP_COLETA_MIN * 60 * 3 + 300) if DHCP_COLETA_MIN > 0 else None
         if b.get("off"):
             est = "desligado"
         elif k not in vivos:
@@ -7349,7 +7353,7 @@ async def backup_restaurar(req):
 
 # ---------------------------------------------------------------- telas de integração e log do sistema
 CATEG_ROTULO = {"acesso": "Acesso", "circuitos": "Circuitos", "usuarios": "Usuários", "autenticacao": "Autenticação", "backup": "Backup",
-                "integracoes": "Integrações", "certificado": "Certificado", "seguranca": "Segurança", "api": "APIs", "f5": "F5", "dns": "DNS"}
+                "integracoes": "Integrações", "certificado": "Certificado", "seguranca": "Segurança", "api": "APIs", "f5": "F5", "dns": "DNS", "dhcp": "DHCP"}
 
 
 async def auditoria_lista(req):
@@ -16647,6 +16651,880 @@ async def dns_alterar(req):
     return j({"ok": True, "fqdn": fqdn})
 
 
+# ---------------------------------------------------------------- Módulo DHCP (Windows Server DHCP por WinRM)
+# Mesmo caminho do módulo DNS: o Phantom roda os cmdlets do módulo DhcpServer do PowerShell no servidor DHCP.
+#   · Phantom no Windows (iniciar.py): powershell.exe local + Invoke-Command -ComputerName <servidor>.
+#   · Phantom no Linux/Docker: WinRM direto no servidor (pywinrm).
+# Mudanças (criar escopo, reservar IP, excluir reserva) passam sempre por uma prévia: o Phantom lê o servidor, mostra o que
+# vai ser feito e o que conferiu, e só aplica com a confirmação (ticket; excluir reserva também pede a senha).
+# Conta de serviço no .env:  DHCP_USUARIO=SERVIDOR\conta  DHCP_SENHA=...   (grupos DHCP Administrators e Remote Management Users)
+#   PHANTOM_DHCP_MODO=powershell|winrm · PHANTOM_DHCP_WINRM_HTTPS=1 · PHANTOM_DHCP_WINRM_TRANSPORTE=ntlm|kerberos|credssp
+#   PHANTOM_DHCP_COLETA_MIN=5 (ocupação dos escopos e contadores; 0 desliga)
+DHCP_TIMEOUT = 90
+DHCP_COLETA_MIN = int(os.environ.get("PHANTOM_DHCP_COLETA_MIN", "5") or 0)
+DHCP_DIAS = 90
+DHCP_CONTADORES = ("discovers", "offers", "requests", "acks", "naks", "declines", "releases", "informs")
+DHCP_NOME_RE = re.compile(r"[^\x00-\x1f'\"`$;|&<>]{1,80}")
+DHCP_MAC_RE = re.compile(r"[0-9a-f]{2}(-[0-9a-f]{2}){5,31}")
+
+
+class DhcpErro(Exception):
+    def __init__(self, msg, status=502):
+        super().__init__(msg)
+        self.status = status
+
+
+def dhcp_tabelas():
+    with _db_lock, closing(conectar()) as c, c:
+        c.execute("CREATE TABLE IF NOT EXISTS dhcp_ocup_hora(servidor INTEGER NOT NULL, hora TEXT NOT NULL, escopo TEXT NOT NULL, "
+                  "em_uso INTEGER, em_uso_max INTEGER, livres INTEGER, reservados INTEGER, PRIMARY KEY(servidor, hora, escopo))")
+        c.execute("CREATE TABLE IF NOT EXISTS dhcp_stats_hora(servidor INTEGER NOT NULL, hora TEXT NOT NULL, metrica TEXT NOT NULL, "
+                  "valor INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(servidor, hora, metrica))")
+        c.execute("CREATE TABLE IF NOT EXISTS dhcp_ultimo(servidor INTEGER PRIMARY KEY, quando TEXT, dados TEXT)")
+
+
+def dhcp_conf(conf=None):
+    try:
+        d = json.loads((conf or cfg()).get("dhcp_conf") or "{}")
+    except ValueError:
+        d = {}
+    d.setdefault("servidores", [])
+    d["atencao"] = int(d.get("atencao") or 80)
+    d["critico"] = int(d.get("critico") or 95)
+    return d
+
+
+def dhcp_conf_salvar(d):
+    cfg_salvar({"dhcp_conf": json.dumps({"servidores": d["servidores"], "atencao": d["atencao"], "critico": d["critico"]}, ensure_ascii=False)})
+
+
+def dhcp_servidores():
+    return sorted(dhcp_conf()["servidores"], key=lambda s: s["nome"].lower())
+
+
+def dhcp_servidor(sid):
+    srv = dhcp_servidores()
+    try:
+        sid = int(sid)
+    except (TypeError, ValueError):
+        if not srv:
+            raise ValueError("Cadastre um servidor DHCP primeiro.")
+        return srv[0]
+    s = next((x for x in srv if x["id"] == sid), None)
+    if not s:
+        raise ValueError("Servidor DHCP não encontrado.")
+    return s
+
+
+def dhcp_conta():
+    u = (os.environ.get("DHCP_USUARIO") or os.environ.get("DHCP_WINRM_USUARIO") or "").strip()
+    p = os.environ.get("DHCP_SENHA") or os.environ.get("DHCP_WINRM_SENHA") or ""
+    return (u, p) if u and p else (None, None)
+
+
+def dhcp_modo():
+    m = os.environ.get("PHANTOM_DHCP_MODO", "").strip().lower()
+    if m in ("powershell", "winrm"):
+        return m
+    return "powershell" if os.name == "nt" and shutil.which("powershell.exe") else "winrm"
+
+
+def dhcp_script_remoto(corpo_ps):
+    return ("$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n"
+            "try {\n    Import-Module DhcpServer -ErrorAction Stop\n"
+            + "\n".join("    " + l for l in corpo_ps.strip().splitlines()) +
+            "\n} catch {\n    [pscustomobject]@{ __erro = $_.Exception.Message } | ConvertTo-Json -Compress\n}\n")
+
+
+def dhcp_traduz(m):
+    t = m.lower()
+    if "invalidcredentials" in t or "credentials were rejected" in t:
+        return ("O servidor DHCP recusou o usuário ou a senha (DHCP_USUARIO / DHCP_SENHA). Use SERVIDOR\\usuario para conta local "
+                "ou DOMINIO\\usuario para conta do domínio.")
+    if "access is denied" in t or "acesso negado" in t or ("401" in t and "winrm" in t):
+        return ("Acesso negado no servidor DHCP: a conta de serviço precisa estar nos grupos DHCP Administrators e "
+                "Remote Management Users. " + m[:200])
+    if "was not loaded" in t or "no valid module file" in t:
+        return "O módulo DhcpServer não existe nesse servidor (ele precisa ter a função DHCP Server). " + m[:200]
+    if "winrm" in t or "wsman" in t or "cannot connect" in t or "trustedhosts" in t or "connecttimeout" in t or "max retries" in t:
+        return ("Não consegui falar com o servidor DHCP pelo WinRM (porta 5985). Confira se o WinRM está ligado "
+                "(Enable-PSRemoting) e o firewall. " + m[:200])
+    return m[:600]
+
+
+def dhcp_saida(txt):
+    linhas = [l.strip() for l in (txt or "").splitlines() if l.strip()]
+    for l in reversed(linhas):
+        if l[:1] in "[{":
+            try:
+                d = json.loads(l)
+            except ValueError:
+                continue
+            if isinstance(d, dict) and "__erro" in d:
+                raise DhcpErro(dhcp_traduz(str(d["__erro"])))
+            return d
+    raise DhcpErro("O servidor DHCP não devolveu resposta válida. " + (" ".join(linhas)[-300:] if linhas else ""))
+
+
+def dhcp_rodar(host, corpo_ps):
+    """Executa no servidor DHCP e devolve o JSON. Nunca põe a senha na linha de comando."""
+    remoto = dhcp_script_remoto(corpo_ps)
+    u, p = dhcp_conta()
+    if dhcp_modo() == "powershell":
+        local = ("$ErrorActionPreference = 'Stop'\n[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n"
+                 "try {\n  $p = @{ ComputerName = " + dns_q(host) + "; ErrorAction = 'Stop'; ScriptBlock = [scriptblock]::Create($env:PHANTOM_DHCP_SCRIPT) }\n"
+                 "  if ($env:PHANTOM_DHCP_U) { $p.Credential = New-Object System.Management.Automation.PSCredential($env:PHANTOM_DHCP_U, "
+                 "(ConvertTo-SecureString $env:PHANTOM_DHCP_P -AsPlainText -Force)) }\n"
+                 "  Invoke-Command @p\n} catch {\n  [pscustomobject]@{ __erro = $_.Exception.Message } | ConvertTo-Json -Compress\n}\n")
+        env = {**os.environ, "PHANTOM_DHCP_SCRIPT": remoto, "PHANTOM_DHCP_U": u or "", "PHANTOM_DHCP_P": p or ""}
+        enc = base64.b64encode(local.encode("utf-16-le")).decode()
+        try:
+            r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", enc], capture_output=True,
+                               text=True, encoding="utf-8", errors="replace", timeout=DHCP_TIMEOUT, env=env)
+        except FileNotFoundError:
+            raise DhcpErro("powershell.exe não encontrado. Use PHANTOM_DHCP_MODO=winrm no .env.")
+        except subprocess.TimeoutExpired:
+            raise DhcpErro(f"O servidor DHCP {host} não respondeu em {DHCP_TIMEOUT} s.")
+        return dhcp_saida(r.stdout + ("\n" + r.stderr if not r.stdout.strip() else ""))
+    if not u:
+        raise DhcpErro("Falta a conta de serviço do DHCP: preencha DHCP_USUARIO e DHCP_SENHA no .env e reinicie o Phantom.", 503)
+    try:
+        import winrm  # pywinrm
+    except ImportError:
+        raise DhcpErro("Falta o pacote pywinrm (refaça a imagem do Phantom com o requirements.txt).", 503)
+    https = os.environ.get("PHANTOM_DHCP_WINRM_HTTPS", "0").strip().lower() in ("1", "sim", "true", "on")
+    url = f"{'https' if https else 'http'}://{host}:{5986 if https else 5985}/wsman"
+    try:
+        s = winrm.Session(url, auth=(u, p), transport=os.environ.get("PHANTOM_DHCP_WINRM_TRANSPORTE", "ntlm").strip() or "ntlm",
+                          server_cert_validation="ignore" if os.environ.get("PHANTOM_DHCP_TLS_VERIFICAR", "1") in ("0", "false") else "validate",
+                          read_timeout_sec=DHCP_TIMEOUT + 10, operation_timeout_sec=DHCP_TIMEOUT)
+        r = s.run_ps(remoto)
+    except Exception as ex:
+        raise DhcpErro(dhcp_traduz(f"WinRM: {type(ex).__name__}: {ex}"))
+    return dhcp_saida(r.std_out.decode("utf-8", "replace") + "\n" + r.std_err.decode("utf-8", "replace"))
+
+
+# ---------- scripts (corpo que roda dentro do servidor DHCP)
+_PS_N = "function N($o, [string[]]$k) { foreach ($x in $k) { if ($o -and $o.$x -ne $null) { return $o.$x } }; return 0 }\n"
+
+
+def ps_dhcp_resumo():
+    return _PS_N + r"""$svc = Get-Service DHCPServer -ErrorAction SilentlyContinue
+$set = Get-DhcpServerSetting -ErrorAction SilentlyContinue
+$gs = Get-DhcpServerv4Statistics -ErrorAction SilentlyContinue
+$st = @{}; foreach ($x in @(Get-DhcpServerv4ScopeStatistics -ErrorAction SilentlyContinue)) { $st[$x.ScopeId.IPAddressToString] = $x }
+$fo = @{}; foreach ($f in @(Get-DhcpServerv4Failover -ErrorAction SilentlyContinue)) { foreach ($s in @($f.ScopeId)) { $fo[$s.IPAddressToString] = [pscustomobject]@{ nome = [string]$f.Name; parceiro = [string]$f.PartnerServer; modo = [string]$f.Mode; estado = [string]$f.State } } }
+$exc = @{}; foreach ($e in @(Get-DhcpServerv4ExclusionRange -ErrorAction SilentlyContinue)) { $k = $e.ScopeId.IPAddressToString; if (-not $exc[$k]) { $exc[$k] = New-Object System.Collections.ArrayList }; [void]$exc[$k].Add($e.StartRange.IPAddressToString + '-' + $e.EndRange.IPAddressToString) }
+$bind = @(Get-DhcpServerv4Binding -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ iface = [string]$_.InterfaceAlias; ip = $_.IPAddress.IPAddressToString; ativo = [bool]$_.BindingState } })
+$esc = @(foreach ($s in @(Get-DhcpServerv4Scope)) { $id = $s.ScopeId.IPAddressToString; $x = $st[$id]
+  [pscustomobject]@{ id = $id; nome = [string]$s.Name; mascara = $s.SubnetMask.IPAddressToString; inicio = $s.StartRange.IPAddressToString; fim = $s.EndRange.IPAddressToString
+    estado = [string]$s.State; lease = [int]$s.LeaseDuration.TotalSeconds; desc = [string]$s.Description
+    em_uso = [int](N $x 'AddressesInUse','InUse'); livres = [int](N $x 'AddressesFree','Free'); reservados = [int](N $x 'ReservedAddress','Reserved')
+    pendentes = [int](N $x 'PendingOffers','Pending'); exclusoes = @($exc[$id]); failover = $fo[$id] } })
+$cont = @{}; foreach ($k in 'Discovers','Offers','Requests','Acks','Naks','Declines','Releases','Informs') { $cont[$k.ToLower()] = [long](N $gs $k) }
+[pscustomobject]@{ servidor = $env:COMPUTERNAME; servico = [string]$svc.Status; autorizado = [bool]$set.IsAuthorized; dominio = [bool]$set.IsDomainJoined
+  conflitos = [int](N $set 'ConflictDetectionAttempts'); inicio = $(if ($gs -and $gs.ServerStartTime) { $gs.ServerStartTime.ToString('s') } else { '' })
+  cont = $cont; binding = $bind; escopos = $esc } | ConvertTo-Json -Depth 6 -Compress"""
+
+
+def ps_dhcp_escopo(eid):
+    return _PS_N + f"$id = {dns_q(eid)}\n" + r"""$s = Get-DhcpServerv4Scope -ScopeId $id
+$x = Get-DhcpServerv4ScopeStatistics -ScopeId $id -ErrorAction SilentlyContinue
+$dt = { param($v) if ($v) { ([datetime]$v).ToString('yyyy-MM-dd HH:mm:ss') } else { '' } }
+$lea = @(Get-DhcpServerv4Lease -ScopeId $id -AllLeases -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ ip = $_.IPAddress.IPAddressToString
+  mac = [string]$_.ClientId; nome = [string]$_.HostName; estado = [string]$_.AddressState; vence = (& $dt $_.LeaseExpiryTime); desc = [string]$_.Description } })
+$res = @(Get-DhcpServerv4Reservation -ScopeId $id -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ ip = $_.IPAddress.IPAddressToString
+  mac = [string]$_.ClientId; nome = [string]$_.Name; desc = [string]$_.Description; tipo = [string]$_.Type } })
+$exc = @(Get-DhcpServerv4ExclusionRange -ScopeId $id -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ inicio = $_.StartRange.IPAddressToString; fim = $_.EndRange.IPAddressToString } })
+$op = { param($l) @($l | ForEach-Object { [pscustomobject]@{ id = [int]$_.OptionId; nome = [string]$_.Name; valor = @($_.Value | ForEach-Object { [string]$_ }) } }) }
+$ope = & $op (Get-DhcpServerv4OptionValue -ScopeId $id -ErrorAction SilentlyContinue)
+$ops = & $op (Get-DhcpServerv4OptionValue -ErrorAction SilentlyContinue)
+$fo = Get-DhcpServerv4Failover -ScopeId $id -ErrorAction SilentlyContinue
+[pscustomobject]@{ id = $id; nome = [string]$s.Name; mascara = $s.SubnetMask.IPAddressToString; inicio = $s.StartRange.IPAddressToString; fim = $s.EndRange.IPAddressToString
+  estado = [string]$s.State; lease = [int]$s.LeaseDuration.TotalSeconds; desc = [string]$s.Description
+  em_uso = [int](N $x 'AddressesInUse','InUse'); livres = [int](N $x 'AddressesFree','Free'); reservados = [int](N $x 'ReservedAddress','Reserved'); pendentes = [int](N $x 'PendingOffers','Pending')
+  leases = $lea; reservas = $res; exclusoes = $exc; opcoes = $ope; opcoes_servidor = $ops
+  failover = $(if ($fo) { [pscustomobject]@{ nome = [string]$fo.Name; parceiro = [string]$fo.PartnerServer; modo = [string]$fo.Mode; estado = [string]$fo.State } } else { $null }) } | ConvertTo-Json -Depth 6 -Compress"""
+
+
+def ps_dhcp_estado_ip(eid, ip, mac):
+    """Lê o que a prévia de reservar/excluir precisa: reserva e lease no IP, reserva e lease do MAC no escopo."""
+    return (f"$id = {dns_q(eid)}; $ip = {dns_q(ip)}; $mac = {dns_q(mac or '')}\n" + r"""$s = Get-DhcpServerv4Scope -ScopeId $id
+$res = @(Get-DhcpServerv4Reservation -ScopeId $id -ErrorAction SilentlyContinue)
+$lea = @(Get-DhcpServerv4Lease -ScopeId $id -AllLeases -ErrorAction SilentlyContinue)
+$f = { param($o) if ($o) { [pscustomobject]@{ ip = $o.IPAddress.IPAddressToString; mac = [string]$o.ClientId; nome = $(if ($o.HostName) { [string]$o.HostName } else { [string]$o.Name }); estado = [string]$o.AddressState } } else { $null } }
+[pscustomobject]@{ nome = [string]$s.Name; inicio = $s.StartRange.IPAddressToString; fim = $s.EndRange.IPAddressToString; mascara = $s.SubnetMask.IPAddressToString
+  res_ip = (& $f ($res | Where-Object { $_.IPAddress.IPAddressToString -eq $ip } | Select-Object -First 1))
+  res_mac = $(if ($mac) { & $f ($res | Where-Object { ([string]$_.ClientId) -eq $mac } | Select-Object -First 1) } else { $null })
+  lease_ip = (& $f ($lea | Where-Object { $_.IPAddress.IPAddressToString -eq $ip -and ([string]$_.AddressState) -notlike '*Reservation*' } | Select-Object -First 1))
+  lease_mac = $(if ($mac) { & $f ($lea | Where-Object { ([string]$_.ClientId) -eq $mac -and ([string]$_.AddressState) -notlike '*Reservation*' } | Select-Object -First 1) } else { $null })
+  exclusoes = @(Get-DhcpServerv4ExclusionRange -ScopeId $id -ErrorAction SilentlyContinue | ForEach-Object { $_.StartRange.IPAddressToString + '-' + $_.EndRange.IPAddressToString })
+  failover = [bool](Get-DhcpServerv4Failover -ScopeId $id -ErrorAction SilentlyContinue) } | ConvertTo-Json -Depth 4 -Compress""")
+
+
+_PS_REPLICAR = ("$rep = $false\nif (Get-DhcpServerv4Failover -ScopeId $id -ErrorAction SilentlyContinue) { "
+                "Invoke-DhcpServerv4FailoverReplication -ScopeId $id -Force -ErrorAction SilentlyContinue | Out-Null; $rep = $true }\n")
+
+
+def ps_dhcp_criar_escopo(p):
+    l = [f"$id = {dns_q(p['id'])}",
+         f"Add-DhcpServerv4Scope -Name {dns_q(p['nome'])} -StartRange {dns_q(p['inicio'])} -EndRange {dns_q(p['fim'])} -SubnetMask {dns_q(p['mascara'])} "
+         f"-LeaseDuration ([TimeSpan]::FromSeconds({int(p['lease'])})) -State InActive" + (f" -Description {dns_q(p['desc'])}" if p.get("desc") else "") + " -ErrorAction Stop",
+         "try {"]
+    for a, b in p.get("exclusoes") or []:
+        l.append(f"  Add-DhcpServerv4ExclusionRange -ScopeId $id -StartRange {dns_q(a)} -EndRange {dns_q(b)} -ErrorAction Stop")
+    if p.get("gateway"):
+        l.append(f"  Set-DhcpServerv4OptionValue -ScopeId $id -Router {dns_q(p['gateway'])} -ErrorAction Stop")
+    if p.get("dns"):
+        l.append(f"  Set-DhcpServerv4OptionValue -ScopeId $id -DnsServer @({', '.join(dns_q(x) for x in p['dns'])}) -Force -ErrorAction Stop")
+    if p.get("dominio"):
+        l.append(f"  Set-DhcpServerv4OptionValue -ScopeId $id -DnsDomain {dns_q(p['dominio'])} -Force -ErrorAction Stop")
+    if p.get("ativar"):
+        l.append("  Set-DhcpServerv4Scope -ScopeId $id -State Active -ErrorAction Stop")
+    l += ["} catch { $e = $_.Exception.Message; Remove-DhcpServerv4Scope -ScopeId $id -Force -ErrorAction SilentlyContinue",
+          "  throw \"Nada foi criado (desfeito): $e\" }",
+          "[pscustomobject]@{ ok = $true; id = $id } | ConvertTo-Json -Compress"]
+    return "\n".join(l)
+
+
+def ps_dhcp_reservar(eid, ip, mac, nome, desc):
+    return (f"$id = {dns_q(eid)}\n"
+            f"Add-DhcpServerv4Reservation -ScopeId $id -IPAddress {dns_q(ip)} -ClientId {dns_q(mac)} -Name {dns_q(nome)}"
+            + (f" -Description {dns_q(desc)}" if desc else "") + " -ErrorAction Stop\n" + _PS_REPLICAR +
+            "[pscustomobject]@{ ok = $true; replicado = $rep } | ConvertTo-Json -Compress")
+
+
+def ps_dhcp_excluir_reserva(eid, ip):
+    return (f"$id = {dns_q(eid)}; $ip = {dns_q(ip)}\n"
+            "if (-not @(Get-DhcpServerv4Reservation -ScopeId $id -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress.IPAddressToString -eq $ip }).Count) "
+            "{ throw 'Reserva nao encontrada (pode ja ter sido removida).' }\n"
+            "Remove-DhcpServerv4Reservation -ScopeId $id -IPAddress $ip -ErrorAction Stop\n" + _PS_REPLICAR +
+            "[pscustomobject]@{ ok = $true; replicado = $rep } | ConvertTo-Json -Compress")
+
+
+# ---------- leitura (com o último resumo guardado para a tela abrir rápido)
+DHCP_CACHE = {}  # id do servidor -> (time.time(), resumo)
+DHCP_CACHE_S = 60
+
+
+def dhcp_resumo(srv, forcar=False):
+    c = DHCP_CACHE.get(srv["id"])
+    if not forcar and c and time.time() - c[0] < DHCP_CACHE_S:
+        return c[1]
+    d = uma_vez("dhcpr:" + srv["host"].lower(), lambda: dhcp_rodar(srv["host"], ps_dhcp_resumo()), reuso=5)
+    if not isinstance(d, dict):
+        raise DhcpErro("Resposta inesperada do servidor DHCP.")
+    d["escopos"] = dns_lista_lst(d.get("escopos"))
+    d["binding"] = dns_lista_lst(d.get("binding"))
+    for e in d["escopos"]:
+        e["exclusoes"] = [x for x in dns_lista_lst(e.get("exclusoes")) if x]
+        e["total"] = dhcp_total(e)
+    DHCP_CACHE[srv["id"]] = (time.time(), d)
+    return d
+
+
+def dhcp_total(e):
+    """Endereços distribuíveis do escopo: faixa menos exclusões."""
+    try:
+        n = int(ipaddress.ip_address(e["fim"])) - int(ipaddress.ip_address(e["inicio"])) + 1
+        for x in e.get("exclusoes") or []:
+            a, b = (x.split("-") + [x])[:2]
+            n -= int(ipaddress.ip_address(b)) - int(ipaddress.ip_address(a)) + 1
+        return max(n, 0)
+    except (ValueError, KeyError, TypeError):
+        return int(e.get("em_uso") or 0) + int(e.get("livres") or 0)
+
+
+def dhcp_cache_limpar(srv):
+    DHCP_CACHE.pop(srv["id"], None)
+
+
+# ---------- coleta periódica: ocupação por escopo (hora) e contadores do servidor (diferença por hora, como o DNS)
+DHCP_COLETA_ERRO = {}  # id do servidor -> (quando, mensagem)
+
+
+def dhcp_coletar(srv):
+    d = dhcp_resumo(srv, forcar=True)
+    agora_dt = datetime.now(FUSO)
+    hora = agora_dt.strftime("%Y-%m-%d %H")
+    with _db_lock, closing(conectar()) as c, c:
+        for e in d["escopos"]:
+            c.execute("INSERT INTO dhcp_ocup_hora(servidor, hora, escopo, em_uso, em_uso_max, livres, reservados) VALUES(?,?,?,?,?,?,?) "
+                      "ON CONFLICT(servidor, hora, escopo) DO UPDATE SET em_uso=excluded.em_uso, em_uso_max=MAX(em_uso_max, excluded.em_uso), "
+                      "livres=excluded.livres, reservados=excluded.reservados",
+                      (srv["id"], hora, e["id"], e["em_uso"], e["em_uso"], e["livres"], e["reservados"]))
+        r = c.execute("SELECT dados FROM dhcp_ultimo WHERE servidor=?", (srv["id"],)).fetchone()
+        ant = (json.loads(r["dados"]) if r else {}).get("cont_ult")
+        inicio = d.get("inicio", "")
+        atual = {k: int((d.get("cont") or {}).get(k) or 0) for k in DHCP_CONTADORES}
+        if ant:
+            reiniciou = bool(ant.get("_inicio") and inicio and ant["_inicio"] != inicio)
+            for k, v in atual.items():
+                a = ant.get(k)
+                dlt = v if (a is None or reiniciou or v < a) else v - a
+                if dlt > 0:
+                    c.execute("INSERT INTO dhcp_stats_hora(servidor, hora, metrica, valor) VALUES(?,?,?,?) "
+                              "ON CONFLICT(servidor, hora, metrica) DO UPDATE SET valor = valor + excluded.valor", (srv["id"], hora, k, dlt))
+        c.execute("INSERT OR REPLACE INTO dhcp_ultimo(servidor, quando, dados) VALUES(?,?,?)",
+                  (srv["id"], agora_dt.strftime("%Y-%m-%d %H:%M:%S"), json.dumps({"resumo": d, "cont_ult": {**atual, "_inicio": inicio}})))
+        lim = (agora_dt - timedelta(days=DHCP_DIAS)).strftime("%Y-%m-%d %H")
+        c.execute("DELETE FROM dhcp_ocup_hora WHERE hora < ?", (lim,))
+        c.execute("DELETE FROM dhcp_stats_hora WHERE hora < ?", (lim,))
+    return d
+
+
+def trabalhador_dhcp():
+    if DHCP_COLETA_MIN <= 0:
+        batida("dhcp-coleta", "desligado (PHANTOM_DHCP_COLETA_MIN=0)")
+        _batidas["dhcp-coleta"]["off"] = True
+        return
+    batida("dhcp-coleta")
+    time.sleep(40)
+    while True:
+        batida("dhcp-coleta")
+        for srv in dhcp_servidores():
+            try:
+                dhcp_coletar(srv)
+                DHCP_COLETA_ERRO.pop(srv["id"], None)
+            except Exception as ex:
+                DHCP_COLETA_ERRO[srv["id"]] = (agora(), str(ex)[:300])
+        time.sleep(DHCP_COLETA_MIN * 60)
+
+
+def dhcp_ultimo(sid):
+    with closing(conectar()) as c:
+        r = c.execute("SELECT quando, dados FROM dhcp_ultimo WHERE servidor=?", (sid,)).fetchone()
+    if not r:
+        return None, None
+    try:
+        return r["quando"], json.loads(r["dados"]).get("resumo")
+    except ValueError:
+        return r["quando"], None
+
+
+# ---------- APIs de leitura
+async def dhcp_info(req):
+    u, _ = dhcp_conta()
+    modo = dhcp_modo()
+    c = dhcp_conf()
+    return j({"ok": True, "servidores": dhcp_servidores(), "modo": modo, "conta": bool(u), "pronto": bool(u) or modo == "powershell",
+              "atencao": c["atencao"], "critico": c["critico"], "coleta_min": DHCP_COLETA_MIN,
+              "operador": pode(req, "operador"), "admin": pode(req, "admin")})
+
+
+def _dhcp_serie(sid, dias, escopo=None):
+    """Ocupação (soma dos escopos ou um escopo) e contadores por hora (1 dia) ou por dia (7/30 dias)."""
+    hoje = agora_sp()
+    if dias == 1:
+        rot = [(hoje - timedelta(hours=i)).strftime("%Y-%m-%d %H") for i in range(23, -1, -1)]
+        chave = lambda h: h
+    else:
+        rot = [(hoje.date() - timedelta(days=i)).isoformat() for i in range(dias - 1, -1, -1)]
+        chave = lambda h: h[:10]
+    ini = rot[0][:10] if dias > 1 else rot[0]
+    idx = {k: i for i, k in enumerate(rot)}
+    ocup, ocup_max = [None] * len(rot), [None] * len(rot)
+    cont = {k: [0] * len(rot) for k in DHCP_CONTADORES}
+    with closing(conectar()) as c:
+        q = "SELECT hora, SUM(em_uso) AS u, SUM(em_uso_max) AS m FROM dhcp_ocup_hora WHERE servidor=? AND hora >= ?"
+        args = [sid, ini]
+        if escopo:
+            q += " AND escopo=?"
+            args.append(escopo)
+        por_hora = {r["hora"]: (r["u"], r["m"]) for r in c.execute(q + " GROUP BY hora", args)}
+        for r in c.execute("SELECT hora, metrica, valor FROM dhcp_stats_hora WHERE servidor=? AND hora >= ?", (sid, ini)):
+            i = idx.get(chave(r["hora"]))
+            if i is not None and r["metrica"] in cont:
+                cont[r["metrica"]][i] += r["valor"]
+        prim = c.execute("SELECT MIN(hora) FROM dhcp_ocup_hora WHERE servidor=?", (sid,)).fetchone()[0]
+    for h in sorted(por_hora):
+        i = idx.get(chave(h))
+        if i is None:
+            continue
+        u, m = por_hora[h]
+        ocup[i] = u  # no dia: fica a última hora lida do dia
+        ocup_max[i] = max(ocup_max[i] or 0, m or 0)
+    return {"rotulos": rot, "em_uso": ocup, "em_uso_max": ocup_max, "contadores": cont, "coletando_desde": prim}
+
+
+def dhcp_nivel(pct, conf):
+    return "critico" if pct >= conf["critico"] else "atencao" if pct >= conf["atencao"] else "ok"
+
+
+async def dhcp_painel(req):
+    q = req.query_params
+    dias = {"1": 1, "30": 30}.get(q.get("dias"), 7)
+    try:
+        srv = dhcp_servidor(q.get("server"))
+    except ValueError as ex:
+        return erro(str(ex))
+    conf = dhcp_conf()
+    erro_srv, lido = None, None
+    try:
+        d = await run_in_threadpool(dhcp_resumo, srv, q.get("atualizar") == "1")
+        lido = agora()
+    except DhcpErro as ex:
+        erro_srv = str(ex)
+        lido, d = dhcp_ultimo(srv["id"])
+    d = d or {"escopos": [], "binding": [], "cont": {}}
+    esc = d["escopos"]
+    for e in esc:
+        e["total"] = e.get("total") or dhcp_total(e)
+        e["pct"] = round(100 * e["em_uso"] / e["total"], 1) if e["total"] else 0
+        e["nivel"] = dhcp_nivel(e["pct"], conf) if e["estado"] == "Active" else "inativo"
+    ativos = [e for e in esc if e["estado"] == "Active"]
+    tot = sum(e["total"] for e in ativos)
+    uso = sum(e["em_uso"] for e in ativos)
+    serie = await run_in_threadpool(_dhcp_serie, srv["id"], dias)
+    with closing(conectar()) as cx:
+        ult = [dict(r) for r in cx.execute("SELECT quando, usuario, acao, alvo, detalhe, resultado FROM auditoria WHERE categoria='dhcp' "
+                                           "AND acao IN ('criou escopo DHCP', 'reservou IP no DHCP', 'excluiu reserva DHCP') ORDER BY id DESC LIMIT 60")]
+    ultimas = []
+    for r in ult:
+        try:
+            det = json.loads(r["detalhe"] or "{}")
+        except ValueError:
+            det = {}
+        if det.get("servidor") and det["servidor"] != srv["nome"]:
+            continue
+        ultimas.append({"quando": r["quando"], "usuario": r["usuario"], "acao": r["acao"], "alvo": r["alvo"], "ok": r["resultado"] == "ok",
+                        "ticket": det.get("ticket", ""), "escopo": det.get("escopo", "")})
+        if len(ultimas) >= 8:
+            break
+    return j({"ok": True, "servidor": srv, "erro_servidor": erro_srv, "lido": lido, "dias": dias, "atencao": conf["atencao"], "critico": conf["critico"],
+              "saude": {k: d.get(k) for k in ("servidor", "servico", "autorizado", "dominio", "conflitos", "inicio")}, "binding": d.get("binding", []),
+              "contadores_total": d.get("cont") or {}, "escopos": esc,
+              "totais": {"escopos": len(esc), "ativos": len(ativos), "enderecos": tot, "em_uso": uso, "livres": sum(e["livres"] for e in ativos),
+                         "reservados": sum(e["reservados"] for e in esc), "pct": round(100 * uso / tot, 1) if tot else 0,
+                         "atencao": sum(1 for e in ativos if e["nivel"] == "atencao"), "critico": sum(1 for e in ativos if e["nivel"] == "critico"),
+                         "failover": sum(1 for e in esc if e.get("failover"))},
+              "serie": serie, "coleta_min": DHCP_COLETA_MIN, "coleta_erro": (DHCP_COLETA_ERRO.get(srv["id"]) or [None, None])[1], "ultimas": ultimas})
+
+
+def dhcp_escopo_id(v):
+    v = str(v or "").strip()
+    try:
+        ip = ipaddress.IPv4Address(v)
+    except ValueError:
+        raise ValueError("Escopo inválido.")
+    return str(ip)
+
+
+async def dhcp_escopo(req):
+    q = req.query_params
+    try:
+        srv = dhcp_servidor(q.get("server"))
+        eid = dhcp_escopo_id(q.get("id"))
+        d = await run_in_threadpool(uma_vez, f"dhcpe:{srv['host'].lower()}:{eid}", lambda: dhcp_rodar(srv["host"], ps_dhcp_escopo(eid)), 3)
+    except ValueError as ex:
+        return erro(str(ex))
+    except DhcpErro as ex:
+        return erro(str(ex), ex.status)
+    for k in ("leases", "reservas", "exclusoes", "opcoes", "opcoes_servidor"):
+        d[k] = dns_lista_lst(d.get(k))
+    for o in d["opcoes"] + d["opcoes_servidor"]:
+        o["valor"] = [x for x in dns_lista_lst(o.get("valor")) if x != ""]
+    d["exclusoes_txt"] = [f"{x['inicio']}-{x['fim']}" for x in d["exclusoes"]]
+    d["total"] = dhcp_total({**d, "exclusoes": d["exclusoes_txt"]})
+    d["pct"] = round(100 * d["em_uso"] / d["total"], 1) if d["total"] else 0
+    dias = {"1": 1, "30": 30}.get(q.get("dias"), 7)
+    serie = await run_in_threadpool(_dhcp_serie, srv["id"], dias, eid)
+    return j({"ok": True, "servidor": srv, "escopo": d, "serie": serie, "dias": dias})
+
+
+# ---------- mudanças: prévia -> confirmação
+DHCP_PREVIAS = {}  # token -> {"t", "usuario", "srv", "acao", "p", "script", "resumo"}
+DHCP_PREVIA_S = 600
+
+
+def dhcp_mac(v):
+    m = re.sub(r"[\s:.\-]", "", str(v or "").strip().lower())
+    if not re.fullmatch(r"[0-9a-f]{12,64}", m) or len(m) % 2:
+        raise ValueError("MAC / Client ID inválido (ex.: 08-00-27-46-7D-48).")
+    return "-".join(m[i:i + 2] for i in range(0, len(m), 2))
+
+
+def dhcp_texto(v, campo, obrig=True, maxi=80):
+    v = str(v or "").strip()
+    if not v:
+        if obrig:
+            raise ValueError(f"Preencha {campo}.")
+        return ""
+    if len(v) > maxi or not DHCP_NOME_RE.fullmatch(v):
+        raise ValueError(f"{campo[0].upper() + campo[1:]} inválido (sem aspas, $, ; ou | e até {maxi} caracteres).")
+    return v
+
+
+def _ck(nivel, texto):
+    return {"nivel": nivel, "texto": texto}
+
+
+def _ip_na_faixa(ip, a, b):
+    return int(ipaddress.ip_address(a)) <= int(ipaddress.ip_address(ip)) <= int(ipaddress.ip_address(b))
+
+
+def _ip_excluido(ip, exclusoes):
+    for x in exclusoes or []:
+        a, b = (x.split("-") + [x])[:2]
+        if _ip_na_faixa(ip, a, b):
+            return x
+    return None
+
+
+def dhcp_previa_criar(srv, d):
+    nome = dhcp_texto(d.get("nome"), "o nome do escopo")
+    desc = dhcp_texto(d.get("desc"), "a descrição", obrig=False, maxi=200)
+    ini, fim = dns_ip(d.get("inicio")), dns_ip(d.get("fim"))
+    masc = str(d.get("mascara") or "").strip()
+    try:
+        if masc.startswith("/") or masc.isdigit():
+            masc = str(ipaddress.IPv4Network(f"0.0.0.0/{masc.lstrip('/')}").netmask)
+        rede = ipaddress.IPv4Network(f"{ini}/{masc}", strict=False)
+    except ValueError:
+        raise ValueError("Máscara inválida (ex.: 255.255.255.0 ou /24).")
+    if rede.prefixlen > 30 or rede.prefixlen < 8:
+        raise ValueError("Use uma máscara entre /8 e /30.")
+    ai, af = ipaddress.IPv4Address(ini), ipaddress.IPv4Address(fim)
+    if af < ai:
+        raise ValueError("O IP final da faixa é menor que o inicial.")
+    if af not in rede:
+        raise ValueError(f"O IP final {fim} não está na rede {rede}.")
+    if ai == rede.network_address or af == rede.broadcast_address:
+        raise ValueError(f"A faixa não pode usar o endereço de rede ({rede.network_address}) nem o de broadcast ({rede.broadcast_address}).")
+    gw = str(d.get("gateway") or "").strip()
+    if gw:
+        gw = dns_ip(gw)
+        if ipaddress.IPv4Address(gw) not in rede:
+            raise ValueError(f"O gateway {gw} não está na rede {rede}.")
+    dnss = list(dict.fromkeys(dns_ip(x) for x in (d.get("dns") or []) if str(x).strip()))
+    dominio = str(d.get("dominio") or "").strip().rstrip(".")
+    if dominio and not DNS_ZONA_RE.fullmatch(dominio):
+        raise ValueError("Domínio inválido (ex.: lab.local).")
+    try:
+        lease = int(float(d.get("lease_horas") or 24) * 3600)
+    except (TypeError, ValueError):
+        raise ValueError("Duração do lease inválida.")
+    if not 3600 <= lease <= 999 * 86400:
+        raise ValueError("A duração do lease deve ficar entre 1 hora e 999 dias.")
+    excl = []
+    for x in d.get("exclusoes") or []:
+        a, b = dns_ip((x or {}).get("inicio")), dns_ip((x or {}).get("fim") or (x or {}).get("inicio"))
+        if ipaddress.IPv4Address(b) < ipaddress.IPv4Address(a):
+            raise ValueError(f"Exclusão {a}-{b}: o fim é menor que o início.")
+        if not (_ip_na_faixa(a, ini, fim) and _ip_na_faixa(b, ini, fim)):
+            raise ValueError(f"A exclusão {a}-{b} precisa estar dentro da faixa {ini}-{fim}.")
+        excl.append((a, b))
+    ativar = bool(d.get("ativar", True))
+    res = dhcp_resumo(srv, forcar=True)
+    ck = []
+    eid = str(rede.network_address)
+    bloq = False
+    for e in res["escopos"]:
+        try:
+            outra = ipaddress.IPv4Network(f"{e['id']}/{e['mascara']}", strict=False)
+        except ValueError:
+            continue
+        if e["id"] == eid:
+            ck.append(_ck("bloqueio", f"Já existe o escopo {e['id']} ({e['nome']}) nesse servidor."))
+            bloq = True
+        elif outra.overlaps(rede):
+            ck.append(_ck("bloqueio", f"A rede {rede} se sobrepõe ao escopo {e['id']}/{outra.prefixlen} ({e['nome']})."))
+            bloq = True
+    if not bloq:
+        ck.append(_ck("ok", f"Nenhum escopo do servidor usa a rede {rede}."))
+    if gw and _ip_na_faixa(gw, ini, fim) and not _ip_excluido(gw, [f"{a}-{b}" for a, b in excl]):
+        ck.append(_ck("aviso", f"O gateway {gw} está dentro da faixa distribuída e não está excluído: o DHCP pode entregá-lo a um cliente."))
+    if not gw:
+        ck.append(_ck("aviso", "Sem gateway (opção 3): os clientes recebem IP sem rota padrão."))
+    if not dnss:
+        ck.append(_ck("aviso", "Sem servidor DNS (opção 6) no escopo: vale o que estiver nas opções do servidor."))
+    if any(b.get("ativo") for b in res.get("binding") or []):
+        redes_bind = [b["ip"] for b in res["binding"] if b.get("ativo")]
+        if not any(ipaddress.IPv4Address(ip) in rede for ip in redes_bind if ip):
+            ck.append(_ck("ok", f"A rede não é a da placa que o servidor atende direto ({', '.join(redes_bind)}): os clientes chegam por relay (ip helper)."))
+    qtd = int(af) - int(ai) + 1 - sum(int(ipaddress.IPv4Address(b)) - int(ipaddress.IPv4Address(a)) + 1 for a, b in excl)
+    p = {"id": eid, "nome": nome, "desc": desc, "inicio": ini, "fim": fim, "mascara": str(rede.netmask), "prefixo": rede.prefixlen,
+         "gateway": gw, "dns": dnss, "dominio": dominio, "lease": lease, "exclusoes": excl, "ativar": ativar}
+    itens = [("Escopo", f"{eid}/{rede.prefixlen} · {nome}"), ("Faixa", f"{ini} a {fim} ({qtd} endereço{'s' if qtd != 1 else ''} distribuíveis)"),
+             ("Máscara", str(rede.netmask)), ("Gateway (opção 3)", gw or "sem"), ("DNS (opção 6)", ", ".join(dnss) or "sem"),
+             ("Domínio (opção 15)", dominio or "sem"), ("Lease", dhcp_dur(lease)),
+             ("Exclusões", ", ".join(f"{a}-{b}" if a != b else a for a, b in excl) or "nenhuma"), ("Estado após criar", "Ativo" if ativar else "Inativo")]
+    if desc:
+        itens.insert(1, ("Descrição", desc))
+    script = ps_dhcp_criar_escopo(p)
+    cmds = [l.strip() for l in script.splitlines() if l.strip().startswith(("Add-", "Set-"))]
+    cmds = [c.replace(" -ErrorAction Stop", "").replace("$id", eid) for c in cmds]
+    return {"titulo": f"Criar escopo {eid}/{rede.prefixlen}", "alvo": f"{eid}/{rede.prefixlen}", "escopo": eid, "itens": itens, "checagens": ck,
+            "comandos": cmds, "script": script, "p": p, "senha": False}
+
+
+def dhcp_dur(s):
+    s = int(s or 0)
+    d, r = divmod(s, 86400)
+    h = r // 3600
+    return " ".join(x for x in (f"{d} dia{'s' if d != 1 else ''}" if d else "", f"{h} h" if h else "") if x) or f"{s} s"
+
+
+def dhcp_previa_reservar(srv, d):
+    eid = dhcp_escopo_id(d.get("escopo"))
+    ip = dns_ip(d.get("ip"))
+    mac = dhcp_mac(d.get("mac"))
+    nome = dhcp_texto(d.get("nome"), "o nome da reserva")
+    desc = dhcp_texto(d.get("desc"), "a descrição", obrig=False, maxi=200)
+    e = dhcp_rodar(srv["host"], ps_dhcp_estado_ip(eid, ip, mac))
+    try:
+        rede = ipaddress.IPv4Network(f"{eid}/{e['mascara']}", strict=False)
+    except (ValueError, KeyError):
+        raise DhcpErro("Não consegui ler a máscara do escopo.")
+    ck = []
+    if ipaddress.IPv4Address(ip) not in rede:
+        raise ValueError(f"O IP {ip} não pertence ao escopo {eid}/{rede.prefixlen}.")
+    if ip in (str(rede.network_address), str(rede.broadcast_address)):
+        raise ValueError("Não dá para reservar o endereço de rede nem o de broadcast.")
+    ck.append(_ck("ok", f"{ip} pertence ao escopo {eid}/{rede.prefixlen} ({e.get('nome', '')})."))
+    if not _ip_na_faixa(ip, e["inicio"], e["fim"]):
+        ck.append(_ck("aviso", f"{ip} está fora da faixa distribuída ({e['inicio']} a {e['fim']}). O Windows aceita reserva fora da faixa, desde que dentro da rede."))
+    ex = _ip_excluido(ip, dns_lista_lst(e.get("exclusoes")))
+    if ex:
+        ck.append(_ck("aviso", f"{ip} está dentro da exclusão {ex}. A reserva vale mesmo assim, mas confira se foi essa a intenção."))
+    r_ip, r_mac, l_ip, l_mac = e.get("res_ip"), e.get("res_mac"), e.get("lease_ip"), e.get("lease_mac")
+    if r_ip:
+        ck.append(_ck("bloqueio", f"{ip} já está reservado para {r_ip['mac']} ({r_ip.get('nome') or 'sem nome'})."))
+    if r_mac:
+        ck.append(_ck("bloqueio", f"O MAC {mac} já tem reserva em {r_mac['ip']} ({r_mac.get('nome') or 'sem nome'})."))
+    if l_ip and str(l_ip.get("mac", "")).lower() != mac:
+        ck.append(_ck("bloqueio" if "active" in str(l_ip.get("estado", "")).lower() else "aviso",
+                      f"{ip} está com lease ({l_ip.get('estado')}) para outro cliente: {l_ip['mac']} {l_ip.get('nome') or ''}".strip()))
+    elif l_ip:
+        ck.append(_ck("ok", f"{ip} já está com esse cliente ({l_ip.get('nome') or mac}): a reserva só fixa o endereço."))
+    if l_mac and l_mac.get("ip") != ip:
+        ck.append(_ck("aviso", f"Esse cliente hoje está com {l_mac['ip']}. Ele passa a receber {ip} quando renovar o lease (ou com ipconfig /renew)."))
+    if not (r_ip or r_mac or l_ip):
+        ck.append(_ck("ok", f"{ip} está livre e o MAC não tem outra reserva no escopo."))
+    if e.get("failover"):
+        ck.append(_ck("ok", "Escopo em failover: a reserva será replicada no servidor parceiro."))
+    p = {"escopo": eid, "ip": ip, "mac": mac, "nome": nome, "desc": desc}
+    script = ps_dhcp_reservar(eid, ip, mac, nome, desc)
+    itens = [("Escopo", f"{eid}/{rede.prefixlen} · {e.get('nome', '')}"), ("IP reservado", ip), ("MAC / Client ID", mac), ("Nome", nome)]
+    if desc:
+        itens.append(("Descrição", desc))
+    cmd = f"Add-DhcpServerv4Reservation -ScopeId {eid} -IPAddress {ip} -ClientId {mac} -Name {dns_q(nome)}" + (f" -Description {dns_q(desc)}" if desc else "")
+    return {"titulo": f"Reservar {ip}", "alvo": ip, "escopo": eid, "itens": itens, "checagens": ck, "comandos": [cmd], "script": script, "p": p, "senha": False}
+
+
+def dhcp_previa_excluir(srv, d):
+    eid = dhcp_escopo_id(d.get("escopo"))
+    ip = dns_ip(d.get("ip"))
+    e = dhcp_rodar(srv["host"], ps_dhcp_estado_ip(eid, ip, ""))
+    r = e.get("res_ip")
+    ck = []
+    if not r:
+        ck.append(_ck("bloqueio", f"Não existe reserva para {ip} no escopo {eid} (pode já ter sido removida)."))
+    else:
+        ck.append(_ck("ok", f"Reserva encontrada: {ip} → {r['mac']} ({r.get('nome') or 'sem nome'})."))
+        l = e.get("lease_ip")
+        est = str((l or {}).get("estado") or "")
+        ck.append(_ck("aviso", "O cliente continua com o IP até o lease vencer; depois pode receber outro endereço da faixa."
+                      if not l or "active" in est.lower() else f"Estado atual do endereço: {est}."))
+    if e.get("failover"):
+        ck.append(_ck("ok", "Escopo em failover: a remoção será replicada no servidor parceiro."))
+    itens = [("Escopo", f"{eid} · {e.get('nome', '')}"), ("IP", ip)]
+    if r:
+        itens += [("MAC / Client ID", r["mac"]), ("Nome", r.get("nome") or "")]
+    return {"titulo": f"Excluir reserva {ip}", "alvo": ip, "escopo": eid, "itens": itens, "checagens": ck,
+            "comandos": [f"Remove-DhcpServerv4Reservation -ScopeId {eid} -IPAddress {ip}"], "script": ps_dhcp_excluir_reserva(eid, ip),
+            "p": {"escopo": eid, "ip": ip, "mac": (r or {}).get("mac", ""), "nome": (r or {}).get("nome", "")}, "senha": True}
+
+
+DHCP_ACOES = {"criar_escopo": (dhcp_previa_criar, "criou escopo DHCP", "Escopo criado"),
+              "reservar": (dhcp_previa_reservar, "reservou IP no DHCP", "Reserva criada"),
+              "excluir_reserva": (dhcp_previa_excluir, "excluiu reserva DHCP", "Reserva excluída")}
+
+
+async def dhcp_previa(req):
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    acao = d.get("acao")
+    if acao not in DHCP_ACOES:
+        return erro("Operação inválida.")
+    try:
+        srv = dhcp_servidor(d.get("server"))
+        pv = await run_in_threadpool(DHCP_ACOES[acao][0], srv, d)
+    except ValueError as ex:
+        return erro(str(ex))
+    except DhcpErro as ex:
+        return erro(str(ex), ex.status)
+    agora_t = time.time()
+    for k in [k for k, v in DHCP_PREVIAS.items() if agora_t - v["t"] > DHCP_PREVIA_S]:
+        DHCP_PREVIAS.pop(k, None)
+    tok = secrets.token_urlsafe(18)
+    pode_aplicar = not any(c["nivel"] == "bloqueio" for c in pv["checagens"])
+    if pode_aplicar:
+        DHCP_PREVIAS[tok] = {"t": agora_t, "usuario": req.state.usuario["usuario"], "srv": srv, "acao": acao, **pv}
+    return j({"ok": True, "token": tok if pode_aplicar else None, "acao": acao, "servidor": srv, "titulo": pv["titulo"],
+              "itens": [{"rot": a, "val": b} for a, b in pv["itens"]], "checagens": pv["checagens"], "comandos": pv["comandos"],
+              "pode": pode_aplicar, "senha": pv["senha"], "validade_s": DHCP_PREVIA_S})
+
+
+async def dhcp_aplicar(req):
+    if (m := exigir_operador(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    pv = DHCP_PREVIAS.get(str(d.get("token") or ""))
+    if not pv or time.time() - pv["t"] > DHCP_PREVIA_S or pv["usuario"] != req.state.usuario["usuario"]:
+        return erro("A prévia expirou ou não é sua. Gere a prévia de novo.", 409)
+    ticket = str(d.get("ticket") or "").strip()[:60]
+    if not ticket:
+        return erro("Preencha o número da mudança / ticket (ex.: CHG0123456).")
+    if pv["senha"]:
+        if (msg := await checar_senha(req, d.get("senha", ""))):
+            return erro(msg, 401)
+    DHCP_PREVIAS.pop(d["token"], None)
+    srv, acao = pv["srv"], pv["acao"]
+    _, rot, titulo_ok = DHCP_ACOES[acao]
+    det = {"servidor": srv["nome"], "escopo": pv["escopo"], "ticket": ticket, **{k: v for k, v in pv["p"].items() if k not in ("id",)}}
+    if acao == "criar_escopo":
+        det["exclusoes"] = [f"{a}-{b}" for a, b in pv["p"]["exclusoes"]]
+    usuario = req.state.usuario["usuario"]
+    wh = {"Servidor": srv["nome"], "Escopo": pv["escopo"], "Alvo": pv["alvo"], "Ticket": ticket, "Usuário": usuario}
+    try:
+        r = await run_in_threadpool(dhcp_rodar, srv["host"], pv["script"])
+    except DhcpErro as ex:
+        webhook_enfileirar("dhcp", f"DHCP: falha em {pv['titulo'].lower()}", f"{usuario} tentou: {pv['titulo']}.", "erro", {**wh, "Erro": str(ex)[:300]})
+        auditar(req, "dhcp", rot, pv["alvo"], {**det, "erro": str(ex)}, resultado="falhou")
+        return erro(str(ex), ex.status)
+    dhcp_cache_limpar(srv)
+    if isinstance(r, dict) and r.get("replicado"):
+        det["replicado"] = True
+    webhook_enfileirar("dhcp", f"DHCP: {titulo_ok.lower()}", f"{usuario} {rot.replace(' no DHCP', '').replace(' DHCP', '')}: {pv['alvo']} ({srv['nome']}).", "info", wh)
+    auditar(req, "dhcp", rot, pv["alvo"], det)
+    threading.Thread(target=lambda: _dhcp_coleta_silenciosa(srv), daemon=True).start()
+    return j({"ok": True, "titulo": titulo_ok, "alvo": pv["alvo"], "escopo": pv["escopo"], "replicado": bool(det.get("replicado"))})
+
+
+def _dhcp_coleta_silenciosa(srv):
+    try:
+        dhcp_coletar(srv)
+    except Exception:
+        pass
+
+
+# ---------- histórico (auditoria da categoria dhcp)
+async def dhcp_historico(req):
+    q = req.query_params
+    try:
+        pagina = max(1, int(q.get("pagina") or 1))
+    except ValueError:
+        pagina = 1
+    por = 50
+    where, args = ["categoria='dhcp'", "acao NOT LIKE '%servidor DHCP%'"], []
+    if q.get("acao") in [v[1] for v in DHCP_ACOES.values()]:
+        where.append("acao=?")
+        args.append(q["acao"])
+    if q.get("usuario"):
+        where.append("usuario=?")
+        args.append(q["usuario"])
+    if q.get("de"):
+        where.append("quando >= ?")
+        args.append(q["de"][:10])
+    if q.get("ate"):
+        where.append("quando < ?")
+        args.append((datetime.strptime(q["ate"][:10], "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d") if re.fullmatch(r"\d{4}-\d{2}-\d{2}", q["ate"][:10]) else "9999")
+    if q.get("busca"):
+        where.append("(alvo LIKE ? OR detalhe LIKE ? OR usuario LIKE ?)")
+        b = "%" + q["busca"].strip()[:60] + "%"
+        args += [b, b, b]
+    w = " AND ".join(where)
+    with closing(conectar()) as c:
+        total = c.execute(f"SELECT COUNT(*) FROM auditoria WHERE {w}", args).fetchone()[0]
+        rs = [dict(r) for r in c.execute(f"SELECT quando, usuario, acao, alvo, detalhe, resultado FROM auditoria WHERE {w} ORDER BY id DESC LIMIT ? OFFSET ?",
+                                         args + [por, (pagina - 1) * por])]
+        usuarios = [r[0] for r in c.execute("SELECT DISTINCT usuario FROM auditoria WHERE categoria='dhcp' ORDER BY usuario")]
+    itens = []
+    for r in rs:
+        try:
+            det = json.loads(r["detalhe"] or "{}")
+        except ValueError:
+            det = {}
+        itens.append({"quando": r["quando"], "usuario": r["usuario"], "acao": r["acao"], "alvo": r["alvo"], "ok": r["resultado"] == "ok", "det": det})
+    return j({"ok": True, "itens": itens, "total": total, "pagina": pagina, "paginas": max(1, -(-total // por)), "usuarios": usuarios,
+              "acoes": [v[1] for v in DHCP_ACOES.values()]})
+
+
+# ---------- configuração (servidores e limites de alerta; só admin)
+async def dhcp_config(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    conf = dhcp_conf()
+    antes = {"atencao": conf["atencao"], "critico": conf["critico"]}
+    try:
+        at, cr = int(d.get("atencao")), int(d.get("critico"))
+    except (TypeError, ValueError):
+        return erro("Informe os limites em %.")
+    if not (1 <= at < cr <= 100):
+        return erro("Os limites precisam ficar entre 1 e 100%, com o de atenção menor que o crítico.")
+    conf.update(atencao=at, critico=cr)
+    dhcp_conf_salvar(conf)
+    auditar(req, "dhcp", "alterou limites do DHCP", "", {"antes": antes, "depois": {"atencao": at, "critico": cr}})
+    return j({"ok": True})
+
+
+async def dhcp_servidor_salvar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    d = await corpo(req)
+    nome, host = str(d.get("nome") or "").strip(), str(d.get("host") or "").strip()
+    if not DNS_SRV_NOME_RE.fullmatch(nome):
+        return erro("Nome inválido (ex.: SPLIMA01).")
+    if not DNS_HOST_RE.fullmatch(host):
+        return erro("IP ou hostname inválido (ex.: 192.168.68.65).")
+    conf = dhcp_conf()
+    sid = d.get("id")
+    if any(s["nome"].lower() == nome.lower() and s["id"] != sid for s in conf["servidores"]):
+        return erro("Já existe um servidor com esse nome.", 409)
+    if sid:
+        s = next((x for x in conf["servidores"] if x["id"] == sid), None)
+        if not s:
+            return erro("Servidor não encontrado.", 404)
+        antes = f"{s['nome']} ({s['host']})"
+        s.update(nome=nome, host=host)
+        DHCP_CACHE.pop(sid, None)
+        dhcp_conf_salvar(conf)
+        auditar(req, "dhcp", "editou servidor DHCP", nome, {"antes": antes, "depois": f"{nome} ({host})"})
+    else:
+        nid = max([s["id"] for s in conf["servidores"]] + [0]) + 1
+        conf["servidores"].append({"id": nid, "nome": nome, "host": host, "criado": agora()})
+        dhcp_conf_salvar(conf)
+        auditar(req, "dhcp", "cadastrou servidor DHCP", nome, {"host": host})
+    return j({"ok": True})
+
+
+async def dhcp_servidor_apagar(req):
+    if (m := so_admin(req)):
+        return erro(m, 403)
+    sid = req.path_params["id"]
+    conf = dhcp_conf()
+    s = next((x for x in conf["servidores"] if x["id"] == sid), None)
+    conf["servidores"] = [x for x in conf["servidores"] if x["id"] != sid]
+    dhcp_conf_salvar(conf)
+    DHCP_CACHE.pop(sid, None)
+    if s:
+        auditar(req, "dhcp", "removeu servidor DHCP", s["nome"], {"host": s["host"]})
+    return j({"ok": True})
+
+
+async def dhcp_servidor_testar(req):
+    try:
+        s = dhcp_servidor(req.path_params["id"])
+        t0 = time.time()
+        d = await run_in_threadpool(dhcp_resumo, s, True)
+    except (ValueError, DhcpErro) as ex:
+        return erro(str(ex), 502)
+    return j({"ok": True, "escopos": len(d["escopos"]), "servico": d.get("servico"), "ms": int((time.time() - t0) * 1000)})
+
+
 # ---------------------------------------------------------------- Syslog: coletor em processo separado + telas
 SYSLOG_DIR = DATA / "syslog"
 SYSLOG_DB = SYSLOG_DIR / "syslog.db"
@@ -18843,7 +19721,8 @@ WEBHOOK_EVENTOS = {"comutacao": "Comutação de circuitos", "syslog_alerta": "Al
                    "backup": "Backup com falha", "coletor": "Coletor de syslog parado ou disco cheio",
                    "link": "Links: mudança de status (Link Status DOWN / UP)",
                    "cloud": "Cloud: incidentes AWS/Azure/Akamai/Cloudflare em regiões ou serviços monitorados",
-                   "feed_privado": "Feed Privado: mudança de saída, sessões BGP e anúncios da XP"}
+                   "feed_privado": "Feed Privado: mudança de saída, sessões BGP e anúncios da XP",
+                   "dhcp": "DHCP: criação de escopo, reservas e exclusões de reserva"}
 _ctx_usuario = contextvars.ContextVar("phantom_usuario", default="")
 _webhook_recentes = {}  # (evento, titulo, texto) -> horário, para não repetir a mesma mensagem em 60 s
 _fila_webhook = queue.Queue(maxsize=500)
@@ -18924,7 +19803,7 @@ WEBHOOK_DISCORD_TIPO = {  # evento -> (categoria exibida, ícone, prefixos do t�
     "link": ("Link Status", "", ("Link Status ",)), "syslog_alerta": ("Syslog Alert", "", ("Syslog: ",)),
     "comutacao": ("Circuit Switchover", "🔀", ()), "login": ("Security", "🔐", ("Segurança: ",)),
     "danger_zone": ("Danger Zone", "⛔", ("Danger Zone: ",)), "backup": ("Backup", "💾", ()),
-    "coletor": ("Syslog Collector", "📡", ("Syslog: ",)), "dns": ("DNS", "🌐", ("DNS: ",)), "f5": ("F5 BIG-IP", "⚖️", ("F5: ",)),
+    "coletor": ("Syslog Collector", "📡", ("Syslog: ",)), "dns": ("DNS", "🌐", ("DNS: ",)), "dhcp": ("DHCP", "🧭", ("DHCP: ",)), "f5": ("F5 BIG-IP", "⚖️", ("F5: ",)),
     "teste": ("Webhook Test", "✅", ()), "ativos": ("Active Problems", "⚠️", ()), "cloud": ("Cloud Status", "☁️", ("Cloud: ",)),
 }
 WEBHOOK_DISCORD_COR = {"erro": 0xF47067, "aviso": 0xF0A35E, "info": 0x4C8DFF, "ok": 0x3FB984}
@@ -21179,6 +22058,11 @@ routes = [
     Route("/api/dns/servidores", dns_servidor_criar, methods=["POST"]), Route("/api/dns/servidores/{id:int}", dns_servidor_apagar, methods=["DELETE"]),
     Route("/api/dns/servidores/{id:int}", dns_servidor_editar, methods=["PUT"]),
     Route("/api/dns/servidores/{id:int}/testar", dns_servidor_testar, methods=["POST"]),
+    Route("/api/dhcp", dhcp_info), Route("/api/dhcp/painel", dhcp_painel), Route("/api/dhcp/escopo", dhcp_escopo),
+    Route("/api/dhcp/previa", dhcp_previa, methods=["POST"]), Route("/api/dhcp/aplicar", dhcp_aplicar, methods=["POST"]),
+    Route("/api/dhcp/historico", dhcp_historico), Route("/api/dhcp/config", dhcp_config, methods=["POST"]),
+    Route("/api/dhcp/servidores", dhcp_servidor_salvar, methods=["POST"]), Route("/api/dhcp/servidores/{id:int}", dhcp_servidor_apagar, methods=["DELETE"]),
+    Route("/api/dhcp/servidores/{id:int}/testar", dhcp_servidor_testar, methods=["POST"]),
     Route("/api/f5", f5_lista_devices), Route("/api/f5/historico", f5_historico), Route("/api/f5/devices", f5_device_criar, methods=["POST"]),
     Route("/api/f5/devices/{id:int}", f5_device_alterar, methods=["PUT"]), Route("/api/f5/devices/{id:int}", f5_device_apagar, methods=["DELETE"]),
     Route("/api/f5/devices/{id:int}/login", f5_login_rota, methods=["POST"]), Route("/api/f5/devices/{id:int}/status", f5_status_rota, methods=["POST"]),
@@ -21252,11 +22136,13 @@ cloud_tabela()
 lg_tabelas()
 lg_hist_tabelas()
 fp_tabelas()
+dhcp_tabelas()
 dom_tabela()
 if not _SO_CLI:  # comando de linha (--resetar-mfa) não sobe os trabalhadores
     threading.Thread(target=agendador_backup, daemon=True, name="backup-diario").start()
     threading.Thread(target=trabalhador_syslog, daemon=True, name="syslog").start()
     threading.Thread(target=agendador_dns_stats, daemon=True, name="dns-stats").start()
+    threading.Thread(target=trabalhador_dhcp, daemon=True, name="dhcp-coleta").start()
     threading.Thread(target=syslog_supervisor, daemon=True, name="syslog-supervisor").start()
     threading.Thread(target=trabalhador_webhook, daemon=True, name="webhook").start()
     threading.Thread(target=trabalhador_links, daemon=True, name="links-monitor").start()
