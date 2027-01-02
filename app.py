@@ -20,8 +20,8 @@ Segredos só no .env: SSH_USUARIO / SSH_SENHA / SSH_ENABLE
 import contextvars
 
 # Versão do Phantom: MAIOR.MENOR.CORREÇÃO. O build sobe a cada envio; a versão muda quando um conjunto vai para a produção.
-PHANTOM_VERSAO = "1.28.0"
-PHANTOM_BUILD = 184
+PHANTOM_VERSAO = "1.28.1"
+PHANTOM_BUILD = 185
 PHANTOM_BUILD_DATA = "2027-01-02"
 import hashlib
 import hmac
@@ -16898,7 +16898,7 @@ def ps_dhcp_excluir_reserva(eid, ip):
     return (f"$id = {dns_q(eid)}; $ip = {dns_q(ip)}\n"
             "if (-not @(Get-DhcpServerv4Reservation -ScopeId $id -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress.IPAddressToString -eq $ip }).Count) "
             "{ throw 'Reserva nao encontrada (pode ja ter sido removida).' }\n"
-            "Remove-DhcpServerv4Reservation -ScopeId $id -IPAddress $ip -ErrorAction Stop\n" + _PS_REPLICAR +
+            "Remove-DhcpServerv4Reservation -IPAddress $ip -ErrorAction Stop\n" + _PS_REPLICAR +
             "[pscustomobject]@{ ok = $true; replicado = $rep } | ConvertTo-Json -Compress")
 
 
@@ -17332,7 +17332,7 @@ def dhcp_previa_excluir(srv, d):
     if r:
         itens += [("MAC / Client ID", r["mac"]), ("Nome", r.get("nome") or "")]
     return {"titulo": f"Excluir reserva {ip}", "alvo": ip, "escopo": eid, "itens": itens, "checagens": ck,
-            "comandos": [f"Remove-DhcpServerv4Reservation -ScopeId {eid} -IPAddress {ip}"], "script": ps_dhcp_excluir_reserva(eid, ip),
+            "comandos": [f"Remove-DhcpServerv4Reservation -IPAddress {ip}"], "script": ps_dhcp_excluir_reserva(eid, ip),
             "p": {"escopo": eid, "ip": ip, "mac": (r or {}).get("mac", ""), "nome": (r or {}).get("nome", "")}, "senha": True}
 
 
